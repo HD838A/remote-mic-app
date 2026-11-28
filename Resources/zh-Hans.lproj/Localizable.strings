@@ -1707,9 +1707,9 @@
 "action_feedback.action.copied" = "已复制";
 "action_feedback.diagnostics.note" = "不含动作名称、快捷键内容、脚本源码、输入内容或第三方 App 内容。";
 "settings.general.action_feedback.title" = "动作执行结果提示";
-"settings.general.action_feedback.help" = "关闭后隐藏成功和失败提示；「成功提示」只控制成功。动作仍会执行。";
-"settings.general.hide_all_action_feedback" = "执行反馈";
-"settings.general.hide_action_success_feedback" = "成功提示";
+"settings.general.action_feedback.help" = "“关闭所有提示”隐藏成功和失败；“关闭成功提示”只隐藏成功。动作仍会执行，诊断仍会记录。";
+"settings.general.hide_all_action_feedback" = "关闭所有提示";
+"settings.general.hide_action_success_feedback" = "关闭成功提示";
 "action_feedback.open_application_name" = "打开%@";
 "action_feedback.step" = "第 %@ 步";
 "action_feedback.step_of" = "第 %@ 步 / 共 %@ 步";
