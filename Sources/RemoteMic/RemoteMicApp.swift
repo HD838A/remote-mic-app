@@ -139,6 +139,17 @@ enum RemoteMicApp {
             }
             return
         }
+        if let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PANEL_PREVIEW"
+        ], preview == "success" || preview == "failure" {
+            do {
+                try ActionFeedbackScreenshotRenderer.presentPanelPreview(preview)
+            } catch {
+                fputs("Action feedback panel preview failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
+        }
         if let screenshotDirectory = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"
         ] {
