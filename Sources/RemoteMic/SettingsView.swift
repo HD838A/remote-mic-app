@@ -932,12 +932,12 @@ struct SettingsView: View {
         _isConfigurationDropTargeted = State(initialValue: initialConfigurationDropTargeted)
     }
 
-    private var hideAllActionFeedback: Binding<Bool> {
+    private var actionFeedbackEnabled: Binding<Bool> {
         Binding(
-            get: { !settings.showActionFeedback },
-            set: { isOff in
-                settings.showActionFeedback = !isOff
-                if isOff {
+            get: { settings.showActionFeedback },
+            set: { enabled in
+                settings.showActionFeedback = enabled
+                if !enabled {
                     Task { @MainActor in
                         ActionFeedbackCenter.shared.dismiss()
                     }
@@ -946,10 +946,10 @@ struct SettingsView: View {
         )
     }
 
-    private var hideActionSuccessFeedback: Binding<Bool> {
+    private var actionSuccessFeedbackEnabled: Binding<Bool> {
         Binding(
-            get: { !settings.showActionSuccessFeedback },
-            set: { settings.showActionSuccessFeedback = !$0 }
+            get: { settings.showActionSuccessFeedback },
+            set: { settings.showActionSuccessFeedback = $0 }
         )
     }
 
@@ -7935,14 +7935,14 @@ struct SettingsView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer(minLength: 12)
-                                Toggle(isOn: hideAllActionFeedback) {
+                                Toggle(isOn: actionFeedbackEnabled) {
                                     Text(localization.text(
                                         "settings.general.hide_all_action_feedback"
                                     ))
                                     .font(.system(size: 12))
                                 }
                                 .toggleStyle(.switch)
-                                Toggle(isOn: hideActionSuccessFeedback) {
+                                Toggle(isOn: actionSuccessFeedbackEnabled) {
                                     Text(localization.text(
                                         "settings.general.hide_action_success_feedback"
                                     ))
