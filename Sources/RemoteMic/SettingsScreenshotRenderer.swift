@@ -153,6 +153,12 @@ enum SettingsScreenshotRenderer {
             settings.customMappingEnabled = true
         }
         if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CURSOR_INDICATOR"
+        ] {
+            settings.mouseCursorIndicatorEnabled = value != "off"
+            settings.customMappingEnabled = true
+        }
+        if let value = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_ACTION_FEEDBACK"
         ] {
             settings.showActionFeedback = value != "off"

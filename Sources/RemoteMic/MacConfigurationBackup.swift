@@ -103,6 +103,8 @@ struct CompleteConfigurationPreferences: Codable {
     var siriRemoteScrollArrowReversed: Bool
     /// 旧备份没有该字段；缺失时保持当前值，避免恢复旧配置把反馈重新打开。
     var siriRemoteCursorFeedbackVisible: Bool?
+    /// 旧备份没有该字段；缺失时保持当前值。
+    var mouseCursorIndicatorEnabled: Bool?
     var siriRemoteEnabled: Bool
     var siriRemoteNeedsUserAction: Bool
     var localTranscriptHistoryEnabled: Bool

@@ -50,6 +50,8 @@ final class MousePointerMotionEngine {
         var screenBounds: () -> CGRect = { MousePointerMotionEngine.activeDisplayBounds() }
         var moveCursor: (CGPoint) -> Bool = { KeyboardInjector.postMouseMoved(to: $0) }
         var accessibilityTrusted: () -> Bool = { KeyboardInjector.isAccessibilityTrusted }
+        /// 只在真实注入成功后调用，供屏幕定位圈等视觉反馈使用。
+        var cursorMoved: () -> Void = {}
         var logger: (String) -> Void = { AppLogger.shared.write($0) }
     }
 
@@ -320,6 +322,7 @@ final class MousePointerMotionEngine {
                 recentMoveLock.lock()
                 storedLastSuccessfulMoveAt = movedAt
                 recentMoveLock.unlock()
+                dependencies.cursorMoved()
             }
         }
 

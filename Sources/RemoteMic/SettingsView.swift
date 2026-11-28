@@ -441,7 +441,7 @@ private struct ConfigurationStatus {
     let tier: NoticeTier
 }
 
-private enum MappingActionFilter: String, CaseIterable, Identifiable {
+enum MappingActionFilter: String, CaseIterable, Identifiable {
     case all
     /// 按住和按键速度不是动作分类：它们各自渲染一整块设置面板，
     /// 因此不参与 `includes(_:)` 的候选过滤。
@@ -452,6 +452,8 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     case combinations
     case commonPhrases
     case applications
+    /// Apple Remote 的触摸面设置，替换鼠标动作分类。
+    case touch
     case mouse
     case hold
     case buttonSpeed
@@ -474,12 +476,17 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
 
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
-    static func visibleCases(macroFeatureVisible: Bool) -> [Self] {
+    static func visibleCases(
+        macroFeatureVisible: Bool,
+        touchSurfaceVisible: Bool = false
+    ) -> [Self] {
         var cases: [Self] = [.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]
         if macroFeatureVisible {
             cases.append(.combinations)
         }
-        cases.append(contentsOf: [.commonPhrases, .applications, .mouse, .hold, .buttonSpeed])
+        cases.append(contentsOf: [.commonPhrases, .applications])
+        cases.append(touchSurfaceVisible ? .touch : .mouse)
+        cases.append(contentsOf: [.hold, .buttonSpeed])
         return cases
     }
 
@@ -491,6 +498,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         case .basicKeys: return "button_mapping.action_filter.basic_keys"
         case .customShortcuts: return "button_mapping.action_filter.custom_shortcuts"
         case .systemAndMedia: return "button_mapping.action_filter.system_and_media"
+        case .touch: return "button_mapping.action_filter.touch"
         case .mouse: return "button_mapping.action_filter.mouse"
         case .custom: return "button_mapping.action_filter.custom"
         case .combinations: return "button_mapping.action_filter.combinations"
@@ -505,7 +513,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all:
             return true
-        case .hold, .buttonSpeed:
+        case .touch, .hold, .buttonSpeed:
             // 这几块是整块设置面板，不是动作候选的过滤器。
             return false
         case .basicKeys:
@@ -564,6 +572,9 @@ private struct MouseMoveDistanceEditor: View {
                     .foregroundStyle(.red)
             } else {
                 Text(localization.text("button_mapping.mouse_distance.hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text(localization.text("button_mapping.mouse_distance.acceleration_hint"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
@@ -2229,7 +2240,7 @@ struct SettingsView: View {
 
     #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
     private var siriRemoteMappingPage: some View {
-        hardwareMappingPage(includeSiriScrollArrow: true) {
+        hardwareMappingPage {
             siriRemoteMappingCanvas
         }
     }
@@ -2521,7 +2532,8 @@ struct SettingsView: View {
         guard action != .disabled else { return .all }
         let filter = MappingActionFilter(category: action.category)
         return MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         ).contains(filter) ? filter : .all
     }
 
@@ -3307,7 +3319,6 @@ struct SettingsView: View {
     }
 
     private func hardwareMappingPage<HardwareCanvas: View>(
-        includeSiriScrollArrow: Bool = false,
         @ViewBuilder hardwareCanvas: @escaping () -> HardwareCanvas
     ) -> some View {
         VStack(spacing: 0) {
@@ -3365,10 +3376,15 @@ struct SettingsView: View {
                                         .id("mapping-action-filter")
                                     // 选中「按住」或「按键速度」时整块不显示动作编辑面板：
                                     // 否则会同时出现两层边框和两个「主键键」标题。
-                                    if mappingActionFilter != .hold,
+                                    if mappingActionFilter != .touch,
+                                       mappingActionFilter != .hold,
                                        mappingActionFilter != .buttonSpeed {
                                         mappingEditorPanel(target)
                                             .id("mapping-action-editor")
+                                    }
+                                    if mappingActionFilter == .touch {
+                                        mappingTouchSettingsPanel
+                                            .id("mapping-touch-settings")
                                     }
                                     if mappingActionFilter == .all || mappingActionFilter == .hold {
                                         mappingHoldEditorPanel(target.button)
@@ -3389,7 +3405,7 @@ struct SettingsView: View {
                             // 选普通按键会收起它，点它会收起普通按键的编辑器。
                             if mappingInteractionBelongsToSelectedRemote,
                                isMappingVoiceSettingsPresented {
-                                mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)
+                                mappingVoiceSettingsPanel()
                                     .id("mapping-voice-settings")
                             }
 
@@ -3776,27 +3792,60 @@ struct SettingsView: View {
         !isMappingProfilePreviewOnly
     }
 
+    /// 定位圈开关属于鼠标分类的全局视觉设置，不随当前按键的可写状态变灰。
+    @ViewBuilder
+    private func mouseCursorIndicatorSetting(
+        for button: RemoteButton,
+        trigger: ButtonTrigger
+    ) -> some View {
+        if mappingActionFilter == .mouse ||
+            (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_cursor_indicator.label",
+                hintKey: "button_mapping.mouse_cursor_indicator.hint",
+                isOn: Binding(
+                    get: { settings.mouseCursorIndicatorEnabled },
+                    set: { model.setMouseCursorIndicatorEnabled($0) }
+                )
+            )
+        }
+    }
+
     /// 鼠标分类的全局辅助开关不随当前按键的可写状态变灰；
     /// 它影响所有鼠标移动，不能混在某个动作的禁用状态里。
     @ViewBuilder
     private func mouseClickOnOKSetting(for button: RemoteButton, trigger: ButtonTrigger) -> some View {
         if mappingActionFilter == .mouse ||
             (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
-            Toggle(isOn: Binding(
-                get: { settings.mouseClickOnOKEnabled },
-                set: { settings.mouseClickOnOKEnabled = $0 }
-            )) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(localization.text("button_mapping.mouse_click_on_ok.label"))
-                        .font(.system(size: 13))
-                    Text(localization.text("button_mapping.mouse_click_on_ok.hint"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_click_on_ok.label",
+                hintKey: "button_mapping.mouse_click_on_ok.hint",
+                isOn: Binding(
+                    get: { settings.mouseClickOnOKEnabled },
+                    set: { settings.mouseClickOnOKEnabled = $0 }
+                )
+            )
+        }
+    }
+
+    /// 开关紧跟标签，不让一行说明把控件推到面板最右侧。
+    private func mouseToggleRow(
+        labelKey: String,
+        hintKey: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(isOn: isOn) {
+                Text(localization.text(labelKey))
+                    .font(.system(size: 13))
             }
             .toggleStyle(.switch)
-            .accessibilityLabel(localization.text("button_mapping.mouse_click_on_ok.label"))
-            .help(localization.text("button_mapping.mouse_click_on_ok.hint"))
+            .accessibilityHint(localization.text(hintKey))
+            .help(localization.text(hintKey))
+            Text(localization.text(hintKey))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -3858,7 +3907,10 @@ struct SettingsView: View {
 
                 // 只读预览下只禁用会写入的部分；编辑区由下一次按键或手势选择替换。
                 mappingProfileBindingControl(button: target.button, trigger: target.trigger)
-                mouseClickOnOKSetting(for: target.button, trigger: target.trigger)
+                VStack(alignment: .leading, spacing: 10) {
+                    mouseCursorIndicatorSetting(for: target.button, trigger: target.trigger)
+                    mouseClickOnOKSetting(for: target.button, trigger: target.trigger)
+                }
                 mappingTriggerEditor(target.button, trigger: target.trigger)
                     .disabled(!canWriteMappingBinding(button: target.button, trigger: target.trigger))
             }
@@ -3867,7 +3919,7 @@ struct SettingsView: View {
 
     /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
     /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
-    private func mappingVoiceSettingsPanel(includeSiriScrollArrow: Bool = false) -> some View {
+    private func mappingVoiceSettingsPanel() -> some View {
         // 能力一律取自「链路自报优先、型号默认兜底」的判定结果（见 RemoteVoiceCapabilities）。
         let capabilities = model.selectedRemoteVoiceCapabilities
         let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
@@ -3893,20 +3945,24 @@ struct SettingsView: View {
                     Divider()
                     mappingVoiceFnTapControl
                 }
-                // 触摸面（滑动箭头/光标反馈）只有具备触摸面的遥控器才显示，页面请求之外再加一道能力门禁。
-                if TouchSurfaceControlApplicability.isApplicable(
-                    capabilities: capabilities,
-                    pageRequestsControl: includeSiriScrollArrow
-                ) {
-                    Divider()
-                    HStack(alignment: .top, spacing: 28) {
-                        siriRemoteScrollArrowControl
-                        siriRemoteCursorFeedbackControl
-                    }
-                }
                 HStack {
                     Spacer(minLength: 0)
                     mappingRestoreDefaultsButton
+                }
+            }
+        }
+    }
+
+    /// 触摸面设置从语音键面板移到独立的「触摸」分类。
+    private var mappingTouchSettingsPanel: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(localization.text("button_mapping.action_filter.touch"))
+                    .font(.system(size: 13, weight: .semibold))
+                Divider()
+                HStack(alignment: .top, spacing: 28) {
+                    siriRemoteScrollArrowControl
+                    siriRemoteCursorFeedbackControl
                 }
             }
         }
@@ -4529,10 +4585,24 @@ struct SettingsView: View {
         }
     }
 
+    /// Apple Remote 的触摸面用「触摸」分类代替「鼠标」动作分类。
+    private var showsTouchSurfaceTab: Bool {
+        #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
+        guard settings.selectedRemoteProfile?.model.isAppleSiriRemote == true else { return false }
+        return TouchSurfaceControlApplicability.isApplicable(
+            capabilities: model.selectedRemoteVoiceCapabilities,
+            pageRequestsControl: true
+        )
+        #else
+        return false
+        #endif
+    }
+
     /// 胶囊筛选行：始终单行，放不下时左右滚动。
     private var mappingActionFilterControl: some View {
         let filters = MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         )
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
