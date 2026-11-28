@@ -663,28 +663,19 @@ final class ActionFeedbackCenter: ObservableObject {
     }
 }
 
-/// 屏幕底部居中的纯布局。气泡下缘距可见区域底部 56pt；窗口自身还带 16pt
-/// 透明内边距用于阴影，所以面板原点要再减掉这段 padding。
+/// 屏幕正中的纯布局。气泡中心与目标屏幕中心重合；窗口自身还带 28pt
+/// 透明内边距，为阴影的模糊半径和向下偏移留出空间。
 enum ActionFeedbackLayout {
-    static let bubbleBottomInset: CGFloat = 56
-    static let contentPadding: CGFloat = 16
-    static let edgeMargin: CGFloat = 8
+    static let contentPadding: CGFloat = 28
 
     static func origin(
-        visibleFrame: CGRect,
-        panelSize: CGSize,
-        bubbleBottomInset: CGFloat = ActionFeedbackLayout.bubbleBottomInset,
-        contentPadding: CGFloat = ActionFeedbackLayout.contentPadding
+        screenFrame: CGRect,
+        panelSize: CGSize
     ) -> CGPoint {
-        let preferredX = visibleFrame.midX - panelSize.width / 2
-        let minimumX = visibleFrame.minX + edgeMargin
-        let maximumX = visibleFrame.maxX - panelSize.width - edgeMargin
-        let x = maximumX >= minimumX
-            ? min(max(preferredX, minimumX), maximumX)
-            : minimumX
-        let preferredY = visibleFrame.minY + bubbleBottomInset - contentPadding
-        let y = max(visibleFrame.minY + edgeMargin, preferredY)
-        return CGPoint(x: x, y: y)
+        CGPoint(
+            x: screenFrame.midX - panelSize.width / 2,
+            y: screenFrame.midY - panelSize.height / 2
+        )
     }
 }
 
