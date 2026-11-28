@@ -1708,9 +1708,9 @@
 "action_feedback.action.copied" = "Copied";
 "action_feedback.diagnostics.note" = "No action name, shortcut, script source, input, or third-party app content is included.";
 "settings.general.action_feedback.title" = "Action result feedback";
-"settings.general.action_feedback.help" = "“Turn off all feedback” hides success and failure. “Turn off success feedback” hides success only. Actions still run and diagnostics are still recorded.";
-"settings.general.hide_all_action_feedback" = "Turn off all feedback";
-"settings.general.hide_action_success_feedback" = "Turn off success feedback";
+"settings.general.action_feedback.help" = "Turn off to hide success and failure. Success feedback controls successes only. Actions still run.";
+"settings.general.hide_all_action_feedback" = "Execution feedback";
+"settings.general.hide_action_success_feedback" = "Success feedback";
 "action_feedback.open_application_name" = "Open %@";
 "action_feedback.step" = "Step %@";
 "action_feedback.step_of" = "Step %@ of %@";

@@ -932,12 +932,12 @@ struct SettingsView: View {
         _isConfigurationDropTargeted = State(initialValue: initialConfigurationDropTargeted)
     }
 
-    private var hideAllActionFeedback: Binding<Bool> {
+    private var actionFeedbackEnabled: Binding<Bool> {
         Binding(
-            get: { !settings.showActionFeedback },
-            set: { isOff in
-                settings.showActionFeedback = !isOff
-                if isOff {
+            get: { settings.showActionFeedback },
+            set: { enabled in
+                settings.showActionFeedback = enabled
+                if !enabled {
                     Task { @MainActor in
                         ActionFeedbackCenter.shared.dismiss()
                     }
@@ -946,10 +946,10 @@ struct SettingsView: View {
         )
     }
 
-    private var hideActionSuccessFeedback: Binding<Bool> {
+    private var actionSuccessFeedbackEnabled: Binding<Bool> {
         Binding(
-            get: { !settings.showActionSuccessFeedback },
-            set: { settings.showActionSuccessFeedback = !$0 }
+            get: { settings.showActionSuccessFeedback },
+            set: { settings.showActionSuccessFeedback = $0 }
         )
     }
 
@@ -7922,7 +7922,7 @@ struct SettingsView: View {
                                     .font(.title3)
                                     .foregroundStyle(Color.accentColor)
                                     .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Text(localization.text(
                                         "settings.general.action_feedback.title"
                                     ))
@@ -7933,23 +7933,26 @@ struct SettingsView: View {
                                     .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 18) {
+                                        Toggle(isOn: actionFeedbackEnabled) {
+                                            Text(localization.text(
+                                                "settings.general.hide_all_action_feedback"
+                                            ))
+                                            .font(.system(size: 12))
+                                        }
+                                        .toggleStyle(.switch)
+                                        Toggle(isOn: actionSuccessFeedbackEnabled) {
+                                            Text(localization.text(
+                                                "settings.general.hide_action_success_feedback"
+                                            ))
+                                            .font(.system(size: 12))
+                                        }
+                                        .toggleStyle(.switch)
+                                        .disabled(!settings.showActionFeedback)
+                                    }
+                                    .padding(.top, 2)
                                 }
-                                Spacer(minLength: 12)
-                                Toggle(isOn: hideAllActionFeedback) {
-                                    Text(localization.text(
-                                        "settings.general.hide_all_action_feedback"
-                                    ))
-                                    .font(.system(size: 12))
-                                }
-                                .toggleStyle(.switch)
-                                Toggle(isOn: hideActionSuccessFeedback) {
-                                    Text(localization.text(
-                                        "settings.general.hide_action_success_feedback"
-                                    ))
-                                    .font(.system(size: 12))
-                                }
-                                .toggleStyle(.switch)
-                                .disabled(!settings.showActionFeedback)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.vertical, 8)
 
