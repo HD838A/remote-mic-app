@@ -12,6 +12,7 @@ struct MousePointerMotionControllerTests {
         var moves: [CGPoint] = []
         var failMove = false
         var trusted = true
+        var cursorMovedCount = 0
         var logs: [String] = []
 
         lazy var engine = MousePointerMotionEngine(dependencies: .init(
@@ -25,6 +26,7 @@ struct MousePointerMotionControllerTests {
                 return true
             },
             accessibilityTrusted: { [unowned self] in self.trusted },
+            cursorMoved: { [unowned self] in self.cursorMovedCount += 1 },
             logger: { [unowned self] in self.logs.append($0) }
         ))
     }
@@ -115,6 +117,17 @@ struct MousePointerMotionControllerTests {
         #expect(harness.logs.last?.contains("result=failed") == true)
     }
 
+    @Test func disabledClickOnOKLogsWhyItWasNotConsumed() {
+        let harness = ClickHarness()
+        harness.enabled = false
+        harness.lastMove = 99
+        harness.now = 100
+
+        #expect(!harness.controller.handle(button: .ok, phase: .press))
+        #expect(harness.logs.last?.contains("reason=disabled") == true)
+        #expect(harness.logs.last?.contains("phase=skipped") == true)
+    }
+
     @Test func speedCurveHoldsFineWindowThenAcceleratesAndCaps() {
         #expect(abs(MousePointerMotionEngine.speed(distance: 20, elapsed: 0) - 200) < 0.001)
         #expect(abs(MousePointerMotionEngine.speed(distance: 20, elapsed: 0.5) - 200) < 0.001)
@@ -138,6 +151,7 @@ struct MousePointerMotionControllerTests {
         #expect(end.moved)
         #expect(abs(end.requestedPoints - 20) < 1.5)
         #expect(abs(harness.cursor.x - 220) < 1.5)
+        #expect(harness.cursorMovedCount > 0)
     }
 
     @Test func tickIntegratesAndReleaseFlushesTail() throws {
@@ -235,6 +249,7 @@ struct MousePointerMotionControllerTests {
         _ = harness.engine.tick(now: harness.time)
         #expect(harness.cursor.x == 999)
         #expect(harness.engine.lastSuccessfulMoveAt == nil)
+        #expect(harness.cursorMovedCount == 0)
     }
 
     @Test func accessibilityDeniedRejectsStart() {

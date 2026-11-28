@@ -45,10 +45,20 @@ final class MouseClickOnOKController {
     func handle(button: RemoteButton, phase: RemoteButtonPhase) -> Bool {
         let lastMove = lastSuccessfulMoveAt()
         let timestamp = now()
+        let enabled = isEnabled()
+        if button == .ok, phase == .press, let lastMove {
+            let age = timestamp - lastMove
+            if !enabled, age >= 0, age <= MouseClickOnOKPolicy.recentMoveWindow {
+                logger(
+                    "MOUSE CLICK phase=skipped result=not_clicked reason=disabled " +
+                        "since_move_ms=\(Int(age * 1_000))"
+                )
+            }
+        }
         guard MouseClickOnOKPolicy.shouldClick(
             button: button,
             phase: phase,
-            enabled: isEnabled(),
+            enabled: enabled,
             lastSuccessfulMoveAt: lastMove,
             now: timestamp
         ) else { return false }

@@ -933,8 +933,22 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.handleVoiceInputDestinationState(state)
         }
     )
+    /// 遥控器鼠标移动时显示在光标周围的定位圈。
+    private lazy var mouseCursorIndicator = MouseCursorIndicatorController(
+        isEnabled: { [weak self] in self?.settings.mouseCursorIndicatorEnabled ?? false },
+        logger: { AppLogger.shared.write($0) }
+    )
     /// 所有输入来源共用的鼠标移动引擎：HID、Apple Remote、手机、网页、Chromecast 都从这里开始/结束。
-    private lazy var mousePointerMotion = MousePointerMotionController()
+    private lazy var mousePointerMotion = MousePointerMotionController(
+        engine: MousePointerMotionEngine(dependencies: .init(
+            cursorMoved: { [weak self] in
+                // 引擎在自己的串行队列上回调；定位圈是 AppKit 视图，必须在主线程创建和更新。
+                DispatchQueue.main.async { [weak self] in
+                    self?.mouseCursorIndicator.show()
+                }
+            }
+        ))
+    )
     /// 只有成功移动后的短暂窗口内，OK 才改为单击；编辑器打开时不抢占 OK。
     private lazy var mouseClickOnOK = MouseClickOnOKController(
         isEnabled: { [weak self] in
@@ -1850,6 +1864,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             queue: .main
         ) { [weak self] _ in
             self?.mousePointerMotion.stopAll(reason: "display_changed")
+            self?.mouseCursorIndicator.hide(reason: "display_changed")
         }
         let version = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
@@ -1866,6 +1881,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         hidMonitorRebuildPending = false
         cancelConfiguredButtonInteractions(reason: "app_stop")
         mousePointerMotion.stopAll(reason: "app_stop")
+        mouseCursorIndicator.stop()
         // 退出、断连或映射关闭都必须抬起被按住的键，绝不让它在系统里留到下次启动。
         KeyboardHoldExecution.shared.end(reason: "app_stop")
         buttonLifecycleObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -4245,6 +4261,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         AppLogger.shared.write("SIRI REMOTE ACTIVATION phase=changed enabled=\(enabled)")
+    }
+
+    /// 只切换遥控器鼠标定位圈的可见性；鼠标移动本身不受影响。
+    func setMouseCursorIndicatorEnabled(_ enabled: Bool) {
+        settings.mouseCursorIndicatorEnabled = enabled
+        mouseCursorIndicator.setEnabled(enabled)
+        AppLogger.shared.write(
+            "MOUSE CURSOR INDICATOR phase=preference result=\(enabled ? "visible" : "hidden")"
+        )
     }
 
     /// 只切换触摸反馈的可见性；指针移动、滚动、点击和悬停确认保持原逻辑。
@@ -9407,6 +9432,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         ) { success in
             if success, configured.action.isMouseMove {
                 self.mousePointerMotion.recordSuccessfulMove()
+                DispatchQueue.main.async { [weak self] in
+                    self?.mouseCursorIndicator.show()
+                }
             }
             report(
                 success

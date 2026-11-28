@@ -62,6 +62,8 @@ private struct PersonalizedConfiguration: Codable {
     let showActionSuccessFeedback: Bool?
     /// 鼠标移动后用 OK 单击。旧配置缺字段时按默认关闭处理，与 Windows 一致。
     let mouseClickOnOKEnabled: Bool?
+    /// 遥控器移动光标时显示定位圈；旧配置缺字段时保持当前值。
+    let mouseCursorIndicatorEnabled: Bool?
     let openMainWindowAtLaunch: Bool?
     let checksForPreReleaseUpdates: Bool?
     let experimentalContinuousRecordingEnabled: Bool?
@@ -339,6 +341,7 @@ final class AppSettings: ObservableObject {
         static let showActionFeedback = "showActionFeedback"
         static let showActionSuccessFeedback = "showActionSuccessFeedback"
         static let mouseClickOnOKEnabled = "mouseClickOnOKEnabled"
+        static let mouseCursorIndicatorEnabled = "mouseCursorIndicatorEnabled"
         static let openMainWindowAtLaunch = "openMainWindowAtLaunch"
         static let checksForPreReleaseUpdates = "checksForPreReleaseUpdates"
         static let experimentalContinuousRecordingEnabled = "experimentalContinuousRecordingEnabled"
@@ -769,6 +772,13 @@ final class AppSettings: ObservableObject {
     @Published var mouseClickOnOKEnabled: Bool {
         didSet {
             defaults.set(mouseClickOnOKEnabled, forKey: Keys.mouseClickOnOKEnabled)
+        }
+    }
+
+    /// 遥控器鼠标移动成功时，在光标周围显示定位圈。
+    @Published var mouseCursorIndicatorEnabled: Bool {
+        didSet {
+            defaults.set(mouseCursorIndicatorEnabled, forKey: Keys.mouseCursorIndicatorEnabled)
         }
     }
 
@@ -1233,6 +1243,9 @@ final class AppSettings: ObservableObject {
             ? true
             : defaults.bool(forKey: Keys.showActionSuccessFeedback)
         mouseClickOnOKEnabled = defaults.bool(forKey: Keys.mouseClickOnOKEnabled)
+        mouseCursorIndicatorEnabled = defaults.object(
+            forKey: Keys.mouseCursorIndicatorEnabled
+        ) == nil ? true : defaults.bool(forKey: Keys.mouseCursorIndicatorEnabled)
         openMainWindowAtLaunch = defaults.object(forKey: Keys.openMainWindowAtLaunch) == nil
             ? true
             : defaults.bool(forKey: Keys.openMainWindowAtLaunch)
@@ -3374,6 +3387,7 @@ final class AppSettings: ObservableObject {
             showActionFeedback: showActionFeedback,
             showActionSuccessFeedback: showActionSuccessFeedback,
             mouseClickOnOKEnabled: mouseClickOnOKEnabled,
+            mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             openMainWindowAtLaunch: openMainWindowAtLaunch,
             checksForPreReleaseUpdates: checksForPreReleaseUpdates,
             experimentalContinuousRecordingEnabled: experimentalContinuousRecordingEnabled,
@@ -3511,6 +3525,7 @@ final class AppSettings: ObservableObject {
             chromecastEnabled: chromecastEnabled, chromecastVoiceMode: chromecastVoiceMode,
             siriRemoteScrollArrowReversed: siriRemoteScrollArrowReversed,
             siriRemoteCursorFeedbackVisible: siriRemoteCursorFeedbackVisible,
+            mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
             localOriginalAudioRecordingEnabled: localOriginalAudioRecordingEnabled,
@@ -3615,6 +3630,7 @@ final class AppSettings: ObservableObject {
         if let value = c.showActionFeedback { showActionFeedback = value }
         if let value = c.showActionSuccessFeedback { showActionSuccessFeedback = value }
         if let value = c.mouseClickOnOKEnabled { mouseClickOnOKEnabled = value }
+        if let value = c.mouseCursorIndicatorEnabled { mouseCursorIndicatorEnabled = value }
         if let value = c.openMainWindowAtLaunch { openMainWindowAtLaunch = value }
         if let value = c.checksForPreReleaseUpdates { checksForPreReleaseUpdates = value }
         voiceKeyMode = c.voiceKeyMode ?? .function
@@ -3629,6 +3645,9 @@ final class AppSettings: ObservableObject {
             siriRemoteScrollArrowReversed = preferences.siriRemoteScrollArrowReversed
             if let visible = preferences.siriRemoteCursorFeedbackVisible {
                 siriRemoteCursorFeedbackVisible = visible
+            }
+            if let indicator = preferences.mouseCursorIndicatorEnabled {
+                mouseCursorIndicatorEnabled = indicator
             }
             siriRemoteEnabled = preferences.siriRemoteEnabled
             siriRemoteNeedsUserAction = preferences.siriRemoteNeedsUserAction
@@ -3840,6 +3859,9 @@ final class AppSettings: ObservableObject {
         }
         if let mouseClickOnOKEnabled = configuration.mouseClickOnOKEnabled {
             self.mouseClickOnOKEnabled = mouseClickOnOKEnabled
+        }
+        if let mouseCursorIndicatorEnabled = configuration.mouseCursorIndicatorEnabled {
+            self.mouseCursorIndicatorEnabled = mouseCursorIndicatorEnabled
         }
         if let openMainWindowAtLaunch = configuration.openMainWindowAtLaunch {
             self.openMainWindowAtLaunch = openMainWindowAtLaunch

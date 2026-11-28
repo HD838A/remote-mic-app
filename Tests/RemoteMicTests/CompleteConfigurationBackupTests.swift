@@ -31,6 +31,7 @@ struct CompleteConfigurationBackupTests {
         source.localOriginalAudioRecordingEnabled = true
         source.siriRemoteScrollArrowReversed = true
         source.siriRemoteCursorFeedbackVisible = false
+        source.mouseCursorIndicatorEnabled = false
         source.chromecastSystemReservedExceptions = ["left", "right"]
         let data = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
             .encoded(version: "2.0.0", build: "255")
@@ -54,6 +55,7 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.localOriginalAudioRecordingEnabled)
         #expect(destination.siriRemoteScrollArrowReversed)
         #expect(!destination.siriRemoteCursorFeedbackVisible)
+        #expect(!destination.mouseCursorIndicatorEnabled)
         #expect(destination.chromecastSystemReservedExceptions == ["left", "right"])
         destination.selectRemoteProfile(first)
         #expect(destination.buttonShortcuts[.home]?.keyCode == 8)
