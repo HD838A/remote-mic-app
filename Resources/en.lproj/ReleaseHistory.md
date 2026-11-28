@@ -26,6 +26,7 @@
 - The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
 - Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
 - Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
 - Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
 - Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
 - Fixes input focus failures in some apps, and retry after focus is lost.
