@@ -7922,7 +7922,7 @@ struct SettingsView: View {
                                     .font(.title3)
                                     .foregroundStyle(Color.accentColor)
                                     .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Text(localization.text(
                                         "settings.general.action_feedback.title"
                                     ))
@@ -7933,23 +7933,26 @@ struct SettingsView: View {
                                     .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 18) {
+                                        Toggle(isOn: actionFeedbackEnabled) {
+                                            Text(localization.text(
+                                                "settings.general.hide_all_action_feedback"
+                                            ))
+                                            .font(.system(size: 12))
+                                        }
+                                        .toggleStyle(.switch)
+                                        Toggle(isOn: actionSuccessFeedbackEnabled) {
+                                            Text(localization.text(
+                                                "settings.general.hide_action_success_feedback"
+                                            ))
+                                            .font(.system(size: 12))
+                                        }
+                                        .toggleStyle(.switch)
+                                        .disabled(!settings.showActionFeedback)
+                                    }
+                                    .padding(.top, 2)
                                 }
-                                Spacer(minLength: 12)
-                                Toggle(isOn: actionFeedbackEnabled) {
-                                    Text(localization.text(
-                                        "settings.general.hide_all_action_feedback"
-                                    ))
-                                    .font(.system(size: 12))
-                                }
-                                .toggleStyle(.switch)
-                                Toggle(isOn: actionSuccessFeedbackEnabled) {
-                                    Text(localization.text(
-                                        "settings.general.hide_action_success_feedback"
-                                    ))
-                                    .font(.system(size: 12))
-                                }
-                                .toggleStyle(.switch)
-                                .disabled(!settings.showActionFeedback)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.vertical, 8)
 
