@@ -112,6 +112,93 @@ enum ActionFeedbackScreenshotRenderer {
         }
     }
 
+
+    /// 真实 `NSPanel` 位置/层级证据入口。普通 App 正在运行时，单实例锁会阻止
+    /// 第二个 App 启动；这里在 AppDelegate 之前运行独立进程，只显示生产面板和
+    /// 一个中性背景窗，不读写用户设置或用户窗口。
+    static func presentPanelPreview(_ kind: String) throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.regular)
+        NSApp.finishLaunching()
+
+        let suiteName = "RemoteMic.ActionFeedbackPanelPreview.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw RenderingError.bitmapCreationFailed
+        }
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            _ = defaults.synchronize()
+            TemporaryUserDefaults.removeSuite(suiteName)
+        }
+        let settings = AppSettings(defaults: defaults)
+        settings.applicationLanguage = .simplifiedChinese
+        let localization = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        let strings = ActionFeedbackStrings(localization: localization)
+
+        let background = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1067, height: 760),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        background.title = "SayAll — Action Feedback Preview"
+        background.isReleasedWhenClosed = false
+        background.contentView = NSHostingView(rootView: ZStack {
+            Color(hex: 0xF2F2F4)
+            VStack(spacing: 10) {
+                Text("Action Feedback Preview")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x1D1D1F))
+                Text("SayAll")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(hex: 0x6E6E73))
+            }
+        })
+        let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        background.setFrameOrigin(NSPoint(
+            x: screenFrame.midX - background.frame.width / 2,
+            y: screenFrame.midY - background.frame.height / 2
+        ))
+        background.orderFront(nil)
+
+        let center = ActionFeedbackCenter()
+        center.configureStandardActions(openSystemSettings: {}, reselectAction: {})
+        let coordinator = ActionFeedbackWindowCoordinator(center: center)
+        coordinator.start()
+
+        let successName = "打开微信"
+        let failureName = "发送到微信"
+        let event: ActionFeedbackEvent
+        if kind == "success" {
+            event = ActionFeedbackEvent(
+                operationID: "panel-preview-success",
+                actionID: "openWeChat",
+                actionName: successName,
+                result: .success,
+                elapsedMilliseconds: 96
+            )
+        } else {
+            event = ActionFeedbackEvent(
+                operationID: "panel-preview-failure",
+                actionID: "combinationAction",
+                actionName: failureName,
+                result: .failure(.shortcutNotDelivered),
+                elapsedMilliseconds: 128,
+                stepCount: 3
+            )
+        }
+        center.record(
+            event,
+            strings: strings,
+            handlers: ActionFeedbackActionHandlers(retry: {})
+        )
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.run()
+    }
+
     private static func presentations(
         language: AppLanguage,
         strings: ActionFeedbackStrings
