@@ -406,6 +406,55 @@ struct RemoteButtonInteractionTests {
         #expect(config.unavailableReason != nil)
     }
 
+    @Test func migratedMouseRepeatSingleSurvivesDoubleClick() throws {
+        let name = "SayAll.MouseDoubleHold.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let legacy = RemoteDeviceProfile(model: .rc003, mappings: .init(
+            buttonBindings: AppSettings.defaultBindings, buttonShortcuts: [:], secondaryButtonBindings: [:]))
+        defaults.set(try JSONEncoder().encode([legacy]), forKey: "remoteDeviceProfiles")
+        defaults.set(legacy.id.uuidString, forKey: "selectedRemoteProfileID")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.interactionSettings.migratedRepeatButtons?.contains("down") == true)
+
+        settings.setBaseBinding(
+            ConfiguredButtonAction(action: .mouseMoveDown, shortcut: nil, mouseMoveDistance: 20),
+            for: .down,
+            trigger: .singleClick,
+            profileID: legacy.id
+        )
+        settings.setBaseBinding(
+            ConfiguredButtonAction(action: .returnKey, shortcut: nil),
+            for: .down,
+            trigger: .doubleClick,
+            profileID: legacy.id
+        )
+
+        // The old migration marked down as implicit repeat. A later double-click must not
+        // turn the mouse hold into a one-shot; the interaction controller already supports
+        // starting continuous motion after the double-click window.
+        #expect(settings.interactionSettings.migratedRepeatButtons?.contains("down") == true)
+        #expect(settings.interactionSnapshot(for: .down).mode == .repeatSingle)
+
+        // Keep the legacy keyboard safety behavior: a migrated repeat must still yield to a
+        // new double-click when the single action is not continuous mouse motion.
+        settings.setBaseBinding(
+            ConfiguredButtonAction(action: .arrowDown, shortcut: nil),
+            for: .up,
+            trigger: .singleClick,
+            profileID: legacy.id
+        )
+        settings.setBaseBinding(
+            ConfiguredButtonAction(action: .returnKey, shortcut: nil),
+            for: .up,
+            trigger: .doubleClick,
+            profileID: legacy.id
+        )
+        #expect(settings.interactionSettings.migratedRepeatButtons?.contains("up") == true)
+        #expect(settings.interactionSnapshot(for: .up).mode == .once)
+    }
+
     @Test func timingAndModeMigrationAreIdempotentAndInvalidOverridesStayInactive() throws {
         let name = "SayAll.InteractionMigration.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: name))
