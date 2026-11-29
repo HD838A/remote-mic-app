@@ -462,6 +462,47 @@ enum OnboardingSecureInputPolicy {
     }
 }
 
+/// 遥控器 HID 设备被其他输入工具独占时的引导页提示。
+///
+/// 只有 `kIOReturnExclusiveAccess` 才能触发：安装或运行 Karabiner-Elements 本身
+/// 不是根因，前者只决定是否补充该工具的专项操作步骤。
+enum OnboardingHIDBusyWarning: Equatable {
+    case karabiner
+    case otherInputTool
+
+    var titleKey: String { "onboarding.remote.hid_busy.title" }
+
+    var detailKey: String {
+        switch self {
+        case .karabiner:
+            return "onboarding.remote.hid_busy.karabiner_detail"
+        case .otherInputTool:
+            return "onboarding.remote.hid_busy.detail"
+        }
+    }
+}
+
+enum OnboardingHIDBusyPolicy {
+    static func warning(
+        step: OnboardingStep,
+        source: OnboardingControlSource,
+        buttonObserved: Bool,
+        hidStatusKey: String
+    ) -> OnboardingHIDBusyWarning? {
+        guard step == .remote, source == .xiaomiRemote, !buttonObserved else {
+            return nil
+        }
+        switch hidStatusKey {
+        case "button_mapping.error.exclusive_access.karabiner":
+            return .karabiner
+        case "button_mapping.error.exclusive_access":
+            return .otherInputTool
+        default:
+            return nil
+        }
+    }
+}
+
 enum OnboardingPermissionRefreshPolicy {
     /// 引导页的周期权限查询间隔（秒）。
     ///
