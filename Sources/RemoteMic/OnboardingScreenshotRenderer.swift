@@ -245,9 +245,6 @@ enum OnboardingScreenshotRenderer {
                 initialInputMethodGuideStep: requestedGuideStep,
                 initialGuideImageZoomResource: requestedGuideZoom,
                 remoteInputDiagnosticOverride: remoteInputDiagnostic,
-                siriRemoteComponentAvailableOverride: ProcessInfo.processInfo.environment[
-                    "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_INSTALLED"
-                ].map { $0 == "1" },
                 siriRemoteComponentInstalledOverride: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED"
                 ].map { $0 == "1" },

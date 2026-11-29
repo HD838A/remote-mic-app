@@ -1,5 +1,6 @@
 # Bug 记录
 
+- [PKG 未选苹果遥控器组件时 Onboarding 不显示来源](./2026-11-29-onboarding-siri-remote-hidden-without-component.html)
 - [HID-only 档案未绑定 BLE identifier，小米遥控器语音键没有音频](./2026-11-29-hid-only-profile-unlinked-to-ble.md)
 - [重复档案合并丢失迁移的按住模式](./2026-11-29-profile-merge-drops-migrated-hold-mode.md)
 - [Apple Silicon 方向键原生事件泄漏到前台 App](./2026-11-28-apple-silicon-directional-native-arrow-leak.md)
