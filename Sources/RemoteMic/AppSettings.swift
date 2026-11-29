@@ -2399,27 +2399,38 @@ final class AppSettings: ObservableObject {
         return merged
     }
 
+    /// 主档已有的模式和时间优先；缺失项从旧档补齐。迁移生成的 `repeatSingle`
+    /// 也是用户行为配置，不能因为 `hasCustomInteractionSettings` 为 false 就丢弃。
     private static func mergingInteractionSettings(
         kept: RemoteButtonInteractionSettings?,
         discarded: RemoteButtonInteractionSettings?
     ) -> RemoteButtonInteractionSettings? {
-        guard let discarded, hasCustomInteractionSettings(discarded) else { return kept }
+        guard let discarded else { return kept }
         var merged = kept ?? RemoteButtonInteractionSettings()
-        guard !hasCustomInteractionSettings(merged) else { return merged }
         let defaultTiming = RemoteButtonGestureTiming()
-        if discarded.doubleClickMilliseconds != defaultTiming.doubleClickMilliseconds {
+        if merged.doubleClickMilliseconds == defaultTiming.doubleClickMilliseconds,
+           discarded.doubleClickMilliseconds != defaultTiming.doubleClickMilliseconds {
             merged.doubleClickMilliseconds = discarded.doubleClickMilliseconds
         }
-        if discarded.longPressMilliseconds != defaultTiming.longPressMilliseconds {
+        if merged.longPressMilliseconds == defaultTiming.longPressMilliseconds,
+           discarded.longPressMilliseconds != defaultTiming.longPressMilliseconds {
             merged.longPressMilliseconds = discarded.longPressMilliseconds
         }
-        let migrated = discarded.migratedRepeatButtons
-        for (button, mode) in discarded.modes
-        where mode != RemoteButtonHoldMode.repeatSingle.rawValue
-            || migrated?.contains(button) != true {
+        let discardedMigrated = Set(discarded.migratedRepeatButtons ?? [])
+        for (button, mode) in discarded.modes where merged.modes[button] == nil {
             merged.modes[button] = mode
-            merged.migratedRepeatButtons?.removeAll { $0 == button }
+            if discardedMigrated.contains(button),
+               mode == RemoteButtonHoldMode.repeatSingle.rawValue {
+                var migrated = merged.migratedRepeatButtons ?? []
+                if !migrated.contains(button) {
+                    migrated.append(button)
+                }
+                merged.migratedRepeatButtons = migrated
+            } else {
+                merged.migratedRepeatButtons?.removeAll { $0 == button }
+            }
         }
+        if kept == nil, merged == RemoteButtonInteractionSettings() { return nil }
         return merged
     }
 
@@ -4762,15 +4773,17 @@ final class AppSettings: ObservableObject {
     }
 
     /// Complementary recovery merge for interaction settings. Existing explicit values win,
-    /// but custom timing and custom hold modes from different snapshots are both retained.
+    /// but missing modes and custom timing from another snapshot are retained. A migration-only
+    /// snapshot still carries real hold behavior and must not be dropped.
     private static func mergingRecoveredInteractionSettings(
         kept: RemoteButtonInteractionSettings?,
         discarded: RemoteButtonInteractionSettings?
     ) -> RemoteButtonInteractionSettings? {
-        guard let discarded, hasCustomInteractionSettings(discarded) else { return kept }
+        guard let discarded else { return kept }
         let recovered = sanitizingRecoveredInteractionSettings(discarded)
-        guard var merged = kept else { return recovered }
-        guard hasCustomInteractionSettings(merged) else { return recovered }
+        guard var merged = kept else {
+            return recovered == RemoteButtonInteractionSettings() ? nil : recovered
+        }
         let defaultTiming = RemoteButtonGestureTiming()
         if merged.doubleClickMilliseconds == defaultTiming.doubleClickMilliseconds,
            recovered.doubleClickMilliseconds != defaultTiming.doubleClickMilliseconds {
