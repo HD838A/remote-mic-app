@@ -83,6 +83,7 @@ verify_app() {
   local bundle_commit embedded_proof_key
   [[ -f "$app/Contents/Info.plist" ]] || fail "${app:t} has no Info.plist"
   bundle_commit="$(/usr/bin/plutil -extract SayAllSourceCommit raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+  [[ "$bundle_commit" == *"Could not extract value"* ]] && bundle_commit=""
   [[ -n "$bundle_commit" ]] || \
     fail "${app:t} has no SayAllSourceCommit; rebuild it with scripts/build-app.sh (packages built before this field existed cannot be published)"
   [[ "$bundle_commit" == "$expected_commit" ]] || \
