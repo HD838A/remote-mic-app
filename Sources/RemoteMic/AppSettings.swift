@@ -4216,11 +4216,15 @@ final class AppSettings: ObservableObject {
         snapshot.allowsKeyHold = button.allowsKeyHold
         snapshot.holdableSingle = snapshot.single
         snapshot.holdableLong = snapshot.long
+        // 旧迁移把隐式重复当作一次性配置；如果之后增加了双击，键盘动作要退回单击。
+        // 鼠标移动不同：交互控制器会在双击窗口结束后启动连续移动，不能把用户可见的
+        // 「按住时重复单击动作」静默降级成只移动一次。
+        let doubleClickRequiresOneShot = snapshot.recognizesDouble && !snapshot.single.isMouseMove
         if snapshot.mode == .repeatSingle,
            interactionModeOverride?(profileID ?? selectedRemoteProfileID, button) == nil,
            timing.migratedRepeatButtons?.contains(button.rawValue) == true,
-           snapshot.hasOpaqueBinding || snapshot.recognizesDouble || snapshot.recognizesLong ||
-            !snapshot.single.allowsHoldRepeat {
+           snapshot.hasOpaqueBinding || doubleClickRequiresOneShot ||
+            snapshot.recognizesLong || !snapshot.single.allowsHoldRepeat {
             snapshot.mode = .once
         }
         // A hold choice that the current actions cannot run is dropped, not turned into a
