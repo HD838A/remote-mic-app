@@ -1029,6 +1029,9 @@
 "onboarding.remote.button_detail" = "Press any button except the voice button";
 "onboarding.remote.voice_button_mistake.title" = "That was the voice button";
 "onboarding.remote.voice_button_mistake.detail" = "This step checks button controls. Press the center OK button or an arrow button instead";
+"onboarding.remote.hid_busy.title" = "The remote is in use by another input tool";
+"onboarding.remote.hid_busy.karabiner_detail" = "Open Karabiner-Elements → Devices, turn off “Modify events” for this remote or set it to “Ignore”, then select Retry Button Detection";
+"onboarding.remote.hid_busy.detail" = "Quit or pause keyboard, mouse, or device remapping tools, then select Retry Button Detection";
 "onboarding.remote.reconnect" = "Search Again";
 "onboarding.remote.retry_input" = "Retry Button Detection";
 "onboarding.remote.open_bluetooth" = "Open Bluetooth Connection";

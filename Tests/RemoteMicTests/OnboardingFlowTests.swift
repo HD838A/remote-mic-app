@@ -923,6 +923,65 @@ struct OnboardingFlowTests {
         ))
     }
 
+    @Test func hidBusyWarningOnlyShowsForExclusiveAccessWhileWaitingForXiaomiButtons() {
+        func warning(
+            step: OnboardingStep = .remote,
+            source: OnboardingControlSource = .xiaomiRemote,
+            buttonObserved: Bool = false,
+            statusKey: String
+        ) -> OnboardingHIDBusyWarning? {
+            OnboardingHIDBusyPolicy.warning(
+                step: step,
+                source: source,
+                buttonObserved: buttonObserved,
+                hidStatusKey: statusKey
+            )
+        }
+
+        #expect(warning(
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == .karabiner)
+        #expect(warning(
+            statusKey: "button_mapping.error.exclusive_access"
+        ) == .otherInputTool)
+        #expect(OnboardingHIDBusyWarning.karabiner.titleKey
+            == "onboarding.remote.hid_busy.title")
+        #expect(OnboardingHIDBusyWarning.karabiner.detailKey
+            == "onboarding.remote.hid_busy.karabiner_detail")
+        #expect(OnboardingHIDBusyWarning.otherInputTool.detailKey
+            == "onboarding.remote.hid_busy.detail")
+
+        // 只有真的打开失败才提示；等待设备、已连接和权限类状态都不能归因为占用。
+        #expect(warning(statusKey: "button_mapping.status.waiting_for_device") == nil)
+        #expect(warning(statusKey: "button_mapping.status.connected") == nil)
+        #expect(warning(statusKey: "button_mapping.permission.input_monitoring_required") == nil)
+        #expect(warning(statusKey: "") == nil)
+
+        // 普通按键已经收到、或不在遥控器页时，这条提示没有意义。
+        #expect(warning(
+            buttonObserved: true,
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == nil)
+        #expect(warning(
+            step: .controls,
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == nil)
+
+        // Siri Remote、Chromecast 和手机路径不经过小米 HID 监视器。
+        for source in [
+            OnboardingControlSource.siriRemote,
+            .chromecastRemote,
+            .appleCompanion,
+            .webRemote,
+            .unselected,
+        ] {
+            #expect(warning(
+                source: source,
+                statusKey: "button_mapping.error.exclusive_access.karabiner"
+            ) == nil)
+        }
+    }
+
     @Test func everyControlMethodRequiresAllThreePermissions() {
         var capabilities = OnboardingCapabilities(
             bluetoothGranted: true,
@@ -3110,6 +3169,7 @@ struct OnboardingFlowTests {
         let remoteSource = viewSource[remoteStart.lowerBound..<remoteEnd.lowerBound]
         #expect(!remoteSource.contains("model.hidStatus.text(using: localization)"))
         #expect(!remoteSource.contains("onboarding.remote.listener_status"))
+        #expect(remoteSource.contains("OnboardingHIDBusyPolicy.warning("))
         #expect(remoteSource.contains("physicalRemotePairingGuide.title"))
         #expect(remoteSource.contains("ForEach(Array(physicalRemotePairingGuide.steps.enumerated())"))
         #expect(!remoteSource.contains("ViewThatFits(in: .horizontal)"))
@@ -3121,6 +3181,8 @@ struct OnboardingFlowTests {
         let recoverySource = viewSource[recoveryStart.lowerBound..<recoveryEnd.lowerBound]
         #expect(recoverySource.contains("case .remoteButtonNotReady, .controlsNotConfirmed:"))
         #expect(recoverySource.contains("model.applyHIDSettings()"))
+        #expect(viewSource.contains("Text(recoveryTitleText(for: failure))"))
+        #expect(viewSource.contains("if failure == .remoteButtonNotReady, let hidBusyWarning"))
     }
 
     @Test func remoteStepCorrectsVoiceButtonMistakesWithoutWeakeningTheControlGate() throws {

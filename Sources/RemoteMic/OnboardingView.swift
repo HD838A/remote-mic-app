@@ -104,6 +104,10 @@ struct OnboardingView: View {
     private let systemFunctionKeyAvailableOverride: Bool?
     private let voiceToolAvailabilityOverride: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]?
     private let remoteInputDiagnosticOverride: FirstUseRemoteInputDiagnostic?
+    /// 离屏渲染等没有真实 HID 的宿主用它注入独占状态；生产路径保持 `nil`。
+    private let hidStatusOverride: LocalizedMessage?
+    /// 截图夹具用它呈现「设备已连接但 HID 被独占」的真实状态；生产路径保持 `nil`。
+    private let remoteConnectedOverride: Bool?
     private let interactionProbe: OnboardingInteractionProbe?
     private let siriRemoteComponentAvailableOverride: Bool?
     private let siriRemoteComponentInstalledOverride: Bool?
@@ -182,6 +186,8 @@ struct OnboardingView: View {
         initialInputMethodGuideStep: Int? = nil,
         initialGuideImageZoomResource: String? = nil,
         remoteInputDiagnosticOverride: FirstUseRemoteInputDiagnostic? = nil,
+        hidStatusOverride: LocalizedMessage? = nil,
+        remoteConnectedOverride: Bool? = nil,
         interactionProbe: OnboardingInteractionProbe? = nil,
         siriRemoteComponentAvailableOverride: Bool? = nil,
         siriRemoteComponentInstalledOverride: Bool? = nil,
@@ -196,6 +202,8 @@ struct OnboardingView: View {
         self.systemFunctionKeyAvailableOverride = systemFunctionKeyAvailableOverride
         self.voiceToolAvailabilityOverride = voiceToolAvailabilityOverride
         self.remoteInputDiagnosticOverride = remoteInputDiagnosticOverride
+        self.hidStatusOverride = hidStatusOverride
+        self.remoteConnectedOverride = remoteConnectedOverride
         self.interactionProbe = interactionProbe
         self.permissionRefreshInForegroundOverride = permissionRefreshInForegroundOverride
         self.siriRemoteComponentAvailableOverride = siriRemoteComponentAvailableOverride
@@ -1949,6 +1957,19 @@ struct OnboardingView: View {
         return localization.text(instructionKey)
     }
 
+    private var effectiveHIDStatus: LocalizedMessage {
+        hidStatusOverride ?? model.hidStatus
+    }
+
+    private var hidBusyWarning: OnboardingHIDBusyWarning? {
+        OnboardingHIDBusyPolicy.warning(
+            step: settings.onboardingStep,
+            source: settings.onboardingControlSource,
+            buttonObserved: !observedRemoteButtons.isEmpty,
+            hidStatusKey: effectiveHIDStatus.key
+        )
+    }
+
     private var shouldShowSecureInputWarning: Bool {
         OnboardingSecureInputPolicy.shouldShowWarning(
             step: settings.onboardingStep,
@@ -2746,13 +2767,15 @@ struct OnboardingView: View {
     private func recoveryCard(for failure: FirstUseFailureReason) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "wrench.and.screwdriver.fill")
+                Image(systemName: failure == .remoteButtonNotReady && hidBusyWarning != nil
+                    ? "exclamationmark.triangle.fill"
+                    : "wrench.and.screwdriver.fill")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Color.orange)
                     .frame(width: 34, height: 34)
                     .background(Color.orange.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("onboarding.recovery.\(failure.rawValue).title"))
+                    Text(recoveryTitleText(for: failure))
                         .font(.system(size: 14, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(recoveryDetailText(for: failure))
@@ -2813,8 +2836,20 @@ struct OnboardingView: View {
         return Self.remoteNotFoundRecoveryDetailKey(for: settings.onboardingControlSource)
     }
 
+    private func recoveryTitleText(for failure: FirstUseFailureReason) -> String {
+        if failure == .remoteButtonNotReady, let hidBusyWarning {
+            return localization.text(hidBusyWarning.titleKey)
+        }
+        return localization.text("onboarding.recovery.\(failure.rawValue).title")
+    }
+
     private func recoveryDetailText(for failure: FirstUseFailureReason) -> String {
         switch failure {
+        case .remoteButtonNotReady:
+            if let hidBusyWarning {
+                return localization.text(hidBusyWarning.detailKey)
+            }
+            return localization.text(recoveryDetailKey(for: failure))
         case .voiceSessionNotStarted:
             return LocalizedMessage(
                 "onboarding.recovery.voice.session_not_started.detail",
@@ -3712,10 +3747,11 @@ struct OnboardingView: View {
         if settings.onboardingControlMethod == .physicalRemote {
             return OnboardingFlowPolicy.isPhysicalRemoteRecognized(
                 at: settings.onboardingStep,
-                voiceConnectionReady: model.isOnboardingControlSourceConnected(
-                    settings.onboardingControlSource,
-                    xiaomiModel: settings.onboardingXiaomiRemoteModel
-                ),
+                voiceConnectionReady: remoteConnectedOverride
+                    ?? model.isOnboardingControlSourceConnected(
+                        settings.onboardingControlSource,
+                        xiaomiModel: settings.onboardingXiaomiRemoteModel
+                    ),
                 validatedHIDButtonObserved: !observedRemoteButtons.isEmpty
             )
         }

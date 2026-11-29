@@ -112,6 +112,7 @@
 - 控制来源页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 选择预置型号；新增 `REMOTE_MIC_ONBOARDING_SCREENSHOT_XIAOMI_MODEL=none` 可生成未选择型号的状态。
 - 工具页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=doubao|weixin`，`REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=1|3` 分别查看第 2 步和第 4 步。
 - 语言和外观：`REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark`。
+- HID 独占提示：`REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY=karabiner|other` 注入已连接的遥控器和对应占用文案，只影响截图进程。
 - 检查 PNG 格式、尺寸和 SHA-256；截图字节保存在仓库外持久目录，仓库只保留索引。
 
 ### 失败判定
@@ -1087,7 +1088,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 1. 在没有第三方 HID 工具接管遥控器的环境中完成用例 4B-1，确认普通按键可被发现。
 2. 安装并运行 Karabiner-Elements，在“设备”中找到“小米蓝牙语音遥控器”，开启该设备的 “Modify events”。重新进入 Onboarding 遥控器页并点击重新检测。
-3. 确认页面显示“遥控器被其他输入工具占用”，而不是泛化的权限失败；日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
+3. 确认恢复卡标题显示“遥控器被其他输入工具占用”，详情给出该工具的处理步骤，按钮仍为“重新检测按键”；不得只显示“还没有收到控制按键”或泛化的权限失败。日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
 4. 关闭 Karabiner-Elements 中该设备的 “Modify events”，或将该设备设为 “Ignore”，回到 SayAll 后点击重新检测。
 5. 确认无需重启 App 即可出现 `HID DEVICE probing`、`HID CONNECTED` 和真实 `HID REPORT`，普通按键可以继续 Onboarding。
 6. 在 Karabiner-Elements 已安装但没有管理该遥控器的环境中重复，确认不会因为“已安装”本身阻止正常连接。
