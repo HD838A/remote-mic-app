@@ -11,6 +11,8 @@ REQUESTED_VERSION="${1:-}"
 REQUESTED_BUILD="${2:-}"
 ZH_NOTES="${3:-}"
 EN_NOTES="${4:-}"
+BUNDLE="${PREVIEW_RELEASE_BUNDLE:-0}"
+EXTRA_PATHS="${PREVIEW_RELEASE_EXTRA_PATHS:-}"
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   print -u2 "Preview metadata preparation is restricted to HD838A/remote-mic-app"
@@ -52,10 +54,12 @@ for notes_file in "$ZH_NOTES" "$EN_NOTES"; do
 done
 
 cd "$ROOT"
-[[ -z "$(git status --porcelain)" ]] || {
-  print -u2 "preview metadata preparation requires a clean worktree"
-  exit 1
-}
+if [[ "$BUNDLE" != "1" ]]; then
+  [[ -z "$(git status --porcelain)" ]] || {
+    print -u2 "preview metadata preparation requires a clean worktree"
+    exit 1
+  }
+fi
 branch="$(git symbolic-ref --quiet --short HEAD)" || {
   print -u2 "preview metadata preparation requires a named branch"
   exit 1
@@ -230,6 +234,10 @@ prepend_history Resources/zh-Hans.lproj/ReleaseHistory.md "$ZH_NOTES" "${version
 prepend_history Resources/en.lproj/ReleaseHistory.md "$EN_NOTES" "${version} (Pre-release)"
 
 expected_paths=$'Resources/Info.plist\nResources/en.lproj/ReleaseHistory.md\nResources/zh-Hans.lproj/ReleaseHistory.md'
+if [[ "$BUNDLE" == "1" && -n "$EXTRA_PATHS" ]]; then
+  expected_paths="${expected_paths}
+${EXTRA_PATHS}"
+fi
 changed_paths="$(git diff --name-only | LC_ALL=C /usr/bin/sort)"
 [[ "$changed_paths" == "$(print -r -- "$expected_paths" | LC_ALL=C /usr/bin/sort)" ]] || {
   print -u2 "preview metadata preparation changed an unexpected file"
@@ -244,6 +252,7 @@ if rg -i -q \
 fi
 
 print "PREVIEW METADATA READY"
+print "PREVIEW_RELEASE_BUNDLE: $BUNDLE"
 print "SELECTED_VERSION: $version"
 print "SELECTED_BUILD: $build"
 print "BASE_MAIN_COMMIT: $base_commit"

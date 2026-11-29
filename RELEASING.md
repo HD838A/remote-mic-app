@@ -15,7 +15,7 @@
 - “发布正式版”不是独立构建命令。没有指定现有 Pre-release 时，只能准备 Preview 或报告缺少授权。
 - stable latest 不写死版本号。Preview 开始前、公开后和失败恢复前后都必须动态读取 `releases/latest`，确认其为正式稳定版且前后一致；流程不得修改 stable feed。
 
-普通发布只保留一个版本元数据 PR、一次受保护 staging、一次真实 Sparkle UI 验收和一个无 Apple 凭据 publication workflow，不再同步第二条发布主线。Hotfix 只增加一个从当前稳定 Tag 派生的 `hotfix/vX.Y.Z` 和发布后同步回 `main` 的 PR。没有 release/pre-* 候选分支、qualification、Release Guard、编号 rerun、watchdog 或 SLO ledger 状态机。
+普通发布只保留一个发布 PR、一次受保护 staging、一次真实 Sparkle UI 验收和一个无 Apple 凭据 publication workflow，不再同步第二条发布主线。需要更新私有平台 pin 或安装器隐私政策时，使用 release bundle PR 把它们与版本元数据一起合入；只有版本号和 ReleaseHistory 变化时继续使用元数据快速通道。Hotfix 只增加一个从当前稳定 Tag 派生的 `hotfix/vX.Y.Z` 和发布后同步回 `main` 的 PR。没有 release/pre-* 候选分支、qualification、Release Guard、编号 rerun、watchdog 或 SLO ledger 状态机。
 
 ## 发布前准备
 
@@ -23,7 +23,7 @@
 2. fetch `origin main --tags`，确认发布控制 worktree 干净、HEAD 与 `origin/main` 精确一致。普通源码必须是同一 `main` SHA；Hotfix 源码必须是 `origin/hotfix/vX.Y.Z` 的精确 HEAD，并由脚本验证当前稳定 Tag、版本和线性历史。
 3. 检查产品 Commit 已经通过普通 PR 合入 main。若用户指定 Commit 尚未合入，先在独立集成分支重放指定改动，逐个解决机械冲突，完成普通 PR、双架构 CI 后再继续；冲突涉及产品取舍时报告并暂停该取舍，不接触 Apple 凭据。
 4. 检查 `config/release-dependencies.json` 与受保护 workflow 使用相同的私有依赖版本标签，同时确认公开 `Package.swift`、`Package.resolved` 不解析私有仓库；运行 `scripts/verify-release-dependency-pins.sh`。
-5. 运行 `scripts/verify-release-ready-main-ci.sh`，确认 Apple Silicon 与 Intel Ventura 的源码分支 push CI 都完成无私有权限也可执行的 Swift tests、项目 self-test 和 Release build。官方发布还须在私有仓库或维护者本机完成同一宿主 Commit 与固定私有 Tag 的集成测试和双架构 Release build。公开 CI 使用公开依赖执行。私有源码验证日志保留在私有环境。脚本名为历史兼容名称，发布控制面 fixture 只能证明其覆盖的流程。
+5. 运行 `scripts/verify-release-ready-main-ci.sh`，确认 Apple Silicon 与 Intel Ventura 的源码分支 CI 都完成无私有权限也可执行的 Swift tests、项目 self-test 和 Release build。main merge commit 可以复用同一仓库 PR head 的成功全量证明，但必须满足：PR 已合入、merge commit 的 tree 与 PR head tree 完全相同、PR head 有成功的 full-product CI，且 PR 没有修改 CI/证明控制文件。条件不满足时自动回退到 main 全量 CI，不能跳过验证。官方发布还须在私有仓库或维护者本机完成同一宿主 Commit 与固定私有 Tag 的集成测试和双架构 Release build。公开 CI 使用公开依赖执行。私有源码验证日志保留在私有环境。
 6. 按 [`Testing/MacReleaseRegression.md`](Testing/MacReleaseRegression.md) 执行本次重大发布的回归用例。自动化以该精确 SHA 的成功 macOS CI 和受保护 staging 为准；人工硬件、第三方工具、真实会员和真实窗口项必须逐项记录，未执行项不得写成通过。
 
 Mac Remote 与其他 macOS 私有组件使用同一个私有 Swift Package。CI 和发布通过私有平台的统一 SemVer 标签解析包；不再把平台子目录伪装成独立远程 Package。无私有依赖的公开构建继续使用现有兼容层。私有平台版本必须从 `main` 发布。`2.3.0` 起以标准 `X.Y.Z` Tag、main 祖先关系和根 `Package.swift` 校验来源；私有仓库已停用根 `VERSION`。更早的不可变 Tag 保留历史 `VERSION` 一致性校验。回退发布流程时须同时回退清单、workflow 和验证脚本；旧版本通过对应的不可变标签回退。
@@ -108,14 +108,23 @@ scripts/verify-release-baseline.sh --require <本次要发布的合并提交>
 版本元数据必须通过普通 PR 合入 main：
 
 1. 从最新 origin/main 创建普通开发分支和隔离 worktree。
-2. 准备中英文 ReleaseHistory、Info.plist 的 CFBundleShortVersionString 和 CFBundleVersion：
+2. 纯版本号和 ReleaseHistory 变化使用：
 
    scripts/prepare-preview-release.sh <requested-version> <build> <zh-notes> <en-notes>
 
-3. 脚本只修改这三个文件，并检查 Release Notes 不含内部入口、邀请码、凭据或实现细节。Build 参数是最低请求值：脚本取私有 Draft 远端 `v*-local.<build>` 标签最大值与 main 当前 `CFBundleVersion` 的较大值加 10，再与请求值取较大者；私有 Draft 标签查询失败时停止。若 Tag、Release 或公开分发资产已经占用请求版本，只递增最后一位并选更高 Build；公开资产占用检查覆盖 10 个 CDN 固定路径，只有 HTTP 404 才算可用，2xx/3xx 视为占用，认证、权限、5xx、超时或其他未知响应 fail closed。单纯的 CI、Runner、GitHub、Apple 或网络故障不占用版本，不得升版本。
+   同一发布还需要更新私有平台 pin 或安装器隐私政策时，使用 release bundle：
+
+   scripts/prepare-preview-release-bundle.sh <requested-version> <build> <zh-notes> <en-notes> [--private-platform-version X.Y.Z] [--policy-json PATH]
+
+   bundle 脚本先同步线上 `policy.json`（或指定的本地 policy JSON），再更新 pin 和版本元数据。它只允许 `config/release-dependencies.json`、两份安装器 License 和 `privacy-policy.lock.json` 作为额外文件；一条发布 PR 只产生一次全量 CI。只有纯版本号/ReleaseHistory 的发布继续走 metadata-only 快速通道。
+3. 脚本检查 Release Notes 不含内部入口、邀请码、凭据或实现细节。Build 参数是最低请求值：脚本取私有 Draft 远端 `v*-local.<build>` 标签最大值与 main 当前 `CFBundleVersion` 的较大值加 10，再与请求值取较大者；私有 Draft 标签查询失败时停止。若 Tag、Release 或公开分发资产已经占用请求版本，只递增最后一位并选更高 Build；公开资产占用检查覆盖 10 个 CDN 固定路径，只有 HTTP 404 才算可用，2xx/3xx 视为占用，认证、权限、5xx、超时或其他未知响应 fail closed。单纯的 CI、Runner、GitHub、Apple 或网络故障不占用版本，不得升版本。
 4. 运行 git diff --check、Swift/脚本测试和必要的 UI/功能测试，创建普通 PR 合入 main。合入后重新 fetch，记录用于 staging 的精确 `origin/main` SHA；不再同步到其他发布分支。
 
-仅修改 `Resources/Info.plist` 的 `CFBundleShortVersionString`/`CFBundleVersion` 和两份 ReleaseHistory 的元数据 PR 走 `release_metadata_only` 快速通道：CI 只运行元数据校验，不执行 Swift 测试和双架构构建；main 就绪检查继承最近一次 first-parent 全量产品证明，并要求产品证明到该 SHA 的差异仍为 release-metadata-only。任何其他 Info.plist 键、Sources、Tests、Package、config、scripts、workflow 或依赖改动自动回到完整产品验证。staging 仍从该精确 `main` SHA 真实构建双架构并签名、公证，快速通道不生成发布字节。
+仅修改 `Resources/Info.plist` 的 `CFBundleShortVersionString`/`CFBundleVersion` 和两份 ReleaseHistory 的元数据 PR 走 `release_metadata_only` 快速通道：CI 只运行元数据校验，不执行 Swift 测试和双架构构建；main 就绪检查继承最近一次 first-parent 全量产品证明，并要求产品证明到该 SHA 的差异仍为 release-metadata-only。任何其他 Info.plist 键、Sources、Tests、Package、config、scripts、workflow 或依赖改动自动回到完整产品验证。
+
+有产品变化时，release bundle PR 的 full-product CI 可以作为 main merge commit 的证明复用条件仅限：PR 已合入、merge commit tree 与 PR head tree 完全相同、PR head 的 full-product CI 成功，且 merge commit 是当前 main。满足时 main 只做轻量证明接收，不重复跑全量；merge tree 不同或 main 已前进时自动回退全量。该复用只减少重复构建，不跳过 staging、签名、公证或真实 UI。
+
+staging 仍从该精确 `main` SHA 真实构建双架构并签名、公证，快速通道不生成发布字节。
 
 ReleaseHistory 的版本标题由 `scripts/sync-release-history-labels.mjs` 按 GitHub Release 状态统一标记：正式版使用“正式版 / Stable”，公开候选使用“预发布 / Pre-release”。同步工作流会在 Release 状态变化时运行，并每三天兜底检查一次，也可以手动触发；官网只同步这两份已标记的主仓库文件，不在官网单独判断版本渠道。
 
