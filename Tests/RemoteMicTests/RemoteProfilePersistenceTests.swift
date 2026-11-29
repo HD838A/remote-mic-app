@@ -392,6 +392,125 @@ struct RemoteProfilePersistenceTests {
         ) == selectedID.uuidString)
     }
 
+    @Test func duplicateHIDMergeKeepsMissingMigratedHoldMode() throws {
+        let scope = try Self.scopedSettings("missing-migrated-hold")
+        defer { scope.tearDown() }
+        let keptID = UUID()
+        let discardedID = UUID()
+        let fingerprint = "same-remote-hold-mode"
+        var bindings = AppSettings.defaultBindings
+        bindings[.down] = .mouseMoveDown
+        let secondary: [RemoteMic.RemoteButton: [ButtonTrigger: ConfiguredButtonAction]] = [
+            .down: [
+                .doubleClick: ConfiguredButtonAction(
+                    action: .openCustomApplication,
+                    shortcut: nil,
+                    applicationProfileID: UUID()
+                ),
+            ],
+        ]
+        let mappings = RemoteDeviceMappings(
+            buttonBindings: bindings,
+            buttonShortcuts: [:],
+            buttonMouseMoveDistances: [.down: 20],
+            secondaryButtonBindings: secondary
+        )
+        let kept = RemoteDeviceProfile(
+            id: keptID,
+            model: .rc003,
+            hidFingerprint: fingerprint,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: mappings.parsedButtonBindings,
+                buttonShortcuts: [:],
+                buttonMouseMoveDistances: mappings.parsedButtonMouseMoveDistances,
+                secondaryButtonBindings: mappings.parsedSecondaryButtonBindings,
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: ["up": RemoteButtonHoldMode.repeatSingle.rawValue],
+                    migratedRepeatButtons: ["up"]
+                )
+            )
+        )
+        let discarded = RemoteDeviceProfile(
+            id: discardedID,
+            model: .rc003,
+            hidFingerprint: fingerprint,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: mappings.parsedButtonBindings,
+                buttonShortcuts: [:],
+                buttonMouseMoveDistances: mappings.parsedButtonMouseMoveDistances,
+                secondaryButtonBindings: mappings.parsedSecondaryButtonBindings,
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: [
+                        "up": RemoteButtonHoldMode.repeatSingle.rawValue,
+                        "down": RemoteButtonHoldMode.repeatSingle.rawValue,
+                    ],
+                    migratedRepeatButtons: ["up", "down"]
+                )
+            )
+        )
+        scope.defaults.set(
+            try JSONEncoder().encode([kept, discarded]),
+            forKey: "remoteDeviceProfiles"
+        )
+        scope.defaults.set(keptID.uuidString, forKey: "selectedRemoteProfileID")
+
+        let settings = AppSettings(defaults: scope.defaults)
+
+        #expect(settings.remoteDeviceProfiles.count == 1)
+        #expect(settings.selectedRemoteProfileID == keptID)
+        #expect(settings.interactionSnapshot(for: .down).mode == .repeatSingle)
+        #expect(settings.interactionSettings.migratedRepeatButtons?.contains("down") == true)
+    }
+
+    @Test func duplicateHIDMergeDoesNotRestoreExplicitlyClearedHoldMode() throws {
+        let scope = try Self.scopedSettings("explicitly-cleared-hold")
+        defer { scope.tearDown() }
+        let keptID = UUID()
+        let discardedID = UUID()
+        let fingerprint = "same-remote-cleared-hold"
+        let kept = RemoteDeviceProfile(
+            id: keptID,
+            model: .rc003,
+            hidFingerprint: fingerprint,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:],
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: [
+                        "up": RemoteButtonHoldMode.repeatSingle.rawValue,
+                        "down": RemoteButtonHoldMode.once.rawValue,
+                    ]
+                )
+            )
+        )
+        let discarded = RemoteDeviceProfile(
+            id: discardedID,
+            model: .rc003,
+            hidFingerprint: fingerprint,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:],
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: ["down": RemoteButtonHoldMode.repeatSingle.rawValue],
+                    migratedRepeatButtons: ["down"]
+                )
+            )
+        )
+        scope.defaults.set(
+            try JSONEncoder().encode([kept, discarded]),
+            forKey: "remoteDeviceProfiles"
+        )
+        scope.defaults.set(keptID.uuidString, forKey: "selectedRemoteProfileID")
+
+        let settings = AppSettings(defaults: scope.defaults)
+
+        #expect(settings.remoteDeviceProfiles.count == 1)
+        #expect(settings.interactionSnapshot(for: .down).mode == .once)
+        #expect(settings.interactionSettings.migratedRepeatButtons?.contains("down") != true)
+    }
+
     /// 现场数据的形状：同一台 Apple Remote 留下了两条档案，两条都把序列号存成了设备名
     /// （`C08JV3H32330`），但 `hidFingerprint` 不同——指纹会随接口、重新配对或指纹算法
     /// 版本变化，所以按指纹去重永远认不出这是同一台设备，卡片上就是两张一模一样的卡片。
