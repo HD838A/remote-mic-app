@@ -5285,12 +5285,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func connectBluetoothIdentifier(_ identifier: UUID, manual: Bool) {
+        let reconciledProfileID = reconcileStaleRemoteIdentity(for: identifier)
         if let bridge = bluetoothBridges[identifier] {
+            if reconciledProfileID != nil {
+                // 已就绪的 bridge 不会再走一次 Ready 注册；补一次档案绑定和卡片刷新，
+                // 否则刚绑定 HID-only 档案时卡片和型号仍会停在旧状态。
+                _ = registerBluetoothBridgeIfNeeded(bridge)
+                refreshBluetoothPresentation()
+            }
             if manual { bridge.reconnectNow(manual: true) }
             else { bridge.start() }
             return
         }
-        reconcileStaleRemoteIdentity(for: identifier)
         let budget = remoteRecoveryBudgets[identifier] ?? RemoteConnectionRecovery()
         remoteRecoveryBudgets[identifier] = budget
         let bridge = XiaomiBluetoothBridge(delegate: self, targetIdentifier: identifier, recovery: budget)
@@ -5300,15 +5306,35 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     /// 发现回调带来新的 BLE identifier 时，先用 HID 指纹确认它是不是已有档案的同一只
-    /// 物理遥控器。只有唯一命中且 identifier 未被其他档案占用时才替换；新设备、重复指纹
-    /// 或语音进行中都保持原状。
+    /// 物理遥控器。HID-only 档案还没有 BLE 字段时直接绑定；已有旧 identifier 时替换。
+    /// 新设备、重复指纹或语音进行中都保持原状。
+    ///
+    /// `allowLink=false` 只用于准入前探测：那时还不能证明候选属于小米语音设备，只能
+    /// 修复已有旧 identifier，不能把未知 HID 档案绑定给一个随后会被拒绝的外来设备。
     @discardableResult
-    private func reconcileStaleRemoteIdentity(for identifier: UUID) -> UUID? {
+    private func reconcileStaleRemoteIdentity(for identifier: UUID, allowLink: Bool = true) -> UUID? {
         guard !bluetoothVoiceActive, pendingBluetoothVoiceStartIdentifier == nil else { return nil }
         guard settings.profileID(forBluetoothIdentifier: identifier) == nil else { return nil }
+        let fingerprints = RemoteIdentityFingerprint.candidates(for: identifier)
+        if allowLink, let profileID = RemoteIdentityReconciliationPolicy.linkCandidate(
+            for: identifier,
+            hidFingerprints: fingerprints,
+            profiles: settings.remoteDeviceProfiles
+        ) {
+            guard settings.linkBluetoothIdentifier(for: profileID, with: identifier) else {
+                return nil
+            }
+            let model = settings.remoteDeviceProfiles.first(where: { $0.id == profileID })?.model.rawValue
+                ?? "unknown"
+            AppLogger.shared.write(
+                "BLE IDENTITY phase=completed result=linked reason=hid_fingerprint_match " +
+                    "model=\(model)"
+            )
+            return profileID
+        }
         guard let match = RemoteIdentityReconciliationPolicy.replacement(
             for: identifier,
-            hidFingerprints: RemoteIdentityFingerprint.candidates(for: identifier),
+            hidFingerprints: fingerprints,
             profiles: settings.remoteDeviceProfiles
         ) else { return nil }
         guard let previousIdentifier = settings.replaceBluetoothIdentifier(
@@ -5363,7 +5389,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self?.connectBluetoothIdentifier(identifier, manual: false)
             },
             reconcileCandidateIdentifier: { [weak self] identifier in
-                self?.reconcileStaleRemoteIdentity(for: identifier) != nil
+                self?.reconcileStaleRemoteIdentity(for: identifier, allowLink: false) != nil
             }
         )
         discoveryBluetoothBridge = bridge
@@ -7520,7 +7546,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             discoveryBluetoothBridge?.cancelAutomaticDiscovery()
         }
         if case .ready = state {
-            _ = registerBluetoothBridgeIfNeeded(bridge)
+            if registerBluetoothBridgeIfNeeded(bridge) == nil {
+                AppLogger.shared.write(
+                    "REMOTE PROFILE phase=failed result=missing reason=ready_bridge_without_identifier"
+                )
+            }
             voiceFnTapSession.resume()
             if shouldReapplyHIDSettings {
                 applyHIDSettings()

@@ -1036,6 +1036,35 @@ struct RemoteProfilePersistenceTests {
         #expect(settings.registerBluetoothRemote(identifier: identifier) == hid)
     }
 
+    @Test func linkingHIDOnlyProfileKeepsMappingsAndSelection() throws {
+        let scope = try Self.scopedSettings("hid-only-link")
+        defer { scope.tearDown() }
+        let settings = scope.settings
+        let identifier = UUID()
+        let fingerprint = RemoteIdentityFingerprint.fingerprint(for: identifier)
+        let hid = settings.registerHIDRemote(fingerprint: fingerprint)
+        settings.selectRemoteProfile(hid)
+        settings.setAction(.openCodex, for: .menu)
+
+        #expect(settings.linkBluetoothIdentifier(for: hid, with: identifier))
+
+        let linked = try #require(settings.remoteDeviceProfiles.first(where: { $0.id == hid }))
+        #expect(linked.bluetoothIdentifier == identifier)
+        #expect(linked.hidFingerprint == fingerprint)
+        #expect(linked.model == .unknown)
+        #expect(settings.remoteDeviceProfiles.count == 1)
+        #expect(settings.selectedRemoteProfileID == hid)
+        #expect(settings.action(for: .menu) == .openCodex)
+
+        // 已有 BLE 字段时不再走首次绑定；另一个档案也不能抢占同一 identifier。
+        #expect(!settings.linkBluetoothIdentifier(for: hid, with: UUID()))
+        let other = settings.registerHIDRemote(fingerprint: "other-hid")
+        #expect(!settings.linkBluetoothIdentifier(for: other, with: identifier))
+
+        // HID 指纹必须证明当前 identifier 属于同一物理设备。
+        #expect(!settings.linkBluetoothIdentifier(for: other, with: UUID()))
+    }
+
     @Test func splitUnknownHIDProfileUsesTheLiveMatchingBLEModel() throws {
         let scope = try Self.scopedSettings("hid-first-existing-split")
         defer { scope.tearDown() }
