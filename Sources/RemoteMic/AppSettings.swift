@@ -2078,6 +2078,33 @@ final class AppSettings: ObservableObject {
         return index
     }
 
+    /// 将 HID-only 档案绑定到 HID 指纹已经证明是同一物理设备的 BLE identifier。
+    ///
+    /// 只用于档案还没有 BLE 字段的首次绑定；已有 identifier 的替换必须走
+    /// `replaceBluetoothIdentifier`，避免两条路径对旧值和恢复预算产生不同语义。
+    @discardableResult
+    func linkBluetoothIdentifier(for profileID: UUID, with identifier: UUID) -> Bool {
+        guard let index = remoteDeviceProfiles.firstIndex(where: { $0.id == profileID }) else {
+            return false
+        }
+        guard remoteDeviceProfiles[index].bluetoothIdentifier == nil,
+              let fingerprint = remoteDeviceProfiles[index].hidFingerprint,
+              RemoteIdentityFingerprint.candidates(for: identifier).contains(fingerprint),
+              remoteDeviceProfiles[index].model == .unknown ||
+                  remoteDeviceProfiles[index].model == .rc001 ||
+                  remoteDeviceProfiles[index].model == .rc003
+        else { return false }
+        guard !remoteDeviceProfiles.contains(where: {
+            $0.id != profileID && $0.bluetoothIdentifier == identifier
+        }) else { return false }
+        preserveRemoteProfilesBeforeMerge()
+        remoteDeviceProfiles[index].bluetoothIdentifier = identifier
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_IDENTITY phase=completed result=linked reason=hid_fingerprint_match"
+        )
+        return true
+    }
+
     /// 将同一物理设备的新 CoreBluetooth identifier 写回已有档案。
     ///
     /// 调用方必须已经用 HID 指纹证明当前 BLE 设备与档案是同一物理设备。这里再次拒绝
