@@ -660,8 +660,22 @@ enum OnboardingBuildCapabilities {
     static let siriRemoteReceiptPath =
         "/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist"
 
+    /// Source visibility follows build support, not the optional component's
+    /// installation state. A user with the component omitted from the PKG must
+    /// still see the Apple Remote source and get a user-initiated install action
+    /// later in the flow.
     static var availableControlSources: [OnboardingControlSource] {
-        availableControlSources(siriRemoteComponentAvailable: isSiriRemoteComponentAvailable())
+        var sources: [OnboardingControlSource] = [.xiaomiRemote]
+        #if SAYALL_SIRI_REMOTE_ENABLED
+        sources.append(.siriRemote)
+        #endif
+        #if SAYALL_CHROMECAST_ENABLED
+        sources.append(.chromecastRemote)
+        #endif
+        #if SAYALL_MAC_REMOTE_ENABLED
+        sources.append(contentsOf: [.appleCompanion, .webRemote])
+        #endif
+        return sources
     }
 
     /// Installer receipts are public installation metadata owned by SayAll.
@@ -672,9 +686,9 @@ enum OnboardingBuildCapabilities {
     }
 
     /// A component installed by the App through SMJobBless writes the helper and
-    /// its LaunchDaemon but never an Installer receipt. Both describe
-    /// availability, so onboarding must accept either one — the same rule
-    /// `SiriRemoteActivationPolicy` already applies.
+    /// its LaunchDaemon but never an Installer receipt. Both describe the
+    /// component's installation state; they do not decide whether this build
+    /// supports the Apple Remote source.
     static func isSiriRemoteComponentAvailable(
         receiptExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         helperExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -685,22 +699,6 @@ enum OnboardingBuildCapabilities {
                 helperExists: helperExists,
                 launchDaemonExists: launchDaemonExists
             )
-    }
-
-    static func availableControlSources(
-        siriRemoteComponentAvailable: Bool
-    ) -> [OnboardingControlSource] {
-        var sources: [OnboardingControlSource] = [.xiaomiRemote]
-        #if SAYALL_SIRI_REMOTE_ENABLED
-        if siriRemoteComponentAvailable { sources.append(.siriRemote) }
-        #endif
-        #if SAYALL_CHROMECAST_ENABLED
-        sources.append(.chromecastRemote)
-        #endif
-        #if SAYALL_MAC_REMOTE_ENABLED
-        sources.append(contentsOf: [.appleCompanion, .webRemote])
-        #endif
-        return sources
     }
 }
 

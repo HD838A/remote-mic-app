@@ -212,11 +212,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 ## 苹果遥控器语音测试组件缺失（2026-11-18）
 
-适用范围：Installer 收据仍存在，但本机 Siri Remote helper / LaunchDaemon 未安装的升级或自定义安装环境。
+适用范围：本机 Siri Remote helper / LaunchDaemon 未安装的升级、自定义安装或 PKG 未勾选组件环境；Installer 收据可以存在或不存在。
 
 测试前准备：
 
-1. 使用隔离测试机或虚拟机制造“App 已安装、Installer 收据存在、Siri Remote 系统组件缺失”的状态；不要手工删除用户机器的系统文件。
+1. 使用隔离测试机或虚拟机制造“App 已安装、Siri Remote 系统组件缺失”的状态，并分别覆盖 Installer 收据存在和不存在；不要手工删除用户机器的系统文件。
 2. 准备真实 A2854 或 A2540 遥控器、受支持虚拟音频设备和语音工具。
 3. 打开 `~/Library/Logs/RemoteMic/runtime.log`。
 
@@ -1256,11 +1256,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 | 矩阵维度 | 适用集合 |
 | --- | --- |
-| 来源 | 公开包：xiaomi_remote，并用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 区分所选型号；完整包另含 siri_remote 的 generation_6 / generation_7、chromecast_remote、apple_companion、web_remote；以实际 Package 能力为准；Siri 另需 Installer 收据或已安装的 helper + LaunchDaemon |
+| 来源 | 公开包：xiaomi_remote，并用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 区分所选型号；完整包另含 siri_remote 的 generation_6 / generation_7、chromecast_remote、apple_companion、web_remote；以实际 Package 能力为准；Siri 是否显示只看构建是否包含实现，组件是否安装只决定语音测试页是否显示安装入口 |
 | 语言 | zh-Hans、en |
 | 外观 | light、dark |
 | 工具附加状态 | 五种工具、右栏四步、可观察的安装/运行状态、Fn 占用、Vokie partial/failed；只用生产入口支持的状态注入，不能把不支持的注入写为通过 |
-| 来源附加状态 | 更多方式折叠/展开、连接恢复、误按语音键、Siri 收据有/无、会员试用完成提示及当前变更影响的状态 |
+| 来源附加状态 | 更多方式折叠/展开、连接恢复、误按语音键、Siri 组件已安装/未安装、会员试用完成提示及当前变更影响的状态 |
 
 基础数量为各启用来源的页面数总和 × 语言数 × 外观数。附加状态单独列出并去重，不混入基础数量。完整验证覆盖整张矩阵；定向验证在 PR 列出受影响单元和排除理由，并核对完整清单未改变。逐文件记录格式、像素尺寸、SHA-256、Commit、来源、语言、外观和状态。
 
@@ -1271,7 +1271,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 1. 保持 Mac 锁屏或不依赖当前屏幕读取权限。
 2. 使用生产隐藏入口构建一次 App，并通过 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark` 生成截图；第 2 页为 `02-control-source.png`，第 6 页为 `06-voice-tool.png`。
 3. 公开构建设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，按生产页面清单生成适用语言和外观集合；需要指定小米型号真机图时设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003`。
-4. 包含 Siri 的截图构建可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_INSTALLED=1|0` 注入收据存在/缺失，用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED=1|0` 注入系统 helper 组件存在/缺失；可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
+4. 包含 Siri 的截图构建用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED=1|0` 注入系统 helper 组件存在/缺失；组件缺失不得隐藏来源，只影响语音测试页的“安装组件”状态。可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
 5. 对输入工具页额外覆盖豆包、微信、Typeless、Vokie、其他工具，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
 6. 分别覆盖五个输入工具，确认固定排序、单行卡片标题、Fn staged 配置和右栏步骤无裁切。
 7. 对旧正式配置设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_KEY_MODE=left_command|right_command|right_option`，确认重新运行不会在欢迎或工具选择时立即覆盖；旧 Fn-only 迁移提示不得再被当作现行配置规则。
@@ -1554,6 +1554,8 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 ## 2026-11-25 Siri Remote 组件可用性按真实安装状态裁决
 
+> 2026-11-29 后续变更：C 状态现在也显示苹果遥控器来源；组件仍不默认安装。本节 C 的旧预期仅适用于 2026-11-25 分支，现行规则见下节。
+
 适用分支：`fix/onboarding-siri-remote-availability-20261125`。本次只改控制设备页的来源可用性判定与求值时机，不改组件安装实现、SMJobBless 授权、PKG 收据写入、会员门禁或语音链路。
 
 ### 前置
@@ -1589,6 +1591,50 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 ### 结果
 
 自动化见 [Bugs/2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md](../Bugs/2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md)。真实 PKG 与 App 内安装两条路径的现场验收尚未完成，静态截图和单元测试不能替代。
+
+## 2026-11-29 未安装组件时仍显示苹果遥控器来源
+
+适用分支：`fix/onboarding-apple-remote-visible-20261129`。本次只改控制设备页的来源可见性：构建包含苹果遥控器实现时始终显示两代入口；组件仍按需安装，不改 PKG 默认勾选、SMJobBless 授权、音频、会员或语音链路。
+
+### 前置
+
+- 准备包含 Apple Package 的签名或隔离构建，并分别测试以下状态；不要手工删除用户机器的系统文件：
+  - A：PKG 勾选 Siri Remote 组件，Installer 收据存在，helper / LaunchDaemon 存在。
+  - B：App 内安装组件，helper / LaunchDaemon 存在，但无 Installer 收据。
+  - C：Installer 收据、helper 和 LaunchDaemon 都不存在。
+- 另准备公开构建（无 Apple Package），确认苹果遥控器来源仍隐藏。
+- 打开运行日志，记录 App 版本、Build、macOS 版本和三种组件状态。
+
+### 步骤
+
+1. 状态 C 进入控制设备页，确认两代苹果遥控器卡片出现；查看日志 `ONBOARDING SIRI_REMOTE phase=availability` 的 `receipt_present=false`、`component_installed=false`、`source_visible=true`。
+2. 在 C 状态选择苹果遥控器并继续到语音测试页；预期显示“安装组件”，不显示“重新授权”。点击后才请求一次管理员授权。
+3. 在管理员授权窗口取消一次，确认“安装组件”入口保留且不自动重复弹窗；再次点击并允许授权，确认组件安装完成。
+4. 状态 A、B 分别进入控制设备页，确认两代苹果遥控器卡片仍显示；B 的日志为 `receipt_present=false component_installed=true source_visible=true`，A 的 `receipt_present=true`。
+5. 公开构建进入控制设备页，确认只有小米卡片，无苹果入口。
+6. 回归小米遥控器、已安装组件的苹果遥控器、连接、普通按键、音频、语音测试和完成路径；确认 PKG 默认仍不勾选组件，向导不会自动安装组件。
+
+### 预期
+
+- A、B、C 都显示两代苹果遥控器；C 的语音测试页显示“安装组件”，组件只在用户点击后安装。
+- 来源可见性不再依赖 Installer 收据或 helper；收据和 helper 只决定组件安装状态。
+- 公开构建仍隐藏苹果遥控器；未选择组件的用户不会被默认安装或静默安装。
+- 日志使用 `receipt_present`、`component_installed`、`source_visible`；不得再把 `component_available` 或 `available` 当作来源可见性字段。
+
+### 失败判定
+
+- C 状态看不到苹果遥控器卡片。
+- 进入向导、选择苹果遥控器或打开语音测试页时自动安装组件、弹出管理员授权，或 PKG 组件被默认勾选。
+- 组件缺失却显示“重新授权”；组件已安装仍显示“安装组件”。
+- 公开构建出现苹果遥控器来源；半装 helper / LaunchDaemon 被当成已安装。
+- 小米、已安装组件苹果遥控器或语音门禁回归失败。
+
+### 本轮结果
+
+- 自动化：合并 `origin/main@706fe0b3` 后，公开模式 `swift build --disable-keychain` 通过；公开完整测试 1766 项 / 128 套件通过；`OnboardingFlowTests` 公开 130 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后，独立 scratch path 的 `OnboardingFlowTests` 132 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建仍由 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 覆盖。
+- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 PNG，全部 2040 × 1600。`missing/*/09-complete.png` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，已排除；有效证据 68 张，组合 SHA-256 `87315a188c62b212147938f5ecd54a40c53f89cb024613e1ef238d6cbf944a73`，索引见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/` 和 PR 附件。截图源提交为 `4788350e`（合并 #1256 前）；#1256 的 HID 独占提示只在注入状态显示，不改变本次来源页和语音测试页截图的状态。
+- 已逐张检查：`02-control-source` 的四张卡片（两代苹果 + 两代小米）在 missing/installed 都可见，苹果卡片可选；`07-voice-test` 在 missing 显示“安装组件 / Install Component”，installed 显示正常语音测试；其余页面无额外裁切、重叠或中文字号问题。苹果图片是公开兼容层占位图，不是私有 Siri Remote 真实产品图。
+- 已知边界：英文 `04-remote` 的 `Open Bluetooth Connection` 按钮在首屏底部被既有布局裁切（中文页正常）；本 PR 未改布局，按独立工作项处理。真实管理员授权、取消/允许、组件安装完成、两代苹果遥控器真机语音和第三方文字上屏仍须签名候选包验收；静态截图和单元测试不能替代。
 
 ## 2026-11-26 页脚教程二维码入口
 

@@ -137,27 +137,21 @@ struct OnboardingFlowTests {
         #expect(!english.contains("\"onboarding.web_remote.preparing\" = \"Generating a QR code\";"))
     }
 
-    @Test func siriRemoteRequiresBuildSupportAndInstalledComponent() {
+    @Test func siriRemoteSourceRequiresBuildSupportOnly() {
         #expect(OnboardingBuildCapabilities.isSiriRemotePackageInstalled { path in
             path == "/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist"
         })
         #expect(!OnboardingBuildCapabilities.isSiriRemotePackageInstalled { _ in false })
-        #expect(!OnboardingBuildCapabilities.availableControlSources(
-            siriRemoteComponentAvailable: false
-        ).contains(.siriRemote))
         #if SAYALL_SIRI_REMOTE_ENABLED
-        #expect(OnboardingBuildCapabilities.availableControlSources(
-            siriRemoteComponentAvailable: true
-        ).contains(.siriRemote))
+        // 组件未安装时来源仍必须可见；安装入口在语音测试页按需出现。
+        #expect(OnboardingBuildCapabilities.availableControlSources.contains(.siriRemote))
         #else
-        #expect(!OnboardingBuildCapabilities.availableControlSources(
-            siriRemoteComponentAvailable: true
-        ).contains(.siriRemote))
+        #expect(!OnboardingBuildCapabilities.availableControlSources.contains(.siriRemote))
         #endif
     }
 
     /// App 内安装（SMJobBless）只写 helper 与 LaunchDaemon，不写 Installer 收据。
-    /// 只看收据会把这类用户挡在控制设备页之外。
+    /// 组件安装状态必须接受这两种来源；来源是否显示由构建能力决定。
     @Test func siriRemoteComponentAvailableWithoutInstallerReceipt() {
         #expect(OnboardingBuildCapabilities.isSiriRemoteComponentAvailable(
             receiptExists: { _ in false },
@@ -214,11 +208,29 @@ struct OnboardingFlowTests {
         #expect(fixture.probe.actions["control-source.chromecast_remote"] == nil)
     }
 
-    @Test @MainActor func missingSiriRemotePackageRemovesCardsAndRepairsSavedSelection() throws {
+    #if SAYALL_SIRI_REMOTE_ENABLED
+    /// PKG 未勾选可选组件时，控制设备页仍必须显示两代苹果遥控器；
+    /// 组件安装入口由后续语音测试页按需提供。
+    @Test @MainActor func siriRemoteWithoutInstalledComponentKeepsSourceVisible() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .remoteAvailability,
+            controlSource: .siriRemote,
+            siriRemoteComponentInstalled: false
+        )
+        defer { fixture.close() }
+        #expect(fixture.settings.onboardingStep == .remoteAvailability)
+        #expect(fixture.settings.onboardingControlSource == .siriRemote)
+        #expect(!fixture.settings.siriRemoteEnabled)
+        for generation in OnboardingAppleRemoteGeneration.allCases {
+            #expect(fixture.probe.actions["control-source.siri_remote.\(generation.rawValue)"] != nil)
+        }
+    }
+    #else
+    /// 公开构建不包含苹果遥控器实现，来源和卡片都必须隐藏。
+    @Test @MainActor func publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .remote,
-            controlSource: .siriRemote,
-            siriRemoteComponentAvailable: false
+            controlSource: .siriRemote
         )
         defer { fixture.close() }
         #expect(fixture.settings.onboardingStep == .remoteAvailability)
@@ -228,6 +240,7 @@ struct OnboardingFlowTests {
             #expect(fixture.probe.actions["control-source.siri_remote.\(generation.rawValue)"] == nil)
         }
     }
+    #endif
 
     @Test @MainActor func completingProductionViewKeepsSiriRemoteSupportWithoutMembership() throws {
         for initiallyEnabled in [false, true] {
@@ -304,8 +317,7 @@ struct OnboardingFlowTests {
                 .vokie: .available,
                 .other: .unknown,
             ],
-            interactionProbe: probe,
-            siriRemoteComponentAvailableOverride: true
+            interactionProbe: probe
         )
         .environmentObject(localization)
         .frame(width: 1020, height: 772)
@@ -1225,7 +1237,6 @@ struct OnboardingFlowTests {
                 .other: .unknown,
             ],
             interactionProbe: probe,
-            siriRemoteComponentAvailableOverride: true,
             initialPhoneAppInstalled: installed
         )
         .environmentObject(localization)
@@ -4421,7 +4432,6 @@ private final class OnboardingOffscreenFixture {
         controlSource: OnboardingControlSource? = nil,
         xiaomiModel: OnboardingXiaomiRemoteModel? = nil,
         voiceToolAvailability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]? = nil,
-        siriRemoteComponentAvailable: Bool = true,
         siriRemoteInitiallyEnabled: Bool = false,
         siriRemoteNeedsUserAction: Bool = false,
         siriRemoteComponentInstalled: Bool = true
@@ -4475,7 +4485,6 @@ private final class OnboardingOffscreenFixture {
             ],
             initialInputMethodGuideStep: initialInputMethodGuideStep,
             interactionProbe: probe,
-            siriRemoteComponentAvailableOverride: siriRemoteComponentAvailable,
             siriRemoteComponentInstalledOverride: siriRemoteComponentInstalled
         )
         .environmentObject(localization)

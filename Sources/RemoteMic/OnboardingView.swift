@@ -109,7 +109,6 @@ struct OnboardingView: View {
     /// 截图夹具用它呈现「设备已连接但 HID 被独占」的真实状态；生产路径保持 `nil`。
     private let remoteConnectedOverride: Bool?
     private let interactionProbe: OnboardingInteractionProbe?
-    private let siriRemoteComponentAvailableOverride: Bool?
     private let siriRemoteComponentInstalledOverride: Bool?
     /// 离屏渲染等没有前台会话的宿主显式指定周期权限刷新行为；
     /// `nil` 表示跟随运行期的前后台状态。
@@ -189,7 +188,6 @@ struct OnboardingView: View {
         hidStatusOverride: LocalizedMessage? = nil,
         remoteConnectedOverride: Bool? = nil,
         interactionProbe: OnboardingInteractionProbe? = nil,
-        siriRemoteComponentAvailableOverride: Bool? = nil,
         siriRemoteComponentInstalledOverride: Bool? = nil,
         permissionRefreshInForegroundOverride: Bool? = nil,
         initialPhoneAppInstalled: Bool = false
@@ -206,7 +204,6 @@ struct OnboardingView: View {
         self.remoteConnectedOverride = remoteConnectedOverride
         self.interactionProbe = interactionProbe
         self.permissionRefreshInForegroundOverride = permissionRefreshInForegroundOverride
-        self.siriRemoteComponentAvailableOverride = siriRemoteComponentAvailableOverride
         self.siriRemoteComponentInstalledOverride = siriRemoteComponentInstalledOverride
         _voiceToolAvailability = State(
             initialValue: voiceToolAvailabilityOverride ?? Self.detectVoiceToolAvailability()
@@ -292,8 +289,8 @@ struct OnboardingView: View {
                 AppLogger.shared.write(
                     "ONBOARDING SIRI_REMOTE phase=availability " +
                         "receipt_present=\(OnboardingBuildCapabilities.isSiriRemotePackageInstalled()) " +
-                        "component_available=\(siriRemoteComponentAvailable) " +
-                        "available=\(availableControlSources.contains(.siriRemote))"
+                        "component_installed=\(siriRemoteComponentInstalled) " +
+                        "source_visible=\(availableControlSources.contains(.siriRemote))"
                 )
                 refreshPermissionStates()
                 refreshVoiceToolAvailability()
@@ -893,16 +890,14 @@ struct OnboardingView: View {
     }
 
     /// 组件在向导打开后仍可能被安装完成，因此每次取值都重新判断，
-    /// 不在构造视图时固化。
-    private var siriRemoteComponentAvailable: Bool {
-        siriRemoteComponentAvailableOverride
-            ?? OnboardingBuildCapabilities.isSiriRemoteComponentAvailable()
+    /// 不在构造视图时固化。组件安装状态只决定是否显示安装入口；
+    /// 来源是否显示只看当前构建是否包含苹果遥控器实现。
+    private var siriRemoteComponentInstalled: Bool {
+        siriRemoteComponentInstalledOverride ?? model.isSiriRemoteHelperInstalled
     }
 
     private var availableControlSources: [OnboardingControlSource] {
-        OnboardingBuildCapabilities.availableControlSources(
-            siriRemoteComponentAvailable: siriRemoteComponentAvailable
-        )
+        OnboardingBuildCapabilities.availableControlSources
     }
 
     private var visibleControlSources: [OnboardingControlSource] {
@@ -3629,8 +3624,7 @@ struct OnboardingView: View {
 
     private var diagnosticContext: FirstUseDiagnosticContext {
         let isSiriRemoteSource = settings.onboardingControlSource == .siriRemote
-        let componentInstalled = siriRemoteComponentInstalledOverride
-            ?? model.isSiriRemoteHelperInstalled
+        let componentInstalled = siriRemoteComponentInstalled
         return FirstUseDiagnosticContext(
             step: settings.onboardingStep,
             remoteAvailability: settings.onboardingRemoteAvailability,
