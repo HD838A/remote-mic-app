@@ -146,6 +146,16 @@ enum OnboardingScreenshotRenderer {
         default:
             FirstUseRemoteInputDiagnostic()
         }
+        let hidStatusOverride: LocalizedMessage? = switch ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY"
+        ] {
+        case "karabiner":
+            LocalizedMessage("button_mapping.error.exclusive_access.karabiner")
+        case "other":
+            LocalizedMessage("button_mapping.error.exclusive_access")
+        default:
+            nil
+        }
         let controlMethod = requestedControlMethod ?? .physicalRemote
         let controlSource = requestedControlSource ?? .migrated(from: controlMethod)
         if let requestedVoiceKeyMode {
@@ -245,6 +255,8 @@ enum OnboardingScreenshotRenderer {
                 initialInputMethodGuideStep: requestedGuideStep,
                 initialGuideImageZoomResource: requestedGuideZoom,
                 remoteInputDiagnosticOverride: remoteInputDiagnostic,
+                hidStatusOverride: hidStatusOverride,
+                remoteConnectedOverride: hidStatusOverride == nil ? nil : true,
                 siriRemoteComponentInstalledOverride: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED"
                 ].map { $0 == "1" },

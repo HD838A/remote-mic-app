@@ -1028,6 +1028,9 @@
 "onboarding.remote.button_detail" = "语音键以外的任意普通按键都可以";
 "onboarding.remote.voice_button_mistake.title" = "刚才按的是语音键";
 "onboarding.remote.voice_button_mistake.detail" = "这一步检查普通控制键。请改为短按圆盘中间的确定键或任意方向键";
+"onboarding.remote.hid_busy.title" = "遥控器被其他输入工具占用";
+"onboarding.remote.hid_busy.karabiner_detail" = "请打开 Karabiner-Elements 的“设备”，关闭该遥控器的 “Modify events” 或设为 “Ignore”，再点“重新检测按键”";
+"onboarding.remote.hid_busy.detail" = "请退出或暂停键盘、鼠标或设备映射工具，再点“重新检测按键”";
 "onboarding.remote.reconnect" = "重新查找";
 "onboarding.remote.retry_input" = "重新检测按键";
 "onboarding.remote.open_bluetooth" = "打开蓝牙连接";

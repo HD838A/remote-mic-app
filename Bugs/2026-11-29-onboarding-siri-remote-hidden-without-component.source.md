@@ -41,8 +41,8 @@ Installer 收据和 helper 表示的是「可选组件是否已安装」，不�
 
 ## 验证
 
-- 构建与自动化（2026-11-29）：公开模式 `swift build --disable-keychain` 通过；公开完整 `swift test --disable-keychain` 1765 项 / 128 套件通过；`OnboardingFlowTests` 公开 129 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后 `OnboardingFlowTests` 131 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建用例 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 通过。
-- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 2040 × 1600 PNG。missing 的 `09-complete` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，排除后有效证据 68 张；索引、逐文件 SHA-256 和组合哈希见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/`。
+- 构建与自动化（2026-11-29，合并 `origin/main@706fe0b3` 后）：公开模式 `swift build --disable-keychain` 通过；公开完整 `swift test --disable-keychain` 1766 项 / 128 套件通过；`OnboardingFlowTests` 公开 130 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后，独立 scratch path 的 `OnboardingFlowTests` 132 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建用例 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 通过。
+- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 2040 × 1600 PNG。missing 的 `09-complete` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，排除后有效证据 68 张；索引、逐文件 SHA-256 和组合哈希见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/`。截图源提交为 `4788350e`；#1256 的 HID 独占提示不影响这些截图状态。
 - 截图结论：控制来源页四张卡片在未安装组件时仍显示，苹果卡片可选；语音测试页在 missing 显示“安装组件 / Install Component”，installed 显示正常语音测试。其余页面无额外裁切、重叠或中文字号问题。
 - 已知限制：私有 Siri Remote UI 包与当前源码版本不匹配（缺少所需类型）。截图使用公开兼容层占位遥控器图；它不影响来源可见性结论，但不能作为真实产品图证据。英文 `04-remote` 的“Open Bluetooth Connection”按钮被既有布局裁切，本 PR 未改，需独立修复。
 - 待现场验收：签名候选包上的真实管理员授权、取消/允许、组件安装完成、两代苹果遥控器连接与语音文字上屏。PKG 默认仍不勾选组件，向导不会自动安装。

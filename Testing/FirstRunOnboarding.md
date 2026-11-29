@@ -112,6 +112,7 @@
 - 控制来源页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 选择预置型号；新增 `REMOTE_MIC_ONBOARDING_SCREENSHOT_XIAOMI_MODEL=none` 可生成未选择型号的状态。
 - 工具页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=doubao|weixin`，`REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=1|3` 分别查看第 2 步和第 4 步。
 - 语言和外观：`REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark`。
+- HID 独占提示：`REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY=karabiner|other` 注入已连接的遥控器和对应占用文案，只影响截图进程。
 - 检查 PNG 格式、尺寸和 SHA-256；截图字节保存在仓库外持久目录，仓库只保留索引。
 
 ### 失败判定
@@ -1087,7 +1088,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 1. 在没有第三方 HID 工具接管遥控器的环境中完成用例 4B-1，确认普通按键可被发现。
 2. 安装并运行 Karabiner-Elements，在“设备”中找到“小米蓝牙语音遥控器”，开启该设备的 “Modify events”。重新进入 Onboarding 遥控器页并点击重新检测。
-3. 确认页面显示“遥控器被其他输入工具占用”，而不是泛化的权限失败；日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
+3. 确认恢复卡标题显示“遥控器被其他输入工具占用”，详情给出该工具的处理步骤，按钮仍为“重新检测按键”；不得只显示“还没有收到控制按键”或泛化的权限失败。日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
 4. 关闭 Karabiner-Elements 中该设备的 “Modify events”，或将该设备设为 “Ignore”，回到 SayAll 后点击重新检测。
 5. 确认无需重启 App 即可出现 `HID DEVICE probing`、`HID CONNECTED` 和真实 `HID REPORT`，普通按键可以继续 Onboarding。
 6. 在 Karabiner-Elements 已安装但没有管理该遥控器的环境中重复，确认不会因为“已安装”本身阻止正常连接。
@@ -1630,8 +1631,8 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 ### 本轮结果
 
-- 自动化：公开模式 `swift build --disable-keychain` 通过；完整测试 1765 项 / 128 套件通过；`OnboardingFlowTests` 129 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后 `OnboardingFlowTests` 131 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建仍由 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 覆盖。
-- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 PNG，全部 2040 × 1600。`missing/*/09-complete.png` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，已排除；有效证据 68 张，组合 SHA-256 `87315a188c62b212147938f5ecd54a40c53f89cb024613e1ef238d6cbf944a73`，索引见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/` 和 PR 附件。
+- 自动化：合并 `origin/main@706fe0b3` 后，公开模式 `swift build --disable-keychain` 通过；公开完整测试 1766 项 / 128 套件通过；`OnboardingFlowTests` 公开 130 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后，独立 scratch path 的 `OnboardingFlowTests` 132 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建仍由 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 覆盖。
+- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 PNG，全部 2040 × 1600。`missing/*/09-complete.png` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，已排除；有效证据 68 张，组合 SHA-256 `87315a188c62b212147938f5ecd54a40c53f89cb024613e1ef238d6cbf944a73`，索引见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/` 和 PR 附件。截图源提交为 `4788350e`（合并 #1256 前）；#1256 的 HID 独占提示只在注入状态显示，不改变本次来源页和语音测试页截图的状态。
 - 已逐张检查：`02-control-source` 的四张卡片（两代苹果 + 两代小米）在 missing/installed 都可见，苹果卡片可选；`07-voice-test` 在 missing 显示“安装组件 / Install Component”，installed 显示正常语音测试；其余页面无额外裁切、重叠或中文字号问题。苹果图片是公开兼容层占位图，不是私有 Siri Remote 真实产品图。
 - 已知边界：英文 `04-remote` 的 `Open Bluetooth Connection` 按钮在首屏底部被既有布局裁切（中文页正常）；本 PR 未改布局，按独立工作项处理。真实管理员授权、取消/允许、组件安装完成、两代苹果遥控器真机语音和第三方文字上屏仍须签名候选包验收；静态截图和单元测试不能替代。
 
