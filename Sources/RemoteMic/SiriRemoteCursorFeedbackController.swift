@@ -366,7 +366,8 @@ final class SiriRemoteCursorFeedbackController {
             panel.hasShadow = false
             panel.ignoresMouseEvents = true
             panel.hidesOnDeactivate = false
-            panel.level = .floating
+            // 触摸光环也要能显示在 Dock 和菜单栏区域上。
+            panel.level = .statusBar
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.contentView = view
             window = panel

@@ -583,6 +583,61 @@ struct RemoteProfileContinuityTests {
         #expect(settings.buttonGestureTiming(for: .rc003).doubleClickMilliseconds == 400)
     }
 
+    @Test func recoveryPreservesMigratedHoldModeMissingFromActiveProfile() throws {
+        let scope = try Self.scopedSettings("recovery-missing-migrated-hold")
+        defer { scope.tearDown() }
+        let oldProfileID = UUID()
+        let active = RemoteDeviceProfile(
+            model: .rc003,
+            hidFingerprint: "recovery-hold-hid",
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:],
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: ["up": RemoteButtonHoldMode.repeatSingle.rawValue],
+                    migratedRepeatButtons: ["up"]
+                )
+            )
+        )
+        let old = RemoteDeviceProfile(
+            id: oldProfileID,
+            model: .rc003,
+            hidFingerprint: "recovery-hold-hid",
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:],
+                interactionSettings: RemoteButtonInteractionSettings(
+                    modes: ["down": RemoteButtonHoldMode.repeatSingle.rawValue],
+                    migratedRepeatButtons: ["down"]
+                )
+            )
+        )
+        scope.defaults.set(
+            try JSONEncoder().encode([active]),
+            forKey: "remoteDeviceProfiles"
+        )
+        scope.defaults.set(
+            try JSONEncoder().encode([old]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+        scope.defaults.set(
+            try JSONEncoder().encode([
+                Self.binding(oldProfileID, button: .home, action: .openRemoteMic),
+            ]),
+            forKey: "unifiedBaseBindings"
+        )
+
+        let settings = AppSettings(defaults: scope.defaults)
+        let recovered = try #require(settings.remoteDeviceProfiles.first)
+
+        #expect(settings.interactionSnapshot(for: .down).mode == .repeatSingle)
+        #expect(recovered.mappings.interactionSettings?.mode(for: .down) == .repeatSingle)
+        #expect(recovered.mappings.interactionSettings?.migratedRepeatButtons?
+            .contains("down") == true)
+    }
+
     @Test func emptyDecodedProfileArrayIsNotRewrittenByRecovery() throws {
         let scope = try Self.scopedSettings("empty-profile-array")
         defer { scope.tearDown() }

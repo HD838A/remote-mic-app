@@ -387,6 +387,9 @@ struct SettingsPageRegressionTests {
         #expect(SettingsPageBehavior.permissionAction(for: .bluetooth, isGranted: false) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.BluetoothSettings"
         ))
+        #expect(SettingsPageBehavior.bluetoothPrivacyAction == .openSystemSettings(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+        ))
         #expect(SettingsPageBehavior.permissionAction(for: .inputMonitoring, isGranted: true) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         ))
@@ -807,8 +810,8 @@ struct SettingsPageRegressionTests {
         #expect(mappingSource.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
         #expect(mappingSource.contains(".fixedSize(horizontal: true, vertical: false)"))
 
-        #expect(settingsSource.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
         #expect(settingsSource.contains("hardwareMappingPage {"))
+        #expect(settingsSource.contains("mappingTouchSettingsPanel"))
     }
 
     /// 保存入口必须落在横向滚动区域之外，否则方案一多，它就会跟着方案左右漂移而不是右对齐。
@@ -1183,7 +1186,7 @@ struct SettingsPageRegressionTests {
             range: canvas.upperBound..<pageSource.endIndex
         ))
         #expect(pageSource[gate.upperBound...].contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
+            "mappingVoiceSettingsPanel()"
         ))
         // 旧的常驻页脚（含 ID）必须完全消失，否则内容会在没点语音键时就出现。
         #expect(!settingsSource.contains("mapping-footer"))
@@ -1686,10 +1689,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
         #expect(source.contains("button_mapping.rapid_press_help"))
-        #expect(source.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
-        #expect(source.contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
-        ))
+        #expect(source.contains("hardwareMappingPage {"))
+        #expect(source.contains("mappingVoiceSettingsPanel()"))
         #expect(source.contains("ScrollView(.horizontal, showsIndicators: false)"))
         #expect(source.contains("siriRemoteScrollArrowControl"))
         #expect(RemoteMappingLayout.remoteSize.height == 510)
@@ -1699,6 +1700,14 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
         #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
+        #expect(source.contains("MouseMoveDistanceEditor"))
+        #expect(source.contains("button_mapping.mouse_distance.label"))
+        #expect(source.contains("settings.mouseClickOnOKEnabled"))
+        #expect(source.contains("button_mapping.mouse_click_on_ok.label"))
+        #expect(source.contains("button_mapping.action_filter.mouse"))
         #expect(source.contains("cases.append(.combinations)"))
         #expect(source.contains("mappingActionFilter = .customShortcuts"))
         #expect(source.contains("if category == .customShortcuts,"))
@@ -1706,9 +1715,12 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("source=basic_keys_header"))
         #expect(source.contains("result=editor_presented"))
         #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
-        // 顺序：打开 App → 按住 → 按键速度。
-        #expect(source.contains("[.commonPhrases, .applications, .hold, .buttonSpeed]"))
-        #expect(source.contains("case .hold, .buttonSpeed:"))
+        // 顺序：打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
+        #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
+        #expect(source.contains("mappingTouchSettingsPanel"))
+        #expect(source.contains("button_mapping.action_filter.touch"))
         #expect(source.contains("mappingActionFilter == .hold"))
         #expect(source.contains("mapping-hold-tab"))
         // 点按键只打开动作编辑器，不能顺带把「按住」面板带出来。
@@ -1754,6 +1766,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("mappingActionFilter == .buttonSpeed"))
         #expect(source.contains("mapping-hold-tab"))
         #expect(source.contains("mapping-button-speed-tab"))
+        #expect(source.contains("mapping-touch-settings"))
+        #expect(source.contains("mappingActionFilter != .touch"))
         #expect(source.contains("mappingActionFilter != .hold"))
         #expect(source.contains("mappingActionFilter != .buttonSpeed"))
         // 语音键不再是胶囊：它只在点击画布上的语音键卡片时出现。

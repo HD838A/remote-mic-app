@@ -39,6 +39,12 @@ enum RemoteIdentityReconciliationPolicy {
         let previousIdentifier: UUID
     }
 
+    /// HID 协议不携带遥控器型号，HID-only 档案在 BLE 识别前只能保持 `.unknown`。
+    /// 首次绑定只允许未知型号或已验证的小米型号；旧 identifier 替换仍只对已验证型号开放。
+    private static func canLink(_ profile: RemoteDeviceProfile) -> Bool {
+        profile.model == .unknown || profile.model == .rc001 || profile.model == .rc003
+    }
+
     static func replacement(
         for currentIdentifier: UUID,
         hidFingerprints: Set<String>,
@@ -57,6 +63,26 @@ enum RemoteIdentityReconciliationPolicy {
             $0.id != profile.id && $0.bluetoothIdentifier == currentIdentifier
         }) else { return nil }
         return Match(profileID: profile.id, previousIdentifier: previousIdentifier)
+    }
+
+    /// 把还没有 BLE identifier 的 HID-only 档案绑定到当前发现的 BLE identifier。
+    ///
+    /// 返回档案 ID 表示可以安全写入；重复指纹、identifier 已归属其他档案、或档案已有
+    /// BLE 字段时都返回 nil。Apple 和 Chromecast 使用私有适配器，不参与小米 BLE 绑定。
+    static func linkCandidate(
+        for currentIdentifier: UUID,
+        hidFingerprints: Set<String>,
+        profiles: [RemoteDeviceProfile]
+    ) -> UUID? {
+        guard !profiles.contains(where: { $0.bluetoothIdentifier == currentIdentifier }) else {
+            return nil
+        }
+        let matches = profiles.filter { profile in
+            guard let fingerprint = profile.hidFingerprint, canLink(profile) else { return false }
+            return profile.bluetoothIdentifier == nil && hidFingerprints.contains(fingerprint)
+        }
+        guard matches.count == 1 else { return nil }
+        return matches[0].id
     }
 }
 
