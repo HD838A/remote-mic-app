@@ -462,6 +462,47 @@ enum OnboardingSecureInputPolicy {
     }
 }
 
+/// 遥控器 HID 设备被其他输入工具独占时的引导页提示。
+///
+/// 只有 `kIOReturnExclusiveAccess` 才能触发：安装或运行 Karabiner-Elements 本身
+/// 不是根因，前者只决定是否补充该工具的专项操作步骤。
+enum OnboardingHIDBusyWarning: Equatable {
+    case karabiner
+    case otherInputTool
+
+    var titleKey: String { "onboarding.remote.hid_busy.title" }
+
+    var detailKey: String {
+        switch self {
+        case .karabiner:
+            return "onboarding.remote.hid_busy.karabiner_detail"
+        case .otherInputTool:
+            return "onboarding.remote.hid_busy.detail"
+        }
+    }
+}
+
+enum OnboardingHIDBusyPolicy {
+    static func warning(
+        step: OnboardingStep,
+        source: OnboardingControlSource,
+        buttonObserved: Bool,
+        hidStatusKey: String
+    ) -> OnboardingHIDBusyWarning? {
+        guard step == .remote, source == .xiaomiRemote, !buttonObserved else {
+            return nil
+        }
+        switch hidStatusKey {
+        case "button_mapping.error.exclusive_access.karabiner":
+            return .karabiner
+        case "button_mapping.error.exclusive_access":
+            return .otherInputTool
+        default:
+            return nil
+        }
+    }
+}
+
 enum OnboardingPermissionRefreshPolicy {
     /// 引导页的周期权限查询间隔（秒）。
     ///
@@ -619,8 +660,22 @@ enum OnboardingBuildCapabilities {
     static let siriRemoteReceiptPath =
         "/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist"
 
+    /// Source visibility follows build support, not the optional component's
+    /// installation state. A user with the component omitted from the PKG must
+    /// still see the Apple Remote source and get a user-initiated install action
+    /// later in the flow.
     static var availableControlSources: [OnboardingControlSource] {
-        availableControlSources(siriRemoteComponentAvailable: isSiriRemoteComponentAvailable())
+        var sources: [OnboardingControlSource] = [.xiaomiRemote]
+        #if SAYALL_SIRI_REMOTE_ENABLED
+        sources.append(.siriRemote)
+        #endif
+        #if SAYALL_CHROMECAST_ENABLED
+        sources.append(.chromecastRemote)
+        #endif
+        #if SAYALL_MAC_REMOTE_ENABLED
+        sources.append(contentsOf: [.appleCompanion, .webRemote])
+        #endif
+        return sources
     }
 
     /// Installer receipts are public installation metadata owned by SayAll.
@@ -631,9 +686,9 @@ enum OnboardingBuildCapabilities {
     }
 
     /// A component installed by the App through SMJobBless writes the helper and
-    /// its LaunchDaemon but never an Installer receipt. Both describe
-    /// availability, so onboarding must accept either one — the same rule
-    /// `SiriRemoteActivationPolicy` already applies.
+    /// its LaunchDaemon but never an Installer receipt. Both describe the
+    /// component's installation state; they do not decide whether this build
+    /// supports the Apple Remote source.
     static func isSiriRemoteComponentAvailable(
         receiptExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         helperExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
@@ -644,22 +699,6 @@ enum OnboardingBuildCapabilities {
                 helperExists: helperExists,
                 launchDaemonExists: launchDaemonExists
             )
-    }
-
-    static func availableControlSources(
-        siriRemoteComponentAvailable: Bool
-    ) -> [OnboardingControlSource] {
-        var sources: [OnboardingControlSource] = [.xiaomiRemote]
-        #if SAYALL_SIRI_REMOTE_ENABLED
-        if siriRemoteComponentAvailable { sources.append(.siriRemote) }
-        #endif
-        #if SAYALL_CHROMECAST_ENABLED
-        sources.append(.chromecastRemote)
-        #endif
-        #if SAYALL_MAC_REMOTE_ENABLED
-        sources.append(contentsOf: [.appleCompanion, .webRemote])
-        #endif
-        return sources
     }
 }
 

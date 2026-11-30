@@ -1,9 +1,9 @@
 Privacy policy
-Updated: 2026-11-16
+Updated: 2026-11-29
 
 Scope
 
-This policy applies to SayAll for macOS, the SayAll iPhone and Apple Watch apps, the SayAll mini program, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
+This policy applies to SayAll for macOS and Windows, the SayAll iPhone and Apple Watch apps, the SayAll mini program, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
 
 Who we are
 
@@ -41,9 +41,11 @@ Membership and payments
 
 We process your membership email, WeChat account identifier (mini program only), orders, payment results, and membership status to sign you in, process purchases, verify refunds, and restore membership. We use verification codes only to verify your email address. WeChat or Apple processes payments, and we do not receive bank card information. Membership data and usage statistics are stored separately; statistical reports do not contain membership identity.
 
+To enforce the six-computer device limit for an account, the Mac and Windows clients read the machine identifier on the device when they establish an installation session, including an anonymous session, and send only an irreversible hash generated on the device to the membership service. The service processes it with a peppered hash under a separate domain and stores only the result. This identifier is used only to merge installations on the same computer and count devices. It is not used for advertising, profiling, or cross-account tracking.
+
 Usage statistics
 
-The personal center (Statistics page) shows button presses, voice duration, and longest single session on your device. To understand overall product usage, the Mac app uploads the day's anonymous usage values and a random report ID to our statistics service after each statistical day ends. The upload does not include your name, email, account, membership information, orders, device identifiers, IP address, voice, text, button content, or app names, and it does not require sign-in or membership.
+The personal center (Statistics page) shows button presses, voice duration, and longest single session on your device. To understand overall product usage, the SayAll app uploads the day's anonymous usage values and a random report ID to our statistics service after each statistical day ends. The report includes the platform (for example, macOS or Windows) and the running App version. We use them to count reporting installations by platform and by version. The upload does not include your name, email, account, membership information, orders, device identifiers, IP address, voice, text, button content, or app names, and it does not require sign-in or membership.
 
 The report ID only deduplicates the same upload and cannot be used to look up a user. We use these values only for aggregate statistics, not for billing, rewards, advertising profiles, or personal profiles. The statistics are enabled by default and have no separate switch in the current version; uninstalling the app stops future uploads, and aggregate values already produced are not rolled back. Cloud service providers still process connection IPs and routine request logs for transmission and security.
 
@@ -87,7 +89,7 @@ Local recordings and Reflections text are stored on your Mac until you delete th
 
 Local encrypted diagnostic logs and public diagnostic events are kept on the device only and cleaned up automatically when they expire.
 
-Membership, order, and payment records are kept for as long as needed to provide the service, process refunds, and comply with legal obligations; transaction records that we must retain by law are not deleted when you sign out.
+Membership, order, and payment records are kept for as long as needed to provide the service, process refunds, and comply with legal obligations; transaction records that we must retain by law are not deleted when you sign out. The machine identifier hash is kept in the membership service's installation record. Signing out or revoking a device binding does not delete it; it is deleted when the installation record is deleted or when we process your deletion request.
 
 The statistics service clears deduplication records under its internal retention policy; aggregate daily totals and distributions are kept long-term for all-time statistics, and we review the retention scope annually.
 
