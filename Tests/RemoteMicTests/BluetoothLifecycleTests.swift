@@ -311,6 +311,73 @@ struct BluetoothLifecycleTests {
         ) == nil)
     }
 
+    /// 2.0.12 现场：唤醒后蓝牙没有发生 ready 跃迁，`applyHIDSettings` 不会执行，
+    /// 语音键保持原始 F5。唤醒本身必须触发一次有界补写，且不依赖蓝牙状态；
+    /// 屏幕唤醒、睡前挂起和应用停止都不应排程。
+    @Test func systemWakeReappliesVoiceKeyMappingWithoutABluetoothTransition() {
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: true,
+            customMappingEnabled: true
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: false,
+            customMappingEnabled: true
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: true,
+            customMappingEnabled: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidWake,
+            started: true,
+            customMappingEnabled: true
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemWillSleep,
+            started: true,
+            customMappingEnabled: true
+        ))
+
+        let delays = (0 ... 4).map {
+            VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+                forAttempt: $0,
+                started: true
+            )
+        }
+        #expect(delays == [0.5, 2, 5, 10, nil])
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+            forAttempt: 0,
+            started: false
+        ) == nil)
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+            forAttempt: -1,
+            started: true
+        ) == nil)
+    }
+
+    /// 唤醒补写必须接在系统生命周期入口上，且早于 `changed` 早退；
+    /// 否则没有配对睡眠事件的唤醒仍然不会写回语音键映射。
+    @Test func systemWakeVoiceMappingReapplyIsWiredIntoTheLifecycle() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule("))
+        #expect(source.contains("scheduleVoiceFunctionMappingWakeRecovery()"))
+        #expect(source.contains("VOICE FN MAPPING wake_recovery phase=scheduled"))
+        #expect(source.contains("cancelVoiceFunctionMappingWakeRecovery(reason: \"app_stop\")"))
+        // 语音进行中不得改写映射，否则可能打断已经按住的 Fn。
+        #expect(source.contains("cancelVoiceFunctionMappingWakeRecovery(reason: \"voice_active\")"))
+    }
+
     @Test func generationAndPhaseRejectStaleCallbacks() {
         let phase = BluetoothLifecyclePhase.connecting(1)
         #expect(phase.acceptsDidConnect(generation: 1))

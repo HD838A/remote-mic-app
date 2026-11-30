@@ -158,6 +158,36 @@ enum HIDMappingRecoveryPolicy {
     }
 }
 
+/// 系统唤醒后补写语音键映射的有限重试。
+///
+/// 语音键的 `F5 → Fn` 只由 `applyHIDSettings()` 写入，而该方法只在蓝牙桥从非
+/// ready 进入 ready 时触发。唤醒时若链路没有发生跃迁（例如睡前本来就没就绪，
+/// `RemoteWakeRecoveryPolicy` 会直接跳过唤醒重连），HID 服务虽然重新附着、普通键
+/// 也重新中和，语音键却会一直保持原始 F5，第三方语音工具收不到 Fn。
+///
+/// 唤醒本身是一个明确的系统事件，这里不再依赖蓝牙状态，直接做有界补写。
+enum VoiceFunctionMappingWakeRecoveryPolicy {
+    /// 唤醒后 HID 服务可能晚于蓝牙就绪才枚举出来；四次尝试覆盖约 17.5 秒，
+    /// 之后停止，不持续轮询。
+    static let retryDelays: [TimeInterval] = [0.5, 2, 5, 10]
+
+    static func shouldSchedule(
+        event: SystemAudioLifecycleEvent,
+        started: Bool,
+        customMappingEnabled: Bool
+    ) -> Bool {
+        started && customMappingEnabled && event == .systemDidWake
+    }
+
+    /// 不在排程前用 `voiceFunctionMapper.isApplied` 提前判定：那个标记只描述
+    /// 上一次写入，唤醒后系统可能已经重建了 HID 服务，标记仍是旧值。每次唤醒
+    /// 都按真实枚举结果重写一次，写成功即停止。
+    static func retryDelay(forAttempt attempt: Int, started: Bool) -> TimeInterval? {
+        guard started, retryDelays.indices.contains(attempt) else { return nil }
+        return retryDelays[attempt]
+    }
+}
+
 enum MobileVoiceStopDisposition: Equatable {
     case ignoredInactive
     case ignoredAlreadyStopping(cancelledPendingRestart: Bool)
@@ -1285,6 +1315,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var hidVerificationRecoveryAttempt = 0
     private var hidMappingRecoveryVerificationPending = false
     private var hidMappingRecoveryGeneration: UInt64 = 0
+    private var voiceWakeRecoveryWorkItem: DispatchWorkItem?
+    private var voiceWakeRecoveryAttempt = 0
+    private var voiceWakeRecoveryGeneration: UInt64 = 0
     private let audioPreparationQueue = DispatchQueue(label: "RemoteMic.audioPreparation", qos: .userInitiated)
     private var audioConfigurationGeneration: UInt64 = 0
     private var audioStartupGeneration: UInt64 = 0
@@ -1931,6 +1964,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         started = false
         onboardingAudioPreparationActive = false
         cancelHIDMappingRecovery(reason: "app_stop")
+        cancelVoiceFunctionMappingWakeRecovery(reason: "app_stop")
         completedUpdateHIDRecoveryWorkItem?.cancel()
         completedUpdateHIDRecoveryWorkItem = nil
         audioStartupGeneration &+= 1
@@ -3455,6 +3489,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "mobile_voice=\(activeMobileVoiceSource != nil) " +
                 "test_tone=\(isPlayingTestTone) audio_ready=\(isAudioOutputReady)"
         )
+        // 唤醒补写不放在 `changed` 之后：即使本次没有观察到配对的睡眠事件，
+        // 系统唤醒本身仍会让 HID 服务重新附着，语音键映射同样需要写回。
+        if VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: event,
+            started: started,
+            customMappingEnabled: settings.customMappingEnabled
+        ) {
+            scheduleVoiceFunctionMappingWakeRecovery()
+        } else if event.isSuspending {
+            cancelVoiceFunctionMappingWakeRecovery(reason: event.rawValue)
+        }
         guard started, changed else { return }
         if event.isSuspending { macMicrophoneSession.stop(failure: .interrupted) }
         setBluetoothSystemSuspended(
@@ -4472,6 +4517,97 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         hidMappingRecoveryAttempt = 0
         AppLogger.shared.write(
             "HID MAPPING RECOVERY cancelled reason=\(reason) attempts=\(attempts)"
+        )
+    }
+
+    /// 唤醒后直接补写语音键映射，不等蓝牙桥跃迁。
+    ///
+    /// 只做映射这一件事，不重建 HID 监视、不重启 Siri Remote / Chromecast：
+    /// 唤醒时蓝牙可能还在恢复，重建监视只会增加 `HID START` 重复注册的风险。
+    ///
+    /// 四次尝试全部执行，不因某一次写入成功提前停止：唤醒初期可能先枚举到睡眠前的
+    /// 旧服务，写入"成功"后系统才重建出真正在用的服务；提前停止会漏掉后者。
+    private func scheduleVoiceFunctionMappingWakeRecovery() {
+        guard voiceWakeRecoveryWorkItem == nil else { return }
+        guard let delay = VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+            forAttempt: voiceWakeRecoveryAttempt,
+            started: started
+        ) else {
+            if started, voiceWakeRecoveryAttempt >= VoiceFunctionMappingWakeRecoveryPolicy.retryDelays.count {
+                AppLogger.shared.write(
+                    "VOICE FN MAPPING wake_recovery phase=exhausted attempts=\(voiceWakeRecoveryAttempt)"
+                )
+            }
+            return
+        }
+        let attempt = voiceWakeRecoveryAttempt + 1
+        voiceWakeRecoveryAttempt = attempt
+        voiceWakeRecoveryGeneration &+= 1
+        let generation = voiceWakeRecoveryGeneration
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.voiceWakeRecoveryGeneration == generation else { return }
+            self.voiceWakeRecoveryWorkItem = nil
+            guard self.started,
+                  self.settings.customMappingEnabled,
+                  !self.systemAudioSuspensionState.isSuspended
+            else {
+                self.cancelVoiceFunctionMappingWakeRecovery(reason: "conditions_changed")
+                return
+            }
+            // 语音进行中改写 `UserKeyMapping` 可能打断已经按住的 Fn；
+            // 这一次按下也来不及补救，直接放弃整条补写链。
+            guard !self.isStreaming, !self.bluetoothVoiceActive, !self.voiceKeyLatch.isHeld else {
+                self.cancelVoiceFunctionMappingWakeRecovery(reason: "voice_active")
+                return
+            }
+            let applied = self.applyVoiceFunctionMappingAfterWake()
+            AppLogger.shared.write(
+                "VOICE FN MAPPING wake_recovery phase=applied attempt=\(attempt) " +
+                    "result=\(applied ? "write_observed" : "not_applied") " +
+                    "mode=\(self.settings.voiceKeyMode.rawValue) " +
+                    "matched=\(self.voiceFunctionMapper.matchedServiceCount) native_delivery=unknown"
+            )
+            if self.voiceWakeRecoveryAttempt < VoiceFunctionMappingWakeRecoveryPolicy.retryDelays.count {
+                self.scheduleVoiceFunctionMappingWakeRecovery()
+            } else {
+                self.voiceWakeRecoveryAttempt = 0
+                AppLogger.shared.write(
+                    "VOICE FN MAPPING wake_recovery phase=completed attempts=\(attempt) " +
+                        "last_result=\(applied ? "write_observed" : "not_applied")"
+                )
+            }
+        }
+        voiceWakeRecoveryWorkItem = workItem
+        AppLogger.shared.write(
+            "VOICE FN MAPPING wake_recovery phase=scheduled attempt=\(attempt) " +
+                "delay_ms=\(Int(delay * 1_000))"
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+    }
+
+    private func applyVoiceFunctionMappingAfterWake() -> Bool {
+        // 与 `applyHIDSettings` 的模式判定保持一致：Fn 点按模式需要中和物理按键，
+        // 非 Fn 模式同样中和后由软件注入。
+        let neutralize = settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled
+        // 只写语音键映射，不走 `applyVoiceFunctionMapping`：后者还会重建原生键
+        // 中和并在失败时排一整套 `applyHIDSettings` 重试，唤醒期间不需要。
+        voiceFunctionMapper.apply(
+            suppressPowerKey: false,
+            neutralizeVoiceKey: neutralize,
+            preservePowerKeyMapping: true
+        )
+        return voiceFunctionMapper.isApplied
+    }
+
+    private func cancelVoiceFunctionMappingWakeRecovery(reason: String) {
+        guard voiceWakeRecoveryWorkItem != nil || voiceWakeRecoveryAttempt > 0 else { return }
+        let attempts = voiceWakeRecoveryAttempt
+        voiceWakeRecoveryGeneration &+= 1
+        voiceWakeRecoveryWorkItem?.cancel()
+        voiceWakeRecoveryWorkItem = nil
+        voiceWakeRecoveryAttempt = 0
+        AppLogger.shared.write(
+            "VOICE FN MAPPING wake_recovery phase=cancelled reason=\(reason) attempts=\(attempts)"
         )
     }
 
