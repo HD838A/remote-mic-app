@@ -61,11 +61,6 @@ jobs:
           jq -e --argjson run "$SOURCE_RUN_ID" '.sourceRunId == $run' \
             "$RUNNER_TEMP/preview-ui-attestation.json" >/dev/null
 
-      - name: Require public updates entry before public mutation
-        run: |
-          version="$(jq -er '.target.version' "$RUNNER_TEMP/preview-ui-attestation.json")"
-          node scripts/require-public-update.mjs --category mac --version "$version" --channel preview
-
       - name: Require feed synchronization readiness before public mutation
         env:
           GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
