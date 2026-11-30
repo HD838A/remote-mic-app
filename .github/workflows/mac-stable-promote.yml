@@ -50,6 +50,11 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Require public updates entry before public mutation
+        env:
+          TAG: ${{ inputs.tag }}
+        run: node scripts/require-public-update.mjs --category mac --version "${TAG#v}" --channel release
+
       - name: Require feed synchronization readiness before public mutation
         env:
           GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
