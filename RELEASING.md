@@ -25,7 +25,7 @@
 4. 检查 `config/release-dependencies.json` 与受保护 workflow 使用相同的私有依赖版本标签，同时确认公开 `Package.swift`、`Package.resolved` 不解析私有仓库；运行 `scripts/verify-release-dependency-pins.sh`。
 5. 运行 `scripts/verify-release-ready-main-ci.sh`，确认 Apple Silicon 与 Intel Ventura 的源码分支 CI 都完成无私有权限也可执行的 Swift tests、项目 self-test 和 Release build。main merge commit 可以复用同一仓库 PR head 的成功全量证明，但必须满足：PR 已合入、merge commit 的 tree 与 PR head tree 完全相同、PR head 有成功的 full-product CI，且 PR 没有修改 CI/证明控制文件。条件不满足时自动回退到 main 全量 CI，不能跳过验证。官方发布还须在私有仓库或维护者本机完成同一宿主 Commit 与固定私有 Tag 的集成测试和双架构 Release build。公开 CI 使用公开依赖执行。私有源码验证日志保留在私有环境。
 6. 按 [`Testing/MacReleaseRegression.md`](Testing/MacReleaseRegression.md) 执行本次重大发布的回归用例。自动化以该精确 SHA 的成功 macOS CI 和受保护 staging 为准；人工硬件、第三方工具、真实会员和真实窗口项必须逐项记录，未执行项不得写成通过。
-7. 在官网私有仓库的 `apps/official-sites/sayall-app/src/data/updates.json` 增加对应的 `mac` 发布条目（`version` 和 `channel=preview|release`），并确认 `https://sayall.app/updates.json` 已包含该条目。Preview 和 Stable 发布 workflow 会在公共变更前执行 `scripts/require-public-update.mjs`；缺失时停止并保留 Draft。官网规则见 `apps/official-sites/sayall-app/UPDATES.md`。
+7. 发布成功后，在本仓库根目录 `updates.json` 补充对应的 `mac` 条目（`version` 和 `channel=preview|release`）；官网仓库随后把产品条目汇总到自身 `updates.json`。该补充是发布后的记录，不阻塞 Preview/Stable 发布。
 
 Mac Remote 与其他 macOS 私有组件使用同一个私有 Swift Package。CI 和发布通过私有平台的统一 SemVer 标签解析包；不再把平台子目录伪装成独立远程 Package。无私有依赖的公开构建继续使用现有兼容层。私有平台版本必须从 `main` 发布。`2.3.0` 起以标准 `X.Y.Z` Tag、main 祖先关系和根 `Package.swift` 校验来源；私有仓库已停用根 `VERSION`。更早的不可变 Tag 保留历史 `VERSION` 一致性校验。回退发布流程时须同时回退清单、workflow 和验证脚本；旧版本通过对应的不可变标签回退。
 

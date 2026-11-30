@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "product": "mac",
+  "updatedAt": "2026-11-30",
+  "entries": [
+    {
+      "id": "2026-11-29-mac-fn-onboarding",
+      "order": 1,
+      "date": "2026-11-29",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "预览版",
+        "en": "Preview"
+      },
+      "version": "2.0.12",
+      "featured": true,
+      "title": {
+        "zh": "常用语、键位方案和遥控器鼠标模式",
+        "en": "Common Phrases, Button Profiles, and Remote Mouse Mode"
+      },
+      "summary": {
+        "zh": "新增常用语、键位方案和遥控器鼠标模式。",
+        "en": "Adds Common Phrases, Button Profiles, and Remote Mouse Mode."
+      },
+      "href": "/history/mac/",
+      "channel": "preview"
+    },
+    {
+      "id": "2026-11-29-mac-2-0-13",
+      "order": 4,
+      "date": "2026-11-29",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "预览版",
+        "en": "Preview"
+      },
+      "version": "2.0.13",
+      "channel": "preview",
+      "featured": false,
+      "title": {
+        "zh": "键位方案与 RC001-PM 支持",
+        "en": "Button Profiles and RC001-PM Support"
+      },
+      "summary": {
+        "zh": "完善键位方案和 RC001-PM 遥控器支持。",
+        "en": "Improves Button Profiles and RC001-PM support."
+      },
+      "href": "/history/mac/"
+    },
+    {
+      "id": "2026-11-29-mac-2-0-15",
+      "order": 5,
+      "date": "2026-11-29",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "预览版",
+        "en": "Preview"
+      },
+      "version": "2.0.15",
+      "channel": "preview",
+      "featured": false,
+      "title": {
+        "zh": "2.0.15 预览版",
+        "en": "2.0.15 Preview"
+      },
+      "summary": {
+        "zh": "沿用 2.0.13 更新内容，包含 RC001-PM 支持。",
+        "en": "Carries forward the 2.0.13 notes, including RC001-PM support."
+      },
+      "href": "/history/mac/"
+    }
+  ]
+}
