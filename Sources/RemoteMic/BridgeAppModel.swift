@@ -368,6 +368,34 @@ enum VoiceKeySessionPreservationPolicy {
     }
 }
 
+/// 语音键软件按下失败的具体阶段。
+///
+/// 公开事件原先只允许一个 `voice_key_press_failed`，现场无法区分是待定按键没
+/// 清掉、输入法准备失败，还是辅助功能没生效。这里把内部三个失败分支映射成稳定
+/// reason，只影响诊断，不改变任何按键行为。
+enum VoiceKeyPressFailure: String {
+    case pendingDown = "voice_key_pending_down"
+    case sourcePrepare = "voice_key_source_prepare_failed"
+    case injectDenied = "voice_key_inject_denied"
+    case injectFailed = "voice_key_inject_failed"
+}
+
+/// 公开事件原先只记录 `bluetooth_unavailable`，把关闭、权限拒绝、系统重置和
+/// 未初始化合并成同一条。这里按 `BluetoothBridgeState` 的状态键拆开，只影响
+/// 诊断 reason，不改变连接行为。
+enum BluetoothUnavailablePublicReason {
+    static func reason(forStatusKey key: String) -> String {
+        switch key {
+        case "bluetooth.status.off": return "bluetooth_powered_off"
+        case "bluetooth.status.permission_denied": return "bluetooth_permission_denied"
+        case "bluetooth.status.unsupported": return "bluetooth_unsupported"
+        case "bluetooth.status.resetting": return "bluetooth_resetting"
+        case "bluetooth.status.initializing": return "bluetooth_initializing"
+        default: return "bluetooth_unavailable"
+        }
+    }
+}
+
 struct CommandVoiceActivationAudioBuffer {
     private let maximumSampleCount: Int
     private var samples: [Int16] = []
@@ -7503,8 +7531,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         switch state {
         case .stopped:
             return ("stopped", "stopped", "bridge_stopped")
-        case .bluetoothUnavailable:
-            return ("failed", "unavailable", "bluetooth_unavailable")
+        case .bluetoothUnavailable(let message):
+            return (
+                "failed",
+                "unavailable",
+                BluetoothUnavailablePublicReason.reason(forStatusKey: message.key)
+            )
         case .scanning:
             return ("started", "pending", "scanning")
         case .connecting:
@@ -7764,30 +7796,34 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         activeBluetoothVoiceDiagnostic = diagnostic
         loggedBluetoothVoiceAudioDeviceIdentifier = nil
         bluetoothVoiceActive = true
+        var voiceKeyFailure: VoiceKeyPressFailure?
         guard updateVoiceKeyState(
             streaming: true,
             forceSoftware: replayReleasedVoiceKey && !settings.voiceFnTapModeEnabled,
             owner: .bluetooth,
-            audioDiagnostic: diagnostic
+            audioDiagnostic: diagnostic,
+            failureSink: { voiceKeyFailure = $0 }
         ) else {
+            let publicReason = voiceKeyFailure?.rawValue ?? "voice_key_press_failed"
             if bridge.audioDiagnostics === diagnostic { _ = bridge.requestMicrophoneClose() }
             cancelVoiceSessionWarningTracking()
             bluetoothVoiceActive = false
             activeBluetoothVoiceDeviceIdentifier = nil
             activeBluetoothVoiceDiagnostic = nil
             pendingBluetoothVoiceStartIdentifier = nil
-            cancelPendingBluetoothVoiceAudio(reason: "voice_key_press_failed")
+            cancelPendingBluetoothVoiceAudio(reason: publicReason)
             pendingBluetoothVoiceStopReason = nil
-            diagnostic.rejectStart(reason: "voice_key_press_failed")
+            diagnostic.rejectStart(reason: publicReason)
             AppLogger.shared.write(
-                "ATVV STREAM rejected reason=voice_key mode=\(settings.voiceKeyMode.rawValue)"
+                "ATVV STREAM rejected reason=voice_key detail=\(publicReason) " +
+                    "mode=\(settings.voiceKeyMode.rawValue)"
             )
             recordPublicDiagnosticEvent(
                 component: "voice",
                 action: "session",
                 phase: "rejected",
                 result: "failed",
-                reason: "voice_key_press_failed",
+                reason: publicReason,
                 source: "bluetooth",
                 remoteModelFamily: "xiaomi"
             )
@@ -10871,7 +10907,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         streaming: Bool,
         forceSoftware: Bool,
         owner: VoiceFunctionKeyLatch.Owner,
-        audioDiagnostic: ATVVAudioDiagnostics? = nil
+        audioDiagnostic: ATVVAudioDiagnostics? = nil,
+        failureSink: ((VoiceKeyPressFailure) -> Void)? = nil
     ) -> Bool {
         let keyDiagnostic = audioDiagnostic ?? (streaming ? nil : heldSoftwareVoiceKeyDiagnostic)
         let edge = streaming ? "down" : "up"
@@ -10890,6 +10927,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "VOICE KEY start_rejected reason=pending_down owner=\(owner)"
             )
+            failureSink?(.pendingDown)
             return false
         }
         guard let transition = voiceKeyLatch.transition(
@@ -10916,6 +10954,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 AppLogger.shared.write(
                     "VOICE INPUT source_prepare_failed mode=\(mode.rawValue)"
                 )
+                failureSink?(.sourcePrepare)
                 return false
             }
         }
@@ -10946,6 +10985,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "VOICE KEY \(mode.rawValue) \(shouldHold ? "DOWN" : "UP") failed"
             )
+            // `CGEvent` 构造几乎不会失败；这里返回 false 基本等价于辅助功能没生效。
+            failureSink?(KeyboardInjector.isAccessibilityTrusted ? .injectFailed : .injectDenied)
             return false
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")

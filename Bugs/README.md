@@ -1,5 +1,6 @@
 # Bug 记录
 
+- [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md)
 - [PKG 未选苹果遥控器组件时 Onboarding 不显示来源](./2026-11-29-onboarding-siri-remote-hidden-without-component.html)
 - [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md)
 - [HID-only 档案未绑定 BLE identifier，小米遥控器语音键没有音频](./2026-11-29-hid-only-profile-unlinked-to-ble.md)
@@ -255,6 +256,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-11-30 | [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md) | 调查中：2.0.12 (471) 的 147 条公开事件中 0 次语音成功、21 次 `voice_key_press_failed` 与 21 次 `bridge_failed`；已把 `voice_key_press_failed` 拆成 pending/source/inject 四个阶段、`bluetooth_unavailable` 拆成五种系统状态，只改诊断不改行为；定向 126 项通过；该机 `runtime.log` 或下一次上传待获取 |
 | 2026-11-29 | [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md) | 候选修复：新增 `OnboardingHIDBusyPolicy`，只在遥控器页、小米来源、未收到普通按键且 HID 状态为 `kIOReturnExclusiveAccess` 时显示共享的 Karabiner/通用占用文案；恢复卡与重新检测不变；策略与静态引用测试通过，生产视图离屏渲染出图；真实 Karabiner-Elements 独占环境待验收 |
 | 2026-11-26 | [安装器因 HAL 目录带组可写位阻止升级](./2026-11-26-installer-blocked-by-writable-hal-parent.md) | 候选修复：`reconcile` 只对 root 所有、真实目录、唯一异常是可写位的 library 作用域 HAL 层级目录执行 `chmod go-w` 并输出 `phase=repaired`；非 root、符号链接、System 只读与其它异常仍停止。新增两项夹具并完成反向验证，治理检查通过；真实签名 PKG 的 Installer 与 CoreAudio 现场验收待完成 |
 | 2026-11-25 | [应用内安装 Siri Remote 组件后 Onboarding 仍不显示苹果遥控器](./2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md) | 候选修复：可用性判定统一为「Installer 收据 或 helper + LaunchDaemon」，Onboarding 改为实时求值，向导内安装成功后即可见；卸载器同步改为每次卸载都清除收据；公开与 Siri 开关两种构建定向测试通过；PKG 与 App 内安装两条真实路径待签名候选包验收 |
