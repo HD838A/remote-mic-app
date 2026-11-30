@@ -314,31 +314,51 @@ struct BluetoothLifecycleTests {
     /// 2.0.12 现场：唤醒后蓝牙没有发生 ready 跃迁，`applyHIDSettings` 不会执行，
     /// 语音键保持原始 F5。唤醒本身必须触发一次有界补写，且不依赖蓝牙状态；
     /// 屏幕唤醒、睡前挂起和应用停止都不应排程。
-    @Test func systemWakeReappliesVoiceKeyMappingWithoutABluetoothTransition() {
+    @Test func userVisibleWakeReappliesVoiceKeyMappingWithoutABluetoothTransition() {
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidWake,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        // 睡眠期间的维护性暗唤醒不点亮屏幕：现场 5 小时里有 503 次 system_did_wake、
+        // 只有 12 次 screen_did_wake，不能让整夜产生上千次空写。
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: true
+        ))
+        // 屏幕已经点亮时（合盖接外显）systemDidWake 仍然是有效触发。
         #expect(VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .systemDidWake,
             started: true,
-            customMappingEnabled: true
+            customMappingEnabled: true,
+            displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .systemDidWake,
             started: false,
-            customMappingEnabled: true
-        ))
-        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
-            event: .systemDidWake,
-            started: true,
-            customMappingEnabled: false
+            customMappingEnabled: true,
+            displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .screenDidWake,
             started: true,
-            customMappingEnabled: true
+            customMappingEnabled: false,
+            displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .systemWillSleep,
             started: true,
-            customMappingEnabled: true
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidSleep,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: true
         ))
 
         let delays = (0 ... 4).map {
@@ -371,6 +391,8 @@ struct BluetoothLifecycleTests {
         )
 
         #expect(source.contains("VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule("))
+        // 必须把显示器是否睡眠传进去，否则暗唤醒也会排程。
+        #expect(source.contains("displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0"))
         #expect(source.contains("scheduleVoiceFunctionMappingWakeRecovery()"))
         #expect(source.contains("VOICE FN MAPPING wake_recovery phase=scheduled"))
         #expect(source.contains("cancelVoiceFunctionMappingWakeRecovery(reason: \"app_stop\")"))

@@ -165,23 +165,38 @@ enum HIDMappingRecoveryPolicy {
 /// `RemoteWakeRecoveryPolicy` 会直接跳过唤醒重连），HID 服务虽然重新附着、普通键
 /// 也重新中和，语音键却会一直保持原始 F5，第三方语音工具收不到 Fn。
 ///
-/// 唤醒本身是一个明确的系统事件，这里不再依赖蓝牙状态，直接做有界补写。
+/// 用户真正回来时（屏幕唤醒）是一个明确事件，这里不再依赖蓝牙状态，直接做有界补写。
 enum VoiceFunctionMappingWakeRecoveryPolicy {
     /// 唤醒后 HID 服务可能晚于蓝牙就绪才枚举出来；四次尝试覆盖约 17.5 秒，
     /// 之后停止，不持续轮询。
     static let retryDelays: [TimeInterval] = [0.5, 2, 5, 10]
 
+    /// `systemDidWake` 在睡眠期间每 40 秒左右会被维护性暗唤醒触发一次，屏幕并不点亮，
+    /// 也没有用户操作。现场日志里一次 5 小时的睡眠有 503 次 `system_did_wake`、只有
+    /// 12 次 `screen_did_wake`；只在系统唤醒上排程会让整夜产生上千次空写。
+    ///
+    /// 因此以 `screenDidWake`（用户真正回到机器前）为准；`systemDidWake` 只在其发生
+    /// 时屏幕已经点亮（例如合盖接外显）才排程。
     static func shouldSchedule(
         event: SystemAudioLifecycleEvent,
         started: Bool,
-        customMappingEnabled: Bool
+        customMappingEnabled: Bool,
+        displayAsleep: Bool
     ) -> Bool {
-        started && customMappingEnabled && event == .systemDidWake
+        guard started, customMappingEnabled else { return false }
+        switch event {
+        case .screenDidWake:
+            return true
+        case .systemDidWake:
+            return !displayAsleep
+        default:
+            return false
+        }
     }
 
     /// 不在排程前用 `voiceFunctionMapper.isApplied` 提前判定：那个标记只描述
     /// 上一次写入，唤醒后系统可能已经重建了 HID 服务，标记仍是旧值。每次唤醒
-    /// 都按真实枚举结果重写一次，写成功即停止。
+    /// 都按真实枚举结果重写，四次跑满后停止。
     static func retryDelay(forAttempt attempt: Int, started: Bool) -> TimeInterval? {
         guard started, retryDelays.indices.contains(attempt) else { return nil }
         return retryDelays[attempt]
@@ -3494,7 +3509,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: event,
             started: started,
-            customMappingEnabled: settings.customMappingEnabled
+            customMappingEnabled: settings.customMappingEnabled,
+            displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0
         ) {
             scheduleVoiceFunctionMappingWakeRecovery()
         } else if event.isSuspending {

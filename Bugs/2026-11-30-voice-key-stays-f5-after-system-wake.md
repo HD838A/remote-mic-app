@@ -38,6 +38,27 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 
 结论：Sentry 目前既不能证实也不能否定本条的代码路径。要定论需要故障时段的 `runtime.log`（`HID PERMISSIONS`、`VOICE FN MAPPING`、`HID START rejected`、`BLE RECOVERY ... trigger=system_wake`），或者在复现后重新点击一次「发送诊断信息」。
 
+## 现场日志核验（2026-11-30）
+
+用户提供了 4 份解密日志（按 `sayall-rmlog-decrypt` 流程处理，只引用诊断字段）：
+
+| 会话 | 版本 | 关键统计 |
+| --- | --- | --- |
+| 2F0A654D | 2.0.12 (471) | 2 次屏幕唤醒、32 次语音按下、16 次映射写入 |
+| 63B0C502 | 2.0.12 (471) | 2 次语音会话，全部正常 |
+| F2534118 | 2.0.13 (481) | 503 次 `system_did_wake`、12 次 `screen_did_wake`、223 次映射写入、36 次语音按下 |
+| F2534118.part-1 | 2.0.13 (481) | 1400 次唤醒、0 次语音按下（整段睡眠） |
+
+核验结果：
+
+1. **日志里没有出现本条假设的缺口**：没有 `wake_not_eligible`、没有 `matched=0`、没有 `voice_key_press_failed`、没有 `HID START rejected`；223 次 `VOICE FN MAPPING` 全部 `applied=true matched=1 voice_readback=matched`。
+2. 每次 `screen_did_wake` 之后 0.6–1.4 秒内都有一次映射写入（2.0.12 的 15:13:52 唤醒是 +1.23s），说明这几次唤醒都走了 ready 跃迁，本轮修复针对的窗口没有出现。
+3. 36 次语音按下都有对应的 `ATVV STREAM START`，`enqueue_failures=0`，普通按键正常。
+4. **发现修复本身的一个问题**：`systemDidWake` 在睡眠期间约每 40 秒被维护性暗唤醒触发一次（5 小时 503 次），真正的屏幕唤醒只有 12 次。按原实现，整夜会产生约 500 次补写链、数千行日志。已改为以 `screenDidWake` 为主、`systemDidWake` 仅在屏幕已经点亮时触发。
+5. 结论：本条修复堵的是真实代码缺口，但**不能证明它就是这台机器的根因**。应用侧链路在日志里是健康的，失败发生在系统或豆包一侧，而 `system_fn_delivery=unknown` 看不到。
+
+后续取证：确认豆包「长按模式」仍然绑定 `fn`（用户重新录制过快捷键，若保存成 `f5`，映射生效时反而永远收不到）；复现后重新导出日志，看按下前最后一次 `VOICE FN MAPPING` 以及是否出现 `wake_not_eligible`。
+
 ## 代码事实
 
 1. RC001 / RC003 的语音键在 HID 上报 F5（usage page 7、usage `0x3E`）。`RemoteVoiceFunctionMappingPolicy.remoteVoiceKey` 把它映射为 Apple Fn（`0xFF000003`），由 `RemoteVoiceFunctionMapper.apply()` 通过服务的 `UserKeyMapping` 写入。
@@ -69,7 +90,7 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 
 ## 最小修复
 
-- 新增 `VoiceFunctionMappingWakeRecoveryPolicy`：`systemDidWake`、App 已启动、自定义映射开启时排程；0.5 / 2 / 5 / 10 秒四次有界尝试，不持续轮询。
+- 新增 `VoiceFunctionMappingWakeRecoveryPolicy`：以 `screenDidWake`（用户真正回到机器前）为触发，`systemDidWake` 只在屏幕已经点亮时补一次；App 已启动且自定义映射开启才排程；0.5 / 2 / 5 / 10 秒四次有界尝试，不持续轮询。现场日志显示暗唤醒是屏幕唤醒的 40 倍，不能按系统唤醒排程。
 - 四次尝试**全部执行**，不因某一次写入成功提前停止：唤醒初期可能先枚举到睡眠前的旧服务，写入成功后系统才重建出真正在用的服务，提前停止会漏掉后者。
 - `handleSystemAudioLifecycle` 在 `changed` 早退**之前**接线，保证没有观察到配对睡眠事件的唤醒也会补写；`event.isSuspending` 时取消，App 停止时取消。
 - 语音进行中（`isStreaming`、`bluetoothVoiceActive`、闩锁按住任一成立）跳过整条补写链：改写 `UserKeyMapping` 可能打断已经按住的 Fn，这一次按下也来不及补救。
@@ -82,7 +103,7 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 自动化（`SAYALL_PRIVATE_PLATFORM_MODE=public`，公开模式）：
 
 - `swift test --disable-keychain --disable-sandbox --filter 'BluetoothLifecycleTests'`：53 项 / 1 套件通过。
-- 新增 `systemWakeReappliesVoiceKeyMappingWithoutABluetoothTransition`：锁定唤醒排程门槛（仅 `systemDidWake` + 已启动 + 自定义映射开启）、四次退避序列与越界收敛。
+- 新增 `userVisibleWakeReappliesVoiceKeyMappingWithoutABluetoothTransition`：锁定唤醒排程门槛（`screenDidWake`，或屏幕已点亮的 `systemDidWake`；＋已启动＋自定义映射开启）、暗唤醒不排程、四次退避序列与越界收敛。
 - 新增 `systemWakeVoiceMappingReapplyIsWiredIntoTheLifecycle`：锁定策略接到 `BridgeAppModel` 生命周期、排程、App 停止取消，以及语音进行中跳过（`reason=voice_active`）的接线。
 - 全量公开测试：1768 项 / 128 套件通过。
 - 本机未复现原故障，不能表述为已修复现场问题。
