@@ -21,6 +21,14 @@ struct RemoteButtonsTests {
         ) == nil)
     }
 
+    @Test func ioReturnCodesAreNamedInDiagnostics() {
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPermitted) == "not_permitted")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPrivileged) == "not_privileged")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnExclusiveAccess) == "exclusive_access")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnSuccess) == "success")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(-12345) == "unknown")
+    }
+
     @Test func karabinerInstallationDetectionIsBestEffortAndDoesNotRequireItToBeRunning() {
         #expect(HIDRemoteMonitor.isKarabinerElementsInstalled(
             applicationURL: URL(fileURLWithPath: "/custom/Karabiner-Elements.app"),
