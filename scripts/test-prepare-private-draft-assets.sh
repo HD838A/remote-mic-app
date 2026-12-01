@@ -56,35 +56,35 @@ intel="$WORK_DIR/intel"
 make_variant "$apple_silicon"
 make_variant "$intel"
 
-# 1. Both variants with the same asset kinds stage under canonical names.
+# 1. Both variants stage their installer packages; DMGs are ignored.
 staging="$WORK_DIR/staged"
 REPOSITORY_ROOT="$REPO_ROOT" "$PREPARE" "$staging" \
-  "AppleSilicon=$apple_silicon" "Intel=$intel" > "$WORK_DIR/staged.log" || fail "staging a complete asset set failed"
-[[ -f "$staging/SayAll-$version-$build-AppleSilicon.dmg" ]] || fail "Apple Silicon DMG is missing"
-[[ -f "$staging/SayAll-$version-$build-Intel.dmg" ]] || fail "Intel DMG is missing"
+  "AppleSilicon=$apple_silicon" "Intel=$intel" > "$WORK_DIR/staged.log" || fail "staging installer packages failed"
 [[ -f "$staging/SayAll-$version-$build-AppleSilicon-Installer.pkg" ]] || fail "Apple Silicon installer is missing"
 [[ -f "$staging/SayAll-$version-$build-Intel-Installer.pkg" ]] || fail "Intel installer is missing"
+[[ ! -e "$staging/SayAll-$version-$build-AppleSilicon.dmg" ]] || fail "Apple Silicon DMG must not be staged"
+[[ ! -e "$staging/SayAll-$version-$build-Intel.dmg" ]] || fail "Intel DMG must not be staged"
 [[ ! -e "$staging/SayAll-$version-$build-AppleSilicon-Uninstaller.pkg" ]] || fail "uninstaller must not be staged"
 /usr/bin/jq -e --arg version "$version" --arg build "$build" \
   '.version == $version and .build == $build' \
   "$staging/staged-assets.json" >/dev/null || fail "staged manifest does not carry the release version and build"
 /usr/bin/jq -e --arg version "$version" --arg build "$build" \
-  '.assets | length == 4 and all(.name | test("^SayAll-'"$version"'-'"$build"'-(AppleSilicon|Intel)"))' \
-  "$staging/staged-assets.json" >/dev/null || fail "staged manifest does not match the naming contract"
+  '.assets | length == 2 and all(.name | test("^SayAll-'"$version"'-'"$build"'-(AppleSilicon|Intel)-Installer.pkg$"))' \
+  "$staging/staged-assets.json" >/dev/null || fail "staged manifest does not match the installer-only naming contract"
 
-# 2. A variant that misses one asset kind must fail before anything is staged.
+# 2. A variant with only a DMG must fail before anything is staged.
 incomplete="$WORK_DIR/incomplete-intel"
 /bin/mkdir -p "$incomplete"
 print "dmg fixture" > "$incomplete/SayAll-$version-$build-Intel.dmg"
-expect_failure "every variant must cover the same asset kinds" \
+expect_failure "no installer package was found" \
   env REPOSITORY_ROOT="$REPO_ROOT" "$PREPARE" "$WORK_DIR/staged-incomplete" \
   "AppleSilicon=$apple_silicon" "Intel=$incomplete"
 [[ ! -e "$WORK_DIR/staged-incomplete" ]] || fail "a rejected asset set must not leave a staging directory"
 
-# 3. A variant without any macOS distribution asset must fail.
+# 3. A variant without any installer package must fail.
 empty_variant="$WORK_DIR/empty-variant"
 /bin/mkdir -p "$empty_variant"
-expect_failure "no macOS distribution asset was found" \
+expect_failure "no installer package was found" \
   env REPOSITORY_ROOT="$REPO_ROOT" "$PREPARE" "$WORK_DIR/staged-empty" \
   "AppleSilicon=$apple_silicon" "Intel=$empty_variant"
 
