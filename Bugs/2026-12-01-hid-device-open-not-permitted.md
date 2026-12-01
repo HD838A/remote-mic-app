@@ -1,7 +1,7 @@
 # 遥控器只有语音键可用：HID 设备 open 被系统拒绝（kIOReturnNotPermitted），重启 Mac 才恢复
 
 - 时间：2026-12-01
-- 状态：调查中；已补齐诊断日志，等待下一次现场的完整记录
+- 状态：已由重启前后的对照会话确认「同一权限快照、open 结果相反」；根因未定，已补齐诊断日志等待下一次现场
 - 影响范围：macOS 27 arm64；SayAll 2.0.8 (404) 与 2.0.15 (491) 同时命中；小米蓝牙遥控器 2 Pro（RC003）
 - 功能点：遥控器普通按键映射（HID 设备打开）、遥控器卡片状态、按键故障诊断
 - 简单描述：遥控器连接正常、电量可读、语音键全部可用，但所有普通按键无响应，卡片显示红色「按键异常」；同一批日志里 5 次新建进程全部复现，重启整机（非重启 App）后恢复。
@@ -38,6 +38,20 @@ REMOTE CARD_READINESS state=buttons_failed connected=true buttons=failed
     button_reason=button_cache voice=ready voice_reason=bluetooth_bridge_ready
 ```
 
+## 重启前后的对照（15:24 正常退出 → 15:29 重启后新会话）
+
+用户在应用正常退出 4.5 分钟后重启整机，并回传了同一目录下的新会话。除重启外，App 版本、遥控器、系统设置都没有变化：
+
+| 项 | 重启前（pid 16176，15:11–15:24） | 重启后（pid 715，15:29 起） |
+| --- | --- | --- |
+| `HID START mode=adaptive` | 0 | 2（`target_bound=true` / `false` 各一次） |
+| `HID CONNECTED` | 0 | 3，全部 `mode=monitored seize_error_code=-536870207` |
+| `HID DEVICE OPEN FAILED` | 2（15:12:17、15:12:51） | 0 |
+| `HID PERMISSIONS` | `input=true accessibility=true` | `input=true accessibility=true` |
+| 卡片 | `connected=true` + `buttons=failed` | `connected=true` + `buttons=ready` |
+
+重启前最后一次失败在 15:12:51，此后到 15:24:44 正常退出（`APP STOP`）再没成功过一次；重启后第一次连上就接管，独占仍返回 `kIOReturnNotPrivileged` —— 这正是 11-30 的基线，说明「旁听」才是正常工作路径，独占失败是常态。
+
 ## 能确定的事实
 
 1. 失败点在「打开 HID 设备读按键」这一步，且 `seize` 与 `monitor` 两次打开都被拒，一次都没有接管成功（12-01 四个会话 `HID CONNECTED` 计数为 0）。
@@ -46,6 +60,7 @@ REMOTE CARD_READINESS state=buttons_failed connected=true buttons=failed
 4. 不是 App 进程内状态：当天 4 次全新进程（pid 1332 / 80951 / 94800 / 16176）全部复现，而重启整机后恢复。进程退出无法清除的状态只可能在系统侧。
 5. 不是「被其它输入工具独占」这条既有分支：代码里独占对应 `kIOReturnExclusiveAccess`（`0xE00002C5`）并走 `HID DEVICE OPEN BLOCKED reason=exclusive_access` 日志，本次没有出现。
 6. 卡片显示「按键异常」来自被缓存的失败状态（`button_reason=button_cache`），不是实时信号；用户看不到任何可执行的原因。
+7. 权限快照在重启前后完全相同（`input=true accessibility=true`），`IOHIDDeviceOpen` 的结果却相反：重启前被拒、重启后成功。用户没有改过授权，是系统内部状态与它自己报告的权限判定不一致。
 
 ## 不能确定的部分（假设，均未验证）
 
@@ -57,8 +72,9 @@ REMOTE CARD_READINESS state=buttons_failed connected=true buttons=failed
    验证：新日志里记录 open 失败与最近一次 BLE connect/disconnect 的时间差（本次未加该字段）。
 4. **用户侧在此期间做过权限或安装变更**（换安装位置、重新授权、装了按键工具）。
    验证：向用户确认；或在故障会话里对比 `HID PERMISSIONS` 与授权前后的状态。
+   **本次对照已削弱这条**：重启前后权限快照完全一致（都报 `input=true accessibility=true`），行为却相反。只有在「用户重启前后恰好都没动授权、但授权记录与运行态脱钩」这个更窄的版本上才仍然成立。
 
-以上四条互相不排斥，现有日志不足以判定其中任何一条。
+以上四条互相不排斥，现有日志不足以判定其中任何一条。假设 1 与本次对照最吻合（同一份权限判断、两种结果），但「哪个系统组件、因为什么卡住」仍然没有任何日志能指认。
 
 ## 处理（本次只补诊断，不改行为）
 
@@ -80,16 +96,19 @@ REMOTE CARD_READINESS state=buttons_failed connected=true buttons=failed
 | HID 相关套件 | `--filter 'RemoteButtonsTests\|HIDPermissionRevocationTests\|HIDPrearmSessionTests\|HIDReportRunLoopTests\|HIDMonitorRebuildPolicyTests'` | 218 项 / 6 套件通过 |
 | 全量公开测试 | `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox` | 1772 项 / 129 套件通过 |
 | 治理与边界 | `verify-repository-governance.sh`、`check-repository-boundaries.sh` | 均通过 |
+| 重启前后对照 | 用户回传的重启后会话 `2649D9D4`（pid 715） | 接管恢复：`HID CONNECTED mode=monitored` ×3，`HID DEVICE OPEN FAILED` 0 次，卡片 `buttons=ready` |
 
 ## 未覆盖
 
-- 没有在故障机上验证任何一条假设：故障已由重启清除，现场不可重现。
+- 没有在故障机上验证任何一条假设的原因侧：重启已把状态清掉，故障现场不可重现；本次对照只能证明「同一权限快照下行为相反」。
 - 未修改用户可见文案。目前卡片只说「按键异常」，而实际唯一有效手段是重启整机；是否要给出这条指引（以及是否加有界重试、设置页「重新检测」入口），等下一次现场确认原因后再定。
 - 未覆盖其它机型/遥控器是否同样命中。
+- 未取得重启后的 `HID MANAGER OPEN FAILED` 是否出现：该字段是本次 PR 才加的，2.0.15 现场版本没有这段日志。
 
 ## 下一步
 
 1. 该机下一次复现时重新取日志，先看两行：`HID MANAGER OPEN FAILED`（管理器级）与 `HID DEVICE OPEN FAILED … symbol=`（设备级）。两者能直接区分故障层级。
 2. 若仍是 `not_permitted` 且 `input=true accessibility=true`，按假设 1 让用户先试「输入监控」重授权；不行再重启整机。
 3. 若出现 `exclusive_access`，转入既有「被其它输入工具占用」处置路径。
-4. 原因确认后再决定是否需要产品侧修复（文案指引 / 有界重试 / 设置页恢复入口）。
+4. 复现时补一次 `ioreg -r -c IOHIDDevice` 快照，用于判定假设 2/3（服务数量、location、是否重复虚拟服务）。
+5. 原因确认后再决定是否需要产品侧修复（文案指引 / 有界重试 / 设置页恢复入口）。
