@@ -349,4 +349,44 @@ struct BluetoothVoiceTailDiagnosticsTests {
         #expect(snapshot.finalWindowDurationMilliseconds == 0)
         #expect(snapshot.lastAudioAgeMilliseconds == nil)
     }
+
+    /// 尾部窗口只有 300 ms，回答不了「整段里到底有没有语音电平的内容」。
+    /// 这一条锁定整段累计：样本数不受窗口滚动影响，峰值与占比按整段计算。
+    @Test func sessionMetricsCoverTheWholeSessionNotJustTheTailWindow() {
+        var diagnostics = BluetoothVoiceTailDiagnostics()
+        // 先来一段 0 dBFS 满量程信号，再滚出尾部窗口。
+        diagnostics.append(Array(repeating: Int16.max, count: 8_000), at: 10)
+        // 之后补 20 秒低电平底噪，尾部窗口里已经没有任何响的内容。
+        diagnostics.append(Array(repeating: 20, count: 320_000), at: 30)
+
+        let snapshot = diagnostics.snapshot(at: 30.05)
+
+        // 尾部只看得到底噪。
+        #expect(snapshot.peak == 20)
+        // 整段仍然知道前面有过满量程信号。
+        #expect(snapshot.sessionSampleCount == 328_000)
+        #expect(snapshot.sessionPeak == Int(Int16.max))
+        // 满量程占比很小但必须非零，且五档占比单调递减。
+        let percents = snapshot.sessionLevelPercents
+        #expect(percents.count == BluetoothVoiceTailDiagnostics.sessionLevelThresholdsDBFS.count)
+        #expect(percents[0] > 0)
+        for index in 1..<percents.count {
+            #expect(percents[index] >= percents[index - 1])
+        }
+        #expect(BluetoothVoiceTailDiagnostics.decibelsText(Int(Int16.max)) == "0.0")
+        #expect(BluetoothVoiceTailDiagnostics.decibelsText(0) == "none")
+    }
+
+    @Test func resetClearsSessionMetricsAsWell() {
+        var diagnostics = BluetoothVoiceTailDiagnostics()
+        diagnostics.append(Array(repeating: 1_000, count: 100), at: 10)
+        diagnostics.reset()
+
+        let snapshot = diagnostics.snapshot(at: 11)
+
+        #expect(snapshot.sessionSampleCount == 0)
+        #expect(snapshot.sessionPeak == 0)
+        #expect(snapshot.sessionRMS == 0)
+        #expect(snapshot.sessionLevelPercents.allSatisfy { $0 == 0 })
+    }
 }
