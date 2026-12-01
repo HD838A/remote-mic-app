@@ -167,6 +167,61 @@ struct ATVVAudioDiagnosticsTests {
         #expect(clock.finals.count == 1)
     }
 
+    /// 写点回执：设备里收到的内容 = 原始样本 × 用户音量 / 100，再硬限幅。
+    /// 这条锁定完成行会带上用户音量与削波计数，让「入队成功但送进设备的内容被削平」
+    /// 从不可观测变成可观测。
+    @Test func completedLineReportsWritePointGainAndClipping() throws {
+        let clock = Clock()
+        let diagnostic = clock.make()
+        var output = VirtualAudioOutputDiagnosticSnapshot()
+        output.boundToSelectedDevice = true
+        output.outputLevelPercent = 360
+        diagnostic.start(frameSamples: 240, origin: "remote_initiated")
+        diagnostic.bindOutput(generation: 5, snapshot: { .init(output: output) }, fn: { (nil, nil) })
+        output.counters.scheduledSamples = 240
+        output.counters.writtenSamples = 240
+        output.counters.clippedSamples = 12
+        output.counters.playedSamples = 240
+        diagnostic.receive(bytes: 120, frameSize: 120, at: clock.now)
+        diagnostic.accept(bytes: 120)
+        diagnostic.decoded(bytes: 120, samples: 240)
+        diagnostic.routed(samples: 240, enqueued: true)
+        diagnostic.stop(reason: "remote_stop")
+        clock.advance(0.4)
+
+        let final = try #require(clock.finals.first)
+        #expect(final.contains("output_level_percent=360"))
+        #expect(final.contains("output_write_gain=3.60"))
+        #expect(final.contains("output_written_samples=240"))
+        #expect(final.contains("output_clipped_samples=12"))
+        #expect(final.contains("output_clipped_pct=5.00"))
+    }
+
+    /// 音量 100% 时增益为 1.00、削波必须为 0：给判读留一个可对照的基线。
+    @Test func unityGainReportsZeroClipping() throws {
+        let clock = Clock()
+        let diagnostic = clock.make()
+        var output = VirtualAudioOutputDiagnosticSnapshot()
+        output.boundToSelectedDevice = true
+        output.outputLevelPercent = 100
+        diagnostic.start(frameSamples: 240, origin: "remote_initiated")
+        diagnostic.bindOutput(generation: 6, snapshot: { .init(output: output) }, fn: { (nil, nil) })
+        output.counters.scheduledSamples = 240
+        output.counters.writtenSamples = 240
+        output.counters.playedSamples = 240
+        diagnostic.receive(bytes: 120, frameSize: 120, at: clock.now)
+        diagnostic.accept(bytes: 120)
+        diagnostic.decoded(bytes: 120, samples: 240)
+        diagnostic.routed(samples: 240, enqueued: true)
+        diagnostic.stop(reason: "remote_stop")
+        clock.advance(0.4)
+
+        let final = try #require(clock.finals.first)
+        #expect(final.contains("output_level_percent=100 output_write_gain=1.00"))
+        #expect(final.contains("output_clipped_samples=0"))
+        #expect(final.contains("output_clipped_pct=0.00"))
+    }
+
     @Test func diagnosticDeadlineDoesNotAlterAudioAndUsesUnknownCompletion() throws {
         let clock = Clock()
         let diagnostic = clock.make()

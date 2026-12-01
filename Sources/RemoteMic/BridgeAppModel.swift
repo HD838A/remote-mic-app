@@ -610,23 +610,45 @@ struct BluetoothVoiceTailSnapshot: Equatable {
     let finalWindowPeak: Int
     let finalWindowRMS: Int
     let lastAudioAgeMilliseconds: Int?
+    /// 整段会话（不是尾部窗口）的样本数与峰值 / RMS。
+    let sessionSampleCount: Int
+    let sessionPeak: Int
+    let sessionRMS: Int
+    /// 与 `BluetoothVoiceTailDiagnostics.sessionLevelThresholdsDBFS` 一一对应的占比（%）。
+    let sessionLevelPercents: [Double]
 }
 
 struct BluetoothVoiceTailDiagnostics {
     static let sampleRate = 16_000
     static let maximumSampleCount = 4_800
+    /// 整段电平分布的门槛（dBFS）。不引入任何语音检测规则：只回答
+    /// 「这段音频里有多大比例的样本落在这个电平以上」。
+    static let sessionLevelThresholdsDBFS = [-20, -30, -40, -50, -60]
+
+    private static let sessionLevelThresholdMagnitudes: [Int] = sessionLevelThresholdsDBFS.map {
+        max(1, Int((32_767.0 * pow(10, Double($0) / 20)).rounded()))
+    }
 
     private var recentSamples: [Int16] = []
     private var lastAudioUptime: TimeInterval?
+    private var sessionSampleCount = 0
+    private var sessionPeak = 0
+    private var sessionSquareSum = 0.0
+    private var sessionAboveCounts = [Int](repeating: 0, count: sessionLevelThresholdsDBFS.count)
 
     mutating func reset() {
         recentSamples.removeAll(keepingCapacity: true)
         lastAudioUptime = nil
+        sessionSampleCount = 0
+        sessionPeak = 0
+        sessionSquareSum = 0
+        sessionAboveCounts = [Int](repeating: 0, count: Self.sessionLevelThresholdsDBFS.count)
     }
 
     mutating func append(_ samples: [Int16], at uptime: TimeInterval) {
         guard !samples.isEmpty else { return }
         lastAudioUptime = uptime
+        accumulateSessionMetrics(samples)
         if samples.count >= Self.maximumSampleCount {
             recentSamples = Array(samples.suffix(Self.maximumSampleCount))
             return
@@ -638,12 +660,33 @@ struct BluetoothVoiceTailDiagnostics {
         recentSamples.append(contentsOf: samples)
     }
 
+    private mutating func accumulateSessionMetrics(_ samples: [Int16]) {
+        sessionSampleCount += samples.count
+        for sample in samples {
+            let magnitude = abs(Int(sample))
+            if magnitude > sessionPeak { sessionPeak = magnitude }
+            let value = Double(sample)
+            sessionSquareSum += value * value
+            for (index, threshold) in Self.sessionLevelThresholdMagnitudes.enumerated()
+            where magnitude >= threshold {
+                sessionAboveCounts[index] += 1
+            }
+        }
+    }
+
     func snapshot(at stopUptime: TimeInterval) -> BluetoothVoiceTailSnapshot {
         var metrics = WatchBluetoothAudioSignalMetrics()
         metrics.append(recentSamples)
         let finalWindowSamples = Array(recentSamples.suffix(Self.sampleRate / 10))
         var finalWindowMetrics = WatchBluetoothAudioSignalMetrics()
         finalWindowMetrics.append(finalWindowSamples)
+        let sessionRMS = sessionSampleCount > 0
+            ? Int((sessionSquareSum / Double(sessionSampleCount)).squareRoot().rounded())
+            : 0
+        let sessionPercents = sessionAboveCounts.map { count -> Double in
+            guard sessionSampleCount > 0 else { return 0 }
+            return Double(count) / Double(sessionSampleCount) * 100
+        }
         return BluetoothVoiceTailSnapshot(
             sampleCount: metrics.sampleCount,
             durationMilliseconds: metrics.sampleCount * 1_000 / Self.sampleRate,
@@ -658,8 +701,18 @@ struct BluetoothVoiceTailDiagnostics {
             finalWindowRMS: finalWindowMetrics.rms,
             lastAudioAgeMilliseconds: lastAudioUptime.map {
                 max(0, Int(((stopUptime - $0) * 1_000).rounded()))
-            }
+            },
+            sessionSampleCount: sessionSampleCount,
+            sessionPeak: sessionPeak,
+            sessionRMS: sessionRMS,
+            sessionLevelPercents: sessionPercents
         )
+    }
+
+    /// 把 16 bit 幅度换算成 dBFS 文本，供日志直接判读。
+    static func decibelsText(_ magnitude: Int) -> String {
+        guard magnitude > 0 else { return "none" }
+        return String(format: "%.1f", 20 * log10(Double(magnitude) / Double(Int16.max)))
     }
 }
 
@@ -8192,7 +8245,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "final_window_samples=\(tailSnapshot.finalWindowSampleCount) " +
                 "final_window_nonzero=\(tailSnapshot.finalWindowNonZeroSampleCount) " +
                 "final_window_peak=\(tailSnapshot.finalWindowPeak) " +
-                "final_window_rms=\(tailSnapshot.finalWindowRMS)"
+                "final_window_rms=\(tailSnapshot.finalWindowRMS) " +
+                "session_samples=\(tailSnapshot.sessionSampleCount) " +
+                "session_peak_dbfs=\(BluetoothVoiceTailDiagnostics.decibelsText(tailSnapshot.sessionPeak)) " +
+                "session_rms_dbfs=\(BluetoothVoiceTailDiagnostics.decibelsText(tailSnapshot.sessionRMS)) " +
+                "session_level_pct_above=" +
+                zip(
+                    BluetoothVoiceTailDiagnostics.sessionLevelThresholdsDBFS,
+                    tailSnapshot.sessionLevelPercents
+                ).map { "\($0):\(String(format: "%.1f", $1))" }.joined(separator: ",")
         )
         audioOutput.logWhenPendingVoiceAudioDrains(
             context: "trace=\(traceID) model=\(bluetoothVoiceTraceModel.rawValue)"
