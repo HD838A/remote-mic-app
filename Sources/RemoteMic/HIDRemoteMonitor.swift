@@ -721,6 +721,15 @@ final class HIDRemoteMonitor {
                     "button_mapping.error.remote_read_failed",
                     arguments: [String(result)]
                 ))
+                // 这个分支原先不写日志：管理器打不开时现场只剩后续的设备级失败，
+                // 无法判断是「管理器没打开」还是「设备没打开」。2026-12-01 的
+                // `kIOReturnNotPermitted` 现场就是缺这一行才无法自证。
+                AppLogger.shared.write(
+                    "HID MANAGER OPEN FAILED result=\(result) " +
+                        "symbol=\(Self.ioReturnSymbol(result)) " +
+                        "karabiner_installed=\(karabinerInstalled) " +
+                        "input=\(inputGranted) accessibility=\(accessibilityGranted)"
+                )
             }
             return
         }
@@ -977,7 +986,12 @@ final class HIDRemoteMonitor {
                         "karabiner_installed=\(karabinerInstalled) monitor=\(monitorResult)"
                 )
             }
-            diagnosticLogger("HID DEVICE PROBE FAILED monitor=\(monitorResult)")
+            diagnosticLogger(
+                "HID DEVICE PROBE FAILED monitor=\(monitorResult) " +
+                    "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
+                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "permissions=\(permissionsGranted)"
+            )
             return
         }
         guard prepareNativeKeyMapping() else {
@@ -1052,8 +1066,16 @@ final class HIDRemoteMonitor {
         }
         guard monitorResult == kIOReturnSuccess || allowManagerFallback else {
             updateStatus(LocalizedMessage("button_mapping.error.device_read_failed", arguments: [String(monitorResult)]))
+            // 现场只有十进制负数错误码，2026-12-01 那次要手工换算才知道是
+            // `kIOReturnNotPermitted`；两类码的处置完全不同（被占用可退出占用方，
+            // 不允许只能查权限或重启系统），所以在这里就还原成符号名。
             AppLogger.shared.write(
-                "HID DEVICE OPEN FAILED seize=\(seizeResult) monitor=\(monitorResult)"
+                "HID DEVICE OPEN FAILED seize=\(seizeResult) monitor=\(monitorResult) " +
+                    "seize_symbol=\(Self.ioReturnSymbol(seizeResult)) " +
+                    "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
+                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "permissions=\(permissionsGranted) " +
+                    "karabiner_installed=\(karabinerInstalled)"
             )
             return false
         }
@@ -1929,6 +1951,24 @@ final class HIDRemoteMonitor {
         return karabinerElementsInstalled
             ? "button_mapping.error.exclusive_access.karabiner"
             : "button_mapping.error.exclusive_access"
+    }
+
+    /// 把 `IOHIDDeviceOpen` / `IOHIDManagerOpen` 的十进制失败码还原成符号名。
+    /// 只列出本次排查与既有文案涉及的码；未列出的保持 `unknown`，不把推测写成事实。
+    static func ioReturnSymbol(_ result: IOReturn) -> String {
+        switch result {
+        case kIOReturnSuccess: return "success"
+        case kIOReturnNotPermitted: return "not_permitted"
+        case kIOReturnNotPrivileged: return "not_privileged"
+        case kIOReturnExclusiveAccess: return "exclusive_access"
+        case kIOReturnNotOpen: return "not_open"
+        case kIOReturnNotAttached: return "not_attached"
+        case kIOReturnNoDevice: return "no_device"
+        case kIOReturnUnsupported: return "unsupported"
+        case kIOReturnBadArgument: return "bad_argument"
+        case kIOReturnAborted: return "aborted"
+        default: return "unknown"
+        }
     }
 
     static func isKarabinerElementsInstalled(
