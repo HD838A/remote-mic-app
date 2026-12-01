@@ -178,20 +178,20 @@
 
 ## 生产视图截图
 
-2026-11-24 使用本次代码构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_VOICE_SETTINGS=1`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。
+2026-12-01 合并最新 main 后，使用 2.0.15 (491) 候选构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_VOICE_SETTINGS=1`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。
 
 | 文件 | 语言/外观 | 状态 | SHA-256 |
 | --- | --- | --- | --- |
-| `zh-light/mapping-1067x760.png` | 中文/浅色 | Fn 点按开启，Fn + Shift + S | `b32c54f5c2ce609157ef82a851d386ac2f3126982ea4a8e32cbb9c6f37821ad7` |
-| `zh-dark/mapping-1067x760.png` | 中文/深色 | Fn 点按开启，Fn + Shift + S | `7b36a767a1369c8a84f3359bec51020f0195736d7ed33490e29354ca1ee9e4e4` |
-| `en-light/mapping-1067x760.png` | 英文/浅色 | Fn 点按开启，Fn + Shift + S | `510af3c58942481cd5002d35e956c831859cd4914fe0788f0f90abfec5786d2c` |
-| `en-dark/mapping-1067x760.png` | 英文/深色 | Fn 点按开启，Fn + Shift + S | `7ca1d2095158dfe1d4618f27ac705d2a5b5b732f92ff0ee2092a7cb382262aa3` |
-| `zh-light-chord/mapping-1067x760.png` | 中文/浅色 | 纯修饰键组合 Fn + Shift | `aec2bbdeda57980cc6ddaaf344a3f845e1861c723eaa09d6121efa774405af22` |
+| `zh-light/mapping-1067x760.png` | 中文/浅色 | Fn 点按开启，Fn + Shift + S | `8b20b2557244b6aab374f7946bf142f1350ee188735cce294349246aa57e4f7e` |
+| `zh-dark/mapping-1067x760.png` | 中文/深色 | Fn 点按开启，Fn + Shift + S | `61a0610c3396637f6de7f92601db2336cb52b6354f6ff20f11d632d7c4012532` |
+| `en-light/mapping-1067x760.png` | 英文/浅色 | Fn 点按开启，Fn + Shift + S | `430f388d7c2b16ae81f5e5e52dc491df763891021c260a157d2ad80cef5f33b0` |
+| `en-dark/mapping-1067x760.png` | 英文/深色 | Fn 点按开启，Fn + Shift + S | `be7d264c1eda2597aff67d4edb405af397ce650fc6485ab564325ab1ca1d2b59` |
+| `zh-light-chord/mapping-1067x760.png` | 中文/浅色 | 纯修饰键组合 Fn + Shift | `a25e0c2375d681fd827f26637cdf51e7e2b25e95f84e66e6134c8744ab6826f5` |
 
-原件保存在仓库外持久证据目录 `~/Pictures/SayAllEvidence/voice-trigger-shortcut-20261124/`；PR 附件 URL 与逐项摘要见 [证据索引](../Screenshots/voice-trigger-shortcut-20261124/manifest.json)。截图只证明静态布局、文案、对比度和组合键显示，不证明真实遥控器、音频、Typeless 文字上屏或交互时序。
+原件保存在仓库外持久证据目录 `~/Pictures/SayAllEvidence/voice-trigger-shortcut-20261201/`；PR 附件 URL 与逐项摘要见 [证据索引](../Screenshots/voice-trigger-shortcut-20261201/manifest.json)。2.0.10 历史批次保留在 `voice-trigger-shortcut-20261124/manifest.json`。截图只证明静态布局、文案、对比度和组合键显示，不证明真实遥控器、音频、Typeless 文字上屏或交互时序。
 
 ## 验证边界
 
 - 已完成的自动化：触发键校验、持久化、旧格式、导入导出、无效导入拒绝、控制器自定义/回退/失败、禁用与退出时匹配关闭、录音中模型拒绝修改。
-- 未完成：RC003 + Typeless 真实翻译文字上屏、连续会话、快速按放、断连/挂起/退出真机矩阵、生产设置页浅色/深色截图、公开/私有构建和发布门禁。
+- 未完成：RC003 + Typeless 真实翻译文字上屏、连续会话、快速按放、断连/挂起/退出真机矩阵、公开/私有构建和发布门禁。
 - 单元测试、构建、签名和截图只证明各自边界，不能替代真实遥控器与第三方工具验收。

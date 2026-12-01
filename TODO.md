@@ -487,7 +487,7 @@
 - [ ] 为 Typeless 等点按式工具配置自定义语音触发快捷键
   - 仅在语音键为 Fn/地球键且“语音键模拟 Fn 点按”开启时显示；用户可录入带至少一个修饰键的组合（如 Typeless 翻译 Fn + Shift + S 或纯修饰键 Fn + Shift），每次语音开始和结束各发送一次，同一次会话固定一种触发、不混发 Fn。未设置时继续发送现有 Fn 点按；收音、pre-roll、尾部排空和 RC003 按住采音不变。
   - 候选代码和自动化已完成：组合键校验、本机持久化、旧格式、导入导出、无效导入拒绝、录音中禁止修改、控制器自定义/回退/失败、禁用/挂起/退出时发送匹配关闭触发。见 [功能规范](feature/voice-trigger-shortcut/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceTriggerShortcut.md)。
-  - 待 RC003 + Typeless 真实翻译会话（开始/结束、连续会话、快速按放、断连/挂起恢复）、生产设置页截图、公开/私有构建和发布门禁验证后标记完成。`PortableHostSettings.voice` 当前不携带该字段，跨 Mac 便携配置在私有包更新前会回退未设置；不按 App 分别配置、手机点按和 RC003 60 秒限制仍属独立需求。
+  - 生产设置页截图已完成并附 PR #1202（2.0.15 候选，见 `Screenshots/voice-trigger-shortcut-20261201/manifest.json`）。待 RC003 + Typeless 真实翻译会话（开始/结束、连续会话、快速按放、断连/挂起恢复）、公开/私有构建和发布门禁验证后标记完成。`PortableHostSettings.voice` 当前不携带该字段，跨 Mac 便携配置在私有包更新前会回退未设置；不按 App 分别配置、手机点按和 RC003 60 秒限制仍属独立需求。
 - [ ] 语音键支持 Fn/左 Command/右 Command/左 Option/右 Option 长按模式
   - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch 和网页版语音入口。
   - 修饰键模式不得通过全局 flagsChanged 监听普通键盘；只在真实语音会话开始/结束时发送成对 keyDown/keyUp。Fn 点按模式仅在 Fn/地球键模式有效。
