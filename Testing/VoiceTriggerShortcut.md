@@ -178,7 +178,7 @@
 
 ## 生产视图截图
 
-2026-12-01 合并最新 main 后，使用 2.0.15 (491) 候选构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_VOICE_SETTINGS=1`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。
+2026-12-01 合并最新 main `f8da5927` 后，使用 2.0.15 (491) 候选构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_VOICE_SETTINGS=1`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。
 
 | 文件 | 语言/外观 | 状态 | SHA-256 |
 | --- | --- | --- | --- |
