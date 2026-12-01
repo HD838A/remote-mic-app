@@ -2,16 +2,16 @@
 set -euo pipefail
 umask 077
 
-# Stage the private Draft release assets under their final published names.
+# Stage the private Draft installer packages under their final published names.
 #
 # `gh release upload` keeps the local file name and rewrites whitespace in it,
 # so uploading a raw build artifact such as "Install SayAll.pkg" publishes
 # "Install.SayAll.pkg": no build number, no architecture marker, and a name the
-# publisher can no longer look up by path. Every macOS distribution asset is
-# therefore staged as SayAll-<version>-<build>-<Variant>[-Installer].<ext>, and
-# every included variant must cover the same asset kinds. A private Draft
-# defaults to Apple Silicon only; Intel is included only when explicitly
-# requested, and then both variants must carry the full asset set.
+# publisher can no longer look up by path. Every installer package is therefore
+# staged as SayAll-<version>-<build>-<Variant>-Installer.pkg. Private Drafts do
+# not publish DMGs; any DMG in the artifact directory is ignored. Both Apple
+# Silicon and Intel are required by default, and every variant must carry an
+# installer package.
 
 ROOT="${REPOSITORY_ROOT:-${0:A:h:h}}"
 
@@ -68,18 +68,14 @@ for entry in "${variants[@]}"; do
   [[ "$variant" =~ ^[A-Za-z][A-Za-z0-9-]*$ ]] || fail "variant name is invalid: $variant"
   [[ -d "$artifact_directory" ]] || fail "artifact directory is missing: $artifact_directory"
   kinds=""
-  for artifact in "$artifact_directory"/*.dmg(N) "$artifact_directory"/*SayAll*.pkg(N); do
+  for artifact in "$artifact_directory"/*SayAll*.pkg(N); do
     [[ -f "$artifact" && ! -L "$artifact" ]] || continue
     base="${artifact:t}"
     case "$base" in
       *.sha256) continue ;;
       Uninstall*) continue ;;
     esac
-    case "${artifact:e:l}" in
-      dmg) kind=".dmg" ;;
-      pkg) kind="-Installer.pkg" ;;
-      *) continue ;;
-    esac
+    kind="-Installer.pkg"
     published_name="SayAll-$version-$build-$variant$kind"
     [[ "$published_name" != *[[:space:]]* ]] || fail "published asset name contains whitespace: $published_name"
     [[ "$published_name" == *"$version"* && "$published_name" == *"$build"* ]] || \
@@ -87,7 +83,7 @@ for entry in "${variants[@]}"; do
     plan_rows+=("$artifact"$'\t'"$published_name"$'\t'"$kind")
     kinds="${kinds}${kind} "
   done
-  [[ -n "$kinds" ]] || fail "no macOS distribution asset was found for variant $variant in $artifact_directory"
+  [[ -n "$kinds" ]] || fail "no installer package was found for variant $variant in $artifact_directory"
   kinds="$(print -r -- "$kinds" | /usr/bin/tr ' ' '\n' | LC_ALL=C /usr/bin/sort -u | /usr/bin/tr '\n' ' ')"
   kind_sets+=("$variant=$kinds")
 done

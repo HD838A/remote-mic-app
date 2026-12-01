@@ -35,12 +35,12 @@ process_finished() {
 }
 
 # Both architectures use the same single-lane signing and notarization path.
-# `--private-draft` is the fast internal path: Apple Silicon only by default,
-# and the uninstaller package is not notarized because it is never uploaded.
-# Pass `--include-intel` when an Intel Draft is explicitly required.
+# `--private-draft` is the fast internal path: both architectures are built by
+# default, no DMG is produced or uploaded, and the uninstaller package is not
+# notarized because it is never uploaded. `--include-intel` is accepted for
+# backward compatibility and is a no-op.
 run_multi=0
 private_draft=0
-include_intel=0
 case "${1:-}" in
   --all)
     run_multi=1
@@ -51,7 +51,6 @@ case "${1:-}" in
     private_draft=1
     shift
     if [[ "${1:-}" == --include-intel ]]; then
-      include_intel=1
       shift
     fi
     ;;
@@ -68,13 +67,10 @@ if (( run_multi == 1 )); then
   fi
   if (( private_draft == 1 )); then
     export PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION="${PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION:-1}"
+    export PRIVATE_DRAFT_SKIP_DMG="${PRIVATE_DRAFT_SKIP_DMG:-1}"
     export GENERATE_SPARKLE_UPDATE="${GENERATE_SPARKLE_UPDATE:-0}"
-    if (( include_intel == 1 )); then
-      export PARALLEL_RELEASE_VARIANTS="${PARALLEL_RELEASE_VARIANTS:-1}"
-      run_variants=(apple-silicon intel)
-    else
-      run_variants=(apple-silicon)
-    fi
+    export PARALLEL_RELEASE_VARIANTS="${PARALLEL_RELEASE_VARIANTS:-1}"
+    run_variants=(apple-silicon intel)
   else
     run_variants=(apple-silicon intel)
   fi
@@ -268,6 +264,7 @@ NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
 EXPECTED_DEVELOPER_TEAM_ID="${EXPECTED_DEVELOPER_TEAM_ID:-L3QHLDRPAY}"
 PARALLEL_PACKAGE_NOTARIZATION="${PARALLEL_PACKAGE_NOTARIZATION:-0}"
 PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION="${PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION:-0}"
+PRIVATE_DRAFT_SKIP_DMG="${PRIVATE_DRAFT_SKIP_DMG:-0}"
 RELEASE_STAGE_TIMEOUTS="${RELEASE_STAGE_TIMEOUTS:-0}"
 RELEASE_NOTARY_TIMEOUT_SECONDS="${RELEASE_NOTARY_TIMEOUT_SECONDS:-600}"
 RELEASE_STAPLE_TIMEOUT_SECONDS="${RELEASE_STAPLE_TIMEOUT_SECONDS:-45}"
@@ -306,6 +303,10 @@ esac
 case "$PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION" in
   0|1) ;;
   *) print -u2 "PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION must be 0 or 1"; exit 1 ;;
+esac
+case "$PRIVATE_DRAFT_SKIP_DMG" in
+  0|1) ;;
+  *) print -u2 "PRIVATE_DRAFT_SKIP_DMG must be 0 or 1"; exit 1 ;;
 esac
 case "$GENERATE_SPARKLE_UPDATE" in
   0|1) ;;
@@ -610,15 +611,19 @@ else
     "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
 fi
 
-run_release_stage dmg-build 120 env BUILD_COMPONENTS=0 "$ROOT/scripts/build-dmg.sh"
-notarize dmg-notary "$DMG"
-staple_and_validate dmg "$DMG"
-(
-  cd "$OUTPUT_DIR"
-  shasum -a 256 "${DMG:t}" > "${DMG:t}.sha256"
-)
-run_release_stage dmg-verify "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
-  env REQUIRE_NOTARIZATION=1 "$ROOT/scripts/verify-dmg.sh" "$DMG"
+if [[ "$PRIVATE_DRAFT_SKIP_DMG" == "1" ]]; then
+  print "PRIVATE DRAFT: skipped DMG build, notarization, and upload"
+else
+  run_release_stage dmg-build 120 env BUILD_COMPONENTS=0 "$ROOT/scripts/build-dmg.sh"
+  notarize dmg-notary "$DMG"
+  staple_and_validate dmg "$DMG"
+  (
+    cd "$OUTPUT_DIR"
+    shasum -a 256 "${DMG:t}" > "${DMG:t}.sha256"
+  )
+  run_release_stage dmg-verify "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
+    env REQUIRE_NOTARIZATION=1 "$ROOT/scripts/verify-dmg.sh" "$DMG"
+fi
 
 if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   case "$UPDATE_ZIP" in
@@ -690,8 +695,10 @@ fi
 print "NOTARIZED RELEASE READY"
 print "RELEASE VARIANT: $RELEASE_VARIANT"
 print "RELEASE TAG: $RELEASE_TAG"
-print "DMG: $DMG"
-print "SHA256: $DMG.sha256"
+if [[ "$PRIVATE_DRAFT_SKIP_DMG" != "1" ]]; then
+  print "DMG: $DMG"
+  print "SHA256: $DMG.sha256"
+fi
 print "INSTALL PACKAGE: $INSTALL_PACKAGE"
 print "UNINSTALL PACKAGE: $UNINSTALL_PACKAGE"
 if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then

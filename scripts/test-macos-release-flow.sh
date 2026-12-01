@@ -1521,12 +1521,13 @@ for parallel_mode in 0 1; do
   fi
 done
 
-# Private Draft fast path: Apple Silicon only by default, Intel only on request.
-for private_mode in default include-intel; do
+# Private Draft fast path: both architectures are built by default; the old
+# --include-intel flag remains accepted for compatibility.
+for private_mode in default legacy-include-intel; do
   private_log="$WORK_DIR/private-$private_mode.log"
   private_lane_dir="$WORK_DIR/private-$private_mode-lanes"
   private_args=(--private-draft)
-  if [[ "$private_mode" == "include-intel" ]]; then
+  if [[ "$private_mode" == "legacy-include-intel" ]]; then
     private_args+=(--include-intel)
   fi
   RELEASE_BASELINE_CHECK=0 \
@@ -1536,13 +1537,11 @@ for private_mode in default include-intel; do
     "$ROOT/scripts/notarize-release.sh" "${private_args[@]}" \
     > "$WORK_DIR/private-$private_mode.output"
   /usr/bin/grep -Fxq 'apple-silicon' "$private_log"
-  if [[ "$private_mode" == "include-intel" ]]; then
-    /usr/bin/grep -Fxq 'intel' "$private_log"
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
-  else
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "1" ]]
-  fi
+  /usr/bin/grep -Fxq 'intel' "$private_log"
+  [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
 done
+/usr/bin/grep -Fq 'PRIVATE_DRAFT_SKIP_DMG="${PRIVATE_DRAFT_SKIP_DMG:-1}"' "$ROOT/scripts/notarize-release.sh"
+/usr/bin/grep -Fq 'PRIVATE DRAFT: skipped DMG build' "$ROOT/scripts/notarize-release.sh"
 if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
     RELEASE_VARIANT_RUNNER="$fake_runner" VARIANT_LOG="$WORK_DIR/private-invalid.log" \
     "$ROOT/scripts/notarize-release.sh" --include-intel \
