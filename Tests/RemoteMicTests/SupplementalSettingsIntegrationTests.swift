@@ -41,6 +41,13 @@ final class SupplementalSettingsIntegrationTests: XCTestCase {
         ])
         XCTAssertEqual(pages, [SupplementalSettingsPage(id: "test-page", title: "Test", systemImage: "star")])
     }
+    func testBadgeMetadataIsParsedForSupplementalPages() {
+        let pages = SupplementalSettingsIntegration.validPages([
+            ["id": "recommendations", "title": "Picks", "systemImage": "sparkles", "badge": "1"],
+            ["id": "other", "title": "Other", "systemImage": "star"]
+        ])
+        XCTAssertEqual(pages.map(\.showsBadge), [true, false])
+    }
     func testPrivatePagesAreMountedWithoutMembershipVisibility() {
         let sections = SettingsPageBehavior.sidebarSections(privateFeatureVisible: false, macroFeatureVisible: false, buttonProfilesVisible: false, membershipVisible: false, supplementalPageIDs: ["test-page"])
         XCTAssertTrue(sections.contains(.supplemental("test-page")))
