@@ -966,6 +966,9 @@ if [[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == "true" &&
 fi
 run_release_stage app-sanitize-paths 60 \
   python3 "$ROOT/scripts/sanitize-release-paths.py" "$APP_DIR"
+/usr/bin/find "$APP_DIR" -type d -exec /bin/chmod 0755 {} +
+/usr/bin/find "$APP_DIR" -type f -perm -0100 -exec /bin/chmod 0755 {} +
+/usr/bin/find "$APP_DIR" -type f ! -perm -0100 -exec /bin/chmod 0644 {} +
 SPARKLE_VERSION_DIR="$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B"
 if [[ "$SIGNING_IDENTITY" != "-" ]]; then
   run_release_stage app-codesign-installer-xpc "$RELEASE_CODESIGN_TIMEOUT_SECONDS" \
