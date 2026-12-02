@@ -5,6 +5,18 @@ struct SupplementalSettingsPage: Identifiable, Equatable {
     let id: String
     let title: String
     let systemImage: String
+    let showsBadge: Bool
+
+    init(id: String, title: String, systemImage: String, showsBadge: Bool = false) {
+        self.id = id
+        self.title = title
+        self.systemImage = systemImage
+        self.showsBadge = showsBadge
+    }
+}
+
+extension Notification.Name {
+    static let sayAllSupplementalSettingsPagesDidChange = Notification.Name("SayAllSupplementalSettingsPagesDidChange")
 }
 
 /// Optional private pages use a stable metadata/view registration contract.
@@ -30,7 +42,7 @@ final class SupplementalSettingsIntegration {
                   id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
                   let title = $0["title"], !title.isEmpty,
                   let image = $0["systemImage"], !image.isEmpty, seen.insert(id).inserted else { return nil }
-            return SupplementalSettingsPage(id: id, title: title, systemImage: image)
+            return SupplementalSettingsPage(id: id, title: title, systemImage: image, showsBadge: $0["badge"] == "1")
         }
     }
     func view(pageID: String, localeIdentifier: String) -> AnyView? {
