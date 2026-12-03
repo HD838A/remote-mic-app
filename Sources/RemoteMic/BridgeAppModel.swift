@@ -1393,6 +1393,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceMappingRepairAttempt = 0
     private var voiceMappingRepairPending = false
     private var voiceMappingLastRepairAt: Date?
+    private var voiceMappingCooldownLogged = false
     private let audioPreparationQueue = DispatchQueue(label: "RemoteMic.audioPreparation", qos: .userInitiated)
     private var audioConfigurationGeneration: UInt64 = 0
     private var audioStartupGeneration: UInt64 = 0
@@ -4724,6 +4725,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         if let voiceMappingLastRepairAt,
            Date().timeIntervalSince(voiceMappingLastRepairAt) < VoiceMappingHealthPolicy.repairCooldown {
+            if !voiceMappingCooldownLogged {
+                voiceMappingCooldownLogged = true
+                AppLogger.shared.write(
+                    "VOICE FN MAPPING health phase=check result=deferred reason=cooldown"
+                )
+            }
             return
         }
         let expectedNeutralize = VoiceMappingHealthPolicy.expectedNeutralize(
@@ -4802,6 +4809,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         voiceMappingRepairPending = false
         voiceMappingRepairAttempt = 0
         voiceMappingLastRepairAt = Date()
+        voiceMappingCooldownLogged = false
         AppLogger.shared.write(
             "VOICE FN MAPPING health phase=repair result=started trigger=voice_usage " +
                 "expected=\(expectedNeutralize ? "neutralized" : "fn") " +
@@ -4818,6 +4826,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let voiceMappingEnabled = expectedNeutralize
             ? after.isHealthy
             : after.verifiedCount > 0
+        let repairResult = after.isHealthy
+            ? "repaired"
+            : (voiceMappingEnabled ? "partial" : "repair_failed")
         if !isStreaming {
             isVoiceTriggerEnabled = voiceMappingEnabled
             voiceShortcutStatus = LocalizedMessage(
@@ -4827,7 +4838,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         }
         AppLogger.shared.write(
-            "VOICE FN MAPPING health phase=repair result=\(after.isHealthy ? "repaired" : "repair_failed") " +
+            "VOICE FN MAPPING health phase=repair result=\(repairResult) " +
                 "trigger=voice_usage expected=\(expectedNeutralize ? "neutralized" : "fn") " +
                 "services=\(after.serviceCount) verified=\(after.verifiedCount) " +
                 "enabled=\(voiceMappingEnabled) write_observed=\(applied) native_delivery=unknown"
@@ -4849,6 +4860,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         cancelVoiceMappingRepair(reason: reason)
         voiceMappingCheckWorkItem?.cancel()
         voiceMappingCheckWorkItem = nil
+        voiceMappingCooldownLogged = false
         activeVoiceUsageProfileIDs.removeAll()
         hasUnidentifiedVoiceUsage = false
     }

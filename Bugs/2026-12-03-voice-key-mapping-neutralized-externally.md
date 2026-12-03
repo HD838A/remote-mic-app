@@ -26,7 +26,7 @@ VOICE FN MAPPING rollback matched=2 applied=1 restored=1 operation_id=1
 phase=completed result=rollback_writes_observed
 ```
 
-`matched=2 applied=1 restored=1` 只证明一个服务写入后按快照恢复；它不能证明另一个服务未被改动，也不能证明它是最终 `F5 → 0` 的唯一来源。
+`matched=2 applied=1 restored=1` 说明这次 apply 只成功写入一个服务，并对该服务执行了回滚写入。`restored=1` 只表示 `setMappings` 返回成功，不能证明系统实际恢复，也不能排除更早的其他写入。
 
 故障时段主进程仍能看到原始 F5：
 
@@ -39,11 +39,17 @@ ATVV 诊断仍显示 `voice_mapping_operation_id=3`、`voice_mapping_applied=tru
 
 ## 根因假设
 
-22:02 的外部进程确实走到了 `RemoteVoiceFunctionMapper` 的 apply/rollback 路径。该日志只证明一个服务写入后按快照恢复；不能证明另一个服务未被改动，也不能证明它就是最终 `F5 → 0` 的唯一来源。
+22:02 的外部进程确实走到了 `RemoteVoiceFunctionMapper` 的 apply/rollback 路径。该日志说明这次 apply 只成功写入一个服务并执行回滚；不能证明回滚写入实际生效，也不能排除更早的其他写入或 HID 服务重枚举。
 
 主进程启动后只在启动、连接、模式切换和唤醒时写映射，运行期间不核对；这是失效状态一直保留的直接条件。
 
-现场 `hidutil` 回读显示最终目标为 `0`。现有日志无法区分以下可能：
+现场在 22:39 之后、重启之前执行：
+
+```text
+hidutil property --matching '{"VendorID":10007,"ProductID":12984}' --get UserKeyMapping
+```
+
+回读两台遥控器的 F5 目标为 `0`。现有日志无法区分以下可能：
 
 - 外部写入没有完整回滚；
 - 更早的另一次外部写入；

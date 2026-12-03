@@ -194,5 +194,22 @@ struct VoiceKeyDiagnosticTests {
         #expect(source.contains("self?.noteVoiceUsage(profileID: profileID, isDown: false)"))
         #expect(source.contains("scheduleVoiceMappingCheck()"))
         #expect(source.contains("voiceMappingCheckWorkItem?.cancel()"))
+
+        let noteStart = try #require(source.range(of: "private func noteVoiceUsage("))
+        let noteEnd = try #require(source.range(
+            of: "private func scheduleVoiceMappingCheck(",
+            range: noteStart.upperBound..<source.endIndex
+        ))
+        let noteBody = source[noteStart.lowerBound..<noteEnd.lowerBound]
+        #expect(noteBody.contains("scheduleVoiceMappingCheck()"))
+        #expect(!noteBody.contains("verifyVoiceMappingAfterVoiceUsage()"))
+
+        let scheduleStart = try #require(source.range(of: "private func scheduleVoiceMappingCheck("))
+        let scheduleEnd = try #require(source.range(
+            of: "private func verifyVoiceMappingAfterVoiceUsage(",
+            range: scheduleStart.upperBound..<source.endIndex
+        ))
+        let scheduleBody = source[scheduleStart.lowerBound..<scheduleEnd.lowerBound]
+        #expect(scheduleBody.contains("DispatchQueue.main.asyncAfter"))
     }
 }

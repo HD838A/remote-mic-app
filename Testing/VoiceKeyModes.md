@@ -102,8 +102,10 @@
    - 不等待固定 15 秒，也不要求重启 App。
 4. 再按一次语音键。
    - 预期：第一次就触发目标语音工具并收到完整音频。
-5. 在语音进行中重复步骤 2，并保持按键按住。
-   - 预期：不得在按住期间出现 `phase=repair result=started`；等待松开和音频结束后再修复，或在超时后取消并在下一次按键重试。
+   - 如果距步骤 3 的修复不足 30 秒，日志可能只出现 `phase=check result=deferred reason=cooldown`；这是冷却正常，不影响第二次按键。
+5. 距步骤 3 的修复至少等待 30 秒，再在语音进行中重复步骤 2，并保持按键按住。
+   - 如果不足 30 秒，预期只出现 `phase=check result=deferred reason=cooldown`，本次不修复；等待冷却结束后再按键。
+   - 冷却结束后，预期不得在按住期间出现 `phase=repair result=started`；等待松开和音频结束后再修复，或在超时后取消并在下一次按键重试。
 6. 启动一个绕过单实例锁的测试宿主并退出，检查日志。
    - 预期：测试宿主只记录 `VOICE FN MAPPING phase=completed result=skipped reason=write_not_authorized`；
    - 不得出现 `VOICE FN MAPPING rollback` 或任何真实映射写入。
