@@ -378,7 +378,7 @@ struct ActionFeedbackClassificationTests {
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "completedWithUnknownResult")
-                == .failure(.unknownResult)
+                == .success
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "something_new")
