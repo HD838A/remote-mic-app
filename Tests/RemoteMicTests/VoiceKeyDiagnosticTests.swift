@@ -179,4 +179,20 @@ struct VoiceKeyDiagnosticTests {
         #expect(upIntents.count == 2)
         #expect(upIntents.allSatisfy { $0 == profileID })
     }
+
+    @Test func voiceUsageReleaseIsWiredToDelayedHealthCheck() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("monitor.onVoiceUsageUp ="))
+        #expect(source.contains("self?.noteVoiceUsage(profileID: profileID, isDown: false)"))
+        #expect(source.contains("scheduleVoiceMappingCheck()"))
+        #expect(source.contains("voiceMappingCheckWorkItem?.cancel()"))
+    }
 }

@@ -1388,6 +1388,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceWakeRecoveryGeneration: UInt64 = 0
     private var activeVoiceUsageProfileIDs = Set<UUID>()
     private var hasUnidentifiedVoiceUsage = false
+    private var voiceMappingCheckWorkItem: DispatchWorkItem?
     private var voiceMappingRepairWorkItem: DispatchWorkItem?
     private var voiceMappingRepairAttempt = 0
     private var voiceMappingRepairPending = false
@@ -4692,14 +4693,37 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else {
             hasUnidentifiedVoiceUsage = isDown
         }
-        guard !isDown else { return }
-        verifyVoiceMappingAfterVoiceUsage()
+        guard !isDown else {
+            voiceMappingCheckWorkItem?.cancel()
+            voiceMappingCheckWorkItem = nil
+            return
+        }
+        scheduleVoiceMappingCheck()
+    }
+
+    private func scheduleVoiceMappingCheck() {
+        voiceMappingCheckWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.voiceMappingCheckWorkItem = nil
+            guard self.started else { return }
+            self.verifyVoiceMappingAfterVoiceUsage()
+        }
+        voiceMappingCheckWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + VoiceMappingHealthPolicy.repairDelay,
+            execute: workItem
+        )
     }
 
     private func verifyVoiceMappingAfterVoiceUsage() {
         guard started, HardwareMappingWriteAuthorization.isAuthorized else { return }
         guard !voiceFnTapSession.requiresCleanupBeforeMapping else {
             cancelVoiceMappingRepair(reason: "mapping_cleanup")
+            return
+        }
+        if let voiceMappingLastRepairAt,
+           Date().timeIntervalSince(voiceMappingLastRepairAt) < VoiceMappingHealthPolicy.repairCooldown {
             return
         }
         let expectedNeutralize = VoiceMappingHealthPolicy.expectedNeutralize(
@@ -4791,14 +4815,22 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let after = voiceFunctionMapper.verify(
             expectedNeutralized: expectedNeutralize
         )
+        let voiceMappingEnabled = expectedNeutralize
+            ? after.isHealthy
+            : after.verifiedCount > 0
         if !isStreaming {
-            isVoiceTriggerEnabled = after.isHealthy
+            isVoiceTriggerEnabled = voiceMappingEnabled
+            voiceShortcutStatus = LocalizedMessage(
+                voiceMappingEnabled
+                    ? "voice_button.status.\(settings.voiceKeyMode.rawValue)_enabled"
+                    : "voice_button.status.waiting"
+            )
         }
         AppLogger.shared.write(
             "VOICE FN MAPPING health phase=repair result=\(after.isHealthy ? "repaired" : "repair_failed") " +
                 "trigger=voice_usage expected=\(expectedNeutralize ? "neutralized" : "fn") " +
                 "services=\(after.serviceCount) verified=\(after.verifiedCount) " +
-                "write_observed=\(applied) native_delivery=unknown"
+                "enabled=\(voiceMappingEnabled) write_observed=\(applied) native_delivery=unknown"
         )
     }
 
@@ -4815,6 +4847,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func resetVoiceMappingRepairState(reason: String) {
         cancelVoiceMappingRepair(reason: reason)
+        voiceMappingCheckWorkItem?.cancel()
+        voiceMappingCheckWorkItem = nil
         activeVoiceUsageProfileIDs.removeAll()
         hasUnidentifiedVoiceUsage = false
     }

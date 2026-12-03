@@ -95,7 +95,7 @@
 2. 不重启 SayAll，用另一个进程把遥控器键盘服务上的 `F5` 目标改写成中和值 `0`：
    `hidutil property --matching '{"VendorID":10007,"ProductID":12984}' --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x70000003E,"HIDKeyboardModifierMappingDst":0}]}'`
    - 该命令会覆盖该服务当前的 `UserKeyMapping`；只在测试机使用，测试后重启 SayAll 恢复。
-   - 也可以用现有的“绕过单实例锁的测试宿主”执行同样的写入。
+   - 步骤 6 的测试宿主默认不能执行真实写入；不要用它执行本步骤。
 3. 按一次语音键并松开。外部改写后的第一次按键允许丢失；松开后检查日志：
    - 预期：出现 `VOICE FN MAPPING health phase=check result=mismatched trigger=voice_usage`；
    - 随后出现 `phase=repair result=repaired`，且 `services` 与 `verified` 数量一致；
