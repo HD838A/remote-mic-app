@@ -862,8 +862,9 @@ enum OnboardingRemotePhotoKind: Equatable {
                 }
                 return .bundled(resourceName: resource)
             }
-            return .bundled(resourceName: VoiceRemoteCatalog.photoResource(for: .rc003)
-                ?? "RC003-remote-photo")
+            // 型号未识别（nil / .unknown）时不套用任何一款真机图：
+            // RC003 图属于小米蓝牙遥控器 2 Pro，RC001 用户会误以为设备已被识别。
+            return .placeholder
         case .siriRemote:
             return .siriRemote
         case .chromecastRemote:

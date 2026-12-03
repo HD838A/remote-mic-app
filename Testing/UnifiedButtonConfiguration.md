@@ -787,6 +787,8 @@ swift test --disable-keychain --scratch-path .build/unified-legacy
 
 验证记录：使用生产 `SettingsScreenshotRenderer` 和 `REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc001|rc003`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SIZE=1020x772` 生成简体中文浅色/深色截图。RC001 浅色/深色 PNG 为 `2040 × 1544`，SHA-256 分别为 `9c225e3f088f447542db3385789b3975110b6f05b48a351813bf71a9a7b5782d` / `6e84e1660e67ac88419314c93e22717d0be8db1d0ebf12b5ee6e35b12dc1e15b`；RC003 浅色/深色分别为 `6d0250f3c5344862698a983b1f9407f4eb0181f33fd988b6526e0bd0955be5f7` / `c1a487076f1a5c5b1c2cba8b574bf9b65563224d6e6b064e9c304f38d33d80c9`。RC001 图已更新为带底部 NFC 标识的源图。截图字节保存在仓库外持久证据目录，PR 附件待补。该记录只证明静态 UI，真实 RC001/RC003 的 DIS 识别、热点点击和实体按键高亮仍需现场验收。
 
+RC001/RC003 真机图归属纠正记录（2026-12-03）：用户现场核对后确认 2026-11-14 的「带 NFC 标识」RC001 图实际属于小米蓝牙遥控器 2 Pro；两张素材已按型号对调，资源名不变，映射画布与设置页卡片随所选型号显示对应的机身。未识别型号不再套用 RC003 图，改为通用占位。用生产 `SettingsScreenshotRenderer`（`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc001|rc003`、`SECTION=mapping`、`SIZE=1020x772`）重渲简体中文浅/深色、英文浅色映射页，逐张确认 RC001 页面无 NFC 标识、RC003 页面带 NFC 标识，卡片、连线与导航未裁切。简体中文浅色 `mapping-1020x772.png` 的 SHA-256 为 RC001 `f0a82862b7a8e3239df5b2388a251da6de78b6e3df09abde912ab9fac6dbde06`、RC003 `327fbdcb45b642eeec57152e8eab921ab28276821601e37ec4ce16fe0743242a`。原始字节保存在仓库外 `/Users/andy/SayAllEvidence/remote-photo-catalog-20261203/settings/`，索引见 [`Screenshots/2026-12-03-remote-photo-catalog/manifest.json`](../Screenshots/2026-12-03-remote-photo-catalog/manifest.json)。该记录只证明静态 UI；真实 RC001/RC003 的 DIS 识别、热点点击和实体按键高亮仍需现场验收。
+
 ## 2026-11-15 方案快捷键/focus 可编辑与动作变化清除按住
 
 适用：包含自动保存接口的私有按键方案源码或 2.12.0 及更新构件；非默认方案可编辑（会员授权或本地测试放行）。

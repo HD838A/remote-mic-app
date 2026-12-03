@@ -9,7 +9,7 @@ struct OnboardingVoicePairingPlanTests {
             OnboardingRemotePhotoKind.resolve(
                 source: .xiaomiRemote,
                 selectedModel: nil
-            ) == .bundled(resourceName: "RC003-remote-photo")
+            ) == .placeholder
         )
         #expect(
             OnboardingRemotePhotoKind.resolve(
@@ -39,7 +39,7 @@ struct OnboardingVoicePairingPlanTests {
             OnboardingRemotePhotoKind.resolve(
                 source: .xiaomiRemote,
                 selectedModel: .unknown
-            ) == .bundled(resourceName: "RC003-remote-photo")
+            ) == .placeholder
         )
     }
 
