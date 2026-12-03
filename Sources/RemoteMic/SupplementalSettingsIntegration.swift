@@ -15,6 +15,12 @@ struct SupplementalSettingsPage: Identifiable, Equatable {
     }
 }
 
+/// A private row that the host can place in the general settings page.
+/// The host only owns the placement; the private view owns its copy and state.
+struct SupplementalSettingsRow: Identifiable, Equatable {
+    let id: String
+}
+
 extension Notification.Name {
     static let sayAllSupplementalSettingsPagesDidChange = Notification.Name("SayAllSupplementalSettingsPagesDidChange")
 }
@@ -52,6 +58,26 @@ final class SupplementalSettingsIntegration {
             .id(pageID + ":" + localeIdentifier)
             .ignoresSafeArea(.container, edges: .top))
     }
+    func generalSettingsRows(localeIdentifier: String) -> [SupplementalSettingsRow] {
+        let selector = NSSelectorFromString("generalSettingsRowsForLocaleIdentifier:")
+        guard let provider, provider.responds(to: selector),
+              let values = provider.perform(selector, with: localeIdentifier)?.takeUnretainedValue() as? [[String: String]] else { return [] }
+        var seen = Set<String>()
+        return values.compactMap {
+            guard let id = $0["id"], Self.validID(id), seen.insert(id).inserted else { return nil }
+            return SupplementalSettingsRow(id: id)
+        }
+    }
+    func generalSettingsView(rowID: String, localeIdentifier: String) -> AnyView? {
+        let selector = NSSelectorFromString("viewForGeneralSettingsRowID:localeIdentifier:")
+        guard let provider, provider.responds(to: selector) else { return nil }
+        return AnyView(SupplementalSettingsRowHostView(provider: provider, rowID: rowID, localeIdentifier: localeIdentifier)
+            .id(rowID + ":" + localeIdentifier))
+    }
+    private static func validID(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 80
+            && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
 }
 
 private struct SupplementalSettingsHostView: NSViewRepresentable {
@@ -60,6 +86,16 @@ private struct SupplementalSettingsHostView: NSViewRepresentable {
     let localeIdentifier: String
     func makeNSView(context: Context) -> NSView {
         provider.perform(NSSelectorFromString("viewForPageID:localeIdentifier:"), with: pageID, with: localeIdentifier)?.takeUnretainedValue() as? NSView ?? NSView()
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+private struct SupplementalSettingsRowHostView: NSViewRepresentable {
+    let provider: NSObject
+    let rowID: String
+    let localeIdentifier: String
+    func makeNSView(context: Context) -> NSView {
+        provider.perform(NSSelectorFromString("viewForGeneralSettingsRowID:localeIdentifier:"), with: rowID, with: localeIdentifier)?.takeUnretainedValue() as? NSView ?? NSView()
     }
     func updateNSView(_ nsView: NSView, context: Context) {}
 }

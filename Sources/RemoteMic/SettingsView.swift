@@ -1228,6 +1228,11 @@ struct SettingsView: View {
         return supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
     }
 
+    private var supplementalGeneralSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.generalSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
     private func showsSupplementalBadge(for section: SettingsSection) -> Bool {
         guard let id = section.supplementalID else { return false }
         return supplementalPages.first { $0.id == id }?.showsBadge ?? false
@@ -7923,6 +7928,18 @@ struct SettingsView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                     .padding(.bottom, 8)
+                            }
+
+                            if !supplementalGeneralSettingsRows.isEmpty {
+                                Divider()
+                                ForEach(supplementalGeneralSettingsRows) { row in
+                                    if let rowView = supplementalSettings.generalSettingsView(
+                                        rowID: row.id,
+                                        localeIdentifier: localization.locale.identifier
+                                    ) {
+                                        rowView
+                                    }
+                                }
                             }
 
                             Divider()

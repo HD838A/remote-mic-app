@@ -54,6 +54,29 @@ final class SupplementalSettingsIntegrationTests: XCTestCase {
         XCTAssertFalse(sections.contains(.membership))
         XCTAssertEqual(SettingsSection.supplemental("test-page").supplementalID, "test-page")
     }
+
+    func testGeneralSettingsRowsUseTheSameProviderContract() {
+        let integration = SupplementalSettingsIntegration(provider: GeneralRowProvider())
+        XCTAssertEqual(integration.generalSettingsRows(localeIdentifier: "en").map(\.id), ["recommendation-badge"])
+        XCTAssertNotNil(integration.generalSettingsView(rowID: "recommendation-badge", localeIdentifier: "en"))
+    }
+
+    func testOldProviderDoesNotAddGeneralSettingsRows() {
+        let integration = SupplementalSettingsIntegration(provider: NSObject())
+        XCTAssertTrue(integration.generalSettingsRows(localeIdentifier: "en").isEmpty)
+        XCTAssertNil(integration.generalSettingsView(rowID: "recommendation-badge", localeIdentifier: "en"))
+    }
+}
+
+@MainActor
+private final class GeneralRowProvider: NSObject {
+    @objc func generalSettingsRows(forLocaleIdentifier localeIdentifier: String) -> NSArray {
+        [["id": "recommendation-badge"]] as NSArray
+    }
+
+    @objc func view(forGeneralSettingsRowID rowID: String, localeIdentifier: String) -> NSView {
+        NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 44))
+    }
 }
 
 @MainActor
