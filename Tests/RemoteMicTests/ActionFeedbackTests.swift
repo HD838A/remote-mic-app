@@ -89,7 +89,10 @@ struct ActionFeedbackCenterTests {
         let center = makeCenter(successDuration: 0.04)
         center.record(event(), strings: ActionFeedbackStrings(localization: localization))
         #expect(center.presentation != nil)
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let deadline = Date().addingTimeInterval(3)
+        while center.presentation != nil && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         #expect(center.presentation == nil)
     }
 
