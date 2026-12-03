@@ -112,7 +112,7 @@ struct ActionFeedbackCenterTests {
         let defaults = try #require(TestUserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = AppSettings(defaults: defaults)
-        #expect(settings.showActionFeedback)
+        #expect(!settings.showActionFeedback)
         #expect(settings.showActionSuccessFeedback)
 
         settings.showActionFeedback = false

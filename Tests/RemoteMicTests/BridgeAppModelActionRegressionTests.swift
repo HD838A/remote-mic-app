@@ -19,6 +19,9 @@ struct BridgeAppModelActionRegressionTests {
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = .english
+        // Action feedback is off by default; these tests cover the enabled path.
+        settings.showActionFeedback = true
+        settings.showActionSuccessFeedback = true
         return (settings, defaults, suiteName)
     }
 

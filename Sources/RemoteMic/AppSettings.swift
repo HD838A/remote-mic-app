@@ -1237,7 +1237,7 @@ final class AppSettings: ObservableObject {
             ? true
             : defaults.bool(forKey: Keys.showStatusBarIcon)
         showActionFeedback = defaults.object(forKey: Keys.showActionFeedback) == nil
-            ? true
+            ? false
             : defaults.bool(forKey: Keys.showActionFeedback)
         showActionSuccessFeedback = defaults.object(forKey: Keys.showActionSuccessFeedback) == nil
             ? true
