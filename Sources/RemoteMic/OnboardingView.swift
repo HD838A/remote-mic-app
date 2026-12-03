@@ -5245,9 +5245,18 @@ struct OnboardingView: View {
         )
         switch disposition {
         case .accept:
-            guard let profileID,
-                  profileID == model.profileID(forXiaomiModel: selectedModel)
-            else { return }
+            let primaryProfileID = model.profileID(forXiaomiModel: selectedModel)
+            guard OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+                pressedProfileID: profileID,
+                primaryProfileID: primaryProfileID,
+                controlSource: settings.onboardingControlSource
+            ) else { return }
+            if settings.onboardingControlSource == .xiaomiRemote,
+               profileID != primaryProfileID {
+                AppLogger.shared.write(
+                    "ONBOARDING REMOTE_INPUT accepted=same_model_secondary_profile"
+                )
+            }
             recordConfirmedXiaomiRemoteButton(button)
         case .pendingIdentity:
             if pendingRemoteButtonProfileID != profileID {
