@@ -71,6 +71,6 @@ ATVV 诊断仍显示 `voice_mapping_operation_id=3`、`voice_mapping_applied=tru
 ## 未覆盖
 
 - 日志不能证明外部进程的具体身份；只能证明它走到了 mapper 的写入/回滚路径。
-- 22:02 的外部写入与最终 `F5 → 0` 的因果关系未证明；需要用 `hidutil` 对比测试宿主 apply/回滚前后的状态。
+- 22:02 的外部写入与最终 `F5 → 0` 的因果关系未证明；最小实验是在测试机执行测试宿主 apply/回滚前后各运行 `hidutil --matching ... --get UserKeyMapping`。如果前后一致，优先排查 HID 服务重枚举。
 - 运行期核对只能证明映射属性已恢复，不能证明 macOS 一定把 Fn 交付给目标 App（`native_delivery=unknown`）。
 - 真实 RC003 的“映射失效 → 松开后修复 → 下一次按键成功”仍需现场确认。
