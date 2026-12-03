@@ -3160,6 +3160,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
+    /// 把每个键的**生效动作**同步给手机遥控器。
+    ///
+    /// 手机端只显示宿主下发的标题，没有内置名兜底；因此这里不能只发「与出厂默认不同的
+    /// 差集」——TV、菜单这类默认动作不可自解释的键会变成空白，用户无从知道它们做什么。
+    /// 唯一不下发的是真正没有动作（`.disabled`）的键，避免把「未设置」渲染成一个动作名。
+    ///
+    /// Watch 是例外：它走 BLE 通知且不分片，装不下 12 个默认标题，也不渲染标题，
+    /// 所以单独发「只含自定义键」的小字典。口径见 `PhoneRemoteButtonTitlePolicy`。
     func updatePhoneRemoteButtonTitles(
         bindings: [RemoteButton: ButtonAction],
         shortcuts: [RemoteButton: CustomKeyboardShortcut],
@@ -3168,6 +3176,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         localization: LocalizationStore
     ) {
         var titles: [String: String] = [:]
+        var watchTitles: [String: String] = [:]
         for button in RemoteButton.allCases {
             let action = bindings[button] ?? .disabled
             let buttonProfileTitle = macroFeature.activeButtonProfileTitle(
@@ -3175,9 +3184,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 button: button.rawValue,
                 trigger: ButtonTrigger.singleClick.rawValue
             )
-            guard buttonProfileTitle != nil || action != AppSettings.defaultBindings[button] else {
-                continue
-            }
+            let hasProfileTitle = buttonProfileTitle != nil
             let fullTitle: String
             if let buttonProfileTitle {
                 fullTitle = buttonProfileTitle
@@ -3192,11 +3199,26 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             } else {
                 fullTitle = action.displayName(using: localization)
             }
-            titles[button.rawValue] = String(fullTitle.prefix(10))
+            let title = String(fullTitle.prefix(10))
+            guard PhoneRemoteButtonTitlePolicy.publishesFullTitle(
+                action: action,
+                hasProfileTitle: hasProfileTitle,
+                title: title
+            ) else {
+                continue
+            }
+            titles[button.rawValue] = title
+            if PhoneRemoteButtonTitlePolicy.publishesCompactTitle(
+                action: action,
+                hasProfileTitle: hasProfileTitle,
+                defaultAction: AppSettings.defaultBindings[button]
+            ) {
+                watchTitles[button.rawValue] = title
+            }
         }
         remoteButtonTitles = titles
         phoneRemoteServer.updateButtonTitles(titles)
-        watchBluetoothServer.updateButtonTitles(titles)
+        watchBluetoothServer.updateButtonTitles(watchTitles)
         webRemoteClient.updateButtonTitles(titles)
     }
 
