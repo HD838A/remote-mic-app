@@ -94,6 +94,7 @@
 1. 保持 RC001/RC003 已连接、语音键为 Fn/地球键并关闭 Fn 点按，先完成一次正常语音。
 2. 不重启 SayAll，用另一个进程把遥控器键盘服务上的 `F5` 目标改写成中和值 `0`：
    `hidutil property --matching '{"VendorID":10007,"ProductID":12984}' --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x70000003E,"HIDKeyboardModifierMappingDst":0}]}'`
+   - 该命令会覆盖该服务当前的 `UserKeyMapping`；只在测试机使用，测试后重启 SayAll 恢复。
    - 也可以用现有的“绕过单实例锁的测试宿主”执行同样的写入。
 3. 按一次语音键并松开。外部改写后的第一次按键允许丢失；松开后检查日志：
    - 预期：出现 `VOICE FN MAPPING health phase=check result=mismatched trigger=voice_usage`；
