@@ -4564,6 +4564,12 @@ struct OnboardingView: View {
               model.isRemoteConnected(profileID),
               settings.selectedRemoteProfileID != profileID
         else { return }
+        // 同型号可能有多只遥控器：当前选中的档案已经是所选型号时保持不变，
+        // 不强制切回该型号的第一个档案，否则后续按键和语音会被判为来源不一致。
+        if let current = settings.selectedRemoteProfile,
+           current.model == selectedModel.model {
+            return
+        }
         model.selectRemoteProfile(profileID)
         AppLogger.shared.write(
             "ONBOARDING XIAOMI_CONNECT model=\(selectedModel.rawValue) " +
@@ -5245,9 +5251,18 @@ struct OnboardingView: View {
         )
         switch disposition {
         case .accept:
-            guard let profileID,
-                  profileID == model.profileID(forXiaomiModel: selectedModel)
-            else { return }
+            let primaryProfileID = model.profileID(forXiaomiModel: selectedModel)
+            guard OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+                pressedProfileID: profileID,
+                primaryProfileID: primaryProfileID,
+                controlSource: settings.onboardingControlSource
+            ) else { return }
+            if settings.onboardingControlSource == .xiaomiRemote,
+               profileID != primaryProfileID {
+                AppLogger.shared.write(
+                    "ONBOARDING REMOTE_INPUT accepted=same_model_secondary_profile"
+                )
+            }
             recordConfirmedXiaomiRemoteButton(button)
         case .pendingIdentity:
             if pendingRemoteButtonProfileID != profileID {
@@ -5415,11 +5430,17 @@ struct OnboardingView: View {
         switch settings.onboardingControlSource {
         case .xiaomiRemote:
             guard source == .bluetoothRemote,
-                  model.activePhysicalVoiceControlSource == .xiaomiRemote,
-                  settings.onboardingXiaomiRemoteModel != nil,
-                  let activeProfileID = model.activePhysicalVoiceProfileID
+                  model.activePhysicalVoiceControlSource == .xiaomiRemote
             else { return false }
-            return activeProfileID == settings.selectedRemoteProfileID
+            let activeProfileID = model.activePhysicalVoiceProfileID
+            let activeProfileModel = activeProfileID.flatMap { profileID in
+                settings.remoteDeviceProfiles.first { $0.id == profileID }?.model
+            }
+            return OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+                activeProfileModel: activeProfileModel,
+                selectedModel: settings.onboardingXiaomiRemoteModel,
+                activeProfileID: activeProfileID
+            )
         case .siriRemote, .chromecastRemote:
             return source == .bluetoothRemote &&
                 (model.activePhysicalVoiceControlSource == settings.onboardingControlSource ||
