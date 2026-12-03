@@ -455,6 +455,9 @@ final class HIDRemoteMonitor {
     /// A voice-key down edge while the selected remote's audio link may be down.
     /// The callback only observes intent; the HID event itself is never consumed.
     var onVoiceUsageDown: ((UUID?) -> Void)?
+    /// A voice-key up edge. The host uses it to verify the shared mapping only
+    /// after the physical key is released.
+    var onVoiceUsageUp: ((UUID?) -> Void)?
 
     init(
         settings: AppSettings,
@@ -1663,6 +1666,9 @@ final class HIDRemoteMonitor {
         }
         if pressed.contains(UInt16(0x3E)) || pressed.contains(UInt16(0x0C)) {
             onVoiceUsageDown?(profileID)
+        }
+        if released.contains(UInt16(0x3E)) || released.contains(UInt16(0x0C)) {
+            onVoiceUsageUp?(profileID)
         }
         activeUsages = usages
         onActiveButtons?(profileID, RemoteButton.buttons(for: usages))

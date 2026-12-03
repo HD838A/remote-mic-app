@@ -394,7 +394,7 @@ check(
 )
 var transactionalFirstMappings = [unrelatedMapping]
 var transactionalFirstWrites = 0
-let transactionalMapper = RemoteVoiceFunctionMapper {
+let transactionalMapper = RemoteVoiceFunctionMapper(canWrite: { true }) {
     [
         RemoteVoiceMappingService(
             registryID: 1,
