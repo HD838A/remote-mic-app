@@ -633,6 +633,20 @@ enum OnboardingXiaomiEventPolicy {
         }
     }
 
+    /// 语音测试是否采纳这次语音会话。
+    ///
+    /// 同型号可能有多只实体遥控器：会话必须来自所选型号（型号一致即可），
+    /// 不能要求恰好是当前选中档案，也不能因为选中档案被向导切到第一只而
+    /// 忽略实际使用的那只遥控器。
+    static func acceptsVoiceSessionProfile(
+        activeProfileModel: XiaomiRemoteModel?,
+        selectedModel: OnboardingXiaomiRemoteModel?,
+        activeProfileID: UUID?
+    ) -> Bool {
+        guard activeProfileID != nil, let selectedModel else { return false }
+        return activeProfileModel == selectedModel.model
+    }
+
     /// 按键校验是否采纳这次已确认的按键。
     ///
     /// 小米来源下，同一型号可能存在多只实体遥控器（例如 RC001-PM 与 RC001-MS）。

@@ -804,6 +804,30 @@ struct OnboardingFlowTests {
         ))
     }
 
+    @Test func voiceSessionAcceptsAnySameModelXiaomiProfile() {
+        let profileID = UUID()
+        #expect(OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: .rc001,
+            activeProfileID: profileID
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc003,
+            selectedModel: .rc001,
+            activeProfileID: profileID
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: .rc001,
+            activeProfileID: nil
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: nil,
+            activeProfileID: profileID
+        ))
+    }
+
     @Test func siriPairingGuideLandsEveryStepInBothLanguages() throws {
         // 苹果遥控器的配对有两个坑，用户照着一句话版本做基本都会失败：
         // 遥控器会自己连回原来的 Apple TV；这台 Mac 上的旧配对记录会让它连不上。
