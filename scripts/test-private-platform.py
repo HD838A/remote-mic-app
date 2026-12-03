@@ -544,6 +544,14 @@ class PublishedIdentityTests(unittest.TestCase):
 
 
 class PublicWorkflowBoundaryTests(unittest.TestCase):
+    def test_build_normalizes_app_bundle_permissions_before_signing(self):
+        source = (ROOT / "scripts/build-app.sh").read_text()
+        normalization = source.index('/usr/bin/find "$APP_DIR" -type d -exec /bin/chmod 0755 {} +')
+        signing = source.index('SPARKLE_VERSION_DIR="$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B"')
+        self.assertLess(normalization, signing)
+        self.assertIn('/usr/bin/find "$APP_DIR" -type f -perm -0100 -exec /bin/chmod 0755 {} +', source)
+        self.assertIn('/usr/bin/find "$APP_DIR" -type f ! -perm -0100 -exec /bin/chmod 0644 {} +', source)
+
     def test_packaging_defaults_to_public(self):
         source = (ROOT / "scripts/build-app.sh").read_text()
         line = next(line for line in source.splitlines() if line.startswith("SAYALL_PRIVATE_PLATFORM_MODE="))
