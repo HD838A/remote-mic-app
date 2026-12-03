@@ -206,6 +206,7 @@ enum RemoteMicApp {
             switch ApplicationInstanceLock.acquire(at: lockURL) {
             case let .acquired(lock):
                 instanceLock = lock
+                HardwareMappingWriteAuthorization.authorize()
             case .alreadyLocked:
                 AppLogger.shared.write(
                     "APP INSTANCE phase=blocked result=existing_instance reason=lock_held"
@@ -219,12 +220,17 @@ enum RemoteMicApp {
                     "APP INSTANCE phase=warning result=lock_unavailable reason=\(reason)"
                 )
                 fputs("Single-instance lock unavailable: \(reason)\n", stderr)
+                // The lock failed for a reason other than another live instance.
+                // Keep the established single-process behavior instead of
+                // silently disabling voice-key mapping.
+                HardwareMappingWriteAuthorization.authorize()
             }
         } else {
             AppLogger.shared.write(
                 "APP INSTANCE phase=warning result=lock_unavailable reason=application_support_missing"
             )
             fputs("Single-instance lock unavailable: application_support_missing\n", stderr)
+            HardwareMappingWriteAuthorization.authorize()
         }
 
         if let existingApplication = ApplicationInstanceGuard.existingApplication(

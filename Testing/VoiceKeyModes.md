@@ -89,6 +89,26 @@
 
 失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
 
+### 2C：运行中映射被外部改写后的自愈（2026-12-03）
+
+1. 保持 RC001/RC003 已连接、语音键为 Fn/地球键并关闭 Fn 点按，先完成一次正常语音。
+2. 不重启 SayAll，用另一个进程把遥控器键盘服务上的 `F5` 目标改写成中和值 `0`：
+   `hidutil property --matching '{"VendorID":10007,"ProductID":12984}' --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x70000003E,"HIDKeyboardModifierMappingDst":0}]}'`
+   - 也可以用现有的“绕过单实例锁的测试宿主”执行同样的写入。
+3. 按一次语音键并松开。外部改写后的第一次按键允许丢失；松开后检查日志：
+   - 预期：出现 `VOICE FN MAPPING health phase=check result=mismatched trigger=voice_usage`；
+   - 随后出现 `phase=repair result=repaired`，且 `services` 与 `verified` 数量一致；
+   - 不等待固定 15 秒，也不要求重启 App。
+4. 再按一次语音键。
+   - 预期：第一次就触发目标语音工具并收到完整音频。
+5. 在语音进行中重复步骤 2，并保持按键按住。
+   - 预期：不得在按住期间出现 `phase=repair result=started`；等待松开和音频结束后再修复，或在超时后取消并在下一次按键重试。
+6. 启动一个绕过单实例锁的测试宿主并退出，检查日志。
+   - 预期：测试宿主只记录 `VOICE FN MAPPING phase=completed result=skipped reason=write_not_authorized`；
+   - 不得出现 `VOICE FN MAPPING rollback` 或任何真实映射写入。
+
+失败判定：必须重启 App 才能恢复、松开后没有 `check result=mismatched` 或修复日志、按住期间发生映射写入、第二次按键仍失败、测试宿主仍写入或回滚真实映射、修复日志出现但语音键仍不可用（此时按 `native_delivery=unknown` 边界另行排查）。
+
 ### 输出冷启动期间的连续语音和设备隔离
 
 1. 让 A 开始录音并故意选用需重新启动的虚拟输出。在 A 仍等待输出或正在说话时尝试 B。B 应拒绝本次，A 的语音键和 PCM 继续。A 松键后确认首尾字与正常排空，B 的下一次操作可开始。

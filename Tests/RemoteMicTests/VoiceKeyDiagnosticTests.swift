@@ -74,6 +74,7 @@ struct VoiceKeyDiagnosticTests {
         )
         let mapper = RemoteVoiceFunctionMapper(
             diagnosticLogger: { lines.append($0) },
+            canWrite: { true },
             serviceProvider: { [service] }
         )
 
@@ -93,7 +94,10 @@ struct VoiceKeyDiagnosticTests {
             setMappings: { mappings = $0; return true }
         )
         var services = [service]
-        let mapper = RemoteVoiceFunctionMapper(serviceProvider: { services })
+        let mapper = RemoteVoiceFunctionMapper(
+            canWrite: { true },
+            serviceProvider: { services }
+        )
 
         #expect(mapper.apply())
         #expect(mapper.voiceMappingReadbackMatched == true)
@@ -143,20 +147,22 @@ struct VoiceKeyDiagnosticTests {
         #expect(state.functionObservationForDiagnostics.up == nil)
     }
 
-    @Test func voiceUsageDownInvokesOneRecoveryIntentPerEdge() throws {
+    @Test func voiceUsageEdgesInvokeOneIntentPerEdge() throws {
         let suite = "VoiceKeyDiagnosticTests-\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
         let profileID = try #require(settings.selectedRemoteProfileID)
-        var intents: [UUID?] = []
+        var downIntents: [UUID?] = []
+        var upIntents: [UUID?] = []
         let monitor = HIDRemoteMonitor(
             settings: settings,
             ownsEventSuppressor: false,
             runtimePermissions: { true }
         )
-        monitor.onVoiceUsageDown = { intents.append($0) }
+        monitor.onVoiceUsageDown = { downIntents.append($0) }
+        monitor.onVoiceUsageUp = { upIntents.append($0) }
         #expect(monitor.connectSimulatedDevice(
             fingerprint: "voice-intent-fixture",
             profileID: profileID
@@ -168,7 +174,9 @@ struct VoiceKeyDiagnosticTests {
         monitor.handleSimulatedReport(reportID: 1, data: Data([0x0C, 0, 0, 0, 0, 0]))
         monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
 
-        #expect(intents.count == 2)
-        #expect(intents.allSatisfy { $0 == profileID })
+        #expect(downIntents.count == 2)
+        #expect(downIntents.allSatisfy { $0 == profileID })
+        #expect(upIntents.count == 2)
+        #expect(upIntents.allSatisfy { $0 == profileID })
     }
 }
