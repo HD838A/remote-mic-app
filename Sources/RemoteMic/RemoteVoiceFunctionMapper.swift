@@ -53,6 +53,11 @@ enum RemoteVoiceFunctionMappingPolicy {
         destination: 0x0000_0007_0000_006F
     )
 
+    /// 当前语音键模式要求的 F5 目标：Fn 长按写物理 Fn，点按/修饰键模式写中和。
+    static func voiceMapping(neutralizeVoiceKey: Bool) -> HIDUsageMapping {
+        neutralizeVoiceKey ? neutralRemoteVoiceKey : remoteVoiceKey
+    }
+
     static func applying(
         to existing: [HIDUsageMapping],
         voiceMapping: HIDUsageMapping = remoteVoiceKey,
@@ -87,6 +92,17 @@ enum RemoteVoiceFunctionMappingPolicy {
         }
         return restored
     }
+}
+
+/// 一次只读核对的结果：匹配到的服务里有多少个的 F5 目标与期望一致。
+struct VoiceMappingVerification: Equatable {
+    let expectedNeutralized: Bool
+    let serviceCount: Int
+    let verifiedCount: Int
+
+    var mismatchedCount: Int { max(0, serviceCount - verifiedCount) }
+    var hasServices: Bool { serviceCount > 0 }
+    var isHealthy: Bool { hasServices && mismatchedCount == 0 }
 }
 
 struct RemoteVoiceMappingService {
@@ -218,9 +234,9 @@ final class RemoteVoiceFunctionMapper {
             }
             let desired = RemoteVoiceFunctionMappingPolicy.applying(
                 to: current,
-                voiceMapping: neutralizeVoiceKey
-                    ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
-                    : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey,
+                voiceMapping: RemoteVoiceFunctionMappingPolicy.voiceMapping(
+                    neutralizeVoiceKey: neutralizeVoiceKey
+                ),
                 powerMapping: preservePowerKeyMapping ? nil : (suppressPowerKey
                     ? RemoteVoiceFunctionMappingPolicy.suppressedRemotePowerKey
                     : originalMappings[registryID]?.power),
@@ -280,6 +296,30 @@ final class RemoteVoiceFunctionMapper {
                 "result=\(appliedCount > 0 ? "write_observed" : "write_failed")"
         )
         return isApplied
+    }
+
+    /// 只读核对每个匹配服务上的 F5 目标是否等于期望值。
+    ///
+    /// 与 `apply` 使用同一套服务筛选与逐项比较，但不写入、不改变任何状态。
+    /// 外部进程改写映射或 HID 服务重建后，这里是唯一能发现「界面和音频都
+    /// 正常、只有语音键失效」的入口。
+    func verify(expectedNeutralized: Bool) -> VoiceMappingVerification {
+        let expected = RemoteVoiceFunctionMappingPolicy.voiceMapping(
+            neutralizeVoiceKey: expectedNeutralized
+        )
+        let source = RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source
+        let services = serviceProvider()
+        let verifiedCount = services.reduce(into: 0) { count, service in
+            let current = service.readMappings()
+            if current.first(where: { $0.source == source }) == expected {
+                count += 1
+            }
+        }
+        return VoiceMappingVerification(
+            expectedNeutralized: expectedNeutralized,
+            serviceCount: services.count,
+            verifiedCount: verifiedCount
+        )
     }
 
     func restore() {

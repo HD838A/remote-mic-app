@@ -1386,6 +1386,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceWakeRecoveryWorkItem: DispatchWorkItem?
     private var voiceWakeRecoveryAttempt = 0
     private var voiceWakeRecoveryGeneration: UInt64 = 0
+    private var voiceMappingHealthTimer: Timer?
+    private var voiceMappingHealthLogState: String?
+    private var voiceMappingRepairDate: Date?
+    private var loggedHardwareMappingWriteSkip = false
     private let audioPreparationQueue = DispatchQueue(label: "RemoteMic.audioPreparation", qos: .userInitiated)
     private var audioConfigurationGeneration: UInt64 = 0
     private var audioStartupGeneration: UInt64 = 0
@@ -1536,6 +1540,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #if SAYALL_SIRI_REMOTE_ENABLED
         siriRemoteFeature.prepareNativeInput = { [weak self] sources in
             guard let self else { return false }
+            guard self.canWriteHardwareMappings else {
+                self.logSkippedHardwareMappingWriteIfNeeded(source: "siri_native_input")
+                return false
+            }
             if self.siriNativeKeyMapper.prepare(additionalSources: sources) { return true }
             // 苹果遥控器只上报消费类/厂商用途，没有键盘页，系统不接受
             // `HIDKeyboardModifierMappingPairs` 写入，键位中和映射因此永远校验失败。
@@ -1546,7 +1554,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return true
         }
-        siriRemoteFeature.restoreNativeInput = { [weak self] in self?.siriNativeKeyMapper.restore() }
+        siriRemoteFeature.restoreNativeInput = { [weak self] in
+            guard let self, self.canWriteHardwareMappings else { return }
+            self.siriNativeKeyMapper.restore()
+        }
         siriRemoteFeature.onConnection = { [weak self] connection in
             self?.handleAppleRemoteConnection(connection)
         }
@@ -1645,9 +1656,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.receiveChromecastAudio(samples)
         }
         chromecastFeature.prepareNativeInput = { [weak self] sources in
-            self?.chromecastNativeKeyMapper.prepare(additionalSources: sources) == true
+            guard let self, self.canWriteHardwareMappings else {
+                self?.logSkippedHardwareMappingWriteIfNeeded(source: "chromecast_native_input")
+                return false
+            }
+            return self.chromecastNativeKeyMapper.prepare(additionalSources: sources) == true
         }
-        chromecastFeature.restoreNativeInput = { [weak self] in self?.chromecastNativeKeyMapper.restore() }
+        chromecastFeature.restoreNativeInput = { [weak self] in
+            guard let self, self.canWriteHardwareMappings else { return }
+            self.chromecastNativeKeyMapper.restore()
+        }
         chromecastFeature.onControlEvent = { [weak self] event in
             self?.handleChromecastControlEvent(event)
         }
@@ -1958,6 +1976,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         applyHIDSettings()
+        startVoiceMappingHealthMonitoring()
+        checkVoiceMappingHealth(trigger: "startup")
         refreshRemoteDeviceNames(reason: .startup)
         macMicrophoneHotKey.onPress = { [weak self] in self?.toggleMacMicrophone(from: .shortcut) }
         macMicrophoneShortcutSubscription = settings.$macMicrophoneShortcut
@@ -2033,6 +2053,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         onboardingAudioPreparationActive = false
         cancelHIDMappingRecovery(reason: "app_stop")
         cancelVoiceFunctionMappingWakeRecovery(reason: "app_stop")
+        stopVoiceMappingHealthMonitoring()
         completedUpdateHIDRecoveryWorkItem?.cancel()
         completedUpdateHIDRecoveryWorkItem = nil
         audioStartupGeneration &+= 1
@@ -2140,10 +2161,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else {
             audioOutput.stop()
         }
-        voiceFunctionMapper.restore()
-        remoteNativeKeyMapper.restore()
-        siriNativeKeyMapper.restore()
-        chromecastNativeKeyMapper.restore()
+        // 非主进程不得回写硬件映射：restore 的对象是整机共享的 HID 服务，
+        // 一个没有取得单实例锁的宿主退出时不能把主实例刚写好的映射改回原样。
+        if canWriteHardwareMappings {
+            voiceFunctionMapper.restore()
+            remoteNativeKeyMapper.restore()
+            siriNativeKeyMapper.restore()
+            chromecastNativeKeyMapper.restore()
+        } else {
+            logSkippedHardwareMappingWriteIfNeeded(source: "app_stop_restore")
+        }
         if let terminationObserver {
             NotificationCenter.default.removeObserver(terminationObserver)
             self.terminationObserver = nil
@@ -4201,6 +4228,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         allowVoiceKeyModeFallback: Bool = true,
         restartSiriRemote: Bool = true
     ) {
+        // 映射写入、按键中和与 HID 接管都作用于整机共享状态；没有单实例锁的
+        // 宿主（第二实例、测试壳）一旦执行，会把主实例的映射改坏后退出。
+        guard canWriteHardwareMappings else {
+            logSkippedHardwareMappingWriteIfNeeded(source: "apply_hid_settings")
+            return
+        }
         if macMicrophoneEnabled,
            macMicrophoneMonitoredMode != settings.voiceKeyMode || macMicrophoneMonitoredGesture != macMicrophoneVoiceGesture {
             macMicrophoneSession.stop(failure: .interrupted)
@@ -4655,9 +4688,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func applyVoiceFunctionMappingAfterWake() -> Bool {
+        guard canWriteHardwareMappings else {
+            logSkippedHardwareMappingWriteIfNeeded(source: "wake_recovery")
+            return false
+        }
         // 与 `applyHIDSettings` 的模式判定保持一致：Fn 点按模式需要中和物理按键，
         // 非 Fn 模式同样中和后由软件注入。
-        let neutralize = settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled
+        let neutralize = VoiceMappingHealthPolicy.expectedNeutralize(
+            voiceKeyMode: settings.voiceKeyMode,
+            fnTapModeEnabled: settings.voiceFnTapModeEnabled
+        )
         // 只写语音键映射，不走 `applyVoiceFunctionMapping`：后者还会重建原生键
         // 中和并在失败时排一整套 `applyHIDSettings` 重试，唤醒期间不需要。
         voiceFunctionMapper.apply(
@@ -4677,6 +4717,126 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         voiceWakeRecoveryAttempt = 0
         AppLogger.shared.write(
             "VOICE FN MAPPING wake_recovery phase=cancelled reason=\(reason) attempts=\(attempts)"
+        )
+    }
+
+    private var canWriteHardwareMappings: Bool {
+        HardwareMappingWriteAuthorization.isAuthorized
+    }
+
+    private func logSkippedHardwareMappingWriteIfNeeded(source: String) {
+        guard !loggedHardwareMappingWriteSkip else { return }
+        loggedHardwareMappingWriteSkip = true
+        AppLogger.shared.write(
+            "HID MAPPING WRITE skipped reason=secondary_process source=\(source)"
+        )
+    }
+
+    private func startVoiceMappingHealthMonitoring() {
+        stopVoiceMappingHealthMonitoring()
+        let timer = Timer(
+            timeInterval: VoiceMappingHealthPolicy.checkInterval,
+            repeats: true
+        ) { [weak self] _ in
+            self?.checkVoiceMappingHealth(trigger: "periodic")
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        voiceMappingHealthTimer = timer
+    }
+
+    private func stopVoiceMappingHealthMonitoring() {
+        voiceMappingHealthTimer?.invalidate()
+        voiceMappingHealthTimer = nil
+    }
+
+    /// 周期回读 `F5` 目标并自我修复。
+    ///
+    /// 映射只在启动、连接、模式切换和屏幕唤醒时写入；第二个进程、测试宿主
+    /// 或 HID 服务重建都可能把它改写成别的值。此时语音音频链路完全正常，
+    /// 只有目标工具收不到触发键，只靠按使用侧发现会一直拖到用户重启 App。
+    /// 检查本身只读；只有确认不一致且当前没有语音进行时才写回。
+    private func checkVoiceMappingHealth(trigger: String) {
+        guard VoiceMappingHealthPolicy.shouldCheck(
+            started: started,
+            requiresMappingCleanup: voiceFnTapSession.requiresCleanupBeforeMapping
+        ) else { return }
+        guard canWriteHardwareMappings else {
+            logSkippedHardwareMappingWriteIfNeeded(source: "health_check")
+            return
+        }
+        let expectedNeutralize = VoiceMappingHealthPolicy.expectedNeutralize(
+            voiceKeyMode: settings.voiceKeyMode,
+            fnTapModeEnabled: settings.voiceFnTapModeEnabled
+        )
+        let verification = voiceFunctionMapper.verify(
+            expectedNeutralized: expectedNeutralize
+        )
+        guard verification.hasServices else {
+            logVoiceMappingHealthTransition(
+                state: "no_service",
+                trigger: trigger,
+                verification: verification
+            )
+            return
+        }
+        guard !verification.isHealthy else {
+            logVoiceMappingHealthTransition(
+                state: "healthy",
+                trigger: trigger,
+                verification: verification
+            )
+            return
+        }
+        switch VoiceMappingHealthPolicy.repairDisposition(
+            isStreaming: isStreaming,
+            isVoiceKeyHeld: voiceKeyLatch.isHeld,
+            lastRepairAt: voiceMappingRepairDate,
+            now: Date()
+        ) {
+        case .deferVoiceActive:
+            logVoiceMappingHealthTransition(
+                state: "mismatched_deferred_voice_active",
+                trigger: trigger,
+                verification: verification
+            )
+        case .deferCooldown:
+            logVoiceMappingHealthTransition(
+                state: "mismatched_deferred_cooldown",
+                trigger: trigger,
+                verification: verification
+            )
+        case .proceed:
+            voiceMappingRepairDate = Date()
+            AppLogger.shared.write(
+                "VOICE FN MAPPING health phase=repair result=started trigger=\(trigger) " +
+                    "expected=\(expectedNeutralize ? "neutralized" : "fn") " +
+                    "services=\(verification.serviceCount) verified=\(verification.verifiedCount)"
+            )
+            let applied = applyVoiceFunctionMapping(neutralizeVoiceKey: expectedNeutralize)
+            let after = voiceFunctionMapper.verify(
+                expectedNeutralized: expectedNeutralize
+            )
+            let result = applied && after.isHealthy ? "repaired" : "repair_failed"
+            AppLogger.shared.write(
+                "VOICE FN MAPPING health phase=repair result=\(result) trigger=\(trigger) " +
+                    "expected=\(expectedNeutralize ? "neutralized" : "fn") " +
+                    "services=\(after.serviceCount) verified=\(after.verifiedCount)"
+            )
+            voiceMappingHealthLogState = after.isHealthy ? "healthy" : "repair_failed"
+        }
+    }
+
+    private func logVoiceMappingHealthTransition(
+        state: String,
+        trigger: String,
+        verification: VoiceMappingVerification
+    ) {
+        guard voiceMappingHealthLogState != state else { return }
+        voiceMappingHealthLogState = state
+        AppLogger.shared.write(
+            "VOICE FN MAPPING health phase=check result=\(state) trigger=\(trigger) " +
+                "expected=\(verification.expectedNeutralized ? "neutralized" : "fn") " +
+                "services=\(verification.serviceCount) verified=\(verification.verifiedCount)"
         )
     }
 
@@ -4955,8 +5115,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     trigger: trigger
                 ) == true
             },
-            prepareNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.prepare() == true },
-            restoreNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.restore() }
+            prepareNativeKeys: { [weak self] in
+                guard let self, self.canWriteHardwareMappings else {
+                    self?.logSkippedHardwareMappingWriteIfNeeded(source: "hid_monitor_prepare")
+                    return false
+                }
+                return self.remoteNativeKeyMapper.prepare() == true
+            },
+            restoreNativeKeys: { [weak self] in
+                guard let self, self.canWriteHardwareMappings else { return }
+                self.remoteNativeKeyMapper.restore()
+            }
         )
         // 设备匹配先于 HID 服务可枚举：重连时校验只跑一次就会得到 no_service，
         // 不排一次重试的话设备永久不被接管，语音键的 F5→Fn 映射也再不会写回去。
@@ -11099,6 +11268,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     @discardableResult
     private func applyVoiceFunctionMapping(neutralizeVoiceKey: Bool) -> Bool {
+        guard canWriteHardwareMappings else {
+            logSkippedHardwareMappingWriteIfNeeded(source: "apply_voice_mapping")
+            return false
+        }
         let applied = voiceFunctionMapper.apply(
             suppressPowerKey: false,
             neutralizeVoiceKey: neutralizeVoiceKey,

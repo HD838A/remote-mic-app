@@ -89,6 +89,19 @@
 
 失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
 
+### 2C：运行期映射被外部改写后的自愈（2026-12-03）
+
+1. 保持 RC001/RC003 已连接、语音键为 Fn/地球键并关闭 Fn 点按，先完成一次正常语音。
+2. 不重启 SayAll，用另一个进程把遥控器键盘服务上的 `F5` 目标改写成 `0`（中和值），模拟第二个 SayAll 宿主/测试壳的写入。
+3. 等待最多 15 秒，检查日志出现 `VOICE FN MAPPING health phase=check result=mismatched` 与 `phase=repair result=repaired`，且 `services` 与 `verified` 数量一致；随后按语音键。
+   - 预期：不重启 App，第一次按下就触发目标语音工具并收到完整音频。
+4. 在语音进行中重复步骤 2。
+   - 预期：只出现 `result=mismatched_deferred_voice_active`，当前会话不被打断；会话结束后下一次周期检查完成修复。
+5. 启动第二个 SayAll 宿主进程（不取得单实例锁）并退出，检查主进程日志。
+   - 预期：第二个进程只记录一次 `HID MAPPING WRITE skipped reason=secondary_process`，退出时不再改写/恢复主实例的映射。
+
+失败判定：必须重启 App 才能恢复、外部改写超过一个检查周期仍无修复日志、语音进行中被改写映射导致按键或音频中断、第二个进程退出后主实例映射被改回、修复日志出现但语音键仍不可用（此时按 `native_delivery=unknown` 边界另行排查）。
+
 ### 输出冷启动期间的连续语音和设备隔离
 
 1. 让 A 开始录音并故意选用需重新启动的虚拟输出。在 A 仍等待输出或正在说话时尝试 B。B 应拒绝本次，A 的语音键和 PCM 继续。A 松键后确认首尾字与正常排空，B 的下一次操作可开始。

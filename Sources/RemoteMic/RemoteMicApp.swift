@@ -206,6 +206,7 @@ enum RemoteMicApp {
             switch ApplicationInstanceLock.acquire(at: lockURL) {
             case let .acquired(lock):
                 instanceLock = lock
+                HardwareMappingWriteAuthorization.authorize()
             case .alreadyLocked:
                 AppLogger.shared.write(
                     "APP INSTANCE phase=blocked result=existing_instance reason=lock_held"
@@ -219,6 +220,9 @@ enum RemoteMicApp {
                     "APP INSTANCE phase=warning result=lock_unavailable reason=\(reason)"
                 )
                 fputs("Single-instance lock unavailable: \(reason)\n", stderr)
+                // 锁本身不可用（不是被别的实例持有）时无法证明存在并发写者，
+                // 保持既有单进程行为，避免因文件系统异常整体停用语音键映射。
+                HardwareMappingWriteAuthorization.authorize()
             }
         } else {
             AppLogger.shared.write(
