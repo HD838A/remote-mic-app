@@ -698,7 +698,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("func disablePhoneRemoteConnection()"))
         #expect(source.contains("phoneRemoteServer.stop()"))
         #expect(source.contains("watchBluetoothServer.stop()"))
-        #expect(source.contains("watchBluetoothServer.updateButtonTitles(titles)"))
+        // 手机 / 网页收全量标题；Watch 走 BLE 通知、只看自定义键的小字典。
+        #expect(source.contains("phoneRemoteServer.updateButtonTitles(titles)"))
+        #expect(source.contains("webRemoteClient.updateButtonTitles(titles)"))
+        #expect(source.contains("watchBluetoothServer.updateButtonTitles(watchTitles)"))
         #expect(source.contains("func togglePhoneRemoteConnection()"))
         #expect(source.contains("localization.text(\"connection.phone.cancel_waiting\")"))
         #expect(source.contains("response == .alertThirdButtonReturn"))
