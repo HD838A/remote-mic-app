@@ -1,7 +1,7 @@
 {
   "batch": "2026-12-03-remote-photo-catalog",
   "date": "2026-12-03",
-  "purpose": "RC001/RC003 真机图按型号对调；未识别型号不再套用 RC003（2 Pro）图，改为占位",
+  "purpose": "RC001/RC003 真机图按型号对调",
   "branch": "fix/remote-photo-swap-20261203",
   "base_commit": "67a3fe26b599fe483a50238b170fcb0dfbe75450",
   "source_state": "PNG generated from the worktree content on top of base_commit; production OnboardingView/SettingsView offscreen entries from dist/SayAll.app (public mode, local build)",
@@ -233,7 +233,6 @@
   ],
   "notes": [
     "RC001 槽位改为不带 NFC 投屏标识的机身（2026-11-14 曾误用带 NFC 标识的 2 Pro 图）；RC003 槽位改为带 NFC 标识的 2 Pro 图。",
-    "未识别型号（nil / unknown）不再套用 RC003 图：OnboardingFlow 与 RemoteMappingCanvas 都回退到通用占位；该分支由 OnboardingVoicePairingPlanTests 断言，离屏入门流程在无型号时不会停在遥控器步骤，因此没有对应截图。",
     "设置页按 REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc001|rc003 生成按键映射页，用于确认卡片/画布真机图随型号变化。",
     "静态截图只证明图片归属与布局；真实 RC001/RC003 的 DIS 识别与图片切换仍需现场验收。",
     "英文仅覆盖浅色：本次只替换图片资源与未知型号占位，未改文案与布局。"

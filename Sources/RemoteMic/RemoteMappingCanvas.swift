@@ -449,10 +449,8 @@ private enum MappingRemoteImageResource {
     }()
 
     static func image(for model: XiaomiRemoteModel?) -> NSImage? {
-        // 型号未识别时不套用别款真机图，由调用方显示占位。
-        guard let model,
-              let resourceName = VoiceRemoteCatalog.photoResource(for: model)
-        else { return nil }
+        let resourceName = VoiceRemoteCatalog.photoResource(for: model ?? .rc003)
+            ?? "RC003-remote-photo"
         return images[resourceName]
     }
 }

@@ -94,7 +94,6 @@ enum VoiceRemoteCatalog {
         // 两款外观接近，但 2 Pro（RC003）的机身带 NFC 投屏标识，2（RC001）没有。
         // 2026-11-14 曾把带 NFC 标识的图放到 RC001 槽位；用户 2026-12-03 现场
         // 核对两只遥控器后确认该图实际是 2 Pro，两张素材已按型号对调。
-        // 每款显式声明一份素材，不默认套用别款；未识别型号必须显示占位。
         VoiceRemoteCatalogEntry(
             model: .rc001,
             photoResource: "RC001-remote-photo",
