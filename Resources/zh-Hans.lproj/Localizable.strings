@@ -571,7 +571,7 @@
 "permission.helper.drag_failed" = "拖动失败，请点 + 添加";
 "permission.helper.reopen" = "重新打开系统设置";
 "permission.helper.accessibility_label" = "拖动无线麦 SayAll 到权限列表";
-"permissions.upgrade_identity_help" = "如果升级后权限没有延续，请把这个 Developer ID 签名版本保留在“应用程序”中，并补授权一次；后续同身份签名更新将继续复用该系统权限";
+"permissions.upgrade_identity_help" = "如果权限没有生效，请在“系统设置”中重新授权。";
 "diagnostics.title" = "诊断";
 "diagnostics.logs.title" = "应用日志";
 "diagnostics.logs.privacy" = "日志加密后供支持排查，平时不会自动上传；只有你主动发送时才会发送安全诊断事件";
