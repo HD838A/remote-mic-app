@@ -15,7 +15,7 @@ struct SupplementalSettingsPage: Identifiable, Equatable {
     }
 }
 
-/// A private row that the host can place in the general settings page.
+/// A private row that the host can place in a settings page.
 /// The host only owns the placement; the private view owns its copy and state.
 struct SupplementalSettingsRow: Identifiable, Equatable {
     let id: String
@@ -74,6 +74,22 @@ final class SupplementalSettingsIntegration {
         return AnyView(SupplementalSettingsRowHostView(provider: provider, rowID: rowID, localeIdentifier: localeIdentifier)
             .id(rowID + ":" + localeIdentifier))
     }
+    func feedbackSettingsRows(localeIdentifier: String) -> [SupplementalSettingsRow] {
+        let selector = NSSelectorFromString("feedbackSettingsRowsForLocaleIdentifier:")
+        guard let provider, provider.responds(to: selector),
+              let values = provider.perform(selector, with: localeIdentifier)?.takeUnretainedValue() as? [[String: String]] else { return [] }
+        var seen = Set<String>()
+        return values.compactMap {
+            guard let id = $0["id"], Self.validID(id), seen.insert(id).inserted else { return nil }
+            return SupplementalSettingsRow(id: id)
+        }
+    }
+    func feedbackSettingsView(rowID: String, localeIdentifier: String) -> AnyView? {
+        let selector = NSSelectorFromString("viewForFeedbackSettingsRowID:localeIdentifier:")
+        guard let provider, provider.responds(to: selector) else { return nil }
+        return AnyView(SupplementalFeedbackSettingsRowHostView(provider: provider, rowID: rowID, localeIdentifier: localeIdentifier)
+            .id(rowID + ":" + localeIdentifier))
+    }
     private static func validID(_ id: String) -> Bool {
         !id.isEmpty && id.count <= 80
             && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
@@ -96,6 +112,16 @@ private struct SupplementalSettingsRowHostView: NSViewRepresentable {
     let localeIdentifier: String
     func makeNSView(context: Context) -> NSView {
         provider.perform(NSSelectorFromString("viewForGeneralSettingsRowID:localeIdentifier:"), with: rowID, with: localeIdentifier)?.takeUnretainedValue() as? NSView ?? NSView()
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+private struct SupplementalFeedbackSettingsRowHostView: NSViewRepresentable {
+    let provider: NSObject
+    let rowID: String
+    let localeIdentifier: String
+    func makeNSView(context: Context) -> NSView {
+        provider.perform(NSSelectorFromString("viewForFeedbackSettingsRowID:localeIdentifier:"), with: rowID, with: localeIdentifier)?.takeUnretainedValue() as? NSView ?? NSView()
     }
     func updateNSView(_ nsView: NSView, context: Context) {}
 }

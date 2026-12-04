@@ -1233,6 +1233,11 @@ struct SettingsView: View {
         return supplementalSettings.generalSettingsRows(localeIdentifier: localization.locale.identifier)
     }
 
+    private var supplementalFeedbackSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.feedbackSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
     private func showsSupplementalBadge(for section: SettingsSection) -> Bool {
         guard let id = section.supplementalID else { return false }
         return supplementalPages.first { $0.id == id }?.showsBadge ?? false
@@ -8086,6 +8091,22 @@ struct SettingsView: View {
     }
 
     private var settingsSupportSection: some View {
+        VStack(spacing: 0) {
+            ForEach(supplementalFeedbackSettingsRows) { row in
+                if let rowView = supplementalSettings.feedbackSettingsView(
+                    rowID: row.id,
+                    localeIdentifier: localization.locale.identifier
+                ) {
+                    rowView
+                    Divider()
+                }
+            }
+            feedbackRow
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var feedbackRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.system(size: 21, weight: .medium))
@@ -8113,7 +8134,6 @@ struct SettingsView: View {
             .compatibilityButtonStyle(.standard)
         }
         .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder
