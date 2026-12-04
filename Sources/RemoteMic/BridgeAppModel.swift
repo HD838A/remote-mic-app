@@ -11203,6 +11203,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func beginVoiceSessionIfNeeded(audioDiagnosticOperationID: UInt64? = nil) {
         guard !isStreaming else { return }
+        // 系统禁用 event tap 后的恢复只在新的语音会话开始时重试一次，
+        // 避免在输入投递路径上原地重启用引发超时循环。
+        hidEventSuppressor.reenableAfterSystemDisable()
         mousePointerMotion.stopAll(reason: "voice_started")
         privateFeature.startVoiceSession()
         cancelTestToneIfNeeded(

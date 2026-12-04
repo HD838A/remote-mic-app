@@ -1,7 +1,7 @@
 # Session event tap 超时导致登录会话输入失效
 
 - 时间：2026-11-26
-- 状态：候选修复已实现；自动化待验证，真实长时间运行待验收
+- 状态：候选修复已实现（维护者接管修订：系统禁用后改为下次语音会话重试）；自动化回归已补，真实长时间运行待验收
 - 影响范围：macOS；启用 HID 原生按键抑制的用户
 - 原始证据：本机 `runtime.log` 与 WindowServer 统一日志
 
@@ -20,13 +20,14 @@ session 级 active event tap 位于 WindowServer 输入投递路径。回调使�
 ## 修复
 
 1. 事件回调改用 `NSLock.try()`。共享账本正忙时直接放行当前事件，不等待 HID 报告线程。
-2. 收到 `tapDisabledByTimeout` 或 `tapDisabledByUserInput` 后保持 fail-open，不再立即重新启用。功能在 App 重启后恢复，整机输入优先于一次按键抑制。
-3. 保留脱敏日志，明确记录 `result=fail_open recovery=app_restart`，便于区分系统禁用与正常停止。
+2. 收到 `tapDisabledByTimeout` 或 `tapDisabledByUserInput` 后保持 fail-open，不在回调里原地重新启用，避免「超时 → 立即启用 → 再超时」循环。
+3. 恢复只在明确的安全边界进行：下一个语音会话开始时重试一次重新启用（`reenableAfterSystemDisable()`），语音会话开始不在输入投递的关键路径上；若系统再次禁用，下一次语音会话再重试一次。
+4. 保留脱敏日志：禁用时记录 `result=fail_open recovery=next_voice_session`，重试时记录 `reenable_requested result=submitted|unavailable cause=voice_session`，便于区分系统禁用、恢复结果与正常停止。
 
 ## 验证
 
-- 已新增自动化断言：timeout 回调返回放行且不再产生 `reenable_requested`；账本锁被占用时 tap 回调立即放行。
-- `swift test --disable-keychain --filter KeyboardEventSuppressorTests` 未执行成功：本机工具链在编译既有测试目标时统一报 `no such module 'Testing'`。
+- 已新增自动化断言：timeout 回调返回放行、记录 `recovery=next_voice_session` 且不产生 `reenable_requested`；账本锁被占用时 tap 回调立即放行；`SystemDisableRecovery` 每次禁用只允许一次语音会话重试，`start()`/`stop()` 会清零；未运行时重试为无操作。
+- `swift test --disable-keychain --no-parallel --skip BuildSigningTests --filter KeyboardEventSuppressorTests`：结果见 PR 正文（本地执行记录）。
 - 公开模式本地打包、App 校验、安装和启动通过；本地包为 ad-hoc 签名的开发自用构建，不是发布候选。
 
 ## 未验证项
