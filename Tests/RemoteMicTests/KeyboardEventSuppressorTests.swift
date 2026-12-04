@@ -6,6 +6,57 @@ import Testing
 
 @Suite("Keyboard event suppressor")
 struct KeyboardEventSuppressorTests {
+    @Test func disabledTapFailsOpenWithoutRequestingImmediateReenable() throws {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+        let event = try nativeEvent(.keyboard(keyCode: 36), down: true)
+
+        #expect(!suppressor.handle(type: .tapDisabledByTimeout, event: event))
+        #expect(logs.contains { $0.contains("result=fail_open recovery=next_voice_session") })
+        #expect(!logs.contains { $0.contains("reenable_requested") })
+    }
+
+    @Test func systemDisableAllowsOneRetryPerVoiceSession() {
+        var recovery = SystemDisableRecovery()
+        var retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        recovery.noteDisabledBySystem()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(retried)
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        // A second system disable arms exactly one more retry.
+        recovery.noteDisabledBySystem()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(retried)
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        recovery.noteDisabledBySystem()
+        recovery.reset()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+    }
+
+    @Test func voiceSessionRetryRequiresARunningTap() {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+
+        #expect(!suppressor.reenableAfterSystemDisable())
+        #expect(logs.isEmpty)
+    }
+
+    @Test func busyLedgerNeverBlocksTheSessionTap() throws {
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        let event = try nativeEvent(.keyboard(keyCode: 36), down: true)
+
+        suppressor.withLockedStateForTesting {
+            #expect(!suppressor.handle(type: event.type, event: event))
+        }
+    }
+
     @Test func capsLockPassesThroughWithoutConsumingArmedMediaKeys() throws {
         var logs: [String] = []
         let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
