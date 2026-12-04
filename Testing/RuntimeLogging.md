@@ -219,7 +219,7 @@ SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
 
 1. 每次语音会话应有一行 `TRANSCRIPT CAPTURE target_ready ... field_role=<角色>`，并有一行 `VOICE PANEL OBSERVATION result=observed`。输入法进程找不到或未授予辅助功能时，该行为 `result=unavailable` 并带原因。
 2. 有文字时，`TRANSCRIPT CAPTURE saved` 行的 `text_changes` 大于 0，`text_final_characters` 等于 `characters`。
-3. 没有文字时，`TRANSCRIPT CAPTURE canceled` 行应显示 `text_changes=0`。如果 `text_changes` 大于 0，先看 `text_decreases` 和 `text_last_change_ms`。
+3. 没有文字时，`TRANSCRIPT CAPTURE canceled` 行应显示 `text_changes=0`。如果 `text_changes` 大于 0，先看 `text_decreases` 和 `text_last_change_ms`。`text_decreases` 大于 0 不表示文字丢失。豆包会在语音过程中修改已输出的文字。如果结束时 `text_final_characters` 等于 `text_initial_characters`，说明豆包写过文字，又把它改回原样，最终没有留下文字。
 4. 出现 `canceled reason=discontinuous_after_finish` 时，记录 `text_before_characters`、`text_after_characters`、`selection_before` 和 `selection_after`。这四个值说明输入框里变化的位置和长度。
 5. 结合 `VOICE PANEL OBSERVATION` 读取面板情况：`panel_seen`、`panel_wide_window_seen`、`panel_text_elements_max` 和 `panel_longest_text`。它们只说明输入法显示了什么结构，不说明识别结果是否正确。
 6. 核对语音开始和结束时的 `VOICE KEY fn_snapshot`。`option_pressed`、`command_pressed`、`shift_pressed`、`control_pressed` 在语音结束时都应为 `false`。
