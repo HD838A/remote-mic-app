@@ -1128,6 +1128,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         log: { AppLogger.shared.write($0) }
     )
+    private lazy var voiceToolPanelObserver = VoiceToolPanelObserver()
     private lazy var recordingAssetCoordinator = RecordingAssetCoordinator(
         store: recordingAssetStore,
         isEnabled: { [weak self] in
@@ -2033,6 +2034,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         macroFeature.stop()
         preferredInputSourceMonitor.stop()
         voiceTargetActivityMonitor.stop()
+        voiceToolPanelObserver.cancel(reason: "app_stop")
         transcriptCaptureCoordinator.cancel()
         recordingAssetCoordinator.cancel(reason: "app_stop")
         stopRecordingPlayback()
@@ -11255,6 +11257,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write("RECORDING ASSET application_fallback unavailable")
         }
         transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)
+        if let inputSourceID = settings.onboardingVoiceTool.preferredInputSourceID {
+            // The input source ID ends with the input mode. The part before it
+            // is the bundle identifier of the input method process.
+            voiceToolPanelObserver.start(
+                bundleIdentifier: (inputSourceID as NSString).deletingLastPathComponent
+            )
+        }
         isStreaming = true
         if let activeMobileVoiceSource, activeMobileVoiceSource != .macMicrophone {
             voiceTargetActivityMonitor.start()
@@ -11303,6 +11312,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         privateFeature.finishVoiceSession()
         transcriptCaptureCoordinator.finishSession(endedAt: endedAt)
+        voiceToolPanelObserver.finish()
         if sessionID != nil {
             recordingAssetCoordinator.finish(endedAt: endedAt)
         }

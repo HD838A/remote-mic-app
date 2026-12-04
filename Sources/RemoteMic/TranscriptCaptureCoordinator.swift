@@ -45,6 +45,8 @@ struct TranscriptCaptureSnapshot: Equatable {
     let focusIdentity: String
     let applicationName: String
     let bundleIdentifier: String
+    /// The accessibility role of the focused field, for example `AXTextArea`.
+    var role: String = ""
     let text: String
     let selection: NSRange
     let isSafeEditableDestination: Bool
@@ -95,6 +97,7 @@ struct TranscriptCaptureSnapshot: Equatable {
             focusIdentity: "\(processIdentifier):\(CFHash(focusedElement))",
             applicationName: application.localizedName ?? "",
             bundleIdentifier: application.bundleIdentifier ?? "",
+            role: role,
             text: text,
             selection: selection,
             isSafeEditableDestination: isSafeEditable(
@@ -183,11 +186,15 @@ final class TranscriptCaptureCoordinator {
         let startedAt: Date
         let source: UsageEventSource
         let target: TranscriptCaptureSnapshot
+        let sampleOrigin: TimeInterval
         var endedAt: Date?
         var stableText: String?
         var stableSince: TimeInterval?
         var acceptedChange: TranscriptTextChange?
         var loggedSnapshotUnavailableAfterFinish = false
+        var timeline = TranscriptLengthTimeline()
+        /// Lengths around a change that is not an insertion at the caret.
+        var discontinuity: String?
     }
 
     private struct PendingSession {
@@ -280,17 +287,30 @@ final class TranscriptCaptureCoordinator {
         initialSnapshotTask?.cancel()
         initialSnapshotTask = nil
         pendingSession = nil
-        activeSession = ActiveSession(
+        var session = ActiveSession(
             id: pending.id,
             generation: pending.generation,
             startedAt: pending.startedAt,
             source: pending.source,
             target: target,
+            sampleOrigin: clock(),
             endedAt: pending.endedAt
         )
-        log("TRANSCRIPT CAPTURE target_ready retry=\(recoveredAfterRetry)")
+        session.timeline.observe(
+            characters: target.text.count,
+            selectionLocation: target.selection.location,
+            selectionLength: target.selection.length,
+            focusMatches: true,
+            offsetMilliseconds: 0
+        )
+        activeSession = session
+        log("TRANSCRIPT CAPTURE target_ready retry=\(recoveredAfterRetry) field_role=\(target.role)")
         if pending.endedAt != nil {
             scheduleFinishedSession(generation: pending.generation)
+        } else {
+            // The field is sampled during the press too, so the timeline shows
+            // whether a change happened before or after the key was released.
+            schedulePoll(generation: pending.generation)
         }
     }
 
@@ -316,9 +336,15 @@ final class TranscriptCaptureCoordinator {
     }
 
     func cancel(reason: String = "external") {
-        let hadSession = pendingSession != nil || activeSession != nil
+        let session = activeSession
+        let hadSession = pendingSession != nil || session != nil
         clearState()
-        if hadSession {
+        guard hadSession else { return }
+        if let session {
+            var fields = ["TRANSCRIPT CAPTURE canceled reason=\(reason)", session.timeline.encoded]
+            if let discontinuity = session.discontinuity { fields.insert(discontinuity, at: 1) }
+            log(fields.joined(separator: " "))
+        } else {
             log("TRANSCRIPT CAPTURE canceled reason=\(reason)")
         }
     }
@@ -402,14 +428,35 @@ final class TranscriptCaptureCoordinator {
         return updated
     }
 
+    private func schedulePoll(generation: UInt64) {
+        pollTask = schedule(pollInterval) { [weak self] in
+            self?.poll(generation: generation)
+        }
+    }
+
     private func poll(generation: UInt64) {
         guard var session = activeSession, session.generation == generation else { return }
         guard isEnabled() else {
             cancel(reason: "feature_disabled_during_poll")
             return
         }
-        guard session.endedAt != nil else { return }
-        guard let current = snapshot() else {
+        let current = snapshot()
+        session.timeline.observe(
+            characters: current?.text.count,
+            selectionLocation: current?.selection.location,
+            selectionLength: current?.selection.length,
+            focusMatches: current.map {
+                $0.focusIdentity == session.target.focusIdentity &&
+                    $0.bundleIdentifier == session.target.bundleIdentifier
+            } ?? true,
+            offsetMilliseconds: Int(((clock() - session.sampleOrigin) * 1_000).rounded())
+        )
+        activeSession = session
+        guard session.endedAt != nil else {
+            schedulePoll(generation: generation)
+            return
+        }
+        guard let current else {
             if !session.loggedSnapshotUnavailableAfterFinish {
                 session.loggedSnapshotUnavailableAfterFinish = true
                 log(
@@ -418,9 +465,7 @@ final class TranscriptCaptureCoordinator {
                 )
             }
             activeSession = session
-            pollTask = schedule(pollInterval) { [weak self] in
-                self?.poll(generation: generation)
-            }
+            schedulePoll(generation: generation)
             return
         }
         guard current.isSafeEditableDestination else {
@@ -464,14 +509,20 @@ final class TranscriptCaptureCoordinator {
             complete(session, reason: "destination_cleared")
             return
         } else {
+            // Record lengths and caret positions around a change that is not an
+            // insertion at the original caret. The text itself is not logged.
+            session.discontinuity =
+                "text_before_characters=\(session.target.text.count) " +
+                "text_after_characters=\(current.text.count) " +
+                "selection_before=\(session.target.selection.location):\(session.target.selection.length) " +
+                "selection_after=\(current.selection.location):\(current.selection.length)"
+            activeSession = session
             completeAcceptedChangeOrCancel(session, reason: "discontinuous_after_finish")
             return
         }
 
         activeSession = session
-        pollTask = schedule(pollInterval) { [weak self] in
-            self?.poll(generation: generation)
-        }
+        schedulePoll(generation: generation)
     }
 
     private func finishTimedOutSession(generation: UInt64) {
@@ -507,7 +558,8 @@ final class TranscriptCaptureCoordinator {
         clearState()
         log(
             "TRANSCRIPT CAPTURE saved reason=\(reason) " +
-                "bundle=\(session.target.bundleIdentifier) characters=\(change.newText.count)"
+                "bundle=\(session.target.bundleIdentifier) characters=\(change.newText.count) " +
+                "field_role=\(session.target.role) \(session.timeline.encoded)"
         )
         onCapture(captured)
     }
