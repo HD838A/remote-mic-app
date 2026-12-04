@@ -1667,38 +1667,38 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
-                        SettingsRowIcon(systemName: "iphone")
-
-                        VStack(alignment: .leading, spacing: 3) {
+                        SettingsRowHeader(systemName: "iphone", spacing: 12, detailSpacing: 3, title: {
                             Text("connection.phone.ios_title")
                                 .font(.subheadline.weight(.semibold))
-                            Text("connection.phone.ios_help")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        }, detail: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("connection.phone.ios_help")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
 
-                            HStack(spacing: 8) {
-                                Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
-                                    Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
-                                }
-                                .compatibilityButtonStyle(.standard)
+                                HStack(spacing: 8) {
+                                    Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
+                                        Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
+                                    }
+                                    .compatibilityButtonStyle(.standard)
 
-                                Button {
-                                    copyIOSAppStoreLink()
-                                } label: {
-                                    Label(
-                                        localization.text(
-                                            isAppStoreLinkCopied
-                                                ? "common.status.copied"
-                                                : "common.action.copy_link"
-                                        ),
-                                        systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
-                                    )
+                                    Button {
+                                        copyIOSAppStoreLink()
+                                    } label: {
+                                        Label(
+                                            localization.text(
+                                                isAppStoreLinkCopied
+                                                    ? "common.status.copied"
+                                                    : "common.action.copy_link"
+                                            ),
+                                            systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
+                                        )
+                                    }
+                                    .compatibilityButtonStyle(.standard)
                                 }
-                                .compatibilityButtonStyle(.standard)
                             }
-                        }
-
+                        })
                         Spacer(minLength: 8)
 
                         Text(localization.text(
@@ -1740,17 +1740,15 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    SettingsRowIcon(systemName: "applewatch")
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "applewatch", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.watch.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.watch.help")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-
+                    })
                     Spacer(minLength: 8)
 
                     Text(localization.text(
@@ -1786,16 +1784,14 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    SettingsRowIcon(systemName: "globe")
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "globe", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.web.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.web.help_short")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-
+                    })
                     Spacer(minLength: 8)
                     Text(webRemoteStatusText)
                         .font(.caption)
@@ -7570,17 +7566,19 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
-                SettingsRowIcon(systemName: "doc.text")
-                VStack(alignment: .leading, spacing: 2) {
+                SettingsRowHeader(systemName: "doc.text", spacing: 12, title: {
                     Text("diagnostics.logs.title")
                         .font(.subheadline.weight(.semibold))
-                    Text("diagnostics.logs.last_entry")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text(model.diagnosticUploadStatus.text(using: localization))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                }, detail: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("diagnostics.logs.last_entry")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text(model.diagnosticUploadStatus.text(using: localization))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                })
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
                     Button("diagnostics.logs.send") { model.sendDiagnosticLogs() }
@@ -7603,15 +7601,15 @@ struct SettingsView: View {
         )
 
         return HStack(alignment: .center, spacing: 14) {
-            SettingsRowIcon(systemName: "app.badge")
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "app.badge", title: {
                 Text("about.preferences.app_icon")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.preferences.app_icon_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
             Spacer(minLength: 16)
             HStack(spacing: 8) {
                 ForEach(appIconCatalog.options) { option in
@@ -7766,16 +7764,16 @@ struct SettingsView: View {
                         Group {
                             VStack(spacing: 0) {
                             HStack(spacing: 14) {
-                                SettingsRowIcon(systemName: "arrow.up.arrow.down")
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.up.arrow.down", title: {
                                     Text("about.configuration.title")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(LocalizedStringKey(macroFeature.isFeatureVisible
                                         ? "about.configuration.backup_description"
                                         : "about.configuration.export_description"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 16)
                                 Button("about.configuration.export", action: exportConfiguration)
                                     .compatibilityButtonStyle(.standard)
@@ -7807,15 +7805,15 @@ struct SettingsView: View {
 
                             HStack(spacing: 24) {
                                 HStack(spacing: 10) {
-                                    SettingsRowIcon(systemName: "menubar.rectangle")
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "menubar.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_status_bar_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_status_bar_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("", isOn: Binding(
                                         get: { settings.showStatusBarIcon },
@@ -7826,15 +7824,15 @@ struct SettingsView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 HStack(spacing: 10) {
-                                    SettingsRowIcon(systemName: "dock.rectangle")
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "dock.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_dock_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_dock_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("about.preferences.show_dock_icon", isOn: Binding(
                                         get: { settings.showDockIcon },
@@ -7850,15 +7848,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                SettingsRowIcon(systemName: "power")
-                                VStack(alignment: .leading, spacing: 3) {
+                                SettingsRowHeader(systemName: "power", detailSpacing: 3, title: {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("settings.general.launch_behavior_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 12)
                                 HStack(spacing: 10) {
                                     VStack(alignment: .trailing, spacing: 4) {
@@ -7923,19 +7921,19 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                SettingsRowIcon(systemName: "bell")
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "bell", title: {
                                     Text(localization.text(
                                         "settings.general.action_feedback.title"
                                     ))
                                     .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(localization.text(
                                         "settings.general.action_feedback.help"
                                     ))
                                     .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                })
                                 Spacer(minLength: 12)
                                 Toggle(isOn: hideAllActionFeedback) {
                                     Text(localization.text(
@@ -7958,14 +7956,14 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                SettingsRowIcon(systemName: "globe")
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "globe", title: {
                                     Text("about.preferences.language")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.language_description")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Picker("about.preferences.language", selection: Binding(
                                     get: { localization.language },
@@ -7985,15 +7983,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                SettingsRowIcon(systemName: "arrow.counterclockwise.circle")
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.counterclockwise.circle", title: {
                                     Text("about.preferences.restart_onboarding")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.restart_onboarding_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
                                     settings.restartOnboarding()
@@ -8006,15 +8004,20 @@ struct SettingsView: View {
                                 CommunityHelpLog.write("requested", source: .settings)
                                 isCommunityHelpPresented = true
                             } label: {
-                                HStack(alignment: .top, spacing: 14) {
-                                    SettingsRowIcon(systemName: "qrcode")
-                                    Text(verbatim: localization.text("community.help.entry"))
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.leading)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 0)
-                                }
+                                SettingsRowHeader(
+                                    systemName: "qrcode",
+                                    detailSpacing: 0,
+                                    title: {
+                                        Text(verbatim: localization.text("community.help.entry"))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    },
+                                    detail: {
+                                        EmptyView()
+                                    }
+                                )
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -8069,14 +8072,14 @@ struct SettingsView: View {
 
     private var feedbackRow: some View {
         HStack(spacing: 12) {
-            SettingsRowIcon(systemName: "bubble.left.and.bubble.right")
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "bubble.left.and.bubble.right", spacing: 12, title: {
                 Text("about.support.feedback")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.support.feedback_description")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
+            })
             Spacer(minLength: 16)
             Link(destination: localization.localizedWebsiteURL) {
                 Label("about.support.website", systemImage: "globe")
@@ -8099,15 +8102,15 @@ struct SettingsView: View {
         ForEach(hardwareAnnouncements.announcements) { announcement in
             GlassPanel {
                 HStack(alignment: .top, spacing: 14) {
-                    SettingsRowIcon(systemName: "sparkles")
-                    VStack(alignment: .leading, spacing: 5) {
+                    SettingsRowHeader(systemName: "sparkles", detailSpacing: 5, title: {
                         Text(announcement.title(for: localization.locale))
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text(announcement.message(for: localization.locale))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
+                    })
                     Spacer(minLength: 12)
                     Link(destination: announcement.downloadURL) {
                         Label("about.hardware.download", systemImage: "arrow.down.circle")
@@ -8125,14 +8128,14 @@ struct SettingsView: View {
         return ProfilePanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    SettingsRowIcon(systemName: "square.and.arrow.up")
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "square.and.arrow.up", detailSpacing: 3, title: {
                         Text("share.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("share.description")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                    }
+                    })
                     Spacer(minLength: 20)
                     Button {
                         expandedShareSection = isExpanded ? nil : section
@@ -8688,16 +8691,15 @@ struct SettingsView: View {
         action: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
-            SettingsRowIcon(systemName: symbol)
-
-            VStack(alignment: .leading, spacing: 3) {
+            SettingsRowHeader(systemName: symbol, spacing: 12, detailSpacing: 3, title: {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
 
             Spacer(minLength: 16)
             HStack(spacing: 7) {
