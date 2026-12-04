@@ -416,7 +416,7 @@ check(
     !transactionalMapper.apply(neutralizeVoiceKey: true) &&
         !transactionalMapper.isVoiceKeyNeutralized &&
         transactionalFirstMappings == [unrelatedMapping] &&
-        transactionalFirstWrites == 2,
+        transactionalFirstWrites == 3,
     "Xiaomi RC001/RC003 neutralization rolls back partial HID mapping success"
 )
 let changedUnrelatedMapping = HIDUsageMapping(

@@ -84,10 +84,13 @@
    - 预期：出现 `BLE RECOVERY ... trigger=system_wake`，并在 ready 跃迁时重新应用 Fn 和电源键映射；`VOICE FN MAPPING wake_recovery` 允许先写入。
 7. 不点击“立即重新连接”，执行唤醒后的第一次语音。
    - 预期：第一次就触发目标语音输入并收到完整音频，不能以第二次或第三次成功作为通过。
+8. 检查本次 `runtime.log` 的先后顺序（2B-1 同样检查）。
+   - 预期：设备重新接管时，`VOICE FN MAPPING applied=...` 出现在 `HID CONNECTED` 之前。映射写入先于设备打开，与启动时的顺序一致（2026-12-04，issue #1294）。
+   - 预期：唤醒后的第一次语音不得触发系统听写，输入框不得出现非预期字符。
 
 两条用例必须分别执行：2.0.10 起「睡前是否 Ready」走不同的重连路径，只跑其中一条覆盖不到另一条。
 
-失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
+失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变、唤醒后第一次语音触发系统听写或留下非预期字符；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
 
 ### 2C：运行中映射被外部改写后的自愈（2026-12-03）
 

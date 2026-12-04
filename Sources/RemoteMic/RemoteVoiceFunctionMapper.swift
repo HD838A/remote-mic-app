@@ -265,17 +265,31 @@ final class RemoteVoiceFunctionMapper {
                 )
                 newlyStoredRegistryIDs.insert(registryID)
             }
+            let voiceMapping: HIDUsageMapping = neutralizeVoiceKey
+                ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
+                : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey
             let desired = RemoteVoiceFunctionMappingPolicy.applying(
                 to: current,
-                voiceMapping: neutralizeVoiceKey
-                    ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
-                    : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey,
+                voiceMapping: voiceMapping,
                 powerMapping: preservePowerKeyMapping ? nil : (suppressPowerKey
                     ? RemoteVoiceFunctionMappingPolicy.suppressedRemotePowerKey
                     : originalMappings[registryID]?.power),
                 preservePowerKeyMapping: preservePowerKeyMapping
             )
+            // The voice entry is written alone before the merged table. The merged
+            // table also carries the ordinary-key entries, and one of them is a
+            // punctuation key (TV). macOS 15 and later drop a whole table that has a
+            // letter or punctuation source unless the writer passes the Input
+            // Monitoring check, while the stored property still reads back. The
+            // single voice entry has no such source, so the delivery layer keeps the
+            // voice mapping when the merged write is dropped.
+            let voiceOnlyWriteAccepted = service.setMappings([voiceMapping])
             guard service.setMappings(desired) else {
+                // The voice-only write replaced the stored table. Put the previous
+                // table back so that a failed service is left unchanged.
+                if voiceOnlyWriteAccepted {
+                    _ = service.setMappings(current)
+                }
                 if neutralizeVoiceKey {
                     rollback(
                         services: services,

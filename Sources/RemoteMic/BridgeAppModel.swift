@@ -5174,7 +5174,20 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     trigger: trigger
                 ) == true
             },
-            prepareNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.prepare() == true },
+            // Same order as launch (`applyVoiceFunctionMapping`): the voice mapping
+            // is written first, the ordinary keys second.
+            prepareNativeKeys: { [weak self] in
+                guard let self else { return false }
+                self.voiceFunctionMapper.apply(
+                    suppressPowerKey: false,
+                    neutralizeVoiceKey: VoiceMappingHealthPolicy.expectedNeutralize(
+                        voiceKeyMode: self.settings.voiceKeyMode,
+                        fnTapModeEnabled: self.settings.voiceFnTapModeEnabled
+                    ),
+                    preservePowerKeyMapping: true
+                )
+                return self.remoteNativeKeyMapper.prepare()
+            },
             restoreNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.restore() }
         )
         // 设备匹配先于 HID 服务可枚举：重连时校验只跑一次就会得到 no_service，
