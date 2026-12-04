@@ -569,7 +569,8 @@ struct FirstUseDiagnosticSnapshot {
                 preferredGesture: voiceBinding.gestureMode,
                 userBinding: voiceBinding
               ) else { return false }
-        return voiceBinding.shortcut == voiceKeyMode &&
+        let bindingMatchesMode = voiceKeyMode.matchesRecordedBinding(voiceBinding.shortcut)
+        return bindingMatchesMode &&
             plan.fnTapModeEnabled == voiceFnTapModeEnabled
     }
 

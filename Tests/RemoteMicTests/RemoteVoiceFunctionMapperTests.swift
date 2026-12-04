@@ -12,6 +12,27 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(mapped == [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey])
     }
 
+    @Test func softwareFunctionModeRequiresCompleteNeutralization() {
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: false
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true
+        ))
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            voiceFnTapModeEnabled: true,
+            isVoiceKeyNeutralized: false
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            voiceFnTapModeEnabled: true,
+            isVoiceKeyNeutralized: true
+        ))
+    }
+
     @Test func commandBluetoothStreamRequiresCompleteCurrentNeutralization() {
         let original = [HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)]
         let first = MappingServiceBox(registryID: 1, mappings: original)

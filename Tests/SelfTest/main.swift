@@ -302,11 +302,15 @@ check(
 )
 check(
         VoiceKeyMode.function.keyCode == 63 &&
+        VoiceKeyMode.functionSoftware.keyCode == 63 &&
         VoiceKeyMode.leftCommand.keyCode == 55 &&
         VoiceKeyMode.rightCommand.keyCode == 54 &&
         VoiceKeyMode.leftOption.keyCode == 58 &&
         VoiceKeyMode.rightOption.keyCode == 61 &&
         VoiceKeyMode.function.eventFlags == .maskSecondaryFn &&
+        VoiceKeyMode.functionSoftware.eventFlags == .maskSecondaryFn &&
+        VoiceKeyMode.functionSoftware.requiresAccessibility &&
+        !VoiceKeyMode.functionSoftware.usesHardwareMapping &&
         VoiceKeyMode.leftCommand.eventFlags.contains(.maskCommand) &&
         VoiceKeyMode.leftCommand.eventFlags.contains(CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))) &&
         VoiceKeyMode.rightCommand.eventFlags.contains(.maskCommand) &&

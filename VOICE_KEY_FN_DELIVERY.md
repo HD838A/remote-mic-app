@@ -1,15 +1,16 @@
 # 语音键 Fn 投递路径技术研究
 
-本文整理小米遥控器语音键产生 Fn 的两条路径：系统键盘过滤器的硬件映射，以及 SayAll 的软件注入。内容包括两条路径的差异、软件路径的时序、可以复用的部件、前提和已知边界。本文只描述机制与实现事实，不定义产品行为，也不是已批准的开发计划。
+本文整理小米遥控器语音键产生 Fn 的两条路径：系统键盘过滤器的硬件映射，以及 SayAll 的软件注入。内容包括两条路径的差异、软件路径的时序、可以复用的部件、前提和已知边界。本文只描述机制与实现事实，不定义产品行为，也不是已批准的开发计划；实现状态见「当前实现」。
 
 ## 结论摘要
 
 - 硬件映射把 `F5→Fn` 写入系统的 `UserKeyMapping`，Fn 由系统在按键瞬间发出。映射被外部改写，或系统没有按映射投递时，目标输入法收不到 Fn，语音不启动。
 - 软件路径由 SayAll 发出 Fn。SayAll 把 `F5→0` 写入映射来丢弃物理键，再用合成事件注入 Fn。Fn 能否到达目标，不取决于系统是否按 `F5→Fn` 投递。
-- 软件路径的主要部件已经存在。左 Option、右 Option、左 Command、右 Command 四种语音键模式使用的就是这条路径，区别只在注入的键。
+- 软件路径的主要部件已经存在。左 Option、右 Option、左 Command、右 Command 四种语音键模式使用的就是这条路径；Fn（软件）模式复用同一条链路，注入 Fn。
 - Fn 长按模式下，苹果遥控器、iPhone、Apple Watch、网页版和 Chromecast 的语音已经由软件注入 Fn。
 - 系统听写不接受合成 Fn。豆包在 macOS 27 arm64 上有间接实测，Intel 机器没有实测。
 - 「先聚焦输入框，再开始语音」是可能的未来需求，不是本文的核心。
+- PR #1296 已实现 `fn_software`（界面名称「Fn（软件）」）。默认仍是硬件 Fn。
 
 ## 两条路径
 
@@ -44,7 +45,7 @@
 | 部件 | 位置 | 作用 |
 | --- | --- | --- |
 | 注入 Fn 或修饰键 | `KeyboardInjector.swift` 的 `setVoiceKeyPressed`、`postKeyState` | 发出按下或松开。事件带合成标记 `syntheticEventMarker` |
-| 软件路径入口 | `BridgeAppModel.swift` 的 `updateVoiceKeyState(forceSoftware:)` | `forceSoftware` 为真，或模式不是 Fn 时，走软件注入 |
+| 软件路径入口 | `BridgeAppModel.swift` 的 `updateVoiceKeyState(forceSoftware:)` | `forceSoftware` 为真，或模式不使用硬件映射时，走软件注入 |
 | 丢弃物理键 | `RemoteVoiceFunctionMapper.swift` 的 `neutralRemoteVoiceKey` | 写入 `F5→0`。全部匹配服务写入成功才算中和 |
 | 开始会话的门禁 | `BridgeAppModel.swift` 的 `canStartBluetoothVoice` | 硬件 Fn 模式直接放行。其他模式要求物理键已中和 |
 | 注入前的准备 | `updateVoiceKeyState` 的修饰键分支 | 准备输入源，并缓冲输入源就绪前的音频 |
@@ -61,13 +62,14 @@
 | iPhone、Apple Watch、网页版 | `updateVoiceKeyState`，`owner: .mobile` | Fn 长按模式下注入 Fn 长按 |
 | Chromecast | `beginChromecastFunctionKeyDrive` | 按配置注入 Fn 长按或 Fn 点按 |
 | 小米遥控器的排队重放 | `startBluetoothVoice(replayReleasedVoiceKey:)` | 物理键已经松开时，用软件补发 Fn 的按下和松开 |
+| Fn（软件）模式 | `updateVoiceKeyState` | 小米遥控器的 Fn 长按形态；映射中和后注入 Fn |
 | 四种修饰键模式 | `updateVoiceKeyState` | 与上面同一条链路，注入的是 Command 或 Option |
 
 ## Fn 长按模式与现有软件路径的差别
 
 | 项目 | 现状 |
 | --- | --- |
-| 映射内容 | Fn 长按模式写 `F5→Fn`。修饰键模式和 Fn 点按模式写 `F5→0` |
+| 映射内容 | Fn 长按模式写 `F5→Fn`。Fn（软件）、修饰键模式和 Fn 点按模式写 `F5→0` |
 | 开始会话的门禁 | `canStartBluetoothVoice` 对硬件 Fn 模式直接放行，对其他模式要求物理键已中和 |
 | 回退 | 修饰键模式中和失败时回退到 Fn 模式，日志是 `mode_fallback reason=voice_mapping_failed`。辅助功能权限不足时不注入，状态是 `mode_pending_permission_and_mapping` |
 | 漏出的 F5 | `F5→0` 没有生效时，F5 会到达会话 tap。会话 tap 只在「自定义映射」开启时运行 |
@@ -84,6 +86,17 @@
 | 外部改写映射 | 风险 | 软件路径运行时，外部进程如果把 F5 改回 Fn，物理 Fn 和合成 Fn 会同时出现。这是按机制得出的结论，没有实测。PR #1285 因此没有加入软件 Fn 兜底 |
 | 回读不等于投递 | 已知 | `UserKeyMapping` 回读一致，不代表系统按这张表投递。见 PR #982 和 issue #1294 |
 
+## 当前实现
+
+PR #1296 新增 `VoiceKeyMode.functionSoftware`（原始值 `fn_software`，界面名称「Fn（软件）」）。选择后：
+
+- 映射写 `F5→0`。全部匹配服务中和成功才允许开始语音；否则拒绝，并记录 `voice_key_not_neutralized`。
+- 语音会话开始时注入带 `maskSecondaryFn` 的合成 Fn 按下，结束时注入配对松开。日志为 `VOICE KEY fn_submit mode=fn_software`。
+- 需要辅助功能权限。权限不足时注入失败，本次语音被拒绝。只有映射中和失败且已枚举到目标设备时，才按既有策略回退到硬件 Fn。
+- Fn 点按与 Fn（软件）互斥；切到 Fn（软件）会关闭 Fn 点按。
+- 默认仍为 `fn`。系统听写继续使用硬件 Fn。
+- 已知边界：F5 漏出时的会话 tap 兜底仍只覆盖开启「自定义映射」的场景。外部进程把 F5 写回 Fn 时，物理 Fn 和合成 Fn 可能重复。
+
 ## 验证状态
 
 | 项目 | 结果 | 依据 |
@@ -92,6 +105,7 @@
 | 豆包接受软件注入的 Fn 长按 | 间接通过 | macOS 27 arm64。同一台机器上苹果遥控器语音正常，见 [`Bugs/2026-12-03-voice-key-mapping-neutralized-externally.md`](Bugs/2026-12-03-voice-key-mapping-neutralized-externally.md)。苹果遥控器走软件 Fn 注入 |
 | Typeless 接受合成 Fn 点按 | 在用 | Fn 点按模式 |
 | 系统听写接受合成 Fn | 不通过 | macOS 27.0.1，见 PR #936 |
+| Fn（软件）键码、注入、日志与权限门禁 | 自动化通过 | `VoiceKeyModeTests`、`RemoteVoiceFunctionMapperTests`、`VoiceMappingHealthPolicyTests`、`SettingsPageRegressionTests` |
 | 小米遥控器、Fn 长按模式、合成 Fn、豆包 | 未实测 | Intel 和 Apple Silicon 各需要一次真机验证 |
 
 ## 可能的未来需求

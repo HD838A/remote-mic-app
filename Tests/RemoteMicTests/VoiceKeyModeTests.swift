@@ -24,7 +24,83 @@ struct VoiceKeyModeTests {
         #expect(VoiceKeyMode.function.usesHardwareMapping)
         #expect(!VoiceKeyMode.leftCommand.usesHardwareMapping)
         #expect(VoiceKeyMode.function.localizationKey == "connection.voice_key.mode.fn")
+        #expect(VoiceKeyMode.functionSoftware.rawValue == "fn_software")
+        #expect(VoiceKeyMode.functionSoftware.keyCode == 63)
+        #expect(VoiceKeyMode.functionSoftware.eventFlags == .maskSecondaryFn)
+        #expect(VoiceKeyMode.functionSoftware.requiresAccessibility)
+        #expect(!VoiceKeyMode.functionSoftware.usesHardwareMapping)
+        #expect(VoiceKeyMode.functionSoftware.injectsFunctionKey)
+        #expect(VoiceKeyMode.function.injectsFunctionKey)
+        #expect(!VoiceKeyMode.rightOption.injectsFunctionKey)
+        #expect(!VoiceKeyMode.functionSoftware.showsTargetShortcutMismatchNotice)
+        #expect(!VoiceKeyMode.function.showsTargetShortcutMismatchNotice)
+        #expect(VoiceKeyMode.rightOption.showsTargetShortcutMismatchNotice)
+        #expect(VoiceKeyMode.functionSoftware.matchesRecordedBinding(.function))
+        #expect(VoiceKeyMode.function.matchesRecordedBinding(.function))
+        #expect(!VoiceKeyMode.function.matchesRecordedBinding(.functionSoftware))
+        #expect(!VoiceKeyMode.leftOption.matchesRecordedBinding(.function))
+        #expect(VoiceKeyMode.allCases.map(\.rawValue) == [
+            "fn", "fn_software", "left_command", "right_command", "left_option", "right_option",
+        ])
         #expect(VoiceKeyMode(standaloneModifier: .leftOption) == .leftOption)
+        #expect(VoiceKeyMode(standaloneModifier: .function) == .function)
+    }
+
+    @Test func softwareFunctionVoiceKeyPostsFnPairAndDiagnostics() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var logs: [String] = []
+        let poster: KeyboardInjector.KeyStatePoster = { code, isDown, flags in
+            posted.append((code, isDown, flags))
+            return true
+        }
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+
+        #expect(posted.count == 2)
+        #expect(posted[0].0 == 63)
+        #expect(posted[0].1)
+        #expect(posted[0].2 == .maskSecondaryFn)
+        #expect(posted[1].0 == 63)
+        #expect(!posted[1].1)
+        #expect(posted[1].2.isEmpty)
+        #expect(logs.count == 2)
+        #expect(logs[0].contains("VOICE KEY fn_submit mode=fn_software edge=down"))
+        #expect(logs[0].contains("result=submitted"))
+        #expect(logs[0].contains("source=software synthetic=true"))
+        #expect(logs[0].contains("event_flags=8388608"))
+        #expect(logs[1].contains("VOICE KEY fn_submit mode=fn_software edge=up"))
+        #expect(logs[1].contains("event_flags=0"))
+    }
+
+    @Test func softwareFunctionVoiceKeyRejectionNamesThePermissionBoundary() {
+        var logs: [String] = []
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(!KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: true,
+            accessibilityTrusted: { false },
+            keyStatePoster: { _, _, _ in true },
+            logger: logger
+        ))
+
+        #expect(logs.count == 1)
+        #expect(logs[0].contains("mode=fn_software edge=down result=rejected"))
+        #expect(logs[0].contains("reason=accessibility_denied"))
     }
 
     @Test func leftOptionVoiceKeyInjectionPreservesModifierSideAndReleasesCleanly() {
