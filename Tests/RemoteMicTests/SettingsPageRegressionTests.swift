@@ -2164,8 +2164,17 @@ struct SettingsPageRegressionTests {
         #expect(languageSection.contains(".frame(width: 300)"))
         #expect(languageSection.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
         let languageRowIcon = settingsPage[..<languageSectionStart.lowerBound].suffix(200)
-        #expect(languageRowIcon.contains(".foregroundStyle(Color.accentColor)"))
+        #expect(languageRowIcon.contains("SettingsRowHeader(systemName: \"globe\""))
         #expect(!languageRowIcon.contains(".foregroundStyle(.green)"))
+        let rowIconSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsRowIcon.swift"),
+            encoding: .utf8
+        )
+        #expect(rowIconSource.contains(".resizable()"))
+        #expect(rowIconSource.contains(".frame(width: 18, height: 18)"))
+        #expect(rowIconSource.contains(".frame(width: 34, height: 18)"))
+        #expect(rowIconSource.contains("HStack(alignment: .center"))
+        #expect(rowIconSource.contains("VStack(alignment: .leading, spacing: detailSpacing)"))
         #expect(!settingsPage.contains("help.glossary.open"))
         #expect(!settingsPage.contains("openGlossary"))
 

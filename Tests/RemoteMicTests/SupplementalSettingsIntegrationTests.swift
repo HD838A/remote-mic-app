@@ -66,6 +66,18 @@ final class SupplementalSettingsIntegrationTests: XCTestCase {
         XCTAssertTrue(integration.generalSettingsRows(localeIdentifier: "en").isEmpty)
         XCTAssertNil(integration.generalSettingsView(rowID: "recommendation-badge", localeIdentifier: "en"))
     }
+
+    func testFeedbackSettingsRowsUseTheSameProviderContract() {
+        let integration = SupplementalSettingsIntegration(provider: FeedbackRowProvider())
+        XCTAssertEqual(integration.feedbackSettingsRows(localeIdentifier: "en").map(\.id), ["usage-telemetry"])
+        XCTAssertNotNil(integration.feedbackSettingsView(rowID: "usage-telemetry", localeIdentifier: "en"))
+    }
+
+    func testOldProviderDoesNotAddFeedbackSettingsRows() {
+        let integration = SupplementalSettingsIntegration(provider: NSObject())
+        XCTAssertTrue(integration.feedbackSettingsRows(localeIdentifier: "en").isEmpty)
+        XCTAssertNil(integration.feedbackSettingsView(rowID: "usage-telemetry", localeIdentifier: "en"))
+    }
 }
 
 @MainActor
@@ -75,6 +87,17 @@ private final class GeneralRowProvider: NSObject {
     }
 
     @objc func view(forGeneralSettingsRowID rowID: String, localeIdentifier: String) -> NSView {
+        NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 44))
+    }
+}
+
+@MainActor
+private final class FeedbackRowProvider: NSObject {
+    @objc func feedbackSettingsRows(forLocaleIdentifier localeIdentifier: String) -> NSArray {
+        [["id": "usage-telemetry"]] as NSArray
+    }
+
+    @objc func view(forFeedbackSettingsRowID rowID: String, localeIdentifier: String) -> NSView {
         NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 44))
     }
 }
