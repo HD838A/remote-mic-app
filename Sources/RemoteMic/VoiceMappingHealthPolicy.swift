@@ -43,12 +43,22 @@ enum VoiceMappingHealthPolicy {
     /// A device can be activated again while the voice key is held. A software
     /// trigger mode re-applies the HID settings at voice start, and that rebuilds
     /// the HID monitors. A mapping write in that window can interrupt the held key.
+    /// The device activation completes asynchronously, so the window starts at the
+    /// voice start request and lasts `voiceStartActivationWindow`.
+    static let voiceStartActivationWindow: TimeInterval = 2
+
     static func voiceKeyIsActive(
         isStreaming: Bool,
         bluetoothVoiceActive: Bool,
         isVoiceKeyHeld: Bool,
-        isVoiceUsageActive: Bool
+        isVoiceUsageActive: Bool,
+        voiceStartRequestedAt: Date?,
+        now: Date
     ) -> Bool {
-        isStreaming || bluetoothVoiceActive || isVoiceKeyHeld || isVoiceUsageActive
+        if isStreaming || bluetoothVoiceActive || isVoiceKeyHeld || isVoiceUsageActive {
+            return true
+        }
+        guard let voiceStartRequestedAt else { return false }
+        return now.timeIntervalSince(voiceStartRequestedAt) < voiceStartActivationWindow
     }
 }
