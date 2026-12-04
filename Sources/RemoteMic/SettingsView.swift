@@ -1667,10 +1667,7 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 34)
+                        SettingsRowIcon(systemName: "iphone")
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text("connection.phone.ios_title")
@@ -1743,10 +1740,7 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "applewatch")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
+                    SettingsRowIcon(systemName: "applewatch")
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("connection.watch.title")
@@ -1792,10 +1786,7 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
+                    SettingsRowIcon(systemName: "globe")
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("connection.web.title")
@@ -7579,10 +7570,7 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 34)
+                SettingsRowIcon(systemName: "doc.text")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("diagnostics.logs.title")
                         .font(.subheadline.weight(.semibold))
@@ -7615,10 +7603,7 @@ struct SettingsView: View {
         )
 
         return HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "app.badge")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
+            SettingsRowIcon(systemName: "app.badge")
             VStack(alignment: .leading, spacing: 2) {
                 Text("about.preferences.app_icon")
                     .font(.subheadline.weight(.semibold))
@@ -7781,10 +7766,7 @@ struct SettingsView: View {
                         Group {
                             VStack(spacing: 0) {
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.up.arrow.down")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
+                                SettingsRowIcon(systemName: "arrow.up.arrow.down")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("about.configuration.title")
                                         .font(.subheadline.weight(.semibold))
@@ -7825,10 +7807,7 @@ struct SettingsView: View {
 
                             HStack(spacing: 24) {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "menubar.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
+                                    SettingsRowIcon(systemName: "menubar.rectangle")
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("about.preferences.show_status_bar_icon")
                                             .font(.subheadline.weight(.semibold))
@@ -7847,10 +7826,7 @@ struct SettingsView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 HStack(spacing: 10) {
-                                    Image(systemName: "dock.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
+                                    SettingsRowIcon(systemName: "dock.rectangle")
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("about.preferences.show_dock_icon")
                                             .font(.subheadline.weight(.semibold))
@@ -7874,10 +7850,7 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "power")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
+                                SettingsRowIcon(systemName: "power")
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))
@@ -7950,10 +7923,7 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "bell")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
+                                SettingsRowIcon(systemName: "bell")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(localization.text(
                                         "settings.general.action_feedback.title"
@@ -7988,10 +7958,7 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "globe")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
+                                SettingsRowIcon(systemName: "globe")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("about.preferences.language")
                                         .font(.subheadline.weight(.semibold))
@@ -8018,10 +7985,7 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.counterclockwise.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
+                                SettingsRowIcon(systemName: "arrow.counterclockwise.circle")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("about.preferences.restart_onboarding")
                                         .font(.subheadline.weight(.semibold))
@@ -8043,10 +8007,7 @@ struct SettingsView: View {
                                 isCommunityHelpPresented = true
                             } label: {
                                 HStack(alignment: .top, spacing: 14) {
-                                    Image(systemName: "qrcode")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34, alignment: .leading)
+                                    SettingsRowIcon(systemName: "qrcode")
                                     Text(verbatim: localization.text("community.help.entry"))
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
@@ -8108,10 +8069,7 @@ struct SettingsView: View {
 
     private var feedbackRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
+            SettingsRowIcon(systemName: "bubble.left.and.bubble.right")
             VStack(alignment: .leading, spacing: 2) {
                 Text("about.support.feedback")
                     .font(.subheadline.weight(.semibold))
@@ -8141,10 +8099,7 @@ struct SettingsView: View {
         ForEach(hardwareAnnouncements.announcements) { announcement in
             GlassPanel {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
+                    SettingsRowIcon(systemName: "sparkles")
                     VStack(alignment: .leading, spacing: 5) {
                         Text(announcement.title(for: localization.locale))
                             .font(.subheadline.weight(.semibold))
@@ -8170,10 +8125,7 @@ struct SettingsView: View {
         return ProfilePanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
+                    SettingsRowIcon(systemName: "square.and.arrow.up")
                     VStack(alignment: .leading, spacing: 3) {
                         Text("share.title")
                             .font(.subheadline.weight(.semibold))
@@ -8736,10 +8688,7 @@ struct SettingsView: View {
         action: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
+            SettingsRowIcon(systemName: symbol)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
