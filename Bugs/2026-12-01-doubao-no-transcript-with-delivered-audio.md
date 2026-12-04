@@ -1,7 +1,7 @@
 # 遥控器音频已送达虚拟设备，豆包有波形但不出字
 
 - 时间：2026-12-01
-- 状态：调查中；已补写点与整段电平两类诊断（本记录配套 PR），现场日志无法定论，等待新日志
+- 状态：调查中；2026-12-05 补输入框文字长度时间线和豆包面板观察（本记录配套 PR），等待新包的现场日志
 - 影响范围：macOS 27 arm64；无线麦 SayAll 2.0.10 (442) / 2.0.11 (461) / 2.0.15 (491)；小米遥控器 RC001；豆包输入法；`MiRemoteV 2ch`
 - 功能点：ATVV 语音音频路由、虚拟音频写点、语音诊断可观测范围
 - 简单描述：90 次按下全部建立了语音流，89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，用户仍报告「十次有九次不出字」。App 侧没有可观测的音频丢失，但设备侧信号与豆包是否提交都在诊断边界之外，无法定论。
@@ -90,8 +90,44 @@
 
 同一批日志里 `PUBLIC_EVENT ... action=connection phase=failed reason=bridge_failed` 共 30 次，集中在 2026-11-28 15:xx–16:xx UTC。其中 16:xx 整小时 0 次语音流、14 次 `bridge_failed`，且该段 `HID VOICE_USAGE` 为 0——桥没起来时按键连日志都不留。另有 4 次 `BLE RECOVERY phase=skipped reason=budget_paused`、211 次 `HID DEVICE rejected reason=native_mapping_not_verified`。这一段是「完全没反应」，与豆包无关，需单独跟进，不在本条修复范围。
 
+## 2026-12-05 进展：输入框和豆包面板的观察
+
+用户补充了两个事实。出问题时豆包有反应，电平图有波动。文字从未出现，不是出现后消失。触发键送达和麦克风选择因此排除。剩下的可能只有两种：豆包没有识别出文字，或识别后没有提交到输入框。
+
+build 499 在同一台机器上的运行（Apple Silicon，macOS 27，2.0.15）：
+
+| 项目 | 结果 |
+| --- | --- |
+| 语音会话 | 13 次，音频全部 `completion=normal` |
+| 有文字 | 4 次，转录捕获均以 `saved reason=stable` 结束 |
+| 无文字 | 7 次。其中 5 次以 `canceled reason=discontinuous_after_finish` 结束，2 次为 `superseded_without_text_change` |
+| 输入法 | 13 次均为 `source_prepare ... managed=false`。豆包在会话前已是当前输入法，App 没有切换输入法 |
+
+`discontinuous_after_finish` 表示松开语音键前后，输入框的文字发生了变化，但这个变化不是在原光标位置的正常插入。旧日志不记录变化前后的长度，所以还不能判断变化的内容。
+
+同日 16:42–16:43 UTC 用户连续按 4 次，4 次都有文字。故障没有再次出现。
+
+同日用包含新日志的测试包做了两轮测试：build 500 有 11 次语音，build 501 至少 7 次。每次都有文字到达输入框，故障仍然没有复现。新日志显示三点：
+
+- 文字逐步到达。每次有 6 到 23 次长度变化，在语音开始后 1.2 到 2.3 秒开始，持续 1.2 到 1.7 秒。
+- 面板在语音开始后约 0.25 秒出现。它是提示面板，含 1 个 5 字的文本控件。识别结果没有出现在面板的辅助功能信息里。
+- build 501 有 3 次会话以 `discontinuous_after_finish` 结束，但输入框里仍有新文字。这 3 次开始时输入框都有 8 个字，光标在最前面。会话中长度先下降 1 次，再上升。用户确认：豆包会在语音过程中动态调整文字，实时改动已输出的内容。这 8 个字和长度下降都来自豆包的调整，不是文字丢失。
+
+豆包面板的只读探测使用辅助功能接口，只取角色、尺寸和文字长度。语音期间，豆包输入法进程 `com.bytedance.inputmethod.doubaoime` 出现一个 `AXSystemDialog` 窗口。6 次是 118×32 的提示面板，含 1 个 5 字的文本控件。1 次在提交后短暂出现 527×64 的窗口，含多个 1 字的文本控件，持续约 0.3 秒。
+
+本次新增的日志：
+
+- `TRANSCRIPT CAPTURE saved` 和 `canceled` 追加输入框文字长度时间线：`text_changes`、`text_decreases`、`text_first_change_ms`、`text_last_change_ms`、`text_initial_characters`、`text_final_characters`、`text_max_characters`、光标位置、焦点变化的采样数和不可读的采样数。按住期间也采样。
+- `canceled reason=discontinuous_after_finish` 追加变化前后的长度和光标位置：`text_before_characters`、`text_after_characters`、`selection_before`、`selection_after`。
+- `TRANSCRIPT CAPTURE target_ready` 追加 `field_role`。
+- `VOICE PANEL OBSERVATION`：每次语音会话一行，记录豆包面板是否出现、出现和消失的时间、窗口数量、是否出现宽窗口、文本控件数量和最长文字长度。
+- `VOICE KEY fn_snapshot` 追加 `option_pressed`、`command_pressed`、`shift_pressed`、`control_pressed`。
+
+所有新字段只含长度、数量、布尔值和时间。日志不记录文字内容。
+
 ## 下一步
 
-1. 用新字段判定：`session_level_pct_above` 中 −40 dBFS 以上的占比接近 0 → 内容问题在遥控器/协议侧；占比正常且 `output_clipped_pct` 低 → 设备里就是清楚人声，断点在设备之后。
-2. 若落在设备之后，再决定是否补 `transcript_commit`（读目标输入框前后比对，只记有无变化、不记内容），需单独评审跨应用边界。
-3. `bridge_failed` 段单独建记录跟进。
+1. 用新包复现。`text_changes=0` 说明文字没有到达输入框。此时结合 `VOICE PANEL OBSERVATION` 判断豆包是否显示了识别结果。
+2. 出现 `canceled reason=discontinuous_after_finish` 时，先看 `text_before_characters`、`text_after_characters` 和两个光标位置，确定输入框里变化的是什么。
+3. 取得现场日志前，不把原因归于 SayAll、豆包或输入框中的任何一方。
+4. `bridge_failed` 段单独建记录跟进。
