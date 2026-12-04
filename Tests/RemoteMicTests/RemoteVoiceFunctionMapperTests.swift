@@ -165,8 +165,63 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(!mapper.apply(neutralizeVoiceKey: true))
         #expect(!mapper.isVoiceKeyNeutralized)
         #expect(first.mappings == original)
-        #expect(first.writeCount == 2)
-        #expect(second.writeCount == 1)
+        // voice-only write, merged write, then the rollback write
+        #expect(first.writeCount == 3)
+        // both writes are refused, so there is nothing to undo
+        #expect(second.writeCount == 2)
+    }
+
+    /// 唤醒后服务上已经有普通键条目。整表含 TV 键（`0x35`，标点键），macOS 15 起可能被
+    /// 系统整体丢弃，而属性回读仍然一致。单条语音表不含这类源键，所以总是先写它。
+    @Test func writesTheVoiceEntryAloneBeforeTheMergedTable() {
+        let tvKey = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0)
+        let okKey = HIDUsageMapping(source: 0x0000_0007_0000_0028, destination: 0)
+        let box = MappingServiceBox(registryID: 1, mappings: [tvKey, okKey])
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [box.service] }
+
+        #expect(mapper.apply())
+        #expect(box.writes == [
+            [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey],
+            [tvKey, okKey, RemoteVoiceFunctionMappingPolicy.remoteVoiceKey],
+        ])
+        #expect(box.mappings == box.writes.last)
+    }
+
+    @Test func neutralizationWritesTheNeutralVoiceEntryAloneFirst() {
+        let tvKey = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0)
+        let box = MappingServiceBox(registryID: 1, mappings: [tvKey])
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [box.service] }
+
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(box.writes == [
+            [RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey],
+            [tvKey, RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey],
+        ])
+    }
+
+    @Test func voiceOnlyWriteIsUndoneWhenTheMergedWriteFails() {
+        let tvKey = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0)
+        let original = [tvKey]
+        var mappings = original
+        // voice-only write, merged write, undo write
+        var writeResults = [true, false, true]
+        let service = RemoteVoiceMappingService(
+            registryID: 1,
+            readMappings: { mappings },
+            setMappings: { value in
+                guard let result = writeResults.first else { return false }
+                writeResults.removeFirst()
+                guard result else { return false }
+                mappings = value
+                return true
+            }
+        )
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [service] }
+
+        #expect(!mapper.apply())
+        #expect(!mapper.isApplied)
+        #expect(mappings == original)
+        #expect(writeResults.isEmpty)
     }
 
     @Test func neutralizationFailsWhenThereIsNoCompleteTargetService() {
@@ -192,7 +247,7 @@ struct RemoteVoiceFunctionMapperTests {
     @Test func failedRollbackKeepsTheOriginalMappingForLaterRestore() {
         let original = [HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)]
         var firstMappings = original
-        var firstWriteResults = [true, false, true]
+        var firstWriteResults = [true, true, false, true]
         let first = RemoteVoiceMappingService(
             registryID: 1,
             readMappings: { firstMappings },
@@ -321,6 +376,7 @@ private final class MappingServiceBox {
     var mappings: [HIDUsageMapping]
     var acceptsWrites: Bool
     var writeCount = 0
+    var writes: [[HIDUsageMapping]] = []
 
     init(
         registryID: UInt64?,
@@ -340,6 +396,7 @@ private final class MappingServiceBox {
         readMappings: { [unowned self] in mappings },
         setMappings: { [unowned self] mappings in
             writeCount += 1
+            writes.append(mappings)
             guard acceptsWrites else { return false }
             self.mappings = mappings
             return true
