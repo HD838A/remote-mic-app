@@ -1148,8 +1148,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var webMembershipRetryCancellable: AnyCancellable?
     private var testToneGeneration = 0
     private var voiceKeyLatch = VoiceFunctionKeyLatch()
-    /// 软件触发模式在语音开始时重新接管 HID 设备。接管期间不写语音映射。
-    private var voiceStartRequestedAt: Date?
     private var heldVoiceKeyMode: VoiceKeyMode?
     private var pendingVoiceKeyMode: VoiceKeyMode?
     private var heldSoftwareVoiceKeyDiagnostic: ATVVAudioDiagnostics?
@@ -5178,18 +5176,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             },
             // Same order as launch (`applyVoiceFunctionMapping`): the voice mapping
             // is written first, the ordinary keys second. The voice mapping is not
-            // written while the voice key is held or while a voice start is
-            // activating the devices again, because a write in that window can
-            // interrupt the held key.
+            // written while the voice key is held, because a device can be
+            // activated again at that time.
             prepareNativeKeys: { [weak self] in
                 guard let self else { return false }
                 if !VoiceMappingHealthPolicy.voiceKeyIsActive(
                     isStreaming: self.isStreaming,
                     bluetoothVoiceActive: self.bluetoothVoiceActive,
                     isVoiceKeyHeld: self.voiceKeyLatch.isHeld,
-                    isVoiceUsageActive: self.isVoiceUsageActive,
-                    voiceStartRequestedAt: self.voiceStartRequestedAt,
-                    now: Date()
+                    isVoiceUsageActive: self.isVoiceUsageActive
                 ) {
                     self.voiceFunctionMapper.apply(
                         suppressPowerKey: false,
@@ -8196,9 +8191,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
         if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled {
-            // 这次重新接管会异步激活设备。激活时不再写语音映射，见
-            // `VoiceMappingHealthPolicy.voiceKeyIsActive`。
-            voiceStartRequestedAt = Date()
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
         guard Self.canStartBluetoothVoice(
