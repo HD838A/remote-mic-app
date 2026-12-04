@@ -5175,17 +5175,26 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 ) == true
             },
             // Same order as launch (`applyVoiceFunctionMapping`): the voice mapping
-            // is written first, the ordinary keys second.
+            // is written first, the ordinary keys second. The voice mapping is not
+            // written while the voice key is held, because a device can be
+            // activated again at that time.
             prepareNativeKeys: { [weak self] in
                 guard let self else { return false }
-                self.voiceFunctionMapper.apply(
-                    suppressPowerKey: false,
-                    neutralizeVoiceKey: VoiceMappingHealthPolicy.expectedNeutralize(
-                        voiceKeyMode: self.settings.voiceKeyMode,
-                        fnTapModeEnabled: self.settings.voiceFnTapModeEnabled
-                    ),
-                    preservePowerKeyMapping: true
-                )
+                if !VoiceMappingHealthPolicy.voiceKeyIsActive(
+                    isStreaming: self.isStreaming,
+                    bluetoothVoiceActive: self.bluetoothVoiceActive,
+                    isVoiceKeyHeld: self.voiceKeyLatch.isHeld,
+                    isVoiceUsageActive: self.isVoiceUsageActive
+                ) {
+                    self.voiceFunctionMapper.apply(
+                        suppressPowerKey: false,
+                        neutralizeVoiceKey: VoiceMappingHealthPolicy.expectedNeutralize(
+                            voiceKeyMode: self.settings.voiceKeyMode,
+                            fnTapModeEnabled: self.settings.voiceFnTapModeEnabled
+                        ),
+                        preservePowerKeyMapping: true
+                    )
+                }
                 return self.remoteNativeKeyMapper.prepare()
             },
             restoreNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.restore() }

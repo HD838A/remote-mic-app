@@ -39,4 +39,16 @@ enum VoiceMappingHealthPolicy {
         }
         return .proceed
     }
+
+    /// A device can be activated again while the voice key is held. A software
+    /// trigger mode re-applies the HID settings at voice start, and that rebuilds
+    /// the HID monitors. A mapping write in that window can interrupt the held key.
+    static func voiceKeyIsActive(
+        isStreaming: Bool,
+        bluetoothVoiceActive: Bool,
+        isVoiceKeyHeld: Bool,
+        isVoiceUsageActive: Bool
+    ) -> Bool {
+        isStreaming || bluetoothVoiceActive || isVoiceKeyHeld || isVoiceUsageActive
+    }
 }
