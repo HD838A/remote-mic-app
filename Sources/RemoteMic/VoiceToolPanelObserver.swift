@@ -88,6 +88,12 @@ final class VoiceToolPanelObserver {
         self.log = log
     }
 
+    /// The input source ID is the bundle identifier of the input method process
+    /// followed by the input mode, for example `com.example.inputmethod.pinyin`.
+    static func processBundleIdentifier(inputSourceID: String) -> String {
+        inputSourceID.split(separator: ".").dropLast().joined(separator: ".")
+    }
+
     /// Starts a new observation. The observation covers the voice session and a
     /// short tail after it, because the input method can show a panel after the
     /// key is released.

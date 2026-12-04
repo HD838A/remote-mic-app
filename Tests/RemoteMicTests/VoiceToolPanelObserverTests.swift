@@ -91,6 +91,12 @@ struct VoiceToolPanelObserverTests {
         #expect(harness.logs.contains { $0.contains("reason=superseded") })
     }
 
+    @Test func processBundleIdentifierDropsTheInputMode() {
+        #expect(VoiceToolPanelObserver.processBundleIdentifier(
+            inputSourceID: "com.bytedance.inputmethod.doubaoime.pinyin"
+        ) == "com.bytedance.inputmethod.doubaoime")
+    }
+
     @Test func voiceStartAndStopAreWiredToTheObserver() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

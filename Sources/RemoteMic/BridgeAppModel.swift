@@ -11258,10 +11258,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)
         if let inputSourceID = settings.onboardingVoiceTool.preferredInputSourceID {
-            // The input source ID ends with the input mode. The part before it
-            // is the bundle identifier of the input method process.
             voiceToolPanelObserver.start(
-                bundleIdentifier: (inputSourceID as NSString).deletingLastPathComponent
+                bundleIdentifier: VoiceToolPanelObserver.processBundleIdentifier(inputSourceID: inputSourceID)
             )
         }
         isStreaming = true
