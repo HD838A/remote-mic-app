@@ -1,6 +1,5 @@
 # Bug 记录
 
-- [语音键软件 Fn 方案与「先聚焦输入框」的前提](./2026-12-04-voice-key-software-fn-design.html)
 - [运行中 F5→Fn 映射失效，小米遥控器语音键无反应](./2026-12-03-voice-key-mapping-neutralized-externally.md)
 - [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md)
 - [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md)
