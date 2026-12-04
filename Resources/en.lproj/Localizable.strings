@@ -571,7 +571,7 @@
 "permission.helper.drag_failed" = "Couldn't drag. Click + to add.";
 "permission.helper.reopen" = "Reopen System Settings";
 "permission.helper.accessibility_label" = "Drag SayAll into the permission list";
-"permissions.upgrade_identity_help" = "If access was lost after an update, keep SayAll in Applications and grant the missing permission again";
+"permissions.upgrade_identity_help" = "If a permission does not take effect, grant it again in System Settings.";
 "diagnostics.title" = "Diagnostics";
 "diagnostics.logs.title" = "App Logs";
 "diagnostics.logs.privacy" = "Support logs are encrypted and are never uploaded automatically\nDiagnostic information is sent only when you choose to send it";

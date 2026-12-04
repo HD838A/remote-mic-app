@@ -7546,7 +7546,7 @@ struct SettingsView: View {
             if settings.isOnboardingComplete,
                !inputMonitoringGranted || !accessibilityGranted {
                 Divider().padding(.leading, 48)
-                Label("permissions.upgrade_identity_help", systemImage: "arrow.triangle.2.circlepath")
+                Text("permissions.upgrade_identity_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
