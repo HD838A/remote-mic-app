@@ -534,6 +534,25 @@ final class ATVVAudioDiagnostics {
         fields.append("transcript_commit=unknown external_capture=unknown")
         fields.append("diagnostic_boundary=transport_and_external_tool_unobservable")
         fields.append("observation_ms=\(milliseconds(elapsed)) progress_lines=\(progressLines)")
+        // 写点回执：设备里实际收到的内容 = 原始样本 × 用户音量 / 100，再硬限幅。
+        // 上面所有电平字段都是增益前的，这一段是唯一能证明设备侧是否已被削平的记录。
+        let written = output.map { max(0, $0.counters.writtenSamples - countersAtStart.writtenSamples) }
+        let clipped = output.map { max(0, $0.counters.clippedSamples - countersAtStart.clippedSamples) }
+        let clippedPercent: String
+        if let written, written > 0, let clipped {
+            clippedPercent = String(format: "%.2f", Double(clipped) / Double(written) * 100)
+        } else {
+            clippedPercent = "unknown"
+        }
+        let levelPercent = output?.outputLevelPercent
+        let gainText = levelPercent.map { String(format: "%.2f", Double($0) / 100) } ?? "unknown"
+        fields.append(
+            "output_level_percent=\(levelPercent.map(String.init) ?? "unknown") " +
+                "output_write_gain=\(gainText) " +
+                "output_written_samples=\(token(written)) " +
+                "output_clipped_samples=\(token(clipped)) " +
+                "output_clipped_pct=\(clippedPercent)"
+        )
         fields.append(firstErrorFields)
         log(fields.joined(separator: " "))
     }

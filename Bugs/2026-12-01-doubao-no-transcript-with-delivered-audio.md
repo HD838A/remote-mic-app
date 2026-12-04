@@ -1,0 +1,97 @@
+# 遥控器音频已送达虚拟设备，豆包有波形但不出字
+
+- 时间：2026-12-01
+- 状态：调查中；已补写点与整段电平两类诊断（本记录配套 PR），现场日志无法定论，等待新日志
+- 影响范围：macOS 27 arm64；无线麦 SayAll 2.0.10 (442) / 2.0.11 (461) / 2.0.15 (491)；小米遥控器 RC001；豆包输入法；`MiRemoteV 2ch`
+- 功能点：ATVV 语音音频路由、虚拟音频写点、语音诊断可观测范围
+- 简单描述：90 次按下全部建立了语音流，89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，用户仍报告「十次有九次不出字」。App 侧没有可观测的音频丢失，但设备侧信号与豆包是否提交都在诊断边界之外，无法定论。
+- 原始记录：用户反馈（2026-12-01）附 10 份 `.rmlog`；跟踪 Issue [#1268](https://github.com/HD838A/remote-mic-app/issues/1268)
+
+## 现场证据
+
+用户描述（按原意整理）：按住语音键说话，约十次有九次没有反应；麦克风输入电平有反应，豆包在 Dock 附近的波形也在动，但输入框不出字。同一用户另报 TV 键映射 Command+Tab 无效，属独立问题，不在本条。
+
+日志版本链：用户 11-28 03:22 由 1.9.21 升级到 2.0.10，之后升到 2.0.11、2.0.15。目录内那份 `runtime.log` 是 1.9.21 阶段的残留，不作为本条证据。
+
+90 次按下（`ATVV AUDIO diagnostic phase=completed`）的分布：
+
+| 指标 | 结果 |
+| --- | --- |
+| `ATVV STREAM START` / 诊断完成 | 90 / 90 |
+| `observed_result=received_audio_playback_observed` | 89 |
+| `observed_result=local_delivery_failed` | 1（2026-11-28T11:11:09Z，7.7 秒） |
+| `dropped_samples` / `unaccounted_samples` | 0 / 0 |
+| `scheduled_samples` = `played_samples` | 89 次相等 |
+| `output_selected` / `output_actual` | `miremotev_2ch` / `miremotev_2ch`，`output_bound=true` |
+| `coverage_pct` | 中位 93.1，最低 87.0（不含上述 15% 那次） |
+| `VOICE FN MAPPING` | 全部 `applied=true matched=1 voice_readback=matched`，0 次 `matched=0` |
+| `HID PERMISSIONS` | `input=true accessibility=true` |
+| `HID VOICE_USAGE` Fn down/up | 各 86；缺的 4 次对应 `fn_event_tap_running=false`，音频仍送达 |
+
+唯一那次本地失败的字段：`completion=forced`、`enqueue_failures=71`、`interrupted_samples=2400`、`unaccounted_samples=17040`。
+
+## 代码事实
+
+1. **播放完成是真渲染**。`playedSamples` 只在 `player.scheduleBuffer(..., completionCallbackType: .dataPlayedBack)` 的回调里累加（`Sources/RemoteMic/AudioOutput.swift:1435-1446` → `:1715`）。`scheduled == played` 表示每一帧都被设备渲染，而不是「已提交」。
+2. **尾音电平是增益前的样本**。`BluetoothVoiceTailDiagnostics`（`Sources/RemoteMic/BridgeAppModel.swift:615-664`）保存最近 4800 个样本（300 ms），`finalWindow` 取最后 1600 个（100 ms）；写入点在 `routeBluetoothVoiceSamples`（`:8462`），在 `audioOutput.enqueue` 之前；快照在 stop 时取（`last_audio_age_ms` 12–30 ms）。它不含排空阶段追加的静音，因此「末窗静音」是真实内容而非测量假象——这条曾在本条调查中被误判过一次，记录在此避免重复。
+3. **写点存在未被记录的增益与硬限幅**。`makeBuffer`（`Sources/RemoteMic/AudioOutput.swift:1370-1390`）在写缓冲前乘 `用户音量 / 100` 并用 `VirtualAudioOutputLevelPolicy.clampedSample` 的 `min(1, max(-1, ·))` 限幅（`VirtualAudioLevelPolicy.swift:57-61`）。该机器 `AUDIO AUDIBILITY repair ... user_volume_percent=360`，即 ×3.6，超过 9102（−11.1 dBFS）的样本被削平。`v1.9.21` 的 `makeBuffer` 只有 `Float(samples[index]) / Float(Int16.max)`，没有这一级。
+4. 诊断边界是本条无法定论的直接原因：完成行固定输出 `transcript_commit=unknown external_capture=unknown` 与 `diagnostic_boundary=transport_and_external_tool_unobservable`。
+
+## 已排除
+
+| 假设 | 排除依据 |
+| --- | --- |
+| 引擎反复重建打断会话 | 90 次里仅 1 次按下前 2 秒内出现 `AUDIO ENGINE configuration_changed` 或 `AUDIO RELEASE`；中位间隔 145 秒 |
+| 投递门槛拒绝写入 | 全会话内仅 2 次 `AUDIO WRITE rejected reason=playback_not_ready`，都在同一重建窗口，不在任何语音会话中 |
+| 排空卡死（`Bugs/2026-09-05` 与 PR #358 那一类） | 89 次 `AUDIO DRAIN completed reason=buffers_drained`、1 次 `no_pending`、0 次超时 |
+| Fn 映射缺失 | 0 次 `matched=0`，每次 attempt 都带 `voice_mapping_readback=matched` |
+| Fn 事件监听缺失 | 4 次 `fn_event_tap_running=false`，那 4 次音频仍完整送达 |
+| 削波为主因 | 按 −19.4 dBFS 峰值实测，×3.6 得 12600 不削波；90 次末窗只有 1 次达到 −11.1 dBFS 以上。削波是盲区，但不是已证实的主因 |
+
+## 最小修复
+
+只改诊断，不改音频路径、不改音量规则、不改时序：
+
+- `VirtualAudioPlaybackCounters` 新增 `writtenSamples` / `clippedSamples`，在 `AudioOutput.enqueue` 写入统计；`makeBuffer` 返回统计，测试音用独立统计，不并入语音会话。
+- `VirtualAudioOutputDiagnosticSnapshot` 新增 `outputLevelPercent`，由 `diagnosticSnapshot()` 从 `outputLevelPercentSnapshot` 读取。
+- `ATVV AUDIO diagnostic phase=completed` 追加 `output_level_percent`、`output_write_gain`、`output_written_samples`、`output_clipped_samples`、`output_clipped_pct`。
+- `VirtualAudioOutputLevelPolicy` 新增 `isClipped(sample:scale:)`，与 `clampedSample` 同源判定，避免复制限幅规则。
+- `BluetoothVoiceTailDiagnostics` 新增整段累计（样本数、峰值、RMS、五档电平占比），`ATVV STREAM tail` 追加 `session_samples`、`session_peak_dbfs`、`session_rms_dbfs`、`session_level_pct_above`。占比是纯幅度统计，不引入任何语音检测规则，也不记录内容。
+- `transcript_commit` 未改动：要把它变成 `inserted / no_change` 需要读目标输入框前后状态，属跨应用边界的独立评审项。
+
+## 验证
+
+公开模式（`SAYALL_PRIVATE_PLATFORM_MODE=public`）：
+
+- `swift build --build-tests --disable-keychain --disable-sandbox`：通过。
+- 定向：`--filter 'ATVVAudioDiagnosticsTests|BluetoothVoiceTailDiagnosticsTests'`，34 项 / 2 套件通过；新增 4 条断言覆盖整段累计、reset 清空、360% 削波回执与 100% 基线。
+- 全量：1775 项 / 129 套件通过。
+- `scripts/verify-repository-governance.sh`（bash）：`repository governance check passed`。
+- `scripts/check-repository-boundaries.sh`（zsh）：`REPOSITORY BOUNDARY PASS`。
+- 本机未复现现场故障，且现场机器不在手上；本次改动只证明观测量存在与格式稳定，不证明现场问题已被解释。
+
+## 未覆盖
+
+- 未取得 12-01 复现时段的日志：`2026-11-30T18:01Z` 之后的两次启动均为 0 次按键，用户描述「现在十次九次」的那一段没有记录。
+- 设备→豆包之间仍然不可观测；`transcript_commit` 保持 `unknown`。
+- 未验证削波在现场的实际比例：新字段尚未在报障机上产生过数据。
+
+## 与已有关联记录的关系
+
+| 记录 | 关系 |
+| --- | --- |
+| [#1200](https://github.com/HD838A/remote-mic-app/issues/1200)（黑苹果 Intel / macOS 14 / 1.9.21） | 同一症状签名。该条已做「系统朗读经同一虚拟设备可正常识别、QuickTime 录音可听清」的对照，说明通道本身可用，问题更可能在远端音频内容而非路由。本条补 macOS 27 + 2.0.x 的现场与诊断能力，不重复其排查 |
+| [#1154](https://github.com/HD838A/remote-mic-app/issues/1154) | 同为 `external_tool_no_commit`，但触发条件是 Fn 模式在无内置键盘 Mac 上不可用，与本条不同 |
+| [#792](https://github.com/HD838A/remote-mic-app/issues/792) | 更早的同类现象，未定位 |
+| [2026-11-30 唤醒后语音键保持原始 F5](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 那条是系统收不到 Fn；本条映射全程 `matched`，不是同一面 |
+| [2026-11-30 macOS 27 语音启动全部被拒](./2026-11-30-macos-27-voice-start-rejected.md) | 那条是软件注入 Fn 被拒（`voice_key_press_failed`）；本条触发路径为 `hardware_mapping`，不产生该 reason |
+
+## 同期发现的独立故障
+
+同一批日志里 `PUBLIC_EVENT ... action=connection phase=failed reason=bridge_failed` 共 30 次，集中在 2026-11-28 15:xx–16:xx UTC。其中 16:xx 整小时 0 次语音流、14 次 `bridge_failed`，且该段 `HID VOICE_USAGE` 为 0——桥没起来时按键连日志都不留。另有 4 次 `BLE RECOVERY phase=skipped reason=budget_paused`、211 次 `HID DEVICE rejected reason=native_mapping_not_verified`。这一段是「完全没反应」，与豆包无关，需单独跟进，不在本条修复范围。
+
+## 下一步
+
+1. 用新字段判定：`session_level_pct_above` 中 −40 dBFS 以上的占比接近 0 → 内容问题在遥控器/协议侧；占比正常且 `output_clipped_pct` 低 → 设备里就是清楚人声，断点在设备之后。
+2. 若落在设备之后，再决定是否补 `transcript_commit`（读目标输入框前后比对，只记有无变化、不记内容），需单独评审跨应用边界。
+3. `bridge_failed` 段单独建记录跟进。

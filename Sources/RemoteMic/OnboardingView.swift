@@ -95,6 +95,7 @@ struct OnboardingView: View {
     @ObservedObject var model: BridgeAppModel
     @ObservedObject private var membershipFeature: MembershipFeatureIntegration
     @State private var isMembershipPresented = false
+    @State private var isCommunityHelpPresented = false
     @ObservedObject private var settings: AppSettings
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
@@ -103,8 +104,11 @@ struct OnboardingView: View {
     private let systemFunctionKeyAvailableOverride: Bool?
     private let voiceToolAvailabilityOverride: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]?
     private let remoteInputDiagnosticOverride: FirstUseRemoteInputDiagnostic?
+    /// 离屏渲染等没有真实 HID 的宿主用它注入独占状态；生产路径保持 `nil`。
+    private let hidStatusOverride: LocalizedMessage?
+    /// 截图夹具用它呈现「设备已连接但 HID 被独占」的真实状态；生产路径保持 `nil`。
+    private let remoteConnectedOverride: Bool?
     private let interactionProbe: OnboardingInteractionProbe?
-    private let siriRemoteComponentAvailableOverride: Bool?
     private let siriRemoteComponentInstalledOverride: Bool?
     /// 离屏渲染等没有前台会话的宿主显式指定周期权限刷新行为；
     /// `nil` 表示跟随运行期的前后台状态。
@@ -181,8 +185,9 @@ struct OnboardingView: View {
         initialInputMethodGuideStep: Int? = nil,
         initialGuideImageZoomResource: String? = nil,
         remoteInputDiagnosticOverride: FirstUseRemoteInputDiagnostic? = nil,
+        hidStatusOverride: LocalizedMessage? = nil,
+        remoteConnectedOverride: Bool? = nil,
         interactionProbe: OnboardingInteractionProbe? = nil,
-        siriRemoteComponentAvailableOverride: Bool? = nil,
         siriRemoteComponentInstalledOverride: Bool? = nil,
         permissionRefreshInForegroundOverride: Bool? = nil,
         initialPhoneAppInstalled: Bool = false
@@ -195,9 +200,10 @@ struct OnboardingView: View {
         self.systemFunctionKeyAvailableOverride = systemFunctionKeyAvailableOverride
         self.voiceToolAvailabilityOverride = voiceToolAvailabilityOverride
         self.remoteInputDiagnosticOverride = remoteInputDiagnosticOverride
+        self.hidStatusOverride = hidStatusOverride
+        self.remoteConnectedOverride = remoteConnectedOverride
         self.interactionProbe = interactionProbe
         self.permissionRefreshInForegroundOverride = permissionRefreshInForegroundOverride
-        self.siriRemoteComponentAvailableOverride = siriRemoteComponentAvailableOverride
         self.siriRemoteComponentInstalledOverride = siriRemoteComponentInstalledOverride
         _voiceToolAvailability = State(
             initialValue: voiceToolAvailabilityOverride ?? Self.detectVoiceToolAvailability()
@@ -237,7 +243,18 @@ struct OnboardingView: View {
     }
 
     private var onboardingStyledLayout: some View {
-        onboardingFrame
+        ZStack {
+            onboardingFrame
+                .accessibilityHidden(isCommunityHelpPresented)
+
+            if isCommunityHelpPresented {
+                CommunityHelpOverlay(
+                    localization: localization,
+                    source: .onboarding,
+                    onClose: { isCommunityHelpPresented = false }
+                )
+            }
+        }
             .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
             .environment(\.locale, localization.locale)
             .frame(minWidth: 980, minHeight: 732)
@@ -272,8 +289,8 @@ struct OnboardingView: View {
                 AppLogger.shared.write(
                     "ONBOARDING SIRI_REMOTE phase=availability " +
                         "receipt_present=\(OnboardingBuildCapabilities.isSiriRemotePackageInstalled()) " +
-                        "component_available=\(siriRemoteComponentAvailable) " +
-                        "available=\(availableControlSources.contains(.siriRemote))"
+                        "component_installed=\(siriRemoteComponentInstalled) " +
+                        "source_visible=\(availableControlSources.contains(.siriRemote))"
                 )
                 refreshPermissionStates()
                 refreshVoiceToolAvailability()
@@ -549,17 +566,39 @@ struct OnboardingView: View {
             .scrollIndicators(.hidden)
 
             HStack(alignment: .center, spacing: 16) {
-                // 内置 AI 配置提示词尚未在外部 AI 工具中可靠完成任务，先隐藏入口。
-                // 无屏配置命令和提示词文案保留，待提示词验收通过后再恢复。
-                if settings.onboardingStep == .voiceTool && !canContinue {
-                    Text(verbatim: localization.text("onboarding.voice_tool.guide.continue_hint"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .layoutPriority(1)
+                VStack(alignment: .leading, spacing: 5) {
+                    // 内置 AI 配置提示词尚未在外部 AI 工具中可靠完成任务，先隐藏入口。
+                    // 无屏配置命令和提示词文案保留，待提示词验收通过后再恢复。
+                    if settings.onboardingStep == .voiceTool && !canContinue {
+                        Text(verbatim: localization.text("onboarding.voice_tool.guide.continue_hint"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    onboardingActionButton(id: "community-help", action: {
+                        CommunityHelpLog.write("requested", source: .onboarding)
+                        isCommunityHelpPresented = true
+                    }) {
+                        HStack(alignment: .center, spacing: 6) {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color.accentColor)
+                            Text(verbatim: localization.text("community.help.entry"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityIdentifier("onboarding.community_help")
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+
                 onboardingActionButton(id: "continue", action: continueFlow) {
                     Text(localization.text(primaryActionKey))
                         .font(.system(size: 14, weight: .semibold))
@@ -851,16 +890,14 @@ struct OnboardingView: View {
     }
 
     /// 组件在向导打开后仍可能被安装完成，因此每次取值都重新判断，
-    /// 不在构造视图时固化。
-    private var siriRemoteComponentAvailable: Bool {
-        siriRemoteComponentAvailableOverride
-            ?? OnboardingBuildCapabilities.isSiriRemoteComponentAvailable()
+    /// 不在构造视图时固化。组件安装状态只决定是否显示安装入口；
+    /// 来源是否显示只看当前构建是否包含苹果遥控器实现。
+    private var siriRemoteComponentInstalled: Bool {
+        siriRemoteComponentInstalledOverride ?? model.isSiriRemoteHelperInstalled
     }
 
     private var availableControlSources: [OnboardingControlSource] {
-        OnboardingBuildCapabilities.availableControlSources(
-            siriRemoteComponentAvailable: siriRemoteComponentAvailable
-        )
+        OnboardingBuildCapabilities.availableControlSources
     }
 
     private var visibleControlSources: [OnboardingControlSource] {
@@ -1915,6 +1952,19 @@ struct OnboardingView: View {
         return localization.text(instructionKey)
     }
 
+    private var effectiveHIDStatus: LocalizedMessage {
+        hidStatusOverride ?? model.hidStatus
+    }
+
+    private var hidBusyWarning: OnboardingHIDBusyWarning? {
+        OnboardingHIDBusyPolicy.warning(
+            step: settings.onboardingStep,
+            source: settings.onboardingControlSource,
+            buttonObserved: !observedRemoteButtons.isEmpty,
+            hidStatusKey: effectiveHIDStatus.key
+        )
+    }
+
     private var shouldShowSecureInputWarning: Bool {
         OnboardingSecureInputPolicy.shouldShowWarning(
             step: settings.onboardingStep,
@@ -2712,13 +2762,15 @@ struct OnboardingView: View {
     private func recoveryCard(for failure: FirstUseFailureReason) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "wrench.and.screwdriver.fill")
+                Image(systemName: failure == .remoteButtonNotReady && hidBusyWarning != nil
+                    ? "exclamationmark.triangle.fill"
+                    : "wrench.and.screwdriver.fill")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Color.orange)
                     .frame(width: 34, height: 34)
                     .background(Color.orange.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(localization.text("onboarding.recovery.\(failure.rawValue).title"))
+                    Text(recoveryTitleText(for: failure))
                         .font(.system(size: 14, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(recoveryDetailText(for: failure))
@@ -2779,8 +2831,20 @@ struct OnboardingView: View {
         return Self.remoteNotFoundRecoveryDetailKey(for: settings.onboardingControlSource)
     }
 
+    private func recoveryTitleText(for failure: FirstUseFailureReason) -> String {
+        if failure == .remoteButtonNotReady, let hidBusyWarning {
+            return localization.text(hidBusyWarning.titleKey)
+        }
+        return localization.text("onboarding.recovery.\(failure.rawValue).title")
+    }
+
     private func recoveryDetailText(for failure: FirstUseFailureReason) -> String {
         switch failure {
+        case .remoteButtonNotReady:
+            if let hidBusyWarning {
+                return localization.text(hidBusyWarning.detailKey)
+            }
+            return localization.text(recoveryDetailKey(for: failure))
         case .voiceSessionNotStarted:
             return LocalizedMessage(
                 "onboarding.recovery.voice.session_not_started.detail",
@@ -3560,8 +3624,7 @@ struct OnboardingView: View {
 
     private var diagnosticContext: FirstUseDiagnosticContext {
         let isSiriRemoteSource = settings.onboardingControlSource == .siriRemote
-        let componentInstalled = siriRemoteComponentInstalledOverride
-            ?? model.isSiriRemoteHelperInstalled
+        let componentInstalled = siriRemoteComponentInstalled
         return FirstUseDiagnosticContext(
             step: settings.onboardingStep,
             remoteAvailability: settings.onboardingRemoteAvailability,
@@ -3678,10 +3741,11 @@ struct OnboardingView: View {
         if settings.onboardingControlMethod == .physicalRemote {
             return OnboardingFlowPolicy.isPhysicalRemoteRecognized(
                 at: settings.onboardingStep,
-                voiceConnectionReady: model.isOnboardingControlSourceConnected(
-                    settings.onboardingControlSource,
-                    xiaomiModel: settings.onboardingXiaomiRemoteModel
-                ),
+                voiceConnectionReady: remoteConnectedOverride
+                    ?? model.isOnboardingControlSourceConnected(
+                        settings.onboardingControlSource,
+                        xiaomiModel: settings.onboardingXiaomiRemoteModel
+                    ),
                 validatedHIDButtonObserved: !observedRemoteButtons.isEmpty
             )
         }
@@ -4500,6 +4564,12 @@ struct OnboardingView: View {
               model.isRemoteConnected(profileID),
               settings.selectedRemoteProfileID != profileID
         else { return }
+        // 同型号可能有多只遥控器：当前选中的档案已经是所选型号时保持不变，
+        // 不强制切回该型号的第一个档案，否则后续按键和语音会被判为来源不一致。
+        if let current = settings.selectedRemoteProfile,
+           current.model == selectedModel.model {
+            return
+        }
         model.selectRemoteProfile(profileID)
         AppLogger.shared.write(
             "ONBOARDING XIAOMI_CONNECT model=\(selectedModel.rawValue) " +
@@ -5181,9 +5251,18 @@ struct OnboardingView: View {
         )
         switch disposition {
         case .accept:
-            guard let profileID,
-                  profileID == model.profileID(forXiaomiModel: selectedModel)
-            else { return }
+            let primaryProfileID = model.profileID(forXiaomiModel: selectedModel)
+            guard OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+                pressedProfileID: profileID,
+                primaryProfileID: primaryProfileID,
+                controlSource: settings.onboardingControlSource
+            ) else { return }
+            if settings.onboardingControlSource == .xiaomiRemote,
+               profileID != primaryProfileID {
+                AppLogger.shared.write(
+                    "ONBOARDING REMOTE_INPUT accepted=same_model_secondary_profile"
+                )
+            }
             recordConfirmedXiaomiRemoteButton(button)
         case .pendingIdentity:
             if pendingRemoteButtonProfileID != profileID {
@@ -5351,11 +5430,17 @@ struct OnboardingView: View {
         switch settings.onboardingControlSource {
         case .xiaomiRemote:
             guard source == .bluetoothRemote,
-                  model.activePhysicalVoiceControlSource == .xiaomiRemote,
-                  settings.onboardingXiaomiRemoteModel != nil,
-                  let activeProfileID = model.activePhysicalVoiceProfileID
+                  model.activePhysicalVoiceControlSource == .xiaomiRemote
             else { return false }
-            return activeProfileID == settings.selectedRemoteProfileID
+            let activeProfileID = model.activePhysicalVoiceProfileID
+            let activeProfileModel = activeProfileID.flatMap { profileID in
+                settings.remoteDeviceProfiles.first { $0.id == profileID }?.model
+            }
+            return OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+                activeProfileModel: activeProfileModel,
+                selectedModel: settings.onboardingXiaomiRemoteModel,
+                activeProfileID: activeProfileID
+            )
         case .siriRemote, .chromecastRemote:
             return source == .bluetoothRemote &&
                 (model.activePhysicalVoiceControlSource == settings.onboardingControlSource ||
@@ -5455,12 +5540,12 @@ struct OnboardingView: View {
 
     private func requestInputMonitoringPermission() {
         guard interactionProbe == nil else { return }
-        model.requestInputMonitoringPermission()
+        model.requestInputMonitoringPermission(source: .onboarding)
     }
 
     private func requestAccessibilityPermission() {
         guard interactionProbe == nil else { return }
-        model.requestAccessibilityPermission()
+        model.requestAccessibilityPermission(source: .onboarding)
     }
 
     private func openBluetoothPrivacySettings() {

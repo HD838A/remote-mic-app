@@ -311,6 +311,95 @@ struct BluetoothLifecycleTests {
         ) == nil)
     }
 
+    /// 2.0.12 现场：唤醒后蓝牙没有发生 ready 跃迁，`applyHIDSettings` 不会执行，
+    /// 语音键保持原始 F5。唤醒本身必须触发一次有界补写，且不依赖蓝牙状态；
+    /// 屏幕唤醒、睡前挂起和应用停止都不应排程。
+    @Test func userVisibleWakeReappliesVoiceKeyMappingWithoutABluetoothTransition() {
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidWake,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        // 睡眠期间的维护性暗唤醒不点亮屏幕：现场 5 小时里有 503 次 system_did_wake、
+        // 只有 12 次 screen_did_wake，不能让整夜产生上千次空写。
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: true
+        ))
+        // 屏幕已经点亮时（合盖接外显）systemDidWake 仍然是有效触发。
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemDidWake,
+            started: false,
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidWake,
+            started: true,
+            customMappingEnabled: false,
+            displayAsleep: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .systemWillSleep,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: false
+        ))
+        #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+            event: .screenDidSleep,
+            started: true,
+            customMappingEnabled: true,
+            displayAsleep: true
+        ))
+
+        let delays = (0 ... 4).map {
+            VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+                forAttempt: $0,
+                started: true
+            )
+        }
+        #expect(delays == [0.5, 2, 5, 10, nil])
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+            forAttempt: 0,
+            started: false
+        ) == nil)
+        #expect(VoiceFunctionMappingWakeRecoveryPolicy.retryDelay(
+            forAttempt: -1,
+            started: true
+        ) == nil)
+    }
+
+    /// 唤醒补写必须接在系统生命周期入口上，且早于 `changed` 早退；
+    /// 否则没有配对睡眠事件的唤醒仍然不会写回语音键映射。
+    @Test func systemWakeVoiceMappingReapplyIsWiredIntoTheLifecycle() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule("))
+        // 必须把显示器是否睡眠传进去，否则暗唤醒也会排程。
+        #expect(source.contains("displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0"))
+        #expect(source.contains("scheduleVoiceFunctionMappingWakeRecovery()"))
+        #expect(source.contains("VOICE FN MAPPING wake_recovery phase=scheduled"))
+        #expect(source.contains("cancelVoiceFunctionMappingWakeRecovery(reason: \"app_stop\")"))
+        // 语音进行中不得改写映射，否则可能打断已经按住的 Fn。
+        #expect(source.contains("cancelVoiceFunctionMappingWakeRecovery(reason: \"voice_active\")"))
+    }
+
     @Test func generationAndPhaseRejectStaleCallbacks() {
         let phase = BluetoothLifecyclePhase.connecting(1)
         #expect(phase.acceptsDidConnect(generation: 1))
@@ -1045,7 +1134,8 @@ struct BluetoothLifecycleTests {
             profiles: [profile, duplicate]
         ) == nil)
 
-        // 私有适配器档案和未知型号不属于本白名单。
+        // 私有适配器档案和未知型号不参与旧 identifier 替换；未知型号的首次绑定由
+        // `linkCandidate` 处理，不能把两种身份路径混在一起。
         for model in [XiaomiRemoteModel.appleSiriRemoteA2854, .chromecastVoiceRemote, .unknown] {
             let ineligibleProfile = RemoteDeviceProfile(
                 model: model,
@@ -1082,6 +1172,102 @@ struct BluetoothLifecycleTests {
         ) == nil)
     }
 
+    @Test func hidOnlyUnknownProfileLinksToTheMatchingBLEIdentifier() {
+        let current = UUID()
+        let old = UUID()
+        let fingerprint = RemoteIdentityFingerprint.fingerprint(for: current)
+        let mappings = RemoteDeviceMappings(
+            buttonBindings: [:],
+            buttonShortcuts: [:],
+            secondaryButtonBindings: [:]
+        )
+        let hidOnly = RemoteDeviceProfile(
+            model: .unknown,
+            hidFingerprint: fingerprint,
+            mappings: mappings
+        )
+
+        #expect(RemoteIdentityReconciliationPolicy.linkCandidate(
+            for: current,
+            hidFingerprints: [fingerprint],
+            profiles: [hidOnly]
+        ) == hidOnly.id)
+
+        // 当前 identifier 已被其他档案占用时不能抢。
+        let owner = RemoteDeviceProfile(
+            model: .rc001,
+            bluetoothIdentifier: current,
+            mappings: mappings
+        )
+        #expect(RemoteIdentityReconciliationPolicy.linkCandidate(
+            for: current,
+            hidFingerprints: [fingerprint],
+            profiles: [hidOnly, owner]
+        ) == nil)
+
+        // 重复 HID 指纹无法证明唯一物理设备。
+        let duplicate = RemoteDeviceProfile(
+            model: .unknown,
+            hidFingerprint: fingerprint,
+            mappings: mappings
+        )
+        #expect(RemoteIdentityReconciliationPolicy.linkCandidate(
+            for: current,
+            hidFingerprints: [fingerprint],
+            profiles: [hidOnly, duplicate]
+        ) == nil)
+
+        // 已有 BLE 字段应走替换路径，不走首次绑定。
+        let alreadyLinked = RemoteDeviceProfile(
+            model: .unknown,
+            bluetoothIdentifier: old,
+            hidFingerprint: fingerprint,
+            mappings: mappings
+        )
+        #expect(RemoteIdentityReconciliationPolicy.linkCandidate(
+            for: current,
+            hidFingerprints: [fingerprint],
+            profiles: [alreadyLinked]
+        ) == nil)
+
+        // Apple / Chromecast 使用私有适配器，不参与小米 BLE 绑定。
+        for model in [XiaomiRemoteModel.appleSiriRemoteA2854, .chromecastVoiceRemote] {
+            let privateProfile = RemoteDeviceProfile(
+                model: model,
+                hidFingerprint: fingerprint,
+                mappings: mappings
+            )
+            #expect(RemoteIdentityReconciliationPolicy.linkCandidate(
+                for: current,
+                hidFingerprints: [fingerprint],
+                profiles: [privateProfile]
+            ) == nil)
+        }
+    }
+
+    @Test func existingBridgeLinksBeforeReconnectAndRefreshesItsCard() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let start = try #require(modelSource.range(of: "private func connectBluetoothIdentifier"))
+        let end = try #require(modelSource.range(
+            of: "private func reconcileStaleRemoteIdentity",
+            range: start.upperBound..<modelSource.endIndex
+        ))
+        let connect = modelSource[start.lowerBound..<end.lowerBound]
+        let reconcile = try #require(connect.range(of: "reconcileStaleRemoteIdentity(for: identifier)"))
+        let bridgeLookup = try #require(connect.range(of: "if let bridge = bluetoothBridges[identifier]"))
+
+        #expect(reconcile.lowerBound < bridgeLookup.lowerBound)
+        #expect(connect.contains("registerBluetoothBridgeIfNeeded(bridge)"))
+        #expect(connect.contains("refreshBluetoothPresentation()"))
+    }
+
     @Test func discoveryBridgeReconcilesTheStaleIdentityBeforeAdmission() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -1101,7 +1287,10 @@ struct BluetoothLifecycleTests {
         #expect(bridgeSource.contains("discoveredCandidate(candidate.identifier)"))
         #expect(bridgeSource.contains("discoveredCandidate(peripheral.identifier)"))
         #expect(modelSource.contains("reconcileCandidateIdentifier: { [weak self] identifier in"))
-        #expect(modelSource.contains("reconcileStaleRemoteIdentity(for: identifier) != nil"))
+        #expect(modelSource.contains("reconcileStaleRemoteIdentity(for: identifier, allowLink: false) != nil"))
+        #expect(modelSource.contains(
+            "REMOTE PROFILE phase=failed result=missing reason=ready_bridge_without_identifier"
+        ))
 
         let start = try #require(modelSource.range(of: "private func reconcileStaleRemoteIdentity"))
         let end = try #require(modelSource.range(
@@ -1109,6 +1298,10 @@ struct BluetoothLifecycleTests {
             range: start.upperBound..<modelSource.endIndex
         ))
         let reconcile = modelSource[start.lowerBound..<end.lowerBound]
+        #expect(reconcile.contains("RemoteIdentityReconciliationPolicy.linkCandidate"))
+        #expect(reconcile.contains("if allowLink, let profileID"))
+        #expect(reconcile.contains("settings.linkBluetoothIdentifier(for: profileID, with: identifier)"))
+        #expect(reconcile.contains("result=linked"))
         #expect(reconcile.contains("remoteRecoveryBudgets.removeValue(forKey: previousIdentifier)"))
         #expect(reconcile.contains("remoteRecoveryBudgets.removeValue(forKey: identifier)"))
         #expect(!reconcile.contains("remoteRecoveryBudgets[identifier] = budget"))

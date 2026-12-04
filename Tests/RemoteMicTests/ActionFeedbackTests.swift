@@ -89,7 +89,10 @@ struct ActionFeedbackCenterTests {
         let center = makeCenter(successDuration: 0.04)
         center.record(event(), strings: ActionFeedbackStrings(localization: localization))
         #expect(center.presentation != nil)
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let deadline = Date().addingTimeInterval(3)
+        while center.presentation != nil && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         #expect(center.presentation == nil)
     }
 
@@ -112,7 +115,7 @@ struct ActionFeedbackCenterTests {
         let defaults = try #require(TestUserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = AppSettings(defaults: defaults)
-        #expect(settings.showActionFeedback)
+        #expect(!settings.showActionFeedback)
         #expect(settings.showActionSuccessFeedback)
 
         settings.showActionFeedback = false
@@ -375,7 +378,7 @@ struct ActionFeedbackClassificationTests {
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "completedWithUnknownResult")
-                == .failure(.unknownResult)
+                == .success
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "something_new")
@@ -406,23 +409,22 @@ struct ActionFeedbackClassificationTests {
 
 @Suite("Action feedback layout")
 struct ActionFeedbackLayoutTests {
-    @Test func bottomCenteredWithShadowPadding() {
+    @Test func centersOnScreen() {
         let origin = ActionFeedbackLayout.origin(
-            visibleFrame: CGRect(x: 0, y: 0, width: 1_000, height: 800),
+            screenFrame: CGRect(x: 0, y: 0, width: 1_000, height: 800),
             panelSize: CGSize(width: 400, height: 200)
         )
         #expect(origin.x == 300)
-        #expect(origin.y == 40)
-        #expect(origin.y + ActionFeedbackLayout.contentPadding == 56)
+        #expect(origin.y == 300)
     }
 
-    @Test func clampsToVisibleFrame() {
+    @Test func centersOnOffsetScreen() {
         let origin = ActionFeedbackLayout.origin(
-            visibleFrame: CGRect(x: 10, y: 20, width: 200, height: 100),
-            panelSize: CGSize(width: 400, height: 40)
+            screenFrame: CGRect(x: 10, y: 20, width: 200, height: 100),
+            panelSize: CGSize(width: 40, height: 40)
         )
-        #expect(origin.x == 18)
-        #expect(origin.y == 60)
+        #expect(origin.x == 90)
+        #expect(origin.y == 50)
     }
 
     @Test func picksScreenWithLargestWindowIntersection() {

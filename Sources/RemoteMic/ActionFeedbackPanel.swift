@@ -128,7 +128,7 @@ final class ActionFeedbackWindowCoordinator {
         panel.ignoresMouseEvents = presentation.kind == .success
         panel.setContentSize(size)
         let origin = ActionFeedbackLayout.origin(
-            visibleFrame: screen.visibleFrame,
+            screenFrame: screen.frame,
             panelSize: size
         )
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
@@ -141,20 +141,20 @@ final class ActionFeedbackWindowCoordinator {
                     "width=\(Int(size.width)) height=\(Int(size.height)) " +
                     "x=\(Int(origin.x)) y=\(Int(origin.y)) " +
                     "window_number=\(panel.windowNumber) " +
-                    "screen_width=\(Int(screen.visibleFrame.width)) " +
-                    "screen_height=\(Int(screen.visibleFrame.height)) " +
+                    "screen_width=\(Int(screen.frame.width)) " +
+                    "screen_height=\(Int(screen.frame.height)) " +
+                    "level=\(panel.level.rawValue) " +
                     "ignores_mouse=\(presentation.kind == .success)"
             )
         }
         if presentation.announces,
-           let announcement = presentation.accessibilityAnnouncement,
-           let contentView = panel.contentView {
+           let announcement = presentation.accessibilityAnnouncement {
             let userInfo: [NSAccessibility.NotificationUserInfoKey: Any] = [
                 .announcement: announcement,
                 .priority: NSAccessibilityPriorityLevel.high.rawValue,
             ]
             NSAccessibility.post(
-                element: contentView,
+                element: host,
                 notification: .announcementRequested,
                 userInfo: userInfo
             )
@@ -178,7 +178,8 @@ final class ActionFeedbackWindowCoordinator {
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .floating
+        // 反馈要显示在普通、浮动、模态窗口和 Dock/菜单栏区域之上。
+        panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -193,7 +194,15 @@ final class ActionFeedbackWindowCoordinator {
         panel.animationBehavior = .none
         panel.becomesKeyOnlyIfNeeded = true
         panel.isMovable = false
-        panel.contentView = ensureHostingView()
+        // A plain container keeps the window at the measured bubble size; making
+        // NSHostingView the content view lets its intrinsic size grow the window
+        // to nearly full screen and leaves a huge transparent click area.
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 412, height: 120))
+        container.autoresizingMask = [.width, .height]
+        let host = ensureHostingView()
+        host.frame = container.bounds
+        container.addSubview(host)
+        panel.contentView = container
         self.panel = panel
         return panel
     }

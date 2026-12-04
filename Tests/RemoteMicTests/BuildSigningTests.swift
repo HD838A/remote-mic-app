@@ -506,7 +506,7 @@ struct BuildSigningTests {
         #expect(verifySource.contains("Protected release App must declare SayAllBuildChannel=release"))
     }
 
-    @Test func privateDraftDefaultsToAppleSiliconAndSkipsUninstallerNotarization() throws {
+    @Test func privateDraftDefaultsToBothArchitecturesAndPublishesInstallerOnly() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -526,13 +526,16 @@ struct BuildSigningTests {
 
         #expect(notarizeSource.contains("--private-draft"))
         #expect(notarizeSource.contains("--include-intel"))
-        #expect(notarizeSource.contains("run_variants=(apple-silicon)"))
+        #expect(notarizeSource.contains("run_variants=(apple-silicon intel)"))
         #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION"))
+        #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_DMG"))
+        #expect(notarizeSource.contains("PRIVATE DRAFT: skipped DMG build"))
         #expect(notarizeSource.contains("PRIVATE DRAFT: skipped uninstaller notarization and stapling"))
         #expect(notarizeSource.contains("Sparkle update generation requires both Apple Silicon and Intel variants"))
-        #expect(prepareSource.contains("defaults to Apple Silicon only"))
+        #expect(prepareSource.contains("not publish DMGs"))
+        #expect(prepareSource.contains("-Installer.pkg"))
         #expect(releasingSource.contains("--private-draft"))
-        #expect(releasingSource.contains("Apple Silicon 快速包"))
+        #expect(releasingSource.contains("默认同时构建 Apple Silicon 与 Intel"))
     }
 
     @Test func productionReleaseAIIsOptInAndVerifiedWhenRequired() throws {

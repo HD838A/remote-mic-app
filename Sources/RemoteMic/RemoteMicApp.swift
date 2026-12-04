@@ -94,6 +94,7 @@ enum AppEntryPointVisibilityPolicy {
 struct ButtonProfileImportRequest: Equatable {
     let url: URL
     let operationID: UInt
+    let source: String
 }
 
 final class ButtonProfileImportRequestStore: ObservableObject {
@@ -101,9 +102,13 @@ final class ButtonProfileImportRequestStore: ObservableObject {
     private var nextOperationID: UInt = 0
 
     @discardableResult
-    func enqueue(url: URL) -> ButtonProfileImportRequest {
+    func enqueue(url: URL, source: String = "finder_file") -> ButtonProfileImportRequest {
         nextOperationID += 1
-        let request = ButtonProfileImportRequest(url: url, operationID: nextOperationID)
+        let request = ButtonProfileImportRequest(
+            url: url,
+            operationID: nextOperationID,
+            source: source
+        )
         pendingRequest = request
         return request
     }
@@ -130,6 +135,17 @@ enum RemoteMicApp {
                 )
             } catch {
                 fputs("Action feedback screenshot rendering failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
+        }
+        if let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PANEL_PREVIEW"
+        ], preview == "success" || preview == "failure" {
+            do {
+                try ActionFeedbackScreenshotRenderer.presentPanelPreview(preview)
+            } catch {
+                fputs("Action feedback panel preview failed: \(error)\n", stderr)
                 exit(EXIT_FAILURE)
             }
             return
@@ -190,6 +206,7 @@ enum RemoteMicApp {
             switch ApplicationInstanceLock.acquire(at: lockURL) {
             case let .acquired(lock):
                 instanceLock = lock
+                HardwareMappingWriteAuthorization.authorize()
             case .alreadyLocked:
                 AppLogger.shared.write(
                     "APP INSTANCE phase=blocked result=existing_instance reason=lock_held"
@@ -203,12 +220,17 @@ enum RemoteMicApp {
                     "APP INSTANCE phase=warning result=lock_unavailable reason=\(reason)"
                 )
                 fputs("Single-instance lock unavailable: \(reason)\n", stderr)
+                // The lock failed for a reason other than another live instance.
+                // Keep the established single-process behavior instead of
+                // silently disabling voice-key mapping.
+                HardwareMappingWriteAuthorization.authorize()
             }
         } else {
             AppLogger.shared.write(
                 "APP INSTANCE phase=warning result=lock_unavailable reason=application_support_missing"
             )
             fputs("Single-instance lock unavailable: application_support_missing\n", stderr)
+            HardwareMappingWriteAuthorization.authorize()
         }
 
         if let existingApplication = ApplicationInstanceGuard.existingApplication(
@@ -459,7 +481,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             let request = buttonProfileImportRequests.enqueue(url: buttonProfileURL)
             AppLogger.shared.write(
                 "BUTTON_PROFILE_IMPORT phase=requested result=accepted " +
-                    "source=finder_file operation_id=button_profile_import_\(request.operationID)"
+                    "source=\(request.source) operation_id=button_profile_import_\(request.operationID)"
             )
             showSettingsWindow()
         }
