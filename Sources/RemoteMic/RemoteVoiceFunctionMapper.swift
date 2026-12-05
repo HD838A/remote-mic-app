@@ -174,6 +174,7 @@ final class RemoteVoiceFunctionMapper {
     private(set) var isVoiceKeyNeutralized = false
     /// 写入被接受且回读确认的语音键中和。软件注入的 Fn 只在确认后开始。
     private(set) var isVoiceKeyNeutralizationConfirmed = false
+    private var confirmedServiceRegistryIDs: Set<UInt64>?
     private(set) var matchedServiceCount = 0
 
     var hasMatchingServices: Bool {
@@ -227,6 +228,17 @@ final class RemoteVoiceFunctionMapper {
             return false
         }
 
+        let currentRegistryIDs = Set(services.compactMap(\.registryID))
+        if isVoiceKeyNeutralizationConfirmed,
+           confirmedServiceRegistryIDs != currentRegistryIDs
+               || services.count != currentRegistryIDs.count {
+            isVoiceKeyNeutralizationConfirmed = false
+            confirmedServiceRegistryIDs = nil
+            diagnosticLogger(
+                "VOICE FN MAPPING confirmation_invalidated reason=services_changed " +
+                    "matched=\(services.count) operation_id=\(mappingOperationID)"
+            )
+        }
         var snapshots: [Int: [HIDUsageMapping]] = [:]
         var appliedIndices: [Int] = []
         var verifiedVoiceServiceCount = 0
@@ -315,6 +327,9 @@ final class RemoteVoiceFunctionMapper {
         isVoiceKeyNeutralized = neutralizeVoiceKey && allTargetsApplied
         isVoiceKeyNeutralizationConfirmed =
             neutralizeVoiceKey && allTargetsApplied && voiceMappingReadbackMatched == true
+        confirmedServiceRegistryIDs = isVoiceKeyNeutralizationConfirmed
+            ? Set(services.compactMap(\.registryID))
+            : nil
         if suppressPowerKey, !fullySuppressedLocations.isEmpty {
             isPowerKeySuppressed = true
             powerSuppressedLocationIDs = fullySuppressedLocations
@@ -430,6 +445,7 @@ final class RemoteVoiceFunctionMapper {
         powerSuppressedLocationIDs = nil
         isVoiceKeyNeutralized = false
         isVoiceKeyNeutralizationConfirmed = false
+        confirmedServiceRegistryIDs = nil
     }
 
     static func systemServices() -> [RemoteVoiceMappingService] {

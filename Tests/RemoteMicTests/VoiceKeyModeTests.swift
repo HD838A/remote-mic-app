@@ -547,12 +547,24 @@ struct VoiceKeyModeTests {
 
         #expect(startSource.contains("applyHIDSettings(allowVoiceKeyModeFallback: false)"))
         #expect(neutralizationCheck.lowerBound < acceptedState.lowerBound)
-        // 软件 Fn 的启动重写只对下一次按压生效：快照必须先于本次启动的写入。
-        let pressSnapshot = try #require(startSource.range(of: "let mappingAtPress"))
-        let startMappingWrite = try #require(
-            startSource.range(of: "applyHIDSettings(allowVoiceKeyModeFallback: false)")
+        // 按压状态必须在 STREAM_START 入口保存，并随队列/立即启动一起传递。
+        let pressSnapshot = try #require(
+            startSource.range(of: "let mappingAtPress = voiceKeyMappingSnapshot")
         )
-        #expect(pressSnapshot.lowerBound < startMappingWrite.lowerBound)
+        let queueBegin = try #require(
+            startSource.range(of: "bluetoothVoiceStartupQueue.begin(")
+        )
+        let startCall = try #require(
+            startSource.range(of: "mappingAtPress: mappingAtPress")
+        )
+        #expect(pressSnapshot.lowerBound < queueBegin.lowerBound)
+        #expect(pressSnapshot.lowerBound < startCall.lowerBound)
+        // 软件 Fn 同时要求按压前确认和当前复核通过。
+        #expect(startSource.contains("Self.softwareFnStartIsConfirmed("))
+        #expect(startSource.contains("pressConfirmed: mappingAtPress.confirmed"))
+        #expect(startSource.contains(
+            "currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed"
+        ))
     }
 
     @Test func voiceMappingFallbackIsDisabledDuringAStreamStartAttempt() {

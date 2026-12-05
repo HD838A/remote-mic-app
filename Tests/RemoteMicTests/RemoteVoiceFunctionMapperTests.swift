@@ -108,6 +108,52 @@ struct RemoteVoiceFunctionMapperTests {
         ))
     }
 
+    @Test func serviceReplacementInvalidatesThePreviousConfirmation() {
+        let first = MappingServiceBox(registryID: 1, mappings: [])
+        var services = [first.service]
+        var logs: [String] = []
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { logs.append($0) },
+            canWrite: { true },
+            serviceProvider: { services }
+        )
+
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+
+        // HID 服务重枚举：新服务仍是 F5→Fn，本次重写回读失败。
+        let second = MappingServiceBox(
+            registryID: 2,
+            mappings: [
+                HIDUsageMapping(
+                    source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                    destination: 0x0000_00FF_0000_0003
+                )
+            ],
+            appliesWrites: false
+        )
+        services = [second.service]
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(!mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(logs.contains {
+            $0.contains("confirmation_invalidated reason=services_changed")
+        })
+
+        // 旧确认不能单独放行；当前复核也失败。
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: true,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: false,
+            currentConfirmed: true
+        ))
+        #expect(BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: true,
+            currentConfirmed: true
+        ))
+    }
+
     @Test func commandBluetoothStreamRequiresCompleteCurrentNeutralization() {
         let original = [HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)]
         let first = MappingServiceBox(registryID: 1, mappings: original)

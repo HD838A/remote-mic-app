@@ -145,12 +145,18 @@ struct ATVVProtocolTests {
         let first = ATVVAudioDiagnostics(operationID: 1)
         let second = ATVVAudioDiagnostics(operationID: 2)
         let foreign = ATVVAudioDiagnostics(operationID: 3)
+        let firstMapping = VoiceKeyMappingSnapshot(
+            neutralized: false, confirmed: false, readback: false
+        )
+        let secondMapping = VoiceKeyMappingSnapshot(
+            neutralized: true, confirmed: true, readback: true
+        )
         var queue = BluetoothVoiceStartupQueue(maximumSamples: 4)
-        let firstBegan = queue.begin(first)
+        let firstBegan = queue.begin(first, mappingAtPress: firstMapping)
         let firstPCM = queue.append([1, 2], to: first)
         let foreignPCM = queue.append([9], to: foreign)
         let firstStopped = queue.stop(first, reason: .remoteRelease)
-        let secondBegan = queue.begin(second)
+        let secondBegan = queue.begin(second, mappingAtPress: secondMapping)
         let lateFirstPCM = queue.append([9], to: first)
         let secondPCM = queue.append([3, 4], to: second)
         let overflow = queue.append([5], to: second)
@@ -165,8 +171,10 @@ struct ATVVProtocolTests {
         #expect(foreignPCM == nil && lateFirstPCM == nil && overflow == false)
         #expect(firstEntry.diagnostic === first && firstEntry.samples == [1, 2])
         #expect(firstEntry.stopReason == .remoteRelease)
+        #expect(firstEntry.mappingAtPress == firstMapping)
         #expect(secondEntry.diagnostic === second && secondEntry.samples == [3, 4])
         #expect(secondEntry.stopReason == .remoteTimeout)
+        #expect(secondEntry.mappingAtPress == secondMapping)
         #expect(queue.entries.isEmpty)
     }
 

@@ -481,11 +481,20 @@ struct CommandVoiceActivationAudioBuffer {
     }
 }
 
+/// 按压开始时的语音键映射状态。队列回放使用入队时的快照判断本次按压，
+/// 不能使用回放时重写后的状态。
+struct VoiceKeyMappingSnapshot: Equatable {
+    let neutralized: Bool
+    let confirmed: Bool
+    let readback: Bool?
+}
+
 /// PCM from later physical presses belongs to its own ATVV operation while
 /// the preceding press is waiting for the virtual microphone.
 struct BluetoothVoiceStartupQueue {
     struct Entry {
         let diagnostic: ATVVAudioDiagnostics
+        let mappingAtPress: VoiceKeyMappingSnapshot
         var samples: [Int16] = []
         var stopReason: BluetoothVoiceStopReason?
     }
@@ -497,9 +506,12 @@ struct BluetoothVoiceStartupQueue {
         self.maximumSamples = maximumSamples
     }
 
-    mutating func begin(_ diagnostic: ATVVAudioDiagnostics) -> Bool {
+    mutating func begin(
+        _ diagnostic: ATVVAudioDiagnostics,
+        mappingAtPress: VoiceKeyMappingSnapshot
+    ) -> Bool {
         guard entries.count < 8, entries.last?.diagnostic !== diagnostic else { return false }
-        entries.append(Entry(diagnostic: diagnostic))
+        entries.append(Entry(diagnostic: diagnostic, mappingAtPress: mappingAtPress))
         return true
     }
 
@@ -2452,6 +2464,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return isVoiceKeyNeutralized && isNeutralizationConfirmed
         }
         return (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
+    }
+
+    /// 软件 Fn 要求本次按压前已确认，且本次启动后的服务复核也通过。
+    /// 两个方向都不能单独放行：旧确认失效（服务更换）和本次复核失败都要拒绝。
+    static func softwareFnStartIsConfirmed(pressConfirmed: Bool, currentConfirmed: Bool) -> Bool {
+        pressConfirmed && currentConfirmed
     }
 
     static func canFallbackVoiceKeyMode(
@@ -8132,6 +8150,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     func bluetoothBridgeDidStartVoice(_ bridge: XiaomiBluetoothBridge) {
         guard let identifier = bridge.deviceIdentifier, let diagnostic = bridge.audioDiagnostics else { return }
+        let mappingAtPress = voiceKeyMappingSnapshot
         if macMicrophoneState.isActive {
             rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "mac_microphone_busy")
             return
@@ -8142,7 +8161,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         if pendingBluetoothVoiceStopReason != nil || bluetoothVoiceStartupQueueOwner != nil {
-            guard bluetoothVoiceStartupQueue.begin(diagnostic) else {
+            guard bluetoothVoiceStartupQueue.begin(
+                diagnostic,
+                mappingAtPress: mappingAtPress
+            ) else {
                 rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "startup_queue_full")
                 return
             }
@@ -8157,7 +8179,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write("ATVV STREAM phase=ignored reason=duplicate_start")
             return
         }
-        startBluetoothVoice(bridge, identifier: identifier, diagnostic: diagnostic)
+        startBluetoothVoice(
+            bridge, identifier: identifier, diagnostic: diagnostic,
+            mappingAtPress: mappingAtPress
+        )
     }
 
     private func rejectBluetoothVoice(
@@ -8177,6 +8202,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func startBluetoothVoice(
         _ bridge: XiaomiBluetoothBridge, identifier: UUID, diagnostic: ATVVAudioDiagnostics,
+        mappingAtPress: VoiceKeyMappingSnapshot,
         replayReleasedVoiceKey: Bool = false
     ) {
         if isOnboardingXiaomiSelectionLocked,
@@ -8201,23 +8227,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
-        // 启动时的重写只对下一次按压生效：本次按压使用按下前的映射状态。
+        // 启动时的重写只对下一次按压生效：本次按压使用入队时保存的映射状态。
         // 物理 Fn 可能已经在本按压开始时投递；重写成功不能追溯授权软件 Fn。
-        let mappingAtPress = (
-            neutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
-            confirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed,
-            readback: voiceFunctionMapper.voiceMappingReadbackMatched
-        )
         if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
         let startMode = settings.voiceKeyMode
         let softwareFnStart = startMode == .functionSoftware
         let startNeutralized = softwareFnStart
-            ? mappingAtPress.neutralized
+            ? mappingAtPress.neutralized && voiceFunctionMapper.isVoiceKeyNeutralized
             : voiceFunctionMapper.isVoiceKeyNeutralized
         let startConfirmed = softwareFnStart
-            ? mappingAtPress.confirmed
+            ? Self.softwareFnStartIsConfirmed(
+                pressConfirmed: mappingAtPress.confirmed,
+                currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
+            )
             : voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
         guard Self.canStartBluetoothVoice(
             mode: startMode,
@@ -8698,6 +8722,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if bluetoothVoiceStartupQueue.entries.isEmpty { bluetoothVoiceStartupQueueOwner = nil }
             startBluetoothVoice(
                 bridge, identifier: identifier, diagnostic: entry.diagnostic,
+                mappingAtPress: entry.mappingAtPress,
                 replayReleasedVoiceKey: entry.stopReason != nil
             )
             guard activeBluetoothVoiceDiagnostic === entry.diagnostic else {
@@ -11377,6 +11402,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         case .macMicrophone: return .unknown
         case nil: return .unknown
         }
+    }
+
+    private var voiceKeyMappingSnapshot: VoiceKeyMappingSnapshot {
+        VoiceKeyMappingSnapshot(
+            neutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
+            confirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed,
+            readback: voiceFunctionMapper.voiceMappingReadbackMatched
+        )
     }
 
     @discardableResult
