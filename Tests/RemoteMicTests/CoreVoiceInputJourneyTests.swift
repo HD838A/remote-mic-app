@@ -15,7 +15,8 @@ struct CoreVoiceInputJourneyTests {
 
         #expect(BridgeAppModel.canStartBluetoothVoice(
             mode: .functionSoftware,
-            isVoiceKeyNeutralized: true
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
         ))
         for _ in 0..<3 {
             #expect(KeyboardInjector.setVoiceKeyPressed(
@@ -43,7 +44,8 @@ struct CoreVoiceInputJourneyTests {
         #expect(posted[5].2.isEmpty)
         #expect(!BridgeAppModel.canStartBluetoothVoice(
             mode: .functionSoftware,
-            isVoiceKeyNeutralized: false
+            isVoiceKeyNeutralized: false,
+            isNeutralizationConfirmed: true
         ))
     }
 

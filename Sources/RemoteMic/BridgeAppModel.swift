@@ -2444,7 +2444,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         mode: VoiceKeyMode,
         voiceFnTapModeEnabled: Bool = false,
         isVoiceKeyNeutralized: Bool,
-        isNeutralizationConfirmed: Bool = true
+        isNeutralizationConfirmed: Bool
     ) -> Bool {
         if mode == .functionSoftware {
             // 回读仍是旧的 F5→Fn 时，物理 Fn 可能仍在投递；再注入一组会让目标
@@ -5461,10 +5461,20 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.settings.voiceKeyMode = mode
                 self.applyHIDSettings(restartSiriRemote: false)
                 let appliedMode = self.settings.voiceKeyMode
+                let mappingReady: Bool
+                switch appliedMode {
+                case .function:
+                    mappingReady = self.voiceFunctionMapper.isApplied
+                case .functionSoftware:
+                    mappingReady = self.voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
+                case .leftCommand, .rightCommand, .leftOption, .rightOption:
+                    mappingReady = self.voiceFunctionMapper.isVoiceKeyNeutralized
+                }
                 AppLogger.shared.write(
                     "VOICE KEY mode_change completed from=\(previousMode) " +
                         "to=\(appliedMode.rawValue) requested=\(mode.rawValue) " +
-                        "result=\(appliedMode == mode ? "applied" : "reverted")"
+                        "result=\(appliedMode == mode ? "saved" : "reverted") " +
+                        "mapping=\(mappingReady ? "ready" : "pending")"
                 )
             }
             return
@@ -5473,7 +5483,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         settings.voiceKeyMode = .function
         applyHIDSettings(restartSiriRemote: false)
         AppLogger.shared.write(
-            "VOICE KEY mode_change completed from=\(previousMode) to=fn result=applied"
+            "VOICE KEY mode_change completed from=\(previousMode) to=fn requested=fn " +
+                "result=saved mapping=\(voiceFunctionMapper.isApplied ? "ready" : "pending")"
         )
     }
 
@@ -8190,28 +8201,40 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
+        // 启动时的重写只对下一次按压生效：本次按压使用按下前的映射状态。
+        // 物理 Fn 可能已经在本按压开始时投递；重写成功不能追溯授权软件 Fn。
+        let mappingAtPress = (
+            neutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
+            confirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed,
+            readback: voiceFunctionMapper.voiceMappingReadbackMatched
+        )
         if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
-        let neutralizationConfirmed = voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
+        let startMode = settings.voiceKeyMode
+        let softwareFnStart = startMode == .functionSoftware
+        let startNeutralized = softwareFnStart
+            ? mappingAtPress.neutralized
+            : voiceFunctionMapper.isVoiceKeyNeutralized
+        let startConfirmed = softwareFnStart
+            ? mappingAtPress.confirmed
+            : voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
         guard Self.canStartBluetoothVoice(
-            mode: settings.voiceKeyMode,
+            mode: startMode,
             voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
-            isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
-            isNeutralizationConfirmed: neutralizationConfirmed
+            isVoiceKeyNeutralized: startNeutralized,
+            isNeutralizationConfirmed: startConfirmed
         ) else {
-            let reason = settings.voiceKeyMode == .functionSoftware &&
-                voiceFunctionMapper.isVoiceKeyNeutralized &&
-                !neutralizationConfirmed
+            let reason = softwareFnStart && startNeutralized && !startConfirmed
                 ? "voice_key_neutralization_unconfirmed"
                 : "voice_key_not_neutralized"
-            let readback = voiceFunctionMapper.voiceMappingReadbackMatched
+            let readback = mappingAtPress.readback
                 .map { $0 ? "matched" : "mismatched" } ?? "unknown"
             if bridge.audioDiagnostics === diagnostic { _ = bridge.requestMicrophoneClose() }
             diagnostic.rejectStart(reason: reason)
             AppLogger.shared.write(
                 "ATVV STREAM rejected reason=\(reason) " +
-                    "mode=\(settings.voiceKeyMode.rawValue) readback=\(readback)"
+                    "mode=\(startMode.rawValue) readback_at_press=\(readback)"
             )
             recordPublicDiagnosticEvent(
                 component: "voice",
@@ -9092,7 +9115,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             voiceReason = "audio_status_error"
         } else if !profile.model.usesPrivateAdapter && !Self.canStartBluetoothVoice(
             mode: settings.voiceKeyMode, voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
-            isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
         ) {
             if voiceFunctionMapper.voiceMappingReadbackMatched == false {
                 voice = .failed

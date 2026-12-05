@@ -547,6 +547,12 @@ struct VoiceKeyModeTests {
 
         #expect(startSource.contains("applyHIDSettings(allowVoiceKeyModeFallback: false)"))
         #expect(neutralizationCheck.lowerBound < acceptedState.lowerBound)
+        // 软件 Fn 的启动重写只对下一次按压生效：快照必须先于本次启动的写入。
+        let pressSnapshot = try #require(startSource.range(of: "let mappingAtPress"))
+        let startMappingWrite = try #require(
+            startSource.range(of: "applyHIDSettings(allowVoiceKeyModeFallback: false)")
+        )
+        #expect(pressSnapshot.lowerBound < startMappingWrite.lowerBound)
     }
 
     @Test func voiceMappingFallbackIsDisabledDuringAStreamStartAttempt() {

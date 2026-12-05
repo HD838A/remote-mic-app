@@ -94,6 +94,7 @@ PR #1296 新增 `VoiceKeyMode.functionSoftware`（原始值 `fn_software`，界�
 - 语音会话开始时注入带 `maskSecondaryFn` 的合成 Fn 按下，结束时注入配对松开。日志为 `VOICE KEY fn_submit mode=fn_software`。
 - 需要辅助功能权限。权限不足时注入失败，本次语音被拒绝。映射中和失败时保留用户选择并等待恢复；只有修饰键模式才按既有策略回退到硬件 Fn。
 - Fn 点按与 Fn（软件）互斥；切到 Fn（软件）会关闭 Fn 点按。
+- 切换时中和未确认的，选择保留；第一次按压会被拒绝，`STREAM_START` 的重写只对下一次按压生效。日志为 `ATVV STREAM rejected reason=voice_key_neutralization_unconfirmed`。
 - 默认仍为 `fn`。系统听写继续使用硬件 Fn。
 - 已知边界：会话 tap 不登记语音键 F5。无论「自定义映射」是否开启，`F5→0` 未生效时 F5 都可能漏到前台 App。外部进程把 F5 写回 Fn 时，物理 Fn 和合成 Fn 可能重复。
 - 已知边界：旧版本导入包含 `fn_software` 的配置备份会在 `voiceKeyMode` 解码失败并拒绝整份导入。需要降级的用户应保留升级前的备份。
