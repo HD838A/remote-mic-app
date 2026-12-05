@@ -5306,7 +5306,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if value.key.hasPrefix("button_mapping.status.connected"),
                let profileID = monitor.profileID,
                let profile = self.settings.remoteDeviceProfiles.first(where: { $0.id == profileID }),
-               !profile.model.usesDedicatedAdapter, let identifier = profile.bluetoothIdentifier {
+               !profile.model.usesPrivateAdapter, let identifier = profile.bluetoothIdentifier {
                 self.connectBluetoothIdentifier(identifier, manual: false)
             }
             if self.settings.selectedRemoteProfile?.model.isAppleSiriRemote == true {

@@ -47,8 +47,10 @@ struct MSBCDecoderTests {
         #expect(decoder.decode(frame: Data(count: 56)) == nil)
         #expect(decoder.decode(frame: Data()) == nil)
 
+        // CRC 覆盖帧头描述字节与 scale factors（第 4..7 字节），改坏此处必须被拒绝；
+        // 改坏采样数据区不影响 CRC（那是解码质量问题，不是帧合法性问题）。
         var badCRC = frames()[0]
-        badCRC[10] ^= 0xFF
+        badCRC[5] ^= 0xFF
         #expect(decoder.decode(frame: badCRC) == nil)
         #expect(decoder.framesRejected == 4)
     }
