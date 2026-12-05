@@ -13,8 +13,9 @@ enum VoiceMappingHealthPolicy {
     /// The next voice-key release starts a fresh check.
     static let maximumActiveDeferrals = 20
 
-    /// Fn long-press uses the physical F5→Fn mapping. Fn tap and modifier
-    /// modes neutralize the physical key and inject the trigger in software.
+    /// Fn long-press uses the physical F5→Fn mapping. Fn tap, Fn software and
+    /// modifier modes neutralize the physical key and inject the trigger in
+    /// software.
     static func expectedNeutralize(voiceKeyMode: VoiceKeyMode, fnTapModeEnabled: Bool) -> Bool {
         voiceKeyMode != .function || fnTapModeEnabled
     }

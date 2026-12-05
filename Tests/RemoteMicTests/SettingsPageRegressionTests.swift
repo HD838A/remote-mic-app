@@ -1159,6 +1159,9 @@ struct SettingsPageRegressionTests {
         // 标题必须点名当前键名，不能用“配成同一个”这种看不出配哪个键的说法。
         #expect(panelSource.contains("localization.text(settings.voiceKeyMode.localizationKey)"))
         #expect(panelSource.contains("model.setVoiceKeyMode(.function)"))
+        #expect(panelSource.contains("settings.voiceKeyMode.showsTargetShortcutMismatchNotice"))
+        #expect(panelSource.contains("settings.voiceKeyMode == .functionSoftware"))
+        #expect(panelSource.contains("connection.voice_key_mode.fn_software_detail"))
         #expect(panelSource.contains("mappingVoiceFnTapControl"))
         #expect(!panelSource.contains("mappingVoiceShortTapFocusControl"))
         #expect(panelSource.contains("mappingRestoreDefaultsButton"))

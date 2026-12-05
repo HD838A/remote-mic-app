@@ -18,6 +18,10 @@ struct VoiceMappingHealthPolicyTests {
             fnTapModeEnabled: false
         ))
         #expect(VoiceMappingHealthPolicy.expectedNeutralize(
+            voiceKeyMode: .functionSoftware,
+            fnTapModeEnabled: false
+        ))
+        #expect(VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: .rightOption,
             fnTapModeEnabled: false
         ))

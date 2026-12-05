@@ -12,6 +12,196 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(mapped == [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey])
     }
 
+    @Test func softwareFunctionModeRequiresCompleteNeutralization() {
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: false,
+            isNeutralizationConfirmed: true
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
+        ))
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            voiceFnTapModeEnabled: true,
+            isVoiceKeyNeutralized: false,
+            isNeutralizationConfirmed: true
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            voiceFnTapModeEnabled: true,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
+        ))
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: false
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
+        ))
+    }
+
+    @Test func softwareFunctionStartRequiresConfirmedReadback() {
+        let oldMapping = [
+            HIDUsageMapping(
+                source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                destination: 0x0000_00FF_0000_0003
+            )
+        ]
+        let box = MappingServiceBox(registryID: 1, mappings: oldMapping, appliesWrites: false)
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [box.service] }
+
+        // 写入返回成功但回读仍是旧的 F5→Fn：中和未确认，软件 Fn 不得启动。
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralized)
+        #expect(mapper.voiceMappingReadbackMatched == false)
+        #expect(!mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+
+        box.appliesWrites = true
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+    }
+
+    @Test func softwareFnStartRewriteOnlyAppliesToTheNextPress() {
+        let oldMapping = [
+            HIDUsageMapping(
+                source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                destination: 0x0000_00FF_0000_0003
+            )
+        ]
+        let box = MappingServiceBox(registryID: 1, mappings: oldMapping, appliesWrites: false)
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [box.service] }
+
+        // 切换模式：写入被接受，回读仍旧 → 选择保留，第一次按压不得启动软件 Fn。
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(!mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+
+        // 第一次按下的 STREAM_START 重写成功，但只对第二次按压生效。
+        box.appliesWrites = true
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+    }
+
+    @Test func serviceReplacementInvalidatesThePreviousConfirmation() {
+        let first = MappingServiceBox(registryID: 1, mappings: [])
+        var services = [first.service]
+        var logs: [String] = []
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { logs.append($0) },
+            canWrite: { true },
+            serviceProvider: { services }
+        )
+
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+
+        // HID 服务重枚举：新服务仍是 F5→Fn，本次重写回读失败。
+        let second = MappingServiceBox(
+            registryID: 2,
+            mappings: [
+                HIDUsageMapping(
+                    source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                    destination: 0x0000_00FF_0000_0003
+                )
+            ],
+            appliesWrites: false
+        )
+        services = [second.service]
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(!mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(logs.contains {
+            $0.contains("confirmation_invalidated reason=services_changed")
+        })
+
+        // 旧确认不能单独放行；当前复核也失败。
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: true,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: [1],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: false,
+            currentConfirmed: true,
+            pressServiceRegistryIDs: [2],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+        #expect(BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: true,
+            currentConfirmed: true,
+            pressServiceRegistryIDs: [2],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+    }
+
+    @Test func serviceReplacementRejectsTheFirstPressEvenAfterASuccessfulRewrite() {
+        let first = MappingServiceBox(registryID: 1, mappings: [])
+        var services = [first.service]
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { services }
+
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        let pressConfirmed = mapper.isVoiceKeyNeutralizationConfirmed
+        let pressRegistryIDs = mapper.confirmedServiceRegistryIDs
+
+        // 新服务仍是 F5→Fn，但本次重写成功。
+        let second = MappingServiceBox(
+            registryID: 2,
+            mappings: [
+                HIDUsageMapping(
+                    source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                    destination: 0x0000_00FF_0000_0003
+                )
+            ],
+            appliesWrites: true
+        )
+        services = [second.service]
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(mapper.confirmedServiceRegistryIDs == Set([2]))
+
+        // 旧确认来自服务 1；即使服务 2 已重写成功，本次按压仍拒绝。
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: pressConfirmed,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: pressRegistryIDs,
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+        // 下一次按压使用服务 2 的确认。
+        #expect(BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: mapper.confirmedServiceRegistryIDs,
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+    }
+
     @Test func commandBluetoothStreamRequiresCompleteCurrentNeutralization() {
         let original = [HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)]
         let first = MappingServiceBox(registryID: 1, mappings: original)
@@ -22,39 +212,46 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(!mapper.apply(neutralizeVoiceKey: true))
         #expect(!BridgeAppModel.canStartBluetoothVoice(
             mode: .leftCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
         #expect(BridgeAppModel.canStartBluetoothVoice(
             mode: .function,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
         #expect(!BridgeAppModel.canStartBluetoothVoice(
             mode: .function,
             voiceFnTapModeEnabled: true,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
 
         services = [first.service, second.service]
         #expect(!mapper.apply(neutralizeVoiceKey: true))
         #expect(!BridgeAppModel.canStartBluetoothVoice(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
 
         second.acceptsWrites = true
         #expect(mapper.apply(neutralizeVoiceKey: true))
         #expect(BridgeAppModel.canStartBluetoothVoice(
             mode: .leftCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
         #expect(BridgeAppModel.canStartBluetoothVoice(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
         #expect(BridgeAppModel.canStartBluetoothVoice(
             mode: .function,
             voiceFnTapModeEnabled: true,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
 
         let newlyEnumeratedFailure = MappingServiceBox(
@@ -66,7 +263,8 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(!mapper.apply(neutralizeVoiceKey: true))
         #expect(!BridgeAppModel.canStartBluetoothVoice(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: true
         ))
     }
 
@@ -375,6 +573,7 @@ private final class MappingServiceBox {
     let locationID: UInt32?
     var mappings: [HIDUsageMapping]
     var acceptsWrites: Bool
+    var appliesWrites: Bool
     var writeCount = 0
     var writes: [[HIDUsageMapping]] = []
 
@@ -382,12 +581,14 @@ private final class MappingServiceBox {
         registryID: UInt64?,
         locationID: UInt32? = nil,
         mappings: [HIDUsageMapping],
-        acceptsWrites: Bool = true
+        acceptsWrites: Bool = true,
+        appliesWrites: Bool = true
     ) {
         self.registryID = registryID
         self.locationID = locationID
         self.mappings = mappings
         self.acceptsWrites = acceptsWrites
+        self.appliesWrites = appliesWrites
     }
 
     lazy var service = RemoteVoiceMappingService(
@@ -398,7 +599,7 @@ private final class MappingServiceBox {
             writeCount += 1
             writes.append(mappings)
             guard acceptsWrites else { return false }
-            self.mappings = mappings
+            if appliesWrites { self.mappings = mappings }
             return true
         }
     )
