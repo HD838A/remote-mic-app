@@ -1440,6 +1440,10 @@ struct SettingsView: View {
                 #else
                 mappingPage
                 #endif
+            } else if settings.selectedRemoteProfile?.model.isPhicommRemote == true {
+                // 斐讯一期只有语音：普通按键未在 macOS 上验证通过，
+                // 必须明确展示待验证状态，绝不套用小米按键画布假装可映射。
+                phicommMappingPage
             } else {
                 mappingPage
             }
@@ -2243,6 +2247,25 @@ struct SettingsView: View {
         guard isCapturingMacMicrophoneShortcut else { return }
         isCapturingMacMicrophoneShortcut = false
         model.suspendMacMicrophoneShortcutCapture(false)
+    }
+
+    /// 斐讯按键页（一期）：只说明能力边界，不提供任何按键映射控件。
+    private var phicommMappingPage: some View {
+        hardwareMappingPage {
+            GlassPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(localization.text("remote.phicomm.mapping.title"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(localization.text("remote.phicomm.mapping.detail"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+            }
+            .frame(maxWidth: 560)
+        }
     }
 
     #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)

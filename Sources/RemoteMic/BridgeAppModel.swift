@@ -921,7 +921,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard let model = settings.remoteDeviceProfiles.first(where: {
                     $0.id == profileID
                 })?.model else { return false }
-                return !model.usesPrivateAdapter
+                return !model.usesDedicatedAdapter
             }
         case .siriRemote:
             return !connectedAppleRemoteProfileIDs.isEmpty
@@ -1325,6 +1325,26 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var chromecastSilenceTimer: Timer?
     private var chromecastSilenceNotice: VoiceSilenceNoticeController?
     private var loggedChromecastAudioDevice = false
+    // MARK: - 斐讯 T1/N1（公开宿主内置专用桥）
+
+    private var phicommDiscoveryBridge: PhicommBluetoothBridge?
+    private var phicommBridges: [UUID: PhicommBluetoothBridge] = [:]
+    private var connectedPhicommProfileIDs = Set<UUID>()
+    private var phicommVoiceActive = false
+    private var phicommVoiceStopping = false
+    private var phicommVoiceStopOperation: UInt64 = 0
+    private var phicommVoiceOperationCounter: UInt64 = 0
+    private var activePhicommVoiceOperationID: String?
+    private var activePhicommVoiceGeneration: UInt64?
+    private var pendingPhicommVoiceStart = false
+    private var pendingPhicommVoiceAudio = CommandVoiceActivationAudioBuffer(
+        maximumSampleCount: 32_000
+    )
+    private var pendingPhicommVoiceStopCompletion: PhicommVoiceCompletion?
+    private var phicommAudioSampleCount = 0
+    private var loggedPhicommInactiveAudioDrop = false
+    /// 设置页设备卡片展示用（语音会话是否进行中）。
+    @Published private(set) var isPhicommVoiceActive = false
     /// 设置页展示用。私有包缺失时恒为 `.unavailable`，界面据此隐藏整块内容。
     @Published private(set) var chromecastStatus: ChromecastLinkStatus =
         ChromecastFeatureIntegration.isPackageIncluded ? .disabled : .unavailable
@@ -2094,6 +2114,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #endif
         bluetoothBridges.removeAll()
         bluetoothBridgeStates.removeAll()
+        for bridge in phicommBridges.values { bridge.stop() }
+        phicommBridges.removeAll()
+        phicommDiscoveryBridge?.stop()
+        phicommDiscoveryBridge = nil
+        phicommVoiceStopOperation &+= 1
+        phicommVoiceActive = false
+        isPhicommVoiceActive = false
+        phicommVoiceStopping = false
+        pendingPhicommVoiceStart = false
+        pendingPhicommVoiceAudio.cancel()
+        pendingPhicommVoiceStopCompletion = nil
+        activePhicommVoiceOperationID = nil
+        activePhicommVoiceGeneration = nil
         discoveryBluetoothBridge = nil
         pendingBluetoothVoiceStartIdentifier = nil
         cancelPendingBluetoothVoiceAudio(reason: "app_stop")
@@ -2604,6 +2637,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             openRemoteBluetoothSettings()
             return
         }
+        if profile.model.isPhicommRemote {
+            guard let identifier = profile.bluetoothIdentifier else { return }
+            connectPhicommIdentifier(identifier, manual: true)
+            return
+        }
         guard bluetoothConnectionBlock == nil, let identifier = profile.bluetoothIdentifier else { return }
         connectBluetoothIdentifier(identifier, manual: true)
     }
@@ -2615,7 +2653,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     func canConnectRemoteProfile(_ profileID: UUID) -> Bool {
-        if settings.remoteDeviceProfiles.first(where: { $0.id == profileID })?.model.usesPrivateAdapter == true { return true }
+        if settings.remoteDeviceProfiles.first(where: { $0.id == profileID })?.model.usesDedicatedAdapter == true { return true }
         guard bluetoothConnectionBlock == nil else { return false }
         guard let identifier = settings.remoteDeviceProfiles.first(where: { $0.id == profileID })?.bluetoothIdentifier,
               let availableAt = bluetoothBridges[identifier]?.manualRecoveryAvailableAt
@@ -2635,7 +2673,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func refreshVoiceKeyCompatibilityWarning() {
         let warning = Self.voiceKeyCompatibilityWarning(
             remoteConnected: isConnected,
-            usesPrivateAdapter: settings.selectedRemoteProfile?.model.usesPrivateAdapter == true,
+            usesPrivateAdapter: settings.selectedRemoteProfile?.model.usesDedicatedAdapter == true,
             customMappingEnabled: settings.customMappingEnabled,
             hidStatusKey: hidStatus.key,
             voiceShortcutStatusKey: voiceShortcutStatus.key,
@@ -4925,7 +4963,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         for profile in settings.remoteDeviceProfiles {
             // 苹果遥控器与 Chromecast 都由各自的私有链路驱动；它们的档案不能被小米 HID
             // 发现链路当成候选，否则会给一个不存在的小米设备建监视器。
-            guard !profile.model.usesPrivateAdapter,
+            guard !profile.model.usesDedicatedAdapter,
                   let fingerprint = profile.hidFingerprint
             else { continue }
             let monitor = makeHIDMonitor(
@@ -5268,7 +5306,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if value.key.hasPrefix("button_mapping.status.connected"),
                let profileID = monitor.profileID,
                let profile = self.settings.remoteDeviceProfiles.first(where: { $0.id == profileID }),
-               !profile.model.usesPrivateAdapter, let identifier = profile.bluetoothIdentifier {
+               !profile.model.usesDedicatedAdapter, let identifier = profile.bluetoothIdentifier {
                 self.connectBluetoothIdentifier(identifier, manual: false)
             }
             if self.settings.selectedRemoteProfile?.model.isAppleSiriRemote == true {
@@ -5763,6 +5801,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func startBluetoothConnections() {
         startBluetoothDiscoveryIfNeeded()
+        startPhicommDiscoveryIfNeeded()
+        startKnownPhicommBridges()
     }
 
     private func connectBluetoothIdentifier(_ identifier: UUID, manual: Bool) {
@@ -5864,7 +5904,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             },
             knownIdentifiers: { [weak self] in
                 guard let self else { return [] }
-                return Set(self.settings.remoteDeviceProfiles.filter { !$0.model.usesPrivateAdapter }.compactMap(\.bluetoothIdentifier))
+                return Set(self.settings.remoteDeviceProfiles.filter { !$0.model.usesDedicatedAdapter }.compactMap(\.bluetoothIdentifier))
             },
             discoveredCandidate: { [weak self] identifier in
                 self?.connectBluetoothIdentifier(identifier, manual: false)
@@ -5900,6 +5940,256 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "created=\(profileCreated)"
         )
         return profileID
+    }
+
+
+    // MARK: - 斐讯桥管理与语音会话
+
+    private func startPhicommDiscoveryIfNeeded() {
+        guard started, phicommDiscoveryBridge == nil else { return }
+        let bridge = PhicommBluetoothBridge(
+            delegate: self,
+            excludedIdentifiers: { [weak self] in
+                guard let self else { return [] }
+                return Set(self.phicommBridges.keys)
+            }
+        )
+        phicommDiscoveryBridge = bridge
+        bridge.start()
+    }
+
+    /// 为已有斐讯档案（已持久化 bluetoothIdentifier）启动定向桥。
+    private func startKnownPhicommBridges() {
+        for profile in settings.remoteDeviceProfiles
+        where profile.model.isPhicommRemote {
+            guard let identifier = profile.bluetoothIdentifier,
+                  phicommBridges[identifier] == nil else { continue }
+            connectPhicommIdentifier(identifier, manual: false)
+        }
+    }
+
+    private func connectPhicommIdentifier(_ identifier: UUID, manual: Bool) {
+        if let bridge = phicommBridges[identifier] {
+            if manual { bridge.reconnectNow() } else { bridge.start() }
+            return
+        }
+        let bridge = PhicommBluetoothBridge(delegate: self, targetIdentifier: identifier)
+        phicommBridges[identifier] = bridge
+        bridge.start()
+        if manual { bridge.reconnectNow() }
+    }
+
+    /// 斐讯档案注册：档案不存在时新建并标型号；DIS 读不到型号串，
+    /// 型号只来自准入证据（广播名/PnP/语音服务），统一写 `.phicommVoiceRemote`。
+    private func registerPhicommBridgeIfNeeded(_ bridge: PhicommBluetoothBridge) -> UUID? {
+        guard let identifier = bridge.deviceIdentifier else { return nil }
+        let existing = settings.profileID(forBluetoothIdentifier: identifier)
+        let profileID = existing ?? settings.registerBluetoothRemote(identifier: identifier)
+        settings.updateRemoteProfileModel(profileID, model: .phicommVoiceRemote)
+        if bridge !== phicommDiscoveryBridge, phicommBridges[identifier] == nil {
+            phicommBridges[identifier] = bridge
+        }
+        return profileID
+    }
+
+    private func beginPhicommVoice(generation: UInt64) {
+        guard !macMicrophoneState.isActive else {
+            AppLogger.shared.write("PHICOMM VOICE phase=rejected reason=mac_microphone_busy")
+            return
+        }
+        if phicommVoiceStopping {
+            // 快速再按：取消排空、续用同一音频会话，避免尾音被新会话截断。
+            phicommVoiceStopOperation &+= 1
+            phicommVoiceStopping = false
+            phicommVoiceActive = true
+            isPhicommVoiceActive = true
+            activePhicommVoiceGeneration = generation
+            audioOutput.cancelPendingDrain()
+            AppLogger.shared.write("PHICOMM VOICE phase=resumed result=continued_session reason=rapid_repress")
+            return
+        }
+        guard !phicommVoiceActive else { return }
+        phicommVoiceOperationCounter &+= 1
+        let operationID = "phicomm_voice_\(phicommVoiceOperationCounter)"
+        phicommAudioSampleCount = 0
+        loggedPhicommInactiveAudioDrop = false
+        let outputReadyAtStart = audioOutput.isReadyForTestTone
+        var shouldStartConfiguration = false
+        if !outputReadyAtStart {
+            guard !pendingPhicommVoiceStart else { return }
+            shouldStartConfiguration = true
+            pendingPhicommVoiceStart = true
+            pendingPhicommVoiceAudio.begin()
+        }
+        if outputReadyAtStart {
+            guard ensureVirtualAudioOutputReady(reason: "phicomm_voice_start") else {
+                AppLogger.shared.write("PHICOMM VOICE phase=failed result=audio_output_unavailable")
+                recordPublicDiagnosticEvent(
+                    operationID: operationID, component: "voice", action: "session",
+                    phase: "failed", result: "failed", reason: "audio_output_unavailable",
+                    source: "phicomm", remoteModelFamily: "phicomm"
+                )
+                return
+            }
+        }
+        phicommVoiceActive = true
+        isPhicommVoiceActive = true
+        activePhicommVoiceOperationID = operationID
+        activePhicommVoiceGeneration = generation
+        guard updateVoiceKeyState(streaming: true, forceSoftware: true, owner: .phicomm) else {
+            phicommVoiceActive = false
+            isPhicommVoiceActive = false
+            activePhicommVoiceOperationID = nil
+            activePhicommVoiceGeneration = nil
+            if shouldStartConfiguration {
+                pendingPhicommVoiceStart = false
+                pendingPhicommVoiceAudio.cancel()
+            }
+            AppLogger.shared.write("PHICOMM VOICE phase=failed result=voice_key_press_failed")
+            recordPublicDiagnosticEvent(
+                operationID: operationID, component: "voice", action: "session",
+                phase: "failed", result: "failed", reason: "voice_key_press_failed",
+                source: "phicomm", remoteModelFamily: "phicomm"
+            )
+            return
+        }
+        beginVoiceSessionIfNeeded()
+        if shouldStartConfiguration {
+            ensureVirtualAudioOutputReady(reason: "phicomm_voice_start") { [weak self] ready in
+                guard let self, self.pendingPhicommVoiceStart else { return }
+                self.pendingPhicommVoiceStart = false
+                let stopCompletion = self.pendingPhicommVoiceStopCompletion
+                self.pendingPhicommVoiceStopCompletion = nil
+                let bufferedAudio = self.pendingPhicommVoiceAudio.drain()
+                guard ready else {
+                    self.pendingPhicommVoiceAudio.cancel()
+                    if !self.phicommVoiceActive {
+                        self.phicommVoiceActive = true
+                        self.isPhicommVoiceActive = true
+                    }
+                    self.endPhicommVoice(completion: .forced(reason: "audio_output_unavailable", interruptedSamples: 0))
+                    return
+                }
+                if !bufferedAudio.isEmpty {
+                    if !self.phicommVoiceActive {
+                        self.phicommVoiceActive = true
+                        self.isPhicommVoiceActive = true
+                    }
+                    self.receivePhicommAudio(bufferedAudio, generation: generation)
+                }
+                if let stopCompletion {
+                    if !self.phicommVoiceActive {
+                        self.phicommVoiceActive = true
+                        self.isPhicommVoiceActive = true
+                    }
+                    self.endPhicommVoice(completion: stopCompletion)
+                }
+            }
+        }
+        recordPublicDiagnosticEvent(
+            operationID: operationID, component: "voice", action: "session",
+            phase: "started", result: "accepted", reason: "voice_start",
+            source: "phicomm", remoteModelFamily: "phicomm"
+        )
+        AppLogger.shared.write(
+            "PHICOMM VOICE phase=started result=triggered route=MiRemoteV_2ch generation=\(generation)"
+        )
+    }
+
+    private func receivePhicommAudio(_ samples: [Int16], generation: UInt64) {
+        guard !samples.isEmpty else { return }
+        guard generation == activePhicommVoiceGeneration else {
+            AppLogger.shared.write(
+                "PHICOMM AUDIO dropped reason=stale_generation samples=\(samples.count)"
+            )
+            return
+        }
+        guard phicommVoiceActive || phicommVoiceStopping || pendingPhicommVoiceStart else {
+            if !loggedPhicommInactiveAudioDrop {
+                loggedPhicommInactiveAudioDrop = true
+                AppLogger.shared.write(
+                    "PHICOMM AUDIO dropped reason=no_active_session samples=\(samples.count)"
+                )
+            }
+            return
+        }
+        if pendingPhicommVoiceStart,
+           pendingPhicommVoiceAudio.appendIfWaiting(samples) {
+            return
+        }
+        recordingAssetCoordinator.append(samples: samples)
+        publishCurrentVoiceSampleReceiptIfNeeded(sampleCount: samples.count)
+        let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
+        let accepted = audioOutput.enqueue(samples: samples, deliveryGeneration: deliveryGeneration)
+        recordVoiceAudioReceipt(samples: samples, route: .virtualAudioDirect)
+        recordVoiceAudioEnqueueOutcome(accepted: accepted, deliveryGeneration: deliveryGeneration)
+        phicommAudioSampleCount += samples.count
+        if !accepted {
+            AppLogger.shared.write("PHICOMM AUDIO phase=enqueue_failed samples=\(samples.count)")
+        }
+    }
+
+    private func endPhicommVoice(completion: PhicommVoiceCompletion) {
+        if pendingPhicommVoiceStart {
+            pendingPhicommVoiceStopCompletion = completion
+            if phicommVoiceActive {
+                phicommVoiceActive = false
+                isPhicommVoiceActive = false
+                AppLogger.shared.write(
+                    "PHICOMM VOICE phase=deferred result=pending_tail completion=\(completion.logToken)"
+                )
+            }
+            return
+        }
+        guard phicommVoiceActive else { return }
+        phicommVoiceActive = false
+        isPhicommVoiceActive = false
+        if phicommVoiceStopping {
+            AppLogger.shared.write("PHICOMM VOICE phase=completed result=deferred_session_cancelled")
+            return
+        }
+        phicommVoiceStopping = true
+        phicommVoiceStopOperation &+= 1
+        let stopOperation = phicommVoiceStopOperation
+        let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
+        // 尾包在结束包后仍会陆续到达并已全部排入播放器；这里只等自然排空，绝不 flush。
+        audioOutput.endSessionAfterDraining(
+            source: "phicomm",
+            operationID: stopOperation,
+            maximumDelay: nil
+        ) { [weak self] outcome in
+            self?.completePhicommVoiceStop(
+                operation: stopOperation,
+                completion: completion,
+                drainOutcome: outcome
+            )
+        }
+    }
+
+    private func completePhicommVoiceStop(
+        operation: UInt64,
+        completion: PhicommVoiceCompletion,
+        drainOutcome: VirtualAudioDrainOutcome
+    ) {
+        guard phicommVoiceStopping, phicommVoiceStopOperation == operation else { return }
+        _ = releaseVoiceKeyIfNeeded(owner: .phicomm, forceSoftware: true)
+        phicommVoiceStopping = false
+        endVoiceSessionIfNeeded(flushAudio: false)
+        let isNormal = completion.isNormal && drainOutcome == .normal
+        AppLogger.shared.write(
+            "PHICOMM VOICE phase=completed completion=\(isNormal ? "normal" : "forced") " +
+                "detail=\(completion.logToken) samples=\(phicommAudioSampleCount)"
+        )
+        if let operationID = activePhicommVoiceOperationID {
+            recordPublicDiagnosticEvent(
+                operationID: operationID, component: "voice", action: "session",
+                phase: "completed", result: isNormal ? "completed" : "forced",
+                reason: completion.logToken, source: "phicomm", remoteModelFamily: "phicomm",
+                receivedSamples: phicommAudioSampleCount
+            )
+        }
+        activePhicommVoiceOperationID = nil
+        activePhicommVoiceGeneration = nil
     }
 
     private func applyPendingRemoteTelemetry(identifier: UUID, profileID: UUID) {
@@ -6444,6 +6734,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         connectedRemoteProfileIDs = connectedBluetoothProfileIDs
             .union(connectedAppleRemoteProfileIDs)
             .union(connectedChromecastProfileIDs)
+            .union(connectedPhicommProfileIDs)
         let bluetoothIsReady = allStates.contains { state in
             if case .ready = state { return true }
             return false
@@ -6451,8 +6742,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         isConnected = bluetoothIsReady
             || !connectedAppleRemoteProfileIDs.isEmpty
             || !connectedChromecastProfileIDs.isEmpty
+            || !connectedPhicommProfileIDs.isEmpty
         if let selected = settings.selectedRemoteProfile,
-           selected.model.usesPrivateAdapter,
+           selected.model.usesDedicatedAdapter,
            !connectedRemoteProfileIDs.contains(selected.id) {
             connectionStatus = LocalizedMessage("connection.status.searching")
         } else if let selectedRemoteProfileID = settings.selectedRemoteProfileID,
@@ -6461,6 +6753,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else if let selectedRemoteProfileID = settings.selectedRemoteProfileID,
                   connectedChromecastProfileIDs.contains(selectedRemoteProfileID) {
             connectionStatus = LocalizedMessage("connection.status.chromecast_connected")
+        } else if let selectedRemoteProfileID = settings.selectedRemoteProfileID,
+                  connectedPhicommProfileIDs.contains(selectedRemoteProfileID) {
+            connectionStatus = LocalizedMessage("connection.status.phicomm_connected")
         } else if let selectedBluetoothBridge,
            let state = bluetoothBridgeStates[ObjectIdentifier(selectedBluetoothBridge)] {
             connectionStatus = state.message
@@ -9018,7 +9313,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         guard isRemoteConnected(profile.id) else {
             let status: RemoteDeviceCardStatus
-            if history, !profile.model.usesPrivateAdapter {
+            if history, !profile.model.usesDedicatedAdapter {
                 switch remoteRecoveryStates[profile.id] {
                 case .recovering: status = .connecting
                 case .notFound: status = .notFound
@@ -9083,7 +9378,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else if audioStatus.key.contains("failed") || audioStatus.key.contains("unavailable") {
             voice = .failed
             voiceReason = "audio_status_error"
-        } else if !profile.model.usesPrivateAdapter && !Self.canStartBluetoothVoice(
+        } else if !profile.model.usesDedicatedAdapter && !Self.canStartBluetoothVoice(
             mode: settings.voiceKeyMode, voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
             isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized
         ) {
@@ -12523,4 +12818,68 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
     #endif
+}
+
+// MARK: - PhicommBluetoothBridgeDelegate
+
+extension BridgeAppModel: PhicommBluetoothBridgeDelegate {
+    func phicommBridge(_ bridge: PhicommBluetoothBridge, didChange state: BluetoothBridgeState) {
+        guard bridge !== phicommDiscoveryBridge else { return }
+        let profileID = settings.profileID(forBluetoothIdentifier: bridge.deviceIdentifier ?? UUID())
+            ?? registerPhicommBridgeIfNeeded(bridge)
+        if let profileID {
+            if case .ready = state {
+                connectedPhicommProfileIDs.insert(profileID)
+            } else {
+                connectedPhicommProfileIDs.remove(profileID)
+            }
+        }
+        refreshBluetoothPresentation()
+    }
+
+    func phicommBridge(_ bridge: PhicommBluetoothBridge, didDiscoverCandidate identifier: UUID, name: String?) {
+        // 发现只给出候选：建定向桥并由连上后读到的 PnP/服务完成身份复核，
+        // 身份确认前不建正式档案、不触发语音。
+        connectPhicommIdentifier(identifier, manual: false)
+    }
+
+    func phicommBridge(_ bridge: PhicommBluetoothBridge, didIdentify name: String?) {
+        _ = registerPhicommBridgeIfNeeded(bridge)
+        refreshRemoteDeviceNames(reason: .peripheralEvent)
+        refreshBluetoothPresentation()
+    }
+
+    func phicommBridgeDidStartVoice(_ bridge: PhicommBluetoothBridge, generation: UInt64) {
+        guard bridge !== phicommDiscoveryBridge else { return }
+        if bridge.deviceIdentifier.map({ settings.profileID(forBluetoothIdentifier: $0) }) == nil {
+            _ = registerPhicommBridgeIfNeeded(bridge)
+        }
+        if let identifier = bridge.deviceIdentifier,
+           let profileID = settings.profileID(forBluetoothIdentifier: identifier),
+           settings.selectedRemoteProfile == nil {
+            // 与小米桥一致：仅在没有选中项时自动选中，不抢用户正在看的设备页。
+            selectRemoteProfile(profileID)
+        }
+        beginPhicommVoice(generation: generation)
+    }
+
+    func phicommBridge(_ bridge: PhicommBluetoothBridge, didDecode samples: [Int16], generation: UInt64) {
+        receivePhicommAudio(samples, generation: generation)
+    }
+
+    func phicommBridgeDidStopVoice(_ bridge: PhicommBluetoothBridge, generation: UInt64, completion: PhicommVoiceCompletion) {
+        guard generation == activePhicommVoiceGeneration || phicommVoiceActive || pendingPhicommVoiceStart else { return }
+        endPhicommVoice(completion: completion)
+    }
+
+    func phicommBridge(_ bridge: PhicommBluetoothBridge, didUpdateBatteryLevel level: Int?) {
+        guard let identifier = bridge.deviceIdentifier,
+              let profileID = settings.profileID(forBluetoothIdentifier: identifier),
+              let level else { return }
+        remoteBatteryLevels[profileID] = min(100, max(0, level))
+    }
+
+    func phicommBridgeDeviceNameDidChange(_ bridge: PhicommBluetoothBridge) {
+        refreshRemoteDeviceNames(reason: .peripheralEvent)
+    }
 }

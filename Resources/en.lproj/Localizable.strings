@@ -61,6 +61,7 @@
 "connection.status.connected_to_device" = "Xiaomi remote connected";
 "connection.status.apple_remote_connected" = "Apple Remote connected";
 "connection.status.chromecast_connected" = "Chromecast remote connected";
+"connection.status.phicomm_connected" = "Phicomm remote connected";
 "connection.status.reconnecting" = "Connection lost; preparing to reconnect";
 "connection.error.voice_service_timeout" = "Remote voice service initialization timed out";
 "connection.error.invalid_voice_response" = "The remote returned an invalid voice capability response";
@@ -380,6 +381,8 @@
 "remote.device.model.apple_siri_remote_a2540" = "Apple Remote Lightning";
 "remote.device.model.chromecast_voice_remote" = "Chromecast Remote";
 "remote.device.model.phicomm_voice_remote" = "Phicomm T1/N1 Voice Remote";
+"remote.phicomm.mapping.title" = "Buttons pending verification";
+"remote.phicomm.mapping.detail" = "The Phicomm T1/N1 supports voice input in SayAll. Its regular buttons are still being verified on macOS: system Bluetooth cannot yet finish pairing with this remote, so Direction, OK and other buttons have no effect for now. The TV power key is infrared-only and outside Bluetooth range.";
 "remote.device.model.unknown" = "Unidentified remote";
 "remote.device.custom_name" = "Custom name";
 "remote.device.bind_button" = "Set Up Button Controls";

@@ -13,6 +13,8 @@ struct VoiceFunctionKeyLatch {
         case appleRemote
         /// Chromecast 遥控器。与 Siri Remote 独立，两者同时收音时互不影响。
         case chromecast
+        /// 斐讯遥控器（Realtek BLE 语音桥）。与小米 ATVV 独立计数，互不取消。
+        case phicomm
         case mobile
     }
 

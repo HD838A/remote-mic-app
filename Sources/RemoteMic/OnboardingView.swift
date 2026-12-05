@@ -5459,7 +5459,7 @@ struct OnboardingView: View {
         switch settings.onboardingControlSource {
         case .xiaomiRemote:
             guard let selectedModel = settings.onboardingXiaomiRemoteModel else {
-                return !profileModel.usesPrivateAdapter
+                return !profileModel.usesDedicatedAdapter
             }
             return profileModel == selectedModel.model
         case .siriRemote:

@@ -2072,7 +2072,7 @@ final class AppSettings: ObservableObject {
         }
         guard matches.count == 1, let index = matches.first else { return nil }
         let profile = remoteDeviceProfiles[index]
-        guard profile.bluetoothIdentifier == nil, !profile.model.usesPrivateAdapter else {
+        guard profile.bluetoothIdentifier == nil, !profile.model.usesDedicatedAdapter else {
             return nil
         }
         return index
@@ -2133,7 +2133,7 @@ final class AppSettings: ObservableObject {
         }
         let matches = remoteDeviceProfiles.indices.filter { index in
             let profile = remoteDeviceProfiles[index]
-            guard !profile.model.usesPrivateAdapter, let identifier = profile.bluetoothIdentifier else {
+            guard !profile.model.usesDedicatedAdapter, let identifier = profile.bluetoothIdentifier else {
                 return false
             }
             return RemoteIdentityFingerprint.candidates(for: identifier).contains(fingerprint)
@@ -2149,7 +2149,7 @@ final class AppSettings: ObservableObject {
             return remoteDeviceProfiles[index].id
         }
         if let index = remoteDeviceProfiles.firstIndex(where: {
-            !$0.model.usesPrivateAdapter && $0.hidFingerprint == nil && $0.bluetoothIdentifier == nil
+            !$0.model.usesDedicatedAdapter && $0.hidFingerprint == nil && $0.bluetoothIdentifier == nil
         }) {
             remoteDeviceProfiles[index].hidFingerprint = fingerprint
             return remoteDeviceProfiles[index].id
