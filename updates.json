@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "mac",
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-05",
   "entries": [
     {
       "id": "2026-11-29-mac-fn-onboarding",
@@ -72,6 +72,30 @@
       "summary": {
         "zh": "沿用 2.0.13 更新内容，包含 RC001-PM 支持。",
         "en": "Carries forward the 2.0.13 notes, including RC001-PM support."
+      },
+      "href": "/history/mac/"
+    },
+    {
+      "id": "2026-12-05-mac-2-0-18",
+      "order": 6,
+      "date": "2026-12-05",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "预览版",
+        "en": "Preview"
+      },
+      "version": "2.0.18",
+      "channel": "preview",
+      "featured": false,
+      "title": {
+        "zh": "2.0.18 预览版",
+        "en": "2.0.18 Preview"
+      },
+      "summary": {
+        "zh": "沿用 2.0.15 更新内容，并支持支付宝支付。",
+        "en": "Carries forward the 2.0.15 notes and adds Alipay payment support."
       },
       "href": "/history/mac/"
     }
