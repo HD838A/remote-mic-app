@@ -239,7 +239,7 @@
 4. 撤销辅助功能权限后再按语音键。
    - 预期：开始被拒绝并提示权限；不得静默改用硬件 Fn，不得留下按住状态。
 5. 检查映射日志。
-   - 预期：`VOICE FN MAPPING ... neutralized=true`，F5 被中和为 usage 0。
+   - 预期：`VOICE FN MAPPING ... neutralized=true voice_readback=matched`，F5 被中和为 usage 0。
 6. 分别关闭和开启「自定义映射」，用外部工具把 F5 改回 Fn（模拟其他进程写回），再按一次语音键。
    - 预期：两种情况都记录实际现象；会话 tap 只登记普通按键，不拦截语音键 F5。物理 Fn 和合成 Fn 可能重复，F5 也可能漏出。这是已知边界，不得记为通过；改回中和或切回默认 Fn 后恢复。
 7. 在 TextEdit 等普通输入框中按住语音键说话，检查没有 F5 产生的字符或动作。
@@ -256,7 +256,7 @@
 
 ## 自动化、代理与用户实测边界
 
-- 自动化已覆盖：枚举与迁移、左右键码与 flags、Fn（软件）键码/注入/日志/权限门禁、owner-aware keyDown/keyUp、失败回滚、每个 Bridge Ready 策略、F5 映射事务、配置导入原子门禁、输入源多 owner 和设置页布局门禁；部分 BridgeAppModel 权限/回调接线仍是源码范围断言，运行环境未加载 `REMOTE_MIC_HARDWARE_SIMULATION_PATH`，不等于硬件事件回放。
+- 自动化已覆盖：枚举与迁移、左右键码与 flags、Fn（软件）键码/注入/日志/权限门禁、回读未确认拒绝启动、映射失败保留选择、owner-aware keyDown/keyUp、失败回滚、每个 Bridge Ready 策略、F5 映射事务、配置导入原子门禁、输入源多 owner 和设置页布局门禁；部分 BridgeAppModel 权限/回调接线仍是源码范围断言，运行环境未加载 `REMOTE_MIC_HARDWARE_SIMULATION_PATH`，不等于硬件事件回放。
 - 代理截图可以证明生产 SwiftUI 视图在指定渲染尺寸没有明显裁切，但不能替代真实窗口点击、系统权限、音频设备、前后台和第三方 App 行为。
 - 模拟 HID 只能证明映射事务和状态机；不能证明 RC003 固件、第二台真实设备或真实 F5 事件顺序。
 - 未执行的 RC003、iPhone、Apple Watch、网页版、豆包、微信、Typeless、左右 Command 测试 App、真实权限与前后台用例必须标记为“未验收”。

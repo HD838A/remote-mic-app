@@ -90,9 +90,9 @@
 
 PR #1296 新增 `VoiceKeyMode.functionSoftware`（原始值 `fn_software`，界面名称「Fn（软件）」）。选择后：
 
-- 映射写 `F5→0`。全部匹配服务中和成功才允许开始语音；否则拒绝，并记录 `voice_key_not_neutralized`。
+- 映射写 `F5→0`。全部匹配服务的写入和回读都成功才允许开始语音；否则拒绝，并记录 `voice_key_not_neutralized`。回读仍不匹配时记录 `voice_key_neutralization_unconfirmed`。
 - 语音会话开始时注入带 `maskSecondaryFn` 的合成 Fn 按下，结束时注入配对松开。日志为 `VOICE KEY fn_submit mode=fn_software`。
-- 需要辅助功能权限。权限不足时注入失败，本次语音被拒绝。只有映射中和失败且已枚举到目标设备时，才按既有策略回退到硬件 Fn。
+- 需要辅助功能权限。权限不足时注入失败，本次语音被拒绝。映射中和失败时保留用户选择并等待恢复；只有修饰键模式才按既有策略回退到硬件 Fn。
 - Fn 点按与 Fn（软件）互斥；切到 Fn（软件）会关闭 Fn 点按。
 - 默认仍为 `fn`。系统听写继续使用硬件 Fn。
 - 已知边界：会话 tap 不登记语音键 F5。无论「自定义映射」是否开启，`F5→0` 未生效时 F5 都可能漏到前台 App。外部进程把 F5 写回 Fn 时，物理 Fn 和合成 Fn 可能重复。
