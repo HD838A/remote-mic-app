@@ -84,3 +84,11 @@ The Doubao compatibility design is informed by MiRemoteVoice: a side-by-side Bla
 ## RC001 and RC003 product photos
 
 The RC003 product photo bundled as `RC003-remote-photo.png` was supplied by the user on 2026-07-17 for the physical-button mapping interface. The RC001 product photo bundled as `RC001-remote-photo.png` was supplied by the user for the same interface. Both files keep their 1024 x 1536 pixel dimensions; the bundled copies use palette compression only. Copyright and trademark rights in the photos and depicted products remain with their respective owners; the GPL-3.0-only license for the program does not grant additional rights to these images or the Xiaomi marks.
+
+## libsbc
+
+- Project: `google/libsbc`
+- Source: <https://github.com/google/libsbc>
+- License: Apache License 2.0 (`Apache-2.0`)
+
+The mSBC decoder in `MSBCDecoder.swift` is a Swift port of libsbc's fixed-point decode path, reduced to the mono mSBC configuration (16 kHz, 8 subbands, 15 blocks, bitpool 26): frame header and CRC-8 handling, loudness bit allocation, dequantization, and the DCT-8 synthesis filterbank with its windowing coefficients. No libsbc source files are vendored; the port carries this attribution, and behavior is locked by synthetic-vector tests plus real-device capture correlation checks recorded in `Testing/PhicommVoiceRemote.md`.

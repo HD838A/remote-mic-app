@@ -8,6 +8,11 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
     /// Chromecast（Google Chromecast 语音遥控器）。与苹果遥控器同理，case 始终存在以保证
     /// 持久化数据在任何构建里都能解码；只有展示文案受私有包门禁控制。
     case chromecastVoiceRemote = "chromecast_voice_remote"
+    /// 斐讯 T1/N1 原装语音遥控器（Realtek 方案）。case 始终存在以保证持久化可解码；
+    /// 它不走 ATVV 也不走系统 HID（当前 macOS 上无法完成系统配对），语音由公开宿主
+    /// 内的斐讯专用 BLE 桥驱动，普通按键未验证时不得在档案上冒充可用。
+    /// 注意与「艾拍宝 T1」飞鼠是完全不同的硬件，命名不得简写为 T1。
+    case phicommVoiceRemote = "phicomm_voice_remote"
     case unknown
 
     init(from decoder: Decoder) throws {
@@ -37,6 +42,8 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
             return "remote.device.model.apple_siri_remote_a2540"
         case .chromecastVoiceRemote:
             return "remote.device.model.chromecast_voice_remote"
+        case .phicommVoiceRemote:
+            return "remote.device.model.phicomm_voice_remote"
         case .unknown: return "remote.device.model.unknown"
         }
     }
@@ -48,6 +55,7 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
         case .appleSiriRemoteA2854: "apple-siri-remote-a2854"
         case .appleSiriRemoteA2540: "apple-siri-remote-a2540"
         case .chromecastVoiceRemote: "chromecast-voice-remote"
+        case .phicommVoiceRemote: "phicomm-t1-n1-voice-remote"
         case .unknown: nil
         }
     }
@@ -65,6 +73,17 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
     /// 这类型号的档案不得被小米 HID 发现链路当成候选。
     var usesPrivateAdapter: Bool {
         isAppleSiriRemote || isChromecastRemote
+    }
+
+    /// 该型号由斐讯专用 BLE 语音桥驱动（公开宿主内置，不是私有包）。
+    var isPhicommRemote: Bool {
+        self == .phicommVoiceRemote
+    }
+
+    /// 该型号由专用桥驱动、不走小米 ATVV/HID 链路（私有包或斐讯）。
+    /// 小米发现、HID 绑定、按键映射入口一律以此为准排除，不得逐处另记名单。
+    var usesDedicatedAdapter: Bool {
+        usesPrivateAdapter || isPhicommRemote
     }
 
     /// 按 DIS 型号串识别型号。规则集中在 `VoiceRemoteCatalog`——这里不再单独写名单。

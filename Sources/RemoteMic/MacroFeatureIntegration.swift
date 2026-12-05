@@ -1698,7 +1698,9 @@ final class MacroFeatureIntegration: ObservableObject {
         switch model {
         case .rc001:
             return SayAllMacroRemoteMic.RemoteMicRemotePresentation.xiaomiRC001(displayName: "RC001")
-        case .rc003, .unknown, nil:
+        case .rc003, .unknown, .phicommVoiceRemote, nil:
+            // 斐讯一期只有语音、没有按键映射；宿主必须在入口处挡住它的按键/宏页面，
+            // 这里只是与 `.unknown` 一致的兜底展示，永远不应当被斐讯档案真正走到。
             return SayAllMacroRemoteMic.RemoteMicRemotePresentation.xiaomiRC003(displayName: "RC003")
         case .chromecastVoiceRemote:
             #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)

@@ -379,6 +379,7 @@
 "remote.device.model.apple_siri_remote_a2854" = "苹果遥控器 Type-C";
 "remote.device.model.apple_siri_remote_a2540" = "苹果遥控器 Lightning";
 "remote.device.model.chromecast_voice_remote" = "Chromecast 遥控器";
+"remote.device.model.phicomm_voice_remote" = "斐讯 T1/N1 语音遥控器";
 "remote.device.model.unknown" = "未识别的遥控器";
 "remote.device.custom_name" = "自定义名称";
 "remote.device.bind_button" = "绑定普通按键";
