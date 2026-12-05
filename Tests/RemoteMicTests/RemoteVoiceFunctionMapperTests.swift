@@ -31,6 +31,47 @@ struct RemoteVoiceFunctionMapperTests {
             voiceFnTapModeEnabled: true,
             isVoiceKeyNeutralized: true
         ))
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: false
+        ))
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
+        ))
+    }
+
+    @Test func softwareFunctionStartRequiresConfirmedReadback() {
+        let oldMapping = [
+            HIDUsageMapping(
+                source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                destination: 0x0000_00FF_0000_0003
+            )
+        ]
+        let box = MappingServiceBox(registryID: 1, mappings: oldMapping, appliesWrites: false)
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [box.service] }
+
+        // 写入返回成功但回读仍是旧的 F5→Fn：中和未确认，软件 Fn 不得启动。
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralized)
+        #expect(mapper.voiceMappingReadbackMatched == false)
+        #expect(!mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
+
+        box.appliesWrites = true
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+        ))
     }
 
     @Test func commandBluetoothStreamRequiresCompleteCurrentNeutralization() {
@@ -341,18 +382,21 @@ private final class MappingServiceBox {
     let locationID: UInt32?
     var mappings: [HIDUsageMapping]
     var acceptsWrites: Bool
+    var appliesWrites: Bool
     var writeCount = 0
 
     init(
         registryID: UInt64?,
         locationID: UInt32? = nil,
         mappings: [HIDUsageMapping],
-        acceptsWrites: Bool = true
+        acceptsWrites: Bool = true,
+        appliesWrites: Bool = true
     ) {
         self.registryID = registryID
         self.locationID = locationID
         self.mappings = mappings
         self.acceptsWrites = acceptsWrites
+        self.appliesWrites = appliesWrites
     }
 
     lazy var service = RemoteVoiceMappingService(
@@ -362,7 +406,7 @@ private final class MappingServiceBox {
         setMappings: { [unowned self] mappings in
             writeCount += 1
             guard acceptsWrites else { return false }
-            self.mappings = mappings
+            if appliesWrites { self.mappings = mappings }
             return true
         }
     )

@@ -172,6 +172,8 @@ final class RemoteVoiceFunctionMapper {
     private(set) var isPowerKeySuppressed = false
     private(set) var powerSuppressedLocationIDs: Set<UInt32>?
     private(set) var isVoiceKeyNeutralized = false
+    /// 写入被接受且回读确认的语音键中和。软件注入的 Fn 只在确认后开始。
+    private(set) var isVoiceKeyNeutralizationConfirmed = false
     private(set) var matchedServiceCount = 0
 
     var hasMatchingServices: Bool {
@@ -289,8 +291,10 @@ final class RemoteVoiceFunctionMapper {
                 continue
             }
             appliedIndices.append(index)
-            // Readback is diagnostic only. It does not prove native Fn delivery
-            // and must not change the established mapping success/fallback policy.
+            // Readback does not prove native Fn delivery and must not change the
+            // established mapping success/fallback policy. Software Fn reads the
+            // confirmed flag below: a second Fn while the physical Fn is still
+            // delivered can toggle the target twice.
             let source = RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source
             if service.readMappings().filter({ $0.source == source }) ==
                 desired.filter({ $0.source == source }) {
@@ -309,6 +313,8 @@ final class RemoteVoiceFunctionMapper {
         })
         isApplied = neutralizeVoiceKey ? allTargetsApplied : appliedCount > 0
         isVoiceKeyNeutralized = neutralizeVoiceKey && allTargetsApplied
+        isVoiceKeyNeutralizationConfirmed =
+            neutralizeVoiceKey && allTargetsApplied && voiceMappingReadbackMatched == true
         if suppressPowerKey, !fullySuppressedLocations.isEmpty {
             isPowerKeySuppressed = true
             powerSuppressedLocationIDs = fullySuppressedLocations
@@ -423,6 +429,7 @@ final class RemoteVoiceFunctionMapper {
         isPowerKeySuppressed = false
         powerSuppressedLocationIDs = nil
         isVoiceKeyNeutralized = false
+        isVoiceKeyNeutralizationConfirmed = false
     }
 
     static func systemServices() -> [RemoteVoiceMappingService] {

@@ -2443,16 +2443,25 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     static func canStartBluetoothVoice(
         mode: VoiceKeyMode,
         voiceFnTapModeEnabled: Bool = false,
-        isVoiceKeyNeutralized: Bool
+        isVoiceKeyNeutralized: Bool,
+        isNeutralizationConfirmed: Bool = true
     ) -> Bool {
-        (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
+        if mode == .functionSoftware {
+            // 回读仍是旧的 F5→Fn 时，物理 Fn 可能仍在投递；再注入一组会让目标
+            // 工具收到两次 Fn。明确不匹配时拒绝本次启动。
+            return isVoiceKeyNeutralized && isNeutralizationConfirmed
+        }
+        return (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
     }
 
     static func canFallbackVoiceKeyMode(
+        mode: VoiceKeyMode,
         isStreaming: Bool,
         allowVoiceKeyModeFallback: Bool
     ) -> Bool {
-        !isStreaming && allowVoiceKeyModeFallback
+        // 软件 Fn 是为绕开硬件 Fn 故障而选的；映射失败时保留选择并等待恢复，
+        // 不能改回用户想避开的硬件 Fn。
+        mode != .functionSoftware && !isStreaming && allowVoiceKeyModeFallback
     }
 
     static func voiceKeyCompatibilityWarning(
@@ -4287,6 +4296,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             voiceKeyModeRequested: requestedVoiceKeyMode
         )
         let canFallbackVoiceKeyMode = Self.canFallbackVoiceKeyMode(
+            mode: requestedVoiceKeyMode,
             isStreaming: isStreaming,
             allowVoiceKeyModeFallback: allowVoiceKeyModeFallback
         )
@@ -4337,8 +4347,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         )
                     } else {
                         voiceShortcutStatus = LocalizedMessage("voice_button.status.waiting")
+                        let reason = requestedVoiceKeyMode == .functionSoftware
+                            ? "voice_mapping_failed_waiting_recovery"
+                            : "voice_start_mapping_failed"
                         AppLogger.shared.write(
-                            "VOICE KEY mode_preserved reason=voice_start_mapping_failed " +
+                            "VOICE KEY mode_preserved reason=\(reason) " +
                                 "mode=\(requestedVoiceKeyMode.rawValue)"
                         )
                     }
@@ -4363,6 +4376,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 AppLogger.shared.write(
                     "VOICE KEY mode_pending_permission mode=\(requestedVoiceKeyMode.rawValue)"
+                )
+            } else if requestedVoiceKeyMode == .functionSoftware,
+                      !voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed {
+                voiceShortcutStatus = LocalizedMessage("voice_button.status.waiting")
+                AppLogger.shared.write(
+                    "VOICE KEY mode_pending_mapping reason=readback_mismatch mode=fn_software"
                 )
             }
         } else {
@@ -5441,8 +5460,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard let self else { return }
                 self.settings.voiceKeyMode = mode
                 self.applyHIDSettings(restartSiriRemote: false)
+                let appliedMode = self.settings.voiceKeyMode
                 AppLogger.shared.write(
-                    "VOICE KEY mode_change completed from=\(previousMode) to=\(mode.rawValue) result=applied"
+                    "VOICE KEY mode_change completed from=\(previousMode) " +
+                        "to=\(appliedMode.rawValue) requested=\(mode.rawValue) " +
+                        "result=\(appliedMode == mode ? "applied" : "reverted")"
                 )
             }
             return
@@ -8171,23 +8193,32 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
+        let neutralizationConfirmed = voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
         guard Self.canStartBluetoothVoice(
             mode: settings.voiceKeyMode,
             voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
-            isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized
+            isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
+            isNeutralizationConfirmed: neutralizationConfirmed
         ) else {
+            let reason = settings.voiceKeyMode == .functionSoftware &&
+                voiceFunctionMapper.isVoiceKeyNeutralized &&
+                !neutralizationConfirmed
+                ? "voice_key_neutralization_unconfirmed"
+                : "voice_key_not_neutralized"
+            let readback = voiceFunctionMapper.voiceMappingReadbackMatched
+                .map { $0 ? "matched" : "mismatched" } ?? "unknown"
             if bridge.audioDiagnostics === diagnostic { _ = bridge.requestMicrophoneClose() }
-            diagnostic.rejectStart(reason: "voice_key_not_neutralized")
+            diagnostic.rejectStart(reason: reason)
             AppLogger.shared.write(
-                "ATVV STREAM rejected reason=voice_key_not_neutralized " +
-                    "mode=\(settings.voiceKeyMode.rawValue)"
+                "ATVV STREAM rejected reason=\(reason) " +
+                    "mode=\(settings.voiceKeyMode.rawValue) readback=\(readback)"
             )
             recordPublicDiagnosticEvent(
                 component: "voice",
                 action: "session",
                 phase: "rejected",
                 result: "failed",
-                reason: "voice_key_not_neutralized",
+                reason: reason,
                 source: "bluetooth",
                 remoteModelFamily: "xiaomi"
             )

@@ -551,16 +551,25 @@ struct VoiceKeyModeTests {
 
     @Test func voiceMappingFallbackIsDisabledDuringAStreamStartAttempt() {
         #expect(BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: false,
             allowVoiceKeyModeFallback: true
         ))
         #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: true,
             allowVoiceKeyModeFallback: true
         ))
         #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: false,
             allowVoiceKeyModeFallback: false
+        ))
+        // 软件 Fn 不能因一次映射失败被改回硬件 Fn。
+        #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .functionSoftware,
+            isStreaming: false,
+            allowVoiceKeyModeFallback: true
         ))
     }
 

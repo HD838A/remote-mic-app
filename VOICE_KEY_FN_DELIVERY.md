@@ -21,7 +21,7 @@
 | Fn 的投递是否依赖 `F5→Fn` | 是 | 否 |
 | 是否依赖映射写入 | 是 | 是。`F5→0` 没有写入全部匹配服务时，语音开始被拒绝，原因是 `voice_key_not_neutralized` |
 | 需要辅助功能权限 | 否 | 是 |
-| 映射失效时的表现 | F5 泄漏到前台 App，语音不启动 | Fn 照常由 SayAll 发出；漏出的 F5 需要会话 tap 拦截 |
+| 映射失效时的表现 | F5 泄漏到前台 App，语音不启动 | Fn 照常由 SayAll 发出；漏出的 F5 目前没有拦截，可能在前台 App 触发 F5 动作 |
 | 系统听写能否响应 | 能 | macOS 27 上不能 |
 | 豆包能否响应 | 能 | macOS 27 arm64 上有间接实测；Intel 机器没有实测 |
 
@@ -51,7 +51,7 @@
 | 注入前的准备 | `updateVoiceKeyState` 的修饰键分支 | 准备输入源，并缓冲输入源就绪前的音频 |
 | Fn 点按会话 | `VoiceFnTapSessionController.swift` | 注入一次 Fn 点按，并缓冲 Fn 点按之前的音频 |
 | 目标就绪等待 | `VoiceInputDestinationCoordinator.swift` | 等目标输入框获得焦点后再开始 Fn 点按，最长等待 5 秒 |
-| 原生事件拦截 | `KeyboardEventSuppressor.swift` 的 `arm`、`prearm` | 吞掉预期内的原生按键事件 |
+| 原生事件拦截 | `KeyboardEventSuppressor.swift` 的 `arm`、`prearm` | 吞掉预期内的原生按键事件；当前只登记普通按键，不包含语音键 F5 |
 | 原始按键边沿 | `HIDRemoteMonitor.swift` 的 `HID VOICE_USAGE` 日志 | 报告语音键的按下和松开 |
 
 ## 已经使用软件注入 Fn 的来源
@@ -81,7 +81,7 @@
 | 辅助功能权限 | 必须 | Fn 模式现在不要求该权限，见 `VoiceKeyMode.requiresAccessibility`。软件路径必须先取得 |
 | 豆包接受合成 Fn | 部分实测 | 见「验证状态」 |
 | 系统听写 | 不接受 | macOS 27 忽略合成 Fn，见 PR #936。使用系统听写的用户必须保留硬件路径 |
-| 会话 tap | 条件运行 | 只在「自定义映射」开启时启动，见 `HIDRemoteMonitor` 的 `customMappingEnabled` 分支 |
+| 会话 tap | 条件运行 | 只在「自定义映射」开启时启动，见 `HIDRemoteMonitor` 的 `customMappingEnabled` 分支。即使开启，也不登记语音键 F5，不能拦截漏出的 F5 |
 | 原生事件早到 | 已有处理 | Intel 上，原生按键事件比主线程处理 HID 报告早 200 到 250 毫秒。`prearm` 在报告线程提前登记 |
 | 外部改写映射 | 风险 | 软件路径运行时，外部进程如果把 F5 改回 Fn，物理 Fn 和合成 Fn 会同时出现。这是按机制得出的结论，没有实测。PR #1285 因此没有加入软件 Fn 兜底 |
 | 回读不等于投递 | 已知 | `UserKeyMapping` 回读一致，不代表系统按这张表投递。见 PR #982 和 issue #1294 |
@@ -95,7 +95,8 @@ PR #1296 新增 `VoiceKeyMode.functionSoftware`（原始值 `fn_software`，界�
 - 需要辅助功能权限。权限不足时注入失败，本次语音被拒绝。只有映射中和失败且已枚举到目标设备时，才按既有策略回退到硬件 Fn。
 - Fn 点按与 Fn（软件）互斥；切到 Fn（软件）会关闭 Fn 点按。
 - 默认仍为 `fn`。系统听写继续使用硬件 Fn。
-- 已知边界：F5 漏出时的会话 tap 兜底仍只覆盖开启「自定义映射」的场景。外部进程把 F5 写回 Fn 时，物理 Fn 和合成 Fn 可能重复。
+- 已知边界：会话 tap 不登记语音键 F5。无论「自定义映射」是否开启，`F5→0` 未生效时 F5 都可能漏到前台 App。外部进程把 F5 写回 Fn 时，物理 Fn 和合成 Fn 可能重复。
+- 已知边界：旧版本导入包含 `fn_software` 的配置备份会在 `voiceKeyMode` 解码失败并拒绝整份导入。需要降级的用户应保留升级前的备份。
 
 ## 验证状态
 
