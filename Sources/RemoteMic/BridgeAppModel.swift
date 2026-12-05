@@ -487,6 +487,7 @@ struct VoiceKeyMappingSnapshot: Equatable {
     let neutralized: Bool
     let confirmed: Bool
     let readback: Bool?
+    let confirmedServiceRegistryIDs: Set<UInt64>?
 }
 
 /// PCM from later physical presses belongs to its own ATVV operation while
@@ -2466,10 +2467,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         return (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
     }
 
-    /// 软件 Fn 要求本次按压前已确认，且本次启动后的服务复核也通过。
-    /// 两个方向都不能单独放行：旧确认失效（服务更换）和本次复核失败都要拒绝。
-    static func softwareFnStartIsConfirmed(pressConfirmed: Bool, currentConfirmed: Bool) -> Bool {
-        pressConfirmed && currentConfirmed
+    /// 软件 Fn 要求本次按压前已确认、本次启动后的服务复核也通过，且确认来自
+    /// 同一组 HID 服务。服务更换后的重写成功只对下一次按压生效。
+    static func softwareFnStartIsConfirmed(
+        pressConfirmed: Bool,
+        currentConfirmed: Bool,
+        pressServiceRegistryIDs: Set<UInt64>?,
+        currentServiceRegistryIDs: Set<UInt64>
+    ) -> Bool {
+        guard pressConfirmed, currentConfirmed, let pressServiceRegistryIDs else { return false }
+        return pressServiceRegistryIDs == currentServiceRegistryIDs
     }
 
     static func canFallbackVoiceKeyMode(
@@ -8240,7 +8247,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let startConfirmed = softwareFnStart
             ? Self.softwareFnStartIsConfirmed(
                 pressConfirmed: mappingAtPress.confirmed,
-                currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
+                currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed,
+                pressServiceRegistryIDs: mappingAtPress.confirmedServiceRegistryIDs,
+                currentServiceRegistryIDs: voiceFunctionMapper.currentServiceRegistryIDs
             )
             : voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed
         guard Self.canStartBluetoothVoice(
@@ -11408,7 +11417,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         VoiceKeyMappingSnapshot(
             neutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
             confirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed,
-            readback: voiceFunctionMapper.voiceMappingReadbackMatched
+            readback: voiceFunctionMapper.voiceMappingReadbackMatched,
+            confirmedServiceRegistryIDs: voiceFunctionMapper.confirmedServiceRegistryIDs
         )
     }
 

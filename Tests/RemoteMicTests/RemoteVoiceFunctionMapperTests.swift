@@ -142,15 +142,63 @@ struct RemoteVoiceFunctionMapperTests {
         // 旧确认不能单独放行；当前复核也失败。
         #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
             pressConfirmed: true,
-            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: [1],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
         ))
         #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
             pressConfirmed: false,
-            currentConfirmed: true
+            currentConfirmed: true,
+            pressServiceRegistryIDs: [2],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
         ))
         #expect(BridgeAppModel.softwareFnStartIsConfirmed(
             pressConfirmed: true,
-            currentConfirmed: true
+            currentConfirmed: true,
+            pressServiceRegistryIDs: [2],
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+    }
+
+    @Test func serviceReplacementRejectsTheFirstPressEvenAfterASuccessfulRewrite() {
+        let first = MappingServiceBox(registryID: 1, mappings: [])
+        var services = [first.service]
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { services }
+
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        let pressConfirmed = mapper.isVoiceKeyNeutralizationConfirmed
+        let pressRegistryIDs = mapper.confirmedServiceRegistryIDs
+
+        // 新服务仍是 F5→Fn，但本次重写成功。
+        let second = MappingServiceBox(
+            registryID: 2,
+            mappings: [
+                HIDUsageMapping(
+                    source: RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source,
+                    destination: 0x0000_00FF_0000_0003
+                )
+            ],
+            appliesWrites: true
+        )
+        services = [second.service]
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        #expect(mapper.isVoiceKeyNeutralizationConfirmed)
+        #expect(mapper.confirmedServiceRegistryIDs == Set([2]))
+
+        // 旧确认来自服务 1；即使服务 2 已重写成功，本次按压仍拒绝。
+        #expect(!BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: pressConfirmed,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: pressRegistryIDs,
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
+        ))
+        // 下一次按压使用服务 2 的确认。
+        #expect(BridgeAppModel.softwareFnStartIsConfirmed(
+            pressConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            currentConfirmed: mapper.isVoiceKeyNeutralizationConfirmed,
+            pressServiceRegistryIDs: mapper.confirmedServiceRegistryIDs,
+            currentServiceRegistryIDs: mapper.currentServiceRegistryIDs
         ))
     }
 

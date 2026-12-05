@@ -565,6 +565,12 @@ struct VoiceKeyModeTests {
         #expect(startSource.contains(
             "currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed"
         ))
+        #expect(startSource.contains(
+            "pressServiceRegistryIDs: mappingAtPress.confirmedServiceRegistryIDs"
+        ))
+        #expect(startSource.contains(
+            "currentServiceRegistryIDs: voiceFunctionMapper.currentServiceRegistryIDs"
+        ))
     }
 
     @Test func voiceMappingFallbackIsDisabledDuringAStreamStartAttempt() {

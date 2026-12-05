@@ -174,7 +174,10 @@ final class RemoteVoiceFunctionMapper {
     private(set) var isVoiceKeyNeutralized = false
     /// 写入被接受且回读确认的语音键中和。软件注入的 Fn 只在确认后开始。
     private(set) var isVoiceKeyNeutralizationConfirmed = false
-    private var confirmedServiceRegistryIDs: Set<UInt64>?
+    /// 确认中和时覆盖的 HID 服务。服务集合变化后旧确认失效。
+    private(set) var confirmedServiceRegistryIDs: Set<UInt64>?
+    /// 最近一次 apply 枚举到的 HID 服务。
+    private(set) var currentServiceRegistryIDs: Set<UInt64> = []
     private(set) var matchedServiceCount = 0
 
     var hasMatchingServices: Bool {
@@ -228,7 +231,8 @@ final class RemoteVoiceFunctionMapper {
             return false
         }
 
-        let currentRegistryIDs = Set(services.compactMap(\.registryID))
+        currentServiceRegistryIDs = Set(services.compactMap(\.registryID))
+        let currentRegistryIDs = currentServiceRegistryIDs
         if isVoiceKeyNeutralizationConfirmed,
            confirmedServiceRegistryIDs != currentRegistryIDs
                || services.count != currentRegistryIDs.count {

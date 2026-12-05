@@ -108,7 +108,7 @@ RC003 的语音键以键盘 F5（usage page `0x07`、usage `0x3E`）出现。`Re
 
 该兼容模式只转换目标应用看到的触发语义，RC003 仍然必须按住语音键才会采集音频，不提供持续录音或独立语音输入。设置导入导出包含可选的 `voiceKeyMode` 和 `voiceFnTapModeEnabled`；旧配置缺少新字段时保持默认关闭。应用退出、断连或模式切换时会释放尚未释放的 Command 按键，并恢复启动前对应 source usage 的映射，同时保留运行期间其他来源的映射变化。
 
-语音键模式由统一的语音会话状态机驱动：`fn`（默认）、`fn_software`、`left_command`、`right_command`、`left_option`、`right_option`。`fn_software` 也发送 Fn，但由 SayAll 注入：它把 F5 中和为 usage `0`，在语音会话开始时发送带 `maskSecondaryFn` 的合成 Fn keyDown，结束时发送配对的 keyUp。它不依赖系统对 `F5→Fn` 的投递，但需要辅助功能权限。切换时中和未确认的，第一次按压会被拒绝；启动时的重写只对下一次按压生效。服务重枚举会让旧确认失效；队列回放按入队时的按压状态判断。系统听写只接受硬件 Fn，使用听写时保持默认 `fn`。修饰键模式在 RC003、iPhone、Apple Watch 和网页版语音开始时发送所选修饰键的 keyDown，在结束时发送配对的 keyUp。普通键盘修饰键不会触发输入源切换；只有真实语音会话才会显式开始和结束输入源会话。
+语音键模式由统一的语音会话状态机驱动：`fn`（默认）、`fn_software`、`left_command`、`right_command`、`left_option`、`right_option`。`fn_software` 也发送 Fn，但由 SayAll 注入：它把 F5 中和为 usage `0`，在语音会话开始时发送带 `maskSecondaryFn` 的合成 Fn keyDown，结束时发送配对的 keyUp。它不依赖系统对 `F5→Fn` 的投递，但需要辅助功能权限。切换时中和未确认的，第一次按压会被拒绝；启动时的重写只对下一次按压生效。服务重枚举会让旧确认失效；即使本次重写成功，本次按压仍被拒绝，下一次按压才使用新服务。队列回放按入队时的按压状态判断。系统听写只接受硬件 Fn，使用听写时保持默认 `fn`。修饰键模式在 RC003、iPhone、Apple Watch 和网页版语音开始时发送所选修饰键的 keyDown，在结束时发送配对的 keyUp。普通键盘修饰键不会触发输入源切换；只有真实语音会话才会显式开始和结束输入源会话。
 
 普通按键的 `focusInput` 自定义动作调用 `KeyboardInjector.focusFrontmostComposer`，聚焦当前前台 App 的可编辑输入区域；该动作不重复执行，并且需要辅助功能权限。语音键路径不调用输入框聚焦逻辑，避免双击等待或长按判定影响首个语音响应。
 

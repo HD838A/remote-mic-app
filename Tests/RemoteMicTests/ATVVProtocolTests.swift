@@ -146,10 +146,12 @@ struct ATVVProtocolTests {
         let second = ATVVAudioDiagnostics(operationID: 2)
         let foreign = ATVVAudioDiagnostics(operationID: 3)
         let firstMapping = VoiceKeyMappingSnapshot(
-            neutralized: false, confirmed: false, readback: false
+            neutralized: false, confirmed: false, readback: false,
+            confirmedServiceRegistryIDs: nil
         )
         let secondMapping = VoiceKeyMappingSnapshot(
-            neutralized: true, confirmed: true, readback: true
+            neutralized: true, confirmed: true, readback: true,
+            confirmedServiceRegistryIDs: [2]
         )
         var queue = BluetoothVoiceStartupQueue(maximumSamples: 4)
         let firstBegan = queue.begin(first, mappingAtPress: firstMapping)
