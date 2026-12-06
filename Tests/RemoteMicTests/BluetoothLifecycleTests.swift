@@ -209,6 +209,51 @@ struct BluetoothLifecycleTests {
         ))
     }
 
+    @Test func suspendedRecoveryIsRescheduledAfterResume() {
+        #expect(BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: true,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: false,
+            recoveryActive: false
+        ))
+        #expect(BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: false,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: false,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: true,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: false
+        ))
+    }
+
     @Test func userWakeRecoveryIsWiredBeforeTheFirstVoicePress() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -225,13 +270,19 @@ struct BluetoothLifecycleTests {
 
         #expect(modelSource.contains("BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake("))
         #expect(modelSource.contains("recoverSelectedBluetoothVoiceLinkAfterUserWake()"))
-        #expect(modelSource.contains("if !changed, !systemAudioSuspensionState.isSuspended, shouldRecoverUserWake"))
+        #expect(modelSource.contains("if shouldRecoverUserWake {"))
+        #expect(modelSource.contains("else if !changed {"))
+        #expect(modelSource.contains("pendingUserWakeVoiceLinkRecoveryEvent"))
+        #expect(modelSource.contains("deferred_consumed=true"))
         #expect(modelSource.contains("recoveryTrigger: .screenWake"))
         #expect(modelSource.contains("bridge.start(trigger: recoveryTrigger)"))
         #expect(bridgeSource.contains("trigger == .screenWake"))
         #expect(bridgeSource.contains("userPresent: trigger == .screenWake"))
         #expect(bridgeSource.contains("BLE RECOVERY phase=requested trigger=screen_wake"))
         #expect(bridgeSource.contains("BLE RECOVERY_RETRY trigger="))
+        #expect(bridgeSource.contains("attempt=\\(recovery.attemptCount + 1)"))
+        #expect(bridgeSource.contains("recoveryInterruptedBySuspension"))
+        #expect(bridgeSource.contains("BLE RECOVERY phase=resumed result=scheduled"))
         #expect(bridgeSource.contains("reason=recovery_active"))
     }
 

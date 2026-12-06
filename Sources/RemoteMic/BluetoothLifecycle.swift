@@ -610,6 +610,25 @@ enum BluetoothWakeRecoveryPolicy {
     }
 }
 
+/// A recovery episode that was waiting for a queued reconnect when the system
+/// suspended must be rescheduled after resume. The suspension cancels the
+/// work item but leaves the budget active; without this handoff the wake path
+/// joins an episode with no handshake in flight and waits for its deadline.
+enum BluetoothSuspendedRecoveryPolicy {
+    static func shouldMarkInterrupted(isReady: Bool, recoveryActive: Bool) -> Bool {
+        !isReady && recoveryActive
+    }
+
+    static func shouldReschedule(
+        interrupted: Bool,
+        shouldRun: Bool,
+        isReady: Bool,
+        recoveryActive: Bool
+    ) -> Bool {
+        interrupted && shouldRun && !isReady && recoveryActive
+    }
+}
+
 /// A wake earns at most one assisted reconnect episode. A system wake is only
 /// eligible when the bridge was Ready before the machine slept; a user-present
 /// screen wake is also eligible when the bridge was already offline, because

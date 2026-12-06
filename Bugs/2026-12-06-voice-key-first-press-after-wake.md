@@ -145,13 +145,15 @@ bridge.reconnectNow(trigger: .voiceKey)
 
 - `RemoteConnectionRecoveryTrigger` 新增 `.screenWake`，不消耗自动失败预算。
 - `BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake`：仅在 App 已启动、显示已点亮、选中小米蓝牙档案未连接、没有活跃语音或测试音时触发。
-- `BridgeAppModel.handleSystemAudioLifecycle` 在 `systemDidWake` / `screenDidWake` 后优先尝试用户在场恢复；选中档案没有桥时按 `.screenWake` 创建并启动，已有桥时按 `.screenWake` 启动。未观察到配对睡眠事件（`changed=false`）但系统未挂起时也执行，避免漏掉启动阶段的唤醒通知。系统唤醒原有的全桥恢复保留，已进入用户在场恢复的选中桥不会重复检查。
+- `BridgeAppModel.handleSystemAudioLifecycle` 在 `systemDidWake` / `screenDidWake` 后优先尝试用户在场恢复；选中档案没有桥时按 `.screenWake` 创建并启动，已有桥时按 `.screenWake` 启动。未观察到配对睡眠事件（`changed=false`）但系统未挂起时也执行，避免漏掉启动阶段的唤醒通知。亮屏时若会话仍挂起，记住这次唤醒，在最后一个挂起原因解除时消费一次，避免“屏幕先亮、会话后恢复”漏掉唤醒。系统唤醒原有的全桥恢复保留，已进入用户在场恢复的选中桥不会重复检查。
 - `XiaomiBluetoothBridge`：
   - `.screenWake` 清除暗唤醒失败锁存，允许睡前未 Ready 的桥恢复；
   - 10 秒冷却折叠成对的 `systemDidWake` / `screenDidWake` 通知；
   - 已 Ready 的链路直接跳过，不重建；
   - `.screenWake` 仍只允许一轮辅助按恢复，重试次数由恢复预算约束；
-  - 通用挂起恢复 `resumeConnectionCycleIfNeeded` 遇到已启动的辅助恢复时不再取消并重启该轮次，避免提前消耗第二次握手。
+  - 通用挂起恢复 `resumeConnectionCycleIfNeeded` 遇到已启动的辅助恢复时不再取消并重启该轮次，避免提前消耗第二次握手；
+  - 系统挂起取消已排队的重连任务时记录 `recoveryInterruptedBySuspension`，恢复后重新调度，避免“恢复仍是 active、但没有握手在执行”；
+  - `BLE RECOVERY_RETRY` 记录的是下一次尝试编号，首次失败输出 `attempt=2`。
 - `RemoteConnectionRecovery`：辅助恢复允许 2 次握手，第二次延迟 2 秒；第二次仍失败则 `paused`。
 - 新增日志：`SYSTEM AUDIO user_wake_voice_link recovery requested|skipped`、`BLE RECOVERY phase=requested ... recovery_trigger=screen_wake`、`BLE RECOVERY_RETRY trigger=... attempt=2`。
 - 不修改：HID 映射写入顺序与回读、ATVV 音频格式、语音键手势、首字/尾字排空策略、第三方 App 集成边界。
@@ -160,15 +162,17 @@ bridge.reconnectNow(trigger: .voiceKey)
 
 自动化（`SAYALL_PRIVATE_PLATFORM_MODE=public`）：
 
-- `swift test --disable-keychain --disable-sandbox --filter 'RemoteConnectionRecoveryTests|BluetoothLifecycleTests'`：73 项 / 2 套件通过。
-- 新增策略用例：用户在场唤醒资格（屏幕唤醒、屏幕已点亮的系统唤醒、暗唤醒排除、已连接/活跃语音/无目标排除）；屏幕唤醒绕过暂停预算；辅助恢复两次握手与 2 秒重试；第二次失败进入 `paused`。
-- 新增接线用例：`BridgeAppModel` 调用用户在场恢复、`XiaomiBluetoothBridge` 接受 `.screenWake`、重试日志存在。
-- 全量公开测试：1811 项 / 132 套件通过。
+- `swift test --disable-keychain --disable-sandbox --filter 'RemoteConnectionRecoveryTests|BluetoothLifecycleTests'`：74 项 / 2 套件通过。
+- 新增策略用例：用户在场唤醒资格（屏幕唤醒、屏幕已点亮的系统唤醒、暗唤醒排除、已连接/活跃语音/无目标排除）；屏幕唤醒绕过暂停预算；辅助恢复两次握手与 2 秒重试；第二次失败进入 `paused`；睡眠取消排队重试后恢复必须重新调度。
+- 新增接线用例：`BridgeAppModel` 调用用户在场恢复、亮屏与会话恢复分先后时保留并消费这次唤醒、`XiaomiBluetoothBridge` 接受 `.screenWake`、挂起中断后重调度的日志、重试日志记录下一次尝试编号。
+- 全量公开测试：1812 项 / 132 套件通过。
 
 待真机：
 
 - Intel 与 Apple Silicon 各一台，RC001 / RC003；休眠 10 分钟唤醒后不点「立即重新连接」，第一次长按语音键即产生文字。
 - 第一次握手失败时出现 `BLE RECOVERY_RETRY trigger=screen_wake attempt=2`，第二次成功。
+- 在重试等待期间睡眠，唤醒后出现 `BLE RECOVERY phase=resumed result=scheduled reason=suspension_interrupted` 并继续握手。
+- 制造“会话离开 → 熄屏 → 亮屏 → 会话恢复”，亮屏出现 `recovery deferred`，会话恢复出现 `deferred_consumed=true`，第一次语音直接可用。
 - 两次都失败时显示「自动连接已暂停」和 `attempts=2`，不静默。
 - 不改变普通按键、映射写入顺序、极速按下/释放、连续语音和异常中断恢复。
 

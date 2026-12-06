@@ -238,6 +238,10 @@ final class XiaomiBluetoothBridge: NSObject {
     /// cooldown collapses duplicate screen/system notification pairs without
     /// blocking the next real wake.
     private var lastScreenWakeRecoveryAt: TimeInterval?
+    /// The system suspension cancels the queued reconnect work item; the
+    /// recovery episode itself stays active. Resume must schedule a fresh
+    /// connection cycle, otherwise wake only joins an episode with no work.
+    private var recoveryInterruptedBySuspension = false
     private var capabilities = XiaomiBluetoothBridge.defaultCapabilities
     private var decoder = IMAADPCMDecoder()
     private var accumulator = FrameAccumulator()
@@ -382,6 +386,7 @@ final class XiaomiBluetoothBridge: NSObject {
         wakeRecoveryConsumed = false
         wakeRecoveryFailed = false
         lastScreenWakeRecoveryAt = nil
+        recoveryInterruptedBySuspension = false
         recoveryDeadlineWorkItem?.cancel()
         discoveryWindowWorkItem?.cancel()
         discoveryWindowStartedAt = nil
@@ -517,6 +522,7 @@ final class XiaomiBluetoothBridge: NSObject {
 
     func cancelRecovery() {
         guard recovery.isActive else { return }
+        recoveryInterruptedBySuspension = false
         recovery.finish(at: ProcessInfo.processInfo.systemUptime, cancelled: true)
         endRecovery()
     }
@@ -684,6 +690,12 @@ final class XiaomiBluetoothBridge: NSObject {
             wasReadyBeforeSuspension = wasReady
             wakeRecoveryConsumed = false
             lastScreenWakeRecoveryAt = nil
+            if BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+                isReady: wasReady,
+                recoveryActive: recovery.isActive
+            ) {
+                recoveryInterruptedBySuspension = true
+            }
             if targetIdentifier == nil { endDiscovery(cancelled: true) }
             stopBatteryPolling(reason: "system_suspended")
             central?.stopScan()
@@ -711,6 +723,26 @@ final class XiaomiBluetoothBridge: NSObject {
         }
 
         guard systemSuspension.resume() else { return }
+        let wasRecoveryInterrupted = recoveryInterruptedBySuspension
+        recoveryInterruptedBySuspension = false
+        if BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: wasRecoveryInterrupted,
+            shouldRun: shouldRun,
+            isReady: lifecycle.isReady,
+            recoveryActive: recovery.isActive
+        ) {
+            AppLogger.shared.write(
+                "BLE RECOVERY phase=resumed result=scheduled " +
+                    "reason=suspension_interrupted trigger=\(recovery.activeTrigger?.rawValue ?? "none")"
+            )
+            finishAttempt(reconnectAfter: 0)
+        } else if wasRecoveryInterrupted {
+            AppLogger.shared.write(
+                "BLE RECOVERY phase=resumed result=skipped " +
+                    "reason=suspension_interrupted ready=\(lifecycle.isReady) " +
+                    "active=\(recovery.isActive) running=\(shouldRun)"
+            )
+        }
         if let generation = currentGeneration(), lifecycle.isReady {
             updateBatteryPollingSchedule(generation: generation)
         }
@@ -1215,9 +1247,12 @@ final class XiaomiBluetoothBridge: NSObject {
                 "cached_identifier_bypassed=\(cachedIdentifierBypassed)"
         )
         if let trigger = recovery.activeTrigger, trigger.isAssisted {
+            // This line announces the attempt that will run after the delay,
+            // not the attempt that just failed.
             AppLogger.shared.write(
                 "BLE RECOVERY_RETRY trigger=\(trigger.rawValue) " +
-                    "attempt=\(recovery.attemptCount) delay_ms=\(Int((delay * 1_000).rounded()))"
+                    "attempt=\(recovery.attemptCount + 1) " +
+                    "delay_ms=\(Int((delay * 1_000).rounded()))"
             )
         }
         return delay
@@ -1438,6 +1473,7 @@ final class XiaomiBluetoothBridge: NSObject {
             wakeRecoveryConsumed = false
             wakeRecoveryFailed = false
             lastScreenWakeRecoveryAt = nil
+            recoveryInterruptedBySuspension = false
             recoveryDeadlineWorkItem?.cancel()
             recoveryDeadlineWorkItem = nil
             lifecycle = .ready(generation)
