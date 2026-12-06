@@ -106,8 +106,30 @@ Fn 位是功能键行自带的标志，不表示 Fn 被按住。
 
 本次只记录反馈，不改代码。
 
+## 真机复验：Apple Silicon 上的同一模式（2026-12-06）
+
+用户报告两台 RC001 同时连接。一台睡眠，卡片停在“状态确认中”。另一台当时语音不可用。再次试按后，两台语音都可用。
+
+发布版 2.0.18 (509) 的加密日志解密后的证据：
+
+| 时间（UTC） | 事件 |
+| --- | --- |
+| 12:11:18 | 使用中的 RC001 按语音键：`VOICE KEY reconnect_requested reason=voice_link_down`。随后重连以 `bridge_failed` 结束，恢复窗口暂停 |
+| 12:19:28 | 再按语音键：`voice_link_down`，只建立链路。`ATVV STREAM accepted model=rc001`，`duration_ms=49`，`samples=0`，`route=none` |
+| 12:20:02 | `ATVV STREAM accepted model=rc001`，2175 ms，32160 样本，`route=virtual_audio`，`completion=normal` |
+| 12:20:07 | `ATVV STREAM accepted model=rc001`，2204 ms，31920 样本，`route=virtual_audio`，`completion=normal` |
+
+结论：
+
+- 唤醒后第一次按键用于重连、不产生语音，这个模式在 Apple Silicon 上也出现，与 Intel 反馈一致。
+- 链路建立后语音完整送达虚拟设备。两台 RC001 都可以正常使用。
+- “状态确认中”的是睡眠中的另一台 RC001。未使用的睡眠遥控器不会完成确认，属于预期。
+- 日志中重复出现 `SETTINGS REMOTE_PROFILE_PAIR ... model=rc001 reason=identity_mismatch group_count=2`。两台 RC001 同时连接时，它表示两个档案分组不合并。是否影响使用需要单独确认。
+
+本次仍然只记录，不改代码。
+
 ## 未覆盖边界
 
-- Intel 真机只取得一次唤醒反馈。第一次按键不出语音的原因还没有日志，不能表述为已修复。
+- Intel 真机只取得一次唤醒反馈。同一模式已在 Apple Silicon 上用日志确认。Intel 机没有对应日志，不能表述为 Intel 特有问题已修复。
 - 整张表被系统丢弃时，普通键中和不生效，继续由会话 tap 拦截。
 - 在这类系统上，退出 App 后语音映射可能继续有效，直到遥控器重新连接。这是原有行为。
