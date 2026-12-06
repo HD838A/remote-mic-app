@@ -89,6 +89,7 @@
 | HID-06 | 打开 App、聚焦输入框、恢复光标、Electron/原生 AX 树、SayAll 自身前台跳过、目标 App 退出和敏感字段阻断正确。 | `Testing/CustomApplicationFocus.md` 用例 0–4A | `ComposerFocusRequestTests`、`CustomApplicationProfileLifecycleTests`、`RemoteButtonsTests`；真实 AX 和第三方 App 必须人工 |
 | HID-07 | 遥控器方向键按住、松开、断连和丢失 release 后，实体键盘方向键抑制与自愈正确；音量键按住、返回键和自定义快捷键不退化。 | `Testing/PhysicalArrowKeySuppression.md` 用例一–五 | `KeyboardEventSuppressorTests`、`RemoteNativeKeyMapperTests`、`RemoteButtonsTests`；真实遥控器、实体键盘和断连必须人工 |
 | HID-08 | 遥控器方向键鼠标移动的冷态首按、精细/加速、距离持久化、双方向、屏幕边界、多显示器/Retina、断连、睡眠唤醒、权限撤销和语音/切换器/常用语互斥正确；移动后按 OK 单击只在 5 秒窗口内消费一次，原 OK 绑定仍可见。 | `Testing/MousePointerActions.md` 用例 M1–M26 | `MousePointerMotionControllerTests`、`MouseCursorIndicatorTests`、`RemoteButtonsTests`；RC001/RC003 真机、真实辅助功能权限、显示器布局和单击落点必须人工 |
+| PHONE-01 | iPhone 触控板：能力声明、相对移动、单击、长按拖动、断线/退出/睡眠释放、权限失败引导、语音并发不丢帧、多显示器边界正确。 | `Testing/PhoneTrackpad.md` 用例一–七 | `PhonePointerEventTests`、`PhonePointerInjectorTests`；真实 iPhone/Mac、Wi-Fi/P2P、音频并发、多屏和长按必须人工 |
 
 ## D. 设置、菜单栏与界面
 
