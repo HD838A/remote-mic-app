@@ -129,14 +129,12 @@ struct SettingsCorruptionRecoveryTests {
 
         #expect(settings.corruptedSettingKeys == ["remoteDeviceProfiles"])
         #expect(defaults.data(forKey: "remoteDeviceProfiles.corrupt") == payload)
-        // The load-time write-back guard keeps the unreadable payload in place until a later
-        // save. The ".corrupt" copy and the fallback profile are still available now.
-        #expect(defaults.data(forKey: "remoteDeviceProfiles") == payload)
-        // The first later save preserves the original bytes in the recovery key before it
-        // replaces the live value.
-        settings.registerBluetoothRemote(identifier: UUID())
+        // 无法读取的原始字节在加载时立即复制到恢复键，并保留在活动键中。
         #expect(defaults.data(forKey: AppSettings.unreadableRemoteProfilesBackupKey) == payload)
-        #expect(defaults.data(forKey: "remoteDeviceProfiles") != payload)
+        #expect(defaults.data(forKey: "remoteDeviceProfiles") == payload)
+        // 后续保存也不覆盖无法读取的数据。
+        settings.registerBluetoothRemote(identifier: UUID())
+        #expect(defaults.data(forKey: "remoteDeviceProfiles") == payload)
         // Same fallback as before: one migrated profile carrying the legacy mappings.
         #expect(settings.remoteDeviceProfiles.count == 1)
         #expect(settings.selectedRemoteProfileID == settings.remoteDeviceProfiles.first?.id)

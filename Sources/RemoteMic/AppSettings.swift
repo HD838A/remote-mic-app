@@ -395,6 +395,14 @@ final class AppSettings: ObservableObject {
     /// Raw profile data that could not be decoded. It is copied to a recovery key before the
     /// first later save replaces the live value.
     private var unreadableStoredRemoteProfiles: Data?
+    /// 当前构建无法解码的档案条目。保存时原样写回，绝不丢弃。
+    private var preservedRawProfileEntries: [Any] = []
+    /// 成功解码档案的原始 JSON。保存时用已知字段覆盖，保留当前构建不认识的字段。
+    private var rawProfileObjects: [UUID: [String: Any]] = [:]
+    /// 存储数据来自更高的 schema 版本。只读运行，不写回。
+    private var remoteProfilesSchemaReadOnly = false
+    static let remoteProfilesSchemaVersionKey = "remoteDeviceProfilesSchemaVersion"
+    static let currentRemoteProfilesSchemaVersion = 1
     static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
     static let mergedRemoteProfilesBackupKey = "remoteDeviceProfilesMergeBackup"
     static let mergedRemoteProfileSelectionBackupKey = "remoteDeviceProfilesMergeSelectionBackup"
@@ -481,7 +489,7 @@ final class AppSettings: ObservableObject {
             guard !isLoadingStoredSettings else { return }
             onInteractionModeChanged?(selectedRemoteProfileID)
             if let data = try? JSONEncoder().encode(unifiedBaseBindings) {
-                defaults.set(data, forKey: "unifiedBaseBindings")
+                persistConfigData(data, forKey: "unifiedBaseBindings")
             }
         }
     }
@@ -690,7 +698,7 @@ final class AppSettings: ObservableObject {
                 onInteractionModeChanged?(selectedRemoteProfileID)
             }
             if let data = try? JSONEncoder().encode(interactionSettings) {
-                defaults.set(data, forKey: "buttonInteractionSettings")
+                persistConfigData(data, forKey: "buttonInteractionSettings")
             }
             saveSelectedRemoteProfileMappings()
         }
@@ -701,7 +709,7 @@ final class AppSettings: ObservableObject {
     @Published private(set) var buttonGestureTimingsByModel: [String: RemoteButtonGestureTiming] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(buttonGestureTimingsByModel) {
-                defaults.set(data, forKey: Keys.buttonGestureTimingsByModel)
+                persistConfigData(data, forKey: Keys.buttonGestureTimingsByModel)
             }
         }
     }
@@ -710,7 +718,7 @@ final class AppSettings: ObservableObject {
         [String: StoredButtonGestureLearning] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(buttonGestureLearningsByModel) {
-                defaults.set(data, forKey: Keys.buttonGestureLearningsByModel)
+                persistConfigData(data, forKey: Keys.buttonGestureLearningsByModel)
             }
         }
     }
@@ -1417,21 +1425,55 @@ final class AppSettings: ObservableObject {
         ) ?? []
         let scopedBindingsReadable = !corruptedKeys.contains("unifiedBaseBindings")
         let storedRemoteProfilesData = defaults.data(forKey: Keys.remoteDeviceProfiles)
-        if
-            let decoded = Self.decodeSetting(
-                [RemoteDeviceProfile].self,
-                forKey: Keys.remoteDeviceProfiles,
-                from: defaults,
-                corrupted: &corruptedKeys
-            ),
-            !decoded.isEmpty
-        {
+        let storedRemoteProfilesVersion = defaults.integer(
+            forKey: Self.remoteProfilesSchemaVersionKey
+        )
+        remoteProfilesSchemaReadOnly =
+            storedRemoteProfilesVersion > Self.currentRemoteProfilesSchemaVersion
+        if remoteProfilesSchemaReadOnly, let storedRemoteProfilesData {
+            unreadableStoredRemoteProfiles = storedRemoteProfilesData
+            defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            corruptedKeys.append(Keys.remoteDeviceProfiles)
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILES phase=completed result=preserved_newer_schema " +
+                    "stored=\(storedRemoteProfilesVersion) " +
+                    "supported=\(Self.currentRemoteProfilesSchemaVersion)"
+            )
+        }
+        let decodedProfiles: [RemoteDeviceProfile]? = {
+            guard !remoteProfilesSchemaReadOnly else { return nil }
+            guard let storedRemoteProfilesData else { return nil }
+            if let decoded = Self.decodeProfilesPreservingUnknown(
+                storedRemoteProfilesData,
+                rawEntries: &preservedRawProfileEntries,
+                rawObjects: &rawProfileObjects
+            ) {
+                if decoded.isEmpty, !storedRemoteProfilesData.isEmpty {
+                    // 空数组按“没有可用档案”处理：保留原始字节，不在加载时覆盖。
+                    unreadableStoredRemoteProfiles = storedRemoteProfilesData
+                    AppLogger.shared.write(
+                        "SETTINGS REMOTE_PROFILES phase=completed result=preserved_empty"
+                    )
+                }
+                return decoded
+            }
+            unreadableStoredRemoteProfiles = storedRemoteProfilesData
+            defaults.set(storedRemoteProfilesData, forKey: "\(Keys.remoteDeviceProfiles).corrupt")
+            defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            corruptedKeys.append(Keys.remoteDeviceProfiles)
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILES phase=completed result=preserved_unreadable " +
+                    "reason=stored_decode_failed"
+            )
+            return nil
+        }()
+        if let decodedProfiles, !decodedProfiles.isEmpty {
             let savedID = defaults.string(forKey: Keys.selectedRemoteProfileID).flatMap(UUID.init(uuidString:))
             let deduplicated = Self.deduplicateRemoteProfiles(
-                decoded,
+                decodedProfiles,
                 selectedProfileID: savedID,
                 protectedProfileIDs: protectedRemoteProfileIDs(
-                    in: decoded, scopedBindingsReadable: scopedBindingsReadable
+                    in: decodedProfiles, scopedBindingsReadable: scopedBindingsReadable
                 )
             )
             if defaults.data(forKey: "buttonInteractionMigrationBackup") == nil,
@@ -1440,12 +1482,14 @@ final class AppSettings: ObservableObject {
             }
             if deduplicated.removedCount > 0 {
                 Self.persistRemoteProfilesRecoverySnapshot(
-                    decoded,
+                    decodedProfiles,
                     selectedProfileID: savedID,
                     defaults: defaults
                 )
             }
             remoteDeviceProfiles = deduplicated.profiles.map(Self.migratingButtonInteraction)
+            let survivingProfileIDs = Set(remoteDeviceProfiles.map(\.id))
+            rawProfileObjects = rawProfileObjects.filter { survivingProfileIDs.contains($0.key) }
             if deduplicated.removedCount > 0 {
                 AppLogger.shared.write(
                     "SETTINGS REMOTE_PROFILES phase=completed result=deduplicated " +
@@ -1471,16 +1515,6 @@ final class AppSettings: ObservableObject {
                 interactionSettings = selected.mappings.interactionSettings ?? RemoteButtonInteractionSettings()
             }
         } else {
-            // A newer app version may have written a model or action this build cannot decode.
-            // Keep the original bytes instead of replacing the whole array with one fallback
-            // profile. Otherwise opening an older build silently deletes every newer profile.
-            if let storedRemoteProfilesData, !storedRemoteProfilesData.isEmpty {
-                unreadableStoredRemoteProfiles = storedRemoteProfilesData
-                AppLogger.shared.write(
-                    "SETTINGS REMOTE_PROFILES phase=completed result=preserved_unreadable " +
-                        "reason=stored_decode_failed"
-                )
-            }
             var original = RemoteDeviceProfile(
                 bluetoothIdentifier: defaults.string(forKey: Keys.peripheralIdentifier).flatMap(UUID.init(uuidString:)),
                 mappings: legacyMappings
@@ -1525,14 +1559,11 @@ final class AppSettings: ObservableObject {
             backup: continuousRecordingPowerBindingBackup
         )
         corruptedSettingKeys = corruptedKeys
-        if unreadableStoredRemoteProfiles == nil,
-           let data = try? JSONEncoder().encode(remoteDeviceProfiles) {
-            defaults.set(data, forKey: Keys.remoteDeviceProfiles)
-        }
-        if let data = try? JSONEncoder().encode(interactionSettings) {
-            defaults.set(data, forKey: "buttonInteractionSettings")
-        }
         isLoadingStoredSettings = false
+        persistRemoteProfiles()
+        if let data = try? JSONEncoder().encode(interactionSettings) {
+            persistConfigData(data, forKey: "buttonInteractionSettings")
+        }
         recoverRemoteProfileDataIfNeeded()
         _ = localUsageLedger
     }
@@ -4119,17 +4150,24 @@ final class AppSettings: ObservableObject {
         return configuration
     }
 
+    /// 无法读取的配置在本次运行中只读：保留原字节，不用默认值覆盖。
+    private func persistConfigData(_ data: Data, forKey key: String) {
+        guard !isLoadingStoredSettings else { return }
+        guard !corruptedSettingKeys.contains(key) else { return }
+        defaults.set(data, forKey: key)
+    }
+
     private func saveBindings() {
         let raw = Dictionary(uniqueKeysWithValues: buttonBindings.map { ($0.key.rawValue, $0.value) })
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.buttonBindings)
+            persistConfigData(data, forKey: Keys.buttonBindings)
         }
     }
 
     private func saveShortcuts() {
         let raw = Dictionary(uniqueKeysWithValues: buttonShortcuts.map { ($0.key.rawValue, $0.value) })
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.buttonShortcuts)
+            persistConfigData(data, forKey: Keys.buttonShortcuts)
         }
     }
 
@@ -4138,7 +4176,7 @@ final class AppSettings: ObservableObject {
             uniqueKeysWithValues: buttonApplicationProfileIDs.map { ($0.key.rawValue, $0.value) }
         )
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.buttonApplicationProfileIDs)
+            persistConfigData(data, forKey: Keys.buttonApplicationProfileIDs)
         }
     }
 
@@ -4147,7 +4185,7 @@ final class AppSettings: ObservableObject {
             uniqueKeysWithValues: buttonMouseMoveDistances.map { ($0.key.rawValue, $0.value) }
         )
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.buttonMouseMoveDistances)
+            persistConfigData(data, forKey: Keys.buttonMouseMoveDistances)
         }
     }
 
@@ -4156,7 +4194,7 @@ final class AppSettings: ObservableObject {
             uniqueKeysWithValues: buttonRapidPressEnabled.map { ($0.key.rawValue, $0.value) }
         )
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.buttonRapidPressEnabled)
+            persistConfigData(data, forKey: Keys.buttonRapidPressEnabled)
         }
     }
 
@@ -4168,7 +4206,7 @@ final class AppSettings: ObservableObject {
             )
         })
         if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: Keys.secondaryButtonBindings)
+            persistConfigData(data, forKey: Keys.secondaryButtonBindings)
         }
     }
 
@@ -4361,7 +4399,7 @@ final class AppSettings: ObservableObject {
 
     private func saveCustomApplicationProfiles() {
         guard let data = try? JSONEncoder().encode(customApplicationProfiles) else { return }
-        defaults.set(data, forKey: Keys.customApplicationProfiles)
+        persistConfigData(data, forKey: Keys.customApplicationProfiles)
     }
 
     /// 第一次合并前快照用于追溯原始状态；每次合并前的最新快照用于恢复最近一次操作。
@@ -5186,16 +5224,121 @@ final class AppSettings: ObservableObject {
 
     private func saveRemoteDeviceProfiles() {
         guard !isLoadingStoredSettings else { return }
-        if let unreadableStoredRemoteProfiles {
-            defaults.set(unreadableStoredRemoteProfiles, forKey: Self.unreadableRemoteProfilesBackupKey)
-            self.unreadableStoredRemoteProfiles = nil
+        persistRemoteProfiles()
+    }
+
+    /// 保存设备档案。无法完整读取的原始数据绝不覆盖；当前构建不认识的条目和字段
+    /// 原样写回。更高 schema 版本的数据只读运行。
+    private func persistRemoteProfiles() {
+        guard !remoteProfilesSchemaReadOnly else {
             AppLogger.shared.write(
-                "SETTINGS REMOTE_PROFILES phase=completed result=recovery_snapshot_saved " +
-                    "reason=stored_decode_failed"
+                "SETTINGS REMOTE_PROFILES phase=skipped reason=newer_schema"
+            )
+            return
+        }
+        guard unreadableStoredRemoteProfiles == nil else {
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILES phase=skipped reason=unreadable_stored_data"
+            )
+            return
+        }
+        var elements: [Any] = []
+        for profile in remoteDeviceProfiles {
+            guard let data = try? JSONEncoder().encode(profile),
+                  let typed = try? JSONSerialization.jsonObject(with: data)
+            else { continue }
+            elements.append(
+                Self.overlayingUnknown(known: typed, onto: rawProfileObjects[profile.id]) ?? typed
             )
         }
-        guard let data = try? JSONEncoder().encode(remoteDeviceProfiles) else { return }
-        defaults.set(data, forKey: Keys.remoteDeviceProfiles)
+        elements.append(contentsOf: preservedRawProfileEntries)
+        guard JSONSerialization.isValidJSONObject(elements),
+              let output = try? JSONSerialization.data(
+                  withJSONObject: elements,
+                  options: [.sortedKeys]
+              )
+        else { return }
+        defaults.set(output, forKey: Keys.remoteDeviceProfiles)
+        defaults.set(
+            Self.currentRemoteProfilesSchemaVersion,
+            forKey: Self.remoteProfilesSchemaVersionKey
+        )
+    }
+
+    /// 逐条解码设备档案。无法解码的条目保留原始 JSON。顶层不是数组时返回 nil，
+    /// 调用方必须保留原始字节并且不写回。
+    private static func decodeProfilesPreservingUnknown(
+        _ data: Data,
+        rawEntries: inout [Any],
+        rawObjects: inout [UUID: [String: Any]]
+    ) -> [RemoteDeviceProfile]? {
+        guard let elements = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return nil
+        }
+        var profiles: [RemoteDeviceProfile] = []
+        var preserved: [Any] = []
+        var objects: [UUID: [String: Any]] = [:]
+        for element in elements {
+            guard let object = element as? [String: Any],
+                  let elementData = try? JSONSerialization.data(withJSONObject: object),
+                  let profile = try? JSONDecoder().decode(
+                      RemoteDeviceProfile.self,
+                      from: elementData
+                  )
+            else {
+                preserved.append(element)
+                continue
+            }
+            profiles.append(profile)
+            objects[profile.id] = object
+        }
+        rawEntries = preserved
+        rawObjects = objects
+        if !preserved.isEmpty {
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILES phase=completed result=preserved_unknown_entries " +
+                    "count=\(preserved.count) decoded=\(profiles.count)"
+            )
+        }
+        return profiles
+    }
+
+    /// 只保留当前 schema 不认识的字段。已知字段整段使用当前值，删除才会生效；
+    /// 数据字典（按键映射等）不能逐键合并，否则已删除的项会被旧快照复活。
+    private static func overlayingUnknown(known: Any, onto raw: Any?) -> Any? {
+        guard let rawDictionary = raw as? [String: Any],
+              let knownDictionary = known as? [String: Any]
+        else { return known }
+        var merged = rawDictionary
+        for (key, value) in knownDictionary {
+            if key == "mappings", let nestedKnown = value as? [String: Any],
+               let nestedRaw = rawDictionary[key] as? [String: Any] {
+                merged[key] = overlayingMappingFields(known: nestedKnown, onto: nestedRaw)
+            } else {
+                merged[key] = value
+            }
+        }
+        return merged
+    }
+
+    private static func overlayingMappingFields(
+        known: [String: Any],
+        onto raw: [String: Any]
+    ) -> [String: Any] {
+        var merged = raw
+        for (key, value) in known {
+            if key == "interactionSettings", let nestedKnown = value as? [String: Any],
+               let nestedRaw = raw[key] as? [String: Any] {
+                var inner = nestedRaw
+                for (innerKey, innerValue) in nestedKnown {
+                    inner[innerKey] = innerValue
+                }
+                merged[key] = inner
+            } else {
+                merged[key] = value
+            }
+        }
+        return merged
     }
 
     private func saveContinuousRecordingPowerBindingBackup() {
