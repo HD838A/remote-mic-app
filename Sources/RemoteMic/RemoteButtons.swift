@@ -146,6 +146,11 @@ enum RemoteButton: String, CaseIterable, Codable, Identifiable {
     var isDirectional: Bool {
         self == .up || self == .down || self == .left || self == .right
     }
+
+    /// Maintaining a keyboard key-down is available only on the physical left/right buttons.
+    var allowsKeyHold: Bool {
+        self == .left || self == .right
+    }
 }
 
 /// 键位方案覆盖名单里的一项：四颗方向键合并成一项，其余按键逐颗列出。
@@ -623,20 +628,39 @@ struct ConfiguredButtonAction: Codable, Equatable {
     var shortcut: CustomKeyboardShortcut?
     var applicationProfileID: UUID?
     var macroID: String?
+    /// 鼠标移动动作每次轻推的距离（点）。其他动作忽略。
+    /// 旧配置缺字段时为 nil，运行时按 20 点处理。
+    var mouseMoveDistance: Int?
+
+    static let defaultMouseMoveDistance = 20
+    static let mouseMoveDistanceRange = 1...100
 
     init(
         action: ButtonAction,
         shortcut: CustomKeyboardShortcut?,
         applicationProfileID: UUID? = nil,
-        macroID: String? = nil
+        macroID: String? = nil,
+        mouseMoveDistance: Int? = nil
     ) {
         self.action = action
         self.shortcut = shortcut
         self.applicationProfileID = applicationProfileID
         self.macroID = macroID
+        self.mouseMoveDistance = mouseMoveDistance
     }
 
     static let disabled = ConfiguredButtonAction(action: .disabled, shortcut: nil)
+
+    var isMouseMove: Bool {
+        action.isMouseMove
+    }
+
+    var resolvedMouseMoveDistance: Int {
+        min(
+            max(mouseMoveDistance ?? Self.defaultMouseMoveDistance, Self.mouseMoveDistanceRange.lowerBound),
+            Self.mouseMoveDistanceRange.upperBound
+        )
+    }
 
     /// A custom shortcut without recorded keys cannot run. Reading normalises it to
     /// "not set" so an unrecorded shortcut is never stored, exported or shown as a binding.
@@ -653,6 +677,36 @@ struct ConfiguredButtonAction: Codable, Equatable {
         action.isDirectionalOrDeleteBackward ||
             (action == .customShortcut && shortcut?.isRepeatableNavigationKey == true)
     }
+
+    /// 「按住执行」要一直按住的键。
+    ///
+    /// 只有方向键成立：其他动作（打开 App、组合动作、滚动）没有“按下去不放”的系统语义，
+    /// 让它们进入按下状态只会在目标 App 里留下无法解释的状态。
+    /// 判定放在动作类型这里，自测脚本单独编译该文件时也能拿到相同结论。
+    var holdableKey: HoldableKey? {
+        switch action {
+        case .arrowUp:
+            return HoldableKey(keyCode: 126, flags: [])
+        case .arrowDown:
+            return HoldableKey(keyCode: 125, flags: [])
+        case .arrowLeft:
+            return HoldableKey(keyCode: 123, flags: [])
+        case .arrowRight:
+            return HoldableKey(keyCode: 124, flags: [])
+        case .customShortcut:
+            // 录制下来的方向键同样是方向键；修饰键按录制结果一起按住。
+            guard let shortcut, (123...126).contains(shortcut.keyCode) else { return nil }
+            return HoldableKey(keyCode: CGKeyCode(shortcut.keyCode), flags: shortcut.cgEventFlags)
+        default:
+            return nil
+        }
+    }
+}
+
+/// 可以被「按住执行」一直按住的目标键。
+struct HoldableKey: Equatable {
+    let keyCode: CGKeyCode
+    let flags: CGEventFlags
 }
 
 enum CustomApplicationFocusStrategy: String, Codable, CaseIterable, Identifiable {
@@ -720,6 +774,23 @@ struct CustomApplicationProfile: Codable, Equatable, Identifiable {
         self.focusShortcut = focusShortcut
         self.accessibilityTarget = accessibilityTarget
         self.scrollRegionTarget = scrollRegionTarget
+    }
+}
+
+enum CustomApplicationLaunchPlan: Equatable {
+    case open(focusAllowed: Bool)
+    case unavailable
+
+    static func resolve(
+        profile: CustomApplicationProfile?,
+        requiresVerification: Bool,
+        applicationURL: URL?
+    ) -> Self {
+        guard profile != nil, applicationURL != nil else { return .unavailable }
+        // The portable-import marker protects the unverified focus target. It
+        // must not block opening the app; skip the automatic focus until the
+        // user verifies it.
+        return .open(focusAllowed: !requiresVerification)
     }
 }
 
@@ -845,6 +916,7 @@ enum AccessibilityFocusPreset {
 
 enum ButtonActionCategory: String, CaseIterable, Identifiable {
     case basicKeys
+    case customShortcuts
     case systemAndMedia
     case custom
     /// 「组合动作」和「常用语」一样是独立的动作分类：它的候选来自宏库卡片，
@@ -852,19 +924,32 @@ enum ButtonActionCategory: String, CaseIterable, Identifiable {
     case combinations
     case commonPhrases
     case applications
+    case mouse
 
     var id: String { rawValue }
 
     var localizationKey: String {
         switch self {
         case .basicKeys: return "button_mapping.action_group.basic_keys"
+        case .customShortcuts: return "action.custom_shortcut"
         case .systemAndMedia: return "button_mapping.action_group.system_and_media"
+        case .mouse: return "button_mapping.action_group.mouse"
         case .custom: return "button_mapping.action_group.custom"
         case .combinations: return "action.combination_action"
         case .commonPhrases: return "common_phrases.title"
         case .applications: return "button_mapping.action_group.applications"
         }
     }
+}
+
+/// 鼠标移动动作的方向。与 `ButtonAction` 分开，方便移动引擎和测试只依赖方向。
+enum MouseMoveDirection: String, CaseIterable, Codable, Identifiable {
+    case up
+    case down
+    case left
+    case right
+
+    var id: String { rawValue }
 }
 
 enum ButtonAction: String, CaseIterable, Codable, Identifiable {
@@ -904,9 +989,17 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case scrollDown
     case pageUp
     case pageDown
+    case pageUpHalf
+    case pageDownHalf
     case scrollToTop
     case scrollToBottom
     case deleteBackward
+    /// 把光标当作鼠标移动。距离由 `ConfiguredButtonAction.mouseMoveDistance`
+    /// 提供；按住连发时由 `MousePointerMotionController` 做速度积分。
+    case mouseMoveUp
+    case mouseMoveDown
+    case mouseMoveLeft
+    case mouseMoveRight
     case showDesktop
     case contextMenu
     case appSwitcher
@@ -985,9 +1078,15 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .scrollDown: return localization.text("action.scroll_down")
         case .pageUp: return localization.text("action.page_up")
         case .pageDown: return localization.text("action.page_down")
+        case .pageUpHalf: return localization.text("action.page_up_half")
+        case .pageDownHalf: return localization.text("action.page_down_half")
         case .scrollToTop: return localization.text("action.scroll_to_top")
         case .scrollToBottom: return localization.text("action.scroll_to_bottom")
         case .deleteBackward: return localization.text("action.delete_backspace")
+        case .mouseMoveUp: return localization.text("action.mouse_move_up")
+        case .mouseMoveDown: return localization.text("action.mouse_move_down")
+        case .mouseMoveLeft: return localization.text("action.mouse_move_left")
+        case .mouseMoveRight: return localization.text("action.mouse_move_right")
         case .showDesktop: return localization.text("action.show_desktop")
         case .contextMenu: return localization.text("action.context_menu")
         case .appSwitcher: return localization.text("action.app_switcher")
@@ -1178,16 +1277,18 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
              .commandMinimize, .toggleFullScreen, .commandNewTab, .commandPreviousTab,
              .commandNextTab, .commandNextWindow, .commandHide, .commandNew,
              .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .scrollUp, .scrollDown,
-             .pageUp, .pageDown, .scrollToTop, .scrollToBottom, .deleteBackward:
+             .pageUp, .pageDown, .pageUpHalf, .pageDownHalf,
+             .scrollToTop, .scrollToBottom, .deleteBackward:
             return .basicKeys
         case .showDesktop, .contextMenu, .appSwitcher, .missionControl, .applicationWindows,
              .spaceLeft, .spaceRight, .lockScreen, .screenshot,
              .volumeUp, .volumeDown, .volumeMute,
              .playPause, .previousCommandLeft, .nextCommandRight, .toggleLongRecording:
             return .systemAndMedia
+        case .mouseMoveUp, .mouseMoveDown, .mouseMoveLeft, .mouseMoveRight:
+            return .mouse
         case .customShortcut:
-            // 自定义快捷键本质就是"发一个自己录的按键组合"，和固定快捷键同属基础按键。
-            return .basicKeys
+            return .customShortcuts
         case .focusInput:
             return .custom
         case .combinationAction:
@@ -1251,11 +1352,25 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
 
     /// 翻页要靠辅助功能扫描滚动容器，比行滚动贵得多；按住重复时按更长的间隔执行。
     var isPageScroll: Bool {
-        self == .pageUp || self == .pageDown
+        [.pageUp, .pageDown, .pageUpHalf, .pageDownHalf].contains(self)
     }
 
     var isDirectionalOrDeleteBackward: Bool {
         [.arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward].contains(self)
+    }
+
+    var isMouseMove: Bool {
+        mouseMoveDirection != nil
+    }
+
+    var mouseMoveDirection: MouseMoveDirection? {
+        switch self {
+        case .mouseMoveUp: return .up
+        case .mouseMoveDown: return .down
+        case .mouseMoveLeft: return .left
+        case .mouseMoveRight: return .right
+        default: return nil
+        }
     }
 
     var isAppInternal: Bool {

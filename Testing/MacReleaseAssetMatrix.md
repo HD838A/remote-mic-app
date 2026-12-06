@@ -89,6 +89,8 @@ App 校验诊断使用生产 ZERR/EXIT 陷阱，分别触发裸命令、管道�
 
 App 禁止内容断言触发时，检查 supervisor 是否报告固定公开组件分组。分别在合成宿主、资源与 Helper 中放入禁止路径、旧临时标记和示例设备地址，确认对应分组与固定拒绝码，且整个验证保持非零。仅包含批准 Sentry 路径时应通过。诊断不得输出命中值、私有文件名或完整 App 路径，分组超时也不得改变原拒绝结果。分组拒绝码含义见对应 Bug 记录。
 
+同时执行 `python3 scripts/test-private-platform.py ReleaseContentTests.test_app_content_location_diagnostics_do_not_disclose_paths`，以真实 arm64 与 x86_64 Mach-O 验证 `app-content-macos-rpath` 和 `app-content-macos-strings` 状态。其他位置只报告固定标签，状态不能包含原始 section 名、路径或文件名。位置诊断仍是失败定位证据，不代表候选内容已修复或允许发布。
+
 publication 的远端资产数量必须等于同一 expected-assets 清单的行数，其中包含 payload 和独立来源证明。生产片段回归分别验证当前 10 项与历史 13 项 payload，完整数量通过，缺失或多余均拒绝。
 
 ## 用例 7 公开与官方构建权限
@@ -106,7 +108,7 @@ publication 的远端资产数量必须等于同一 expected-assets 清单的行
 ## 稳定功能回归
 
 - candidate-provenance.json 不参与自身 digest 计算，上传后单独校验。
-- 下载后的 ZIP/PKG 必须再次执行签名、公证、权限和结构检查。
+- 解压 ZIP 后的 App 与 PKG 必须再次执行签名、公证、staple、权限和结构检查；ZIP 另验证 Sparkle 签名与解压字节。
 - Stable promotion 前后所有资产摘要保持一致。
 - Stable promotion 还要从 GitHub API 核对 provenance 绑定的成功 staging Run/attempt、payload artifact 和唯一未过期 Preview stage-record artifact；stage record 必须为 `mode=preview` 并与 Tag、SHA、manifest 和时间戳一致。
 - 不合法名称、路径遍历、未知扩展名和缺失架构名称必须被 verifier 拒绝。
@@ -115,10 +117,21 @@ publication 的远端资产数量必须等于同一 expected-assets 清单的行
 
 保存 manifest、文件名、size、SHA-256、HTTP 状态和比较结果；不要保存凭据。自动化矩阵不等于真实安装、卸载、Sparkle UI 或实体硬件验收。
 
-## 用例 7 发布前资产契约
+## 用例 8 发布前资产契约
 
 1. 运行 `python3 scripts/release-assets.py names 9.9.9 999`，确认 schema 2 的 10 项 payload；指定 schema 1 时保留 13 项历史集合。
 2. 运行 `scripts/test-macos-release-flow.sh`，使用离线 curl fixture 分别返回一致、不同、缺失的 CDN 契约。
 3. 运行 `scripts/verify-preview-cdn-availability.sh v9.9.9 999 --contract-only`，只检查生产契约。
 
 预期为不一致或不可读的契约在占用探测及签名前失败。一致契约后仍分别拒绝 200、302、503、超时，并保留 HEAD 405 的 Range GET 回退。该测试只验证发布控制面，不产生新 Tag 或 Release。
+
+
+## 用例 9 更新频道同步
+
+1. 运行 `node --test scripts/test-update-feed-sync.mjs`，验证 preflight、身份、main dispatch、旧 Run 排除和有界等待。
+2. 缺少 `SAYALL_FEED_SYNC_TOKEN` 或权限不足时运行 preflight，确认公开 Release 尚未变化。
+3. 预览公开成功后，确认同步 Run 成功，stable 的原始 XML 字节保持不变，preview 与当前公开预览匹配。
+4. 晋升正式版后，确认 stable 对应 GitHub latest，Apple Silicon 与 Intel 均匹配，四个旧 URL 能返回 200。
+5. 同步失败时确认父工作流失败，不覆盖 Release、Tag 或资产；按相同身份恢复同步。
+
+预期公开工作流不获取私有代码、构件或日志。只读源码及模拟测试不能代替真实跨仓 dispatch、staging/production 和旧客户端更新验收。

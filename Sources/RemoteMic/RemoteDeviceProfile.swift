@@ -32,23 +32,11 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
         case .rc001: return "remote.device.model.rc001"
         case .rc003: return "remote.device.model.rc003"
         case .appleSiriRemoteA2854:
-#if SAYALL_SIRI_REMOTE_ENABLED
             return "remote.device.model.apple_siri_remote_a2854"
-#else
-            return "remote.device.model.unknown"
-#endif
         case .appleSiriRemoteA2540:
-#if SAYALL_SIRI_REMOTE_ENABLED
             return "remote.device.model.apple_siri_remote_a2540"
-#else
-            return "remote.device.model.unknown"
-#endif
         case .chromecastVoiceRemote:
-#if SAYALL_CHROMECAST_ENABLED
             return "remote.device.model.chromecast_voice_remote"
-#else
-            return "remote.device.model.unknown"
-#endif
         case .unknown: return "remote.device.model.unknown"
         }
     }
@@ -103,11 +91,11 @@ struct VoiceRemoteCatalogEntry {
 /// 写成三份就会出现「某处漏收/误收，且只在特定配对状态下复现」的缺陷。
 enum VoiceRemoteCatalog {
     static let entries: [VoiceRemoteCatalogEntry] = [
-        // rc001 与 rc003 外观几乎一致，用户确认共用同一份真机素材（2026-09-19）——
-        // 共用是显式声明，不是默认行为。
+        // 两款外观接近，但电源键和麦克风键样式不同。用户于 2026-11-14 确认
+        // RC001 使用自己的真机图；每款显式声明一份素材，不默认套用别款。
         VoiceRemoteCatalogEntry(
             model: .rc001,
-            photoResource: "RC003-remote-photo",
+            photoResource: "RC001-remote-photo",
             // 真机证实（2026-09-19）：小米蓝牙遥控器 2 的 DIS 报 RC001。
             disModelNumbers: ["RC001"]
         ),
@@ -202,6 +190,7 @@ struct RemoteDeviceMappings: Codable, Equatable {
     var buttonBindings: [String: ButtonAction]
     var buttonShortcuts: [String: CustomKeyboardShortcut]
     var buttonApplicationProfileIDs: [String: UUID]?
+    var buttonMouseMoveDistances: [String: Int]?
     var secondaryButtonBindings: [String: [String: ConfiguredButtonAction]]
     var buttonRapidPressEnabled: [String: Bool]?
     var interactionSettings: RemoteButtonInteractionSettings?
@@ -210,6 +199,7 @@ struct RemoteDeviceMappings: Codable, Equatable {
         buttonBindings: [RemoteButton: ButtonAction],
         buttonShortcuts: [RemoteButton: CustomKeyboardShortcut],
         buttonApplicationProfileIDs: [RemoteButton: UUID] = [:],
+        buttonMouseMoveDistances: [RemoteButton: Int] = [:],
         secondaryButtonBindings: [RemoteButton: [ButtonTrigger: ConfiguredButtonAction]],
         buttonRapidPressEnabled: [RemoteButton: Bool] = [:],
         interactionSettings: RemoteButtonInteractionSettings? = nil
@@ -225,6 +215,10 @@ struct RemoteDeviceMappings: Codable, Equatable {
             uniqueKeysWithValues: buttonApplicationProfileIDs.map { ($0.key.rawValue, $0.value) }
         )
         self.buttonApplicationProfileIDs = applicationProfileIDs.isEmpty ? nil : applicationProfileIDs
+        let mouseMoveDistances = Dictionary(
+            uniqueKeysWithValues: buttonMouseMoveDistances.map { ($0.key.rawValue, $0.value) }
+        )
+        self.buttonMouseMoveDistances = mouseMoveDistances.isEmpty ? nil : mouseMoveDistances
         self.secondaryButtonBindings = Dictionary(
             uniqueKeysWithValues: secondaryButtonBindings.map { button, bindings in
                 (
@@ -259,6 +253,12 @@ struct RemoteDeviceMappings: Codable, Equatable {
         })
     }
 
+    var parsedButtonMouseMoveDistances: [RemoteButton: Int] {
+        Dictionary(uniqueKeysWithValues: (buttonMouseMoveDistances ?? [:]).compactMap { key, value in
+            RemoteButton(rawValue: key).map { ($0, value) }
+        })
+    }
+
     var parsedButtonRapidPressEnabled: [RemoteButton: Bool] {
         Dictionary(uniqueKeysWithValues: (buttonRapidPressEnabled ?? [:]).compactMap { key, value in
             RemoteButton(rawValue: key).map { ($0, value) }
@@ -280,6 +280,8 @@ struct RemoteDeviceProfile: Codable, Equatable, Identifiable {
     let id: UUID
     var model: XiaomiRemoteModel
     var customName: String
+    /// Last non-serial system name, used for offline display only.
+    var lastKnownBluetoothName: String?
     var bluetoothIdentifier: UUID?
     var hidFingerprint: String?
     /// 序列号的单向摘要（见 `RemoteDeviceIdentity`）。序列号本身不落盘；
@@ -293,6 +295,7 @@ struct RemoteDeviceProfile: Codable, Equatable, Identifiable {
         id: UUID = UUID(),
         model: XiaomiRemoteModel = .unknown,
         customName: String = "",
+        lastKnownBluetoothName: String? = nil,
         bluetoothIdentifier: UUID? = nil,
         hidFingerprint: String? = nil,
         hardwareIdentity: String? = nil,
@@ -301,6 +304,7 @@ struct RemoteDeviceProfile: Codable, Equatable, Identifiable {
         self.id = id
         self.model = model
         self.customName = customName
+        self.lastKnownBluetoothName = lastKnownBluetoothName
         self.bluetoothIdentifier = bluetoothIdentifier
         self.hidFingerprint = hidFingerprint
         self.hardwareIdentity = hardwareIdentity

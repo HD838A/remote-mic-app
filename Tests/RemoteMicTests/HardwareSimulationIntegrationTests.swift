@@ -415,7 +415,7 @@ struct HardwareSimulationIntegrationTests {
 
     @Test func duplicateAndCombinedHIDReportsDoNotInventExtraPresses() throws {
         let suiteName = "HardwareSimulationIntegrationTests.combined.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -455,9 +455,46 @@ struct HardwareSimulationIntegrationTests {
         #expect(scheduler.pendingTaskCount == 0)
     }
 
+    @Test func mouseClickOnOKConsumesOnlyTheOKPressAndDoesNotRunTheMappedAction() throws {
+        let suiteName = "HardwareSimulationIntegrationTests.mouseClickOnOK.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.escape, for: .ok)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        var clicks = 0
+        var actions: [ButtonAction] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                actions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier }
+        )
+        monitor.mouseClickOnOKPerformer = { button, phase in
+            guard button == .ok, phase == .press else { return false }
+            clicks += 1
+            return true
+        }
+        monitor.connectSimulatedDevice(fingerprint: "mouse-click", profileID: profileID)
+        let ok = XiaomiVoiceRemoteButton.ok.report
+        let release = Data(repeating: 0, count: ok.data.count)
+        monitor.handleSimulatedReport(reportID: ok.reportID, data: ok.data)
+        monitor.handleSimulatedReport(reportID: ok.reportID, data: release)
+        monitor.disconnectSimulatedDevice()
+
+        #expect(clicks == 1)
+        #expect(actions.isEmpty)
+    }
+
     @Test func appSwitcherSessionUsesAnyMappedButtonAndTVAdvancesThenReleasesOnDisconnect() throws {
         let suiteName = "HardwareSimulationIntegrationTests.appSwitcherSession.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -506,7 +543,7 @@ struct HardwareSimulationIntegrationTests {
 
     @Test func HIDDiagnosticsTraceReportsEdgesGesturesAndActionsWithoutRawPayloads() throws {
         let suiteName = "HardwareSimulationIntegrationTests.hidDiagnostics.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -539,7 +576,7 @@ struct HardwareSimulationIntegrationTests {
 
     @Test func privateMacroBindingCanOwnDisabledDoubleClickWithoutStoppingHID() throws {
         let suiteName = "HardwareSimulationIntegrationTests.privateMacro.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -591,7 +628,7 @@ struct HardwareSimulationIntegrationTests {
     ) throws {
         let button = try #require(RemoteButton(rawValue: simulatedButton.rawValue))
         let suiteName = "HardwareSimulationIntegrationTests.nativeRelease.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -638,7 +675,7 @@ struct HardwareSimulationIntegrationTests {
     ) throws {
         let button = try #require(RemoteButton(rawValue: simulatedButton.rawValue))
         let suiteName = "HardwareSimulationIntegrationTests.sharedNativeRelease.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -690,7 +727,7 @@ struct HardwareSimulationIntegrationTests {
 
     @Test func monitoredBackButtonNeverArmsNativeKeyboardSuppression() throws {
         let suiteName = "HardwareSimulationIntegrationTests.backHasNoNativeEvent.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -883,7 +920,7 @@ struct HardwareSimulationIntegrationTests {
         configure: (AppSettings) -> Void
     ) throws -> HIDScenarioResult {
         let suiteName = "HardwareSimulationIntegrationTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true

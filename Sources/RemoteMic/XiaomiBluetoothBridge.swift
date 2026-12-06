@@ -108,6 +108,52 @@ enum BluetoothBatteryPollingPolicy {
     }
 }
 
+enum BluetoothVoiceStopReason: String {
+    case remoteRelease = "remote_release"
+    case remoteTimeout = "remote_timeout"
+}
+
+/// 一条 ATVV 命令交给 CoreBluetooth 之后的实际结果。
+///
+/// `writeValue(_:for:type:)` 没有返回值，系统也不会告诉调用方命令有没有真的发出去。
+/// `.withoutResponse` 在发送队列已满时会被 CoreBluetooth 直接丢弃，应用侧拿不到任何信号。
+/// 于是「命令看起来发了、远端却没反应」在日志里与「命令成功」长得一模一样——
+/// 麦克风被当成已打开、关闭请求被当成已写出，后续所有判断都建立在假事实上。
+/// 因此提交结果必须显式建模，不能继续用 Bool 兼表「参数齐全」。
+enum ATVVCommandSubmission: Equatable {
+    /// 已交给系统发送。`.withoutResponse` 也只保证队列当时可用，不保证远端已收到。
+    case written
+    /// `.withoutResponse` 的发送队列已满：命令没有提交，系统会丢弃。
+    case transmitQueueFull
+    /// peripheral 或发送特征尚未就绪：命令没有提交。
+    case channelUnavailable
+
+    var logToken: String {
+        switch self {
+        case .written: return "written"
+        case .transmitQueueFull: return "transmit_queue_full"
+        case .channelUnavailable: return "channel_unavailable"
+        }
+    }
+
+    var isWritten: Bool { self == .written }
+}
+
+enum ATVVCommandTransmissionPolicy {
+    /// `.withResponse` 由系统排队并在回调里报告结果，不需要预判队列；
+    /// `.withoutResponse` 必须先确认队列可用，否则这次写入会被静默丢弃。
+    static func canSubmit(
+        writeType: CBCharacteristicWriteType,
+        canSendWithoutResponse: Bool
+    ) -> Bool {
+        switch writeType {
+        case .withResponse: return true
+        case .withoutResponse: return canSendWithoutResponse
+        @unknown default: return false
+        }
+    }
+}
+
 final class XiaomiBluetoothBridge: NSObject {
     private static let defaultCapabilities = ATVVCapabilities(
         version: 0x0100,
@@ -121,8 +167,28 @@ final class XiaomiBluetoothBridge: NSObject {
     private weak var delegate: XiaomiBluetoothBridgeDelegate?
     private let targetIdentifier: UUID?
     private let excludedIdentifiers: () -> Set<UUID>
+    private let knownIdentifiers: () -> Set<UUID>
+    private let discoveredCandidate: ((UUID) -> Void)?
+    private let reconcileCandidateIdentifier: ((UUID) -> Bool)?
+    private let recovery: RemoteConnectionRecovery
+    private var recoveryDeadlineWorkItem: DispatchWorkItem?
+    private var discoveryWindowWorkItem: DispatchWorkItem?
+    private var discoveryWindowStartedAt: TimeInterval?
+    private var lastDiscoveryEndedAt: TimeInterval?
+    private var discoveryWasManual = false
+    private var recoveryOperationID = "none"
+    var recoveryStatus: RemoteConnectionRecoveryStatus { recovery.presentationStatus }
+    var manualRecoveryAvailableAt: TimeInterval? { recovery.manualAvailableAt }
+    var isConnectionBusy: Bool { lifecycle.isReady || recovery.isActive }
+    var isDiscoveringDevices: Bool { discoveryWindowStartedAt != nil }
+    private(set) var lastVoiceStopReason: BluetoothVoiceStopReason?
     /// 已被判定为「别的产品」的标识；本桥此后一律不再连接，也不再走扫描回退。
     private var rejectedIdentifiers = Set<UUID>()
+    /// 本轮扫描中在准入前被跳过的无关广播次数；只在扫描结束时汇总写一条日志。
+    private var ignoredUnrelatedDiscoveryCount = 0
+    /// 扫描开始时的身份快照，避免每个广播回调都重新构造 Set。
+    private var excludedIdentifiersSnapshot = Set<UUID>()
+    private var knownIdentifiersSnapshot = Set<UUID>()
     private var central: CBCentralManager?
     private var centralGeneration: UInt64?
     private var peripheral: CBPeripheral?
@@ -151,9 +217,20 @@ final class XiaomiBluetoothBridge: NSObject {
     private var reconnectPolicy = BluetoothReconnectPolicy()
     private var currentAttemptUsesCachedTarget = false
     private var generationCounter: UInt64 = 0
+    private var discoveryOperationID = "none"
     private var lifecycle: BluetoothLifecyclePhase = .stopped
     private var shouldRun = false
     private var systemSuspension = BluetoothSystemSuspensionState()
+    /// Whether this bridge was Ready immediately before the current system sleep.
+    /// Only that state earns one assisted wake attempt.
+    private var wasReadyBeforeSuspension = false
+    /// A wake episode is one shot. Subsequent wake/session notifications join it
+    /// or stay paused instead of starting another handshake.
+    private var wakeRecoveryConsumed = false
+    /// A wake attempt that failed means the device is not reachable yet. Do not
+    /// burn one handshake on every subsequent 40-second sleep/wake until a real
+    /// observation, manual request or voice-key intent clears this latch.
+    private var wakeRecoveryFailed = false
     private var capabilities = XiaomiBluetoothBridge.defaultCapabilities
     private var decoder = IMAADPCMDecoder()
     private var accumulator = FrameAccumulator()
@@ -232,16 +309,42 @@ final class XiaomiBluetoothBridge: NSObject {
     init(
         delegate: XiaomiBluetoothBridgeDelegate,
         targetIdentifier: UUID? = nil,
-        excludedIdentifiers: @escaping () -> Set<UUID> = { [] }
+        excludedIdentifiers: @escaping () -> Set<UUID> = { [] },
+        knownIdentifiers: @escaping () -> Set<UUID> = { [] },
+        discoveredCandidate: ((UUID) -> Void)? = nil,
+        reconcileCandidateIdentifier: ((UUID) -> Bool)? = nil,
+        recovery: RemoteConnectionRecovery = RemoteConnectionRecovery()
     ) {
         self.delegate = delegate
         self.targetIdentifier = targetIdentifier
         self.excludedIdentifiers = excludedIdentifiers
+        self.knownIdentifiers = knownIdentifiers
+        self.discoveredCandidate = discoveredCandidate
+        self.reconcileCandidateIdentifier = reconcileCandidateIdentifier
+        self.recovery = recovery
         super.init()
     }
 
-    func start() {
+    func start(manual: Bool = false) {
         shouldRun = true
+        wakeRecoveryFailed = false
+        if targetIdentifier == nil {
+            refreshDiscovery(manual: manual)
+            return
+        }
+        let trigger: RemoteConnectionRecoveryTrigger = manual ? .manual : .automatic
+        let admission = recovery.begin(
+            trigger: trigger,
+            at: ProcessInfo.processInfo.systemUptime
+        )
+        guard admission == .started else {
+            AppLogger.shared.write(
+                "BLE RECOVERY phase=skipped trigger=\(trigger.rawValue) " +
+                    "reason=\(admission.logName) source=bridge_start"
+            )
+            return
+        }
+        armRecoveryDeadline()
         reconnectWorkItem?.cancel()
         reconnectPolicy.reset()
         guard !systemSuspension.isSuspended else {
@@ -256,6 +359,14 @@ final class XiaomiBluetoothBridge: NSObject {
 
     func stop() {
         shouldRun = false
+        wasReadyBeforeSuspension = false
+        wakeRecoveryConsumed = false
+        wakeRecoveryFailed = false
+        recoveryDeadlineWorkItem?.cancel()
+        discoveryWindowWorkItem?.cancel()
+        discoveryWindowStartedAt = nil
+        if recovery.status == .ready { recovery.disconnected(at: ProcessInfo.processInfo.systemUptime) }
+        recovery.finish(at: ProcessInfo.processInfo.systemUptime, cancelled: true)
         reconnectWorkItem?.cancel()
         cancelScanTimeout()
         stopBatteryPolling(reason: "bridge_stopped")
@@ -273,14 +384,83 @@ final class XiaomiBluetoothBridge: NSObject {
         state = .stopped
     }
 
-    func reconnectNow() {
-        guard shouldRun else { return }
+    /// Latch a failed assisted wake so a 40-second sleep loop cannot keep
+    /// spending one handshake on every wake while the remote is unreachable.
+    private func noteTerminalRecoveryOutcome() {
+        guard recovery.lastTerminalTrigger == .systemWake,
+              recovery.status == .paused
+        else { return }
+        wakeRecoveryFailed = true
+    }
+
+    @discardableResult
+    func reconnectNow(
+        manual: Bool = false,
+        trigger requestedTrigger: RemoteConnectionRecoveryTrigger? = nil
+    ) -> Bool {        guard shouldRun, !lifecycle.isReady, !streaming, !microphoneOpened else {
+            return false
+        }
+        if targetIdentifier == nil {
+            refreshDiscovery()
+            return true
+        }
         guard !systemSuspension.isSuspended else {
             systemSuspension.markConnectionCycleNeeded()
-            AppLogger.shared.write(
-                "BLE SYSTEM_SUSPENSION phase=deferred result=paused reason=reconnect_requested"
+            return false
+        }
+        let trigger = requestedTrigger ?? (manual ? .manual : .automatic)
+        if trigger == .voiceKey || trigger == .manual {
+            // Explicit user intent may retry even after an earlier wake attempt
+            // already failed and a real device observation has not arrived.
+            wakeRecoveryFailed = false
+        }
+        if trigger == .systemWake {
+            guard RemoteWakeRecoveryPolicy.shouldAttempt(
+                wasReadyBeforeSuspension: wasReadyBeforeSuspension,
+                wakeAttemptConsumed: wakeRecoveryConsumed,
+                wakeRecoveryFailed: wakeRecoveryFailed
+            ) else {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=skipped trigger=system_wake " +
+                        "reason=wake_not_eligible ready_before=\(wasReadyBeforeSuspension) " +
+                        "failed=\(wakeRecoveryFailed) consumed=\(wakeRecoveryConsumed)"
+                )
+                return false
+            }
+            wakeRecoveryConsumed = true
+        }
+        let wasActive = recovery.isActive
+        let resuming = recovery.needsResume
+        if resuming {
+            if trigger == .automatic {
+                recovery.resume(at: ProcessInfo.processInfo.systemUptime)
+            } else {
+                recovery.resume(trigger: trigger, at: ProcessInfo.processInfo.systemUptime)
+            }
+            armRecoveryDeadline()
+        }
+        if !recovery.isActive {
+            let admission = recovery.begin(
+                trigger: trigger,
+                at: ProcessInfo.processInfo.systemUptime
             )
-            return
+            guard admission == .started else {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=skipped trigger=\(trigger.rawValue) " +
+                        "reason=\(admission.logName) source=reconnect"
+                )
+                return false
+            }
+            armRecoveryDeadline()
+        } else if wasActive {
+            // User/system intent joins the already running bounded episode.
+            if trigger == .voiceKey || trigger == .systemWake {
+                return true
+            }
+            if trigger == .manual {
+                // Duplicate manual requests cannot reset the active deadline.
+                return false
+            }
         }
         _ = systemSuspension.consumeConnectionCycleNeeded()
         reconnectWorkItem?.cancel()
@@ -291,16 +471,110 @@ final class XiaomiBluetoothBridge: NSObject {
             lifecycle = .disconnecting(lifecycle.generation ?? generationCounter)
             state = .reconnecting
             central.cancelPeripheralConnection(peripheral)
-            return
+            return true
         }
         finishAttempt(reconnectAfter: 0.1)
+        return true
+    }
+
+    func cancelRecovery() {
+        guard recovery.isActive else { return }
+        recovery.finish(at: ProcessInfo.processInfo.systemUptime, cancelled: true)
+        endRecovery()
+    }
+
+    func refreshDiscovery(manual: Bool = false) {
+        if manual, discoveryWindowStartedAt != nil {
+            discoveryWasManual = true
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard shouldRun, targetIdentifier == nil, !systemSuspension.isSuspended,
+              discoveryWindowStartedAt == nil,
+              lastDiscoveryEndedAt.map({ now - $0 >= 5 }) ?? true
+        else { return }
+        discoveryWindowStartedAt = now
+        discoveryWasManual = manual
+        let work = DispatchWorkItem { [weak self] in self?.endDiscovery() }
+        discoveryWindowWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + RemoteConnectionRecovery.discoveryWindow, execute: work)
+        AppLogger.shared.write("BLE DISCOVERY_WINDOW phase=started result=searching window_ms=20000")
+        startFreshConnectionCycle()
+    }
+
+    func cancelDiscovery() {
+        guard discoveryWindowStartedAt != nil else { return }
+        endDiscovery(cancelled: true)
+    }
+
+    /// 目标桥开始连接后，自动发现窗口已没有用途；手动查找窗口继续保留。
+    func cancelAutomaticDiscovery() {
+        guard discoveryWindowStartedAt != nil, !discoveryWasManual else { return }
+        endDiscovery(cancelled: true)
+    }
+
+    private func endDiscovery(cancelled: Bool = false) {
+        guard discoveryWindowStartedAt != nil else { return }
+        // 窗口结束时的身份状态可能已变化；重取一次，让随后的已连接候选判定使用当前配置。
+        refreshDiscoveryIdentitySnapshots()
+        // A remote may have joined the system without advertising during this window.
+        if !cancelled, !systemSuspension.isSuspended, let central,
+           central.state == .poweredOn, let generation = currentGeneration() {
+            for candidate in central.retrieveConnectedPeripherals(withServices: [serviceUUID])
+                where !excludedIdentifiersSnapshot.contains(candidate.identifier) {
+                _ = adopt(candidate, using: central, generation: generation,
+                          source: "connected_peripheral", advertisesVoiceService: true,
+                          advertisedName: nil)
+            }
+        }
+        discoveryWindowWorkItem?.cancel()
+        discoveryWindowWorkItem = nil
+        discoveryWindowStartedAt = nil
+        lastDiscoveryEndedAt = ProcessInfo.processInfo.systemUptime
+        central?.stopScan()
+        lifecycle = .stopped
+        if case .bluetoothUnavailable = state { return }
+        state = .failed(LocalizedMessage(cancelled ? "connection.history.status.cancelled" : discoveryWasManual ? "connection.history.status.not_found" : "connection.history.status.waiting"))
+        AppLogger.shared.write(
+            "BLE DISCOVERY_WINDOW phase=completed result=\(cancelled ? "cancelled" : "waiting") " +
+                "ignored_unrelated=\(ignoredUnrelatedDiscoveryCount)"
+        )
+    }
+
+    private func armRecoveryDeadline() {
+        recoveryDeadlineWorkItem?.cancel()
+        guard let deadline = recovery.deadline else { return }
+        let generation = recovery.generation
+        recoveryOperationID = PublicDiagnosticEvent.newOperationID()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.recovery.generation == generation, self.recovery.isActive else { return }
+            self.recovery.finish(at: ProcessInfo.processInfo.systemUptime)
+            self.noteTerminalRecoveryOutcome()
+            self.endRecovery()
+        }
+        recoveryDeadlineWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline - ProcessInfo.processInfo.systemUptime), execute: work)
+        AppLogger.shared.write("BLE RECOVERY_WINDOW operation_id=\(recoveryOperationID) phase=started result=recovering manual=\(recovery.isManual)")
+    }
+
+    private func endRecovery() {
+        recoveryDeadlineWorkItem?.cancel()
+        recoveryDeadlineWorkItem = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        if let central, let peripheral { central.cancelPeripheralConnection(peripheral) }
+        finishAttempt(reconnectAfter: nil)
     }
 
     /// 主动重建本桥的语音链路，重新从发现/连接开始。
     ///
     /// `reason` 是稳定枚举（`system_wake` / `session_activated`），只用于把「系统唤醒」和
-    /// 「会话切回前台」两种触发区分开，不参与状态机判定。
-    func recoverVoiceLink(reason: String) {
+    /// 「会话切回前台」两种触发区分开。`trigger` 决定本次恢复是否消耗自动失败预算：
+    /// 系统唤醒和语音键意图各自只允许一轮，不进入后台失败重试窗口。
+    func recoverVoiceLink(
+        reason: String,
+        trigger: RemoteConnectionRecoveryTrigger = .automatic
+    ) {
         guard shouldRun else {
             AppLogger.shared.write("BLE RECOVERY phase=skipped cause=bridge_stopped trigger=\(reason)")
             return
@@ -314,17 +588,59 @@ final class XiaomiBluetoothBridge: NSObject {
         }
         let centralState = central.map { String($0.state.rawValue) } ?? "none"
         AppLogger.shared.write(
-            "BLE RECOVERY phase=requested trigger=\(reason) state=\(String(describing: state)) " +
-                "lifecycle=\(String(describing: lifecycle)) " +
-                "central_state=\(centralState) " +
-                "generation=\(generationCounter)"
+            "BLE RECOVERY phase=requested trigger=\(reason) recovery_trigger=\(trigger.rawValue) " +
+                "state=\(lifecycle.logName) lifecycle=\(String(describing: lifecycle)) " +
+                "central_state=\(centralState) generation=\(generationCounter)"
         )
-        reconnectNow()
+        if lifecycle.isReady {
+            // A real OS wake can leave a stale voice link marked Ready. Preserve active audio,
+            // but keep the existing idle-link rebuild on that explicit lifecycle event.
+            guard !streaming, !microphoneOpened else { return }
+            if trigger == .systemWake {
+                guard RemoteWakeRecoveryPolicy.shouldAttempt(
+                    wasReadyBeforeSuspension: wasReadyBeforeSuspension,
+                    wakeAttemptConsumed: wakeRecoveryConsumed,
+                    wakeRecoveryFailed: wakeRecoveryFailed
+                ) else {
+                    AppLogger.shared.write(
+                        "BLE RECOVERY phase=skipped trigger=system_wake " +
+                            "reason=wake_not_eligible state=ready ready_before=\(wasReadyBeforeSuspension) " +
+                            "failed=\(wakeRecoveryFailed) consumed=\(wakeRecoveryConsumed)"
+                    )
+                    return
+                }
+                wakeRecoveryConsumed = true
+                recovery.forceAssistedEpisode(
+                    trigger: .systemWake,
+                    at: ProcessInfo.processInfo.systemUptime
+                )
+            } else {
+                recovery.disconnected(
+                    at: ProcessInfo.processInfo.systemUptime,
+                    trigger: trigger
+                )
+            }
+            armRecoveryDeadline()
+            if let central, let peripheral {
+                requestedReconnectDelay = 0
+                lifecycle = .disconnecting(lifecycle.generation ?? generationCounter)
+                state = .reconnecting
+                central.cancelPeripheralConnection(peripheral)
+            } else {
+                finishAttempt(reconnectAfter: 0)
+            }
+            return
+        }
+        _ = reconnectNow(trigger: trigger)
     }
 
     func setSystemSuspended(_ suspended: Bool, reason: String) {
         if suspended {
+            let wasReady = lifecycle.isReady
             guard systemSuspension.suspend(phase: lifecycle) else { return }
+            wasReadyBeforeSuspension = wasReady
+            wakeRecoveryConsumed = false
+            if targetIdentifier == nil { endDiscovery(cancelled: true) }
             stopBatteryPolling(reason: "system_suspended")
             central?.stopScan()
             if !lifecycle.isReady,
@@ -345,7 +661,7 @@ final class XiaomiBluetoothBridge: NSObject {
             AppLogger.shared.write(
                 "BLE SYSTEM_SUSPENSION phase=started result=paused reason=\(reason) " +
                     "lifecycle=\(String(describing: lifecycle)) " +
-                    "ready_preserved=\(lifecycle.isReady)"
+                    "ready_preserved=\(lifecycle.isReady) wake_eligible=\(wasReady)"
             )
             return
         }
@@ -356,7 +672,8 @@ final class XiaomiBluetoothBridge: NSObject {
         }
         AppLogger.shared.write(
             "BLE SYSTEM_SUSPENSION phase=completed result=resumed reason=\(reason) " +
-                "connection_cycle_needed=\(systemSuspension.connectionCycleNeeded)"
+                "connection_cycle_needed=\(systemSuspension.connectionCycleNeeded) " +
+                "wake_eligible=\(wasReadyBeforeSuspension) wake_consumed=\(wakeRecoveryConsumed)"
         )
     }
 
@@ -367,7 +684,7 @@ final class XiaomiBluetoothBridge: NSObject {
             "BLE SYSTEM_SUSPENSION phase=recovering result=requested reason=\(reason) " +
                 "lifecycle=\(String(describing: lifecycle))"
         )
-        reconnectNow()
+        _ = reconnectNow()
     }
 
     private func beginConnectionCycle() {
@@ -377,7 +694,20 @@ final class XiaomiBluetoothBridge: NSObject {
             return
         }
         guard central == nil else { return }
+        if targetIdentifier != nil {
+            guard recovery.claimAttempt(at: ProcessInfo.processInfo.systemUptime) else {
+                noteTerminalRecoveryOutcome()
+                endRecovery()
+                return
+            }
+        } else if discoveryWindowStartedAt == nil {
+            return
+        }
         generationCounter &+= 1
+        discoveryOperationID = PublicDiagnosticEvent.newOperationID()
+        if targetIdentifier != nil {
+            AppLogger.shared.write("BLE RECOVERY_ATTEMPT operation_id=\(recoveryOperationID) attempt_id=\(discoveryOperationID) phase=started index=\(recovery.attemptCount)")
+        }
         let generation = generationCounter
         lifecycle = .scanning(generation)
         let manager = CBCentralManager(
@@ -407,33 +737,19 @@ final class XiaomiBluetoothBridge: NSObject {
             AppLogger.shared.write("ATVV MIC_OPEN host_request_rejected")
             return false
         }
-        guard write(ATVVProtocol.microphoneOpen(
+        let openSubmission = submit(ATVVProtocol.microphoneOpen(
             version: capabilities.version,
             codec: capabilities.selectedCodec
-        )) else {
-            AppLogger.shared.write("ATVV MIC_OPEN host_request_write_failed")
+        ))
+        guard openSubmission.isWritten else {
+            AppLogger.shared.write(
+                "ATVV MIC_OPEN host_request_write_failed reason=\(openSubmission.logToken)"
+            )
             return false
         }
         cancelledMicrophoneOpenAt = nil
         microphoneOpened = true
         AppLogger.shared.write("ATVV MIC_OPEN host_request")
-        return true
-    }
-
-    @discardableResult
-    func requestMicrophoneExtend() -> Bool {
-        guard microphoneOpened,
-              streaming,
-              let command = ATVVProtocol.microphoneExtend(
-                  version: capabilities.version,
-                  sessionID: sessionID
-              ),
-              write(command)
-        else {
-            AppLogger.shared.write("ATVV MIC_EXTEND rejected session=\(sessionID)")
-            return false
-        }
-        AppLogger.shared.write("ATVV MIC_EXTEND request session=\(sessionID)")
         return true
     }
 
@@ -444,17 +760,28 @@ final class XiaomiBluetoothBridge: NSObject {
             microphoneOpened: microphoneOpened,
             streaming: streaming
         )
-        let didWrite = write(ATVVProtocol.microphoneClose(
+        let closeSubmission = submit(ATVVProtocol.microphoneClose(
             version: capabilities.version,
             sessionID: sessionID
         ))
+        let didWrite = closeSubmission.isWritten
         audioDiagnostics?.microphoneCloseRequested(written: didWrite)
+        // 即使命令没交出去，也必须清掉本地「已开麦」：`requestMicrophoneOpen` 的准入里有
+        // `!microphoneOpened`，留着它会把之后每一次开麦都挡掉，用户只能靠断开遥控器恢复。
+        // 远端麦克风可能仍开着的代价是下一次 `MIC_OPEN` 被样机当成新请求，但那条路径只在
+        // `streaming` 已经结束时才可达（开麦准入还有 `!streaming`），没有流可以被拆。
         microphoneOpened = false
         cancelledMicrophoneOpenAt = cancelledOpenAt
         AppLogger.shared.write(
-            "ATVV MIC_CLOSE request session=\(sessionID) written=\(didWrite)"
+            "ATVV MIC_CLOSE request session=\(sessionID) written=\(didWrite) "
+                + "reason=\(closeSubmission.logToken) microphone_opened=false"
         )
         return didWrite
+    }
+
+    private func refreshDiscoveryIdentitySnapshots() {
+        excludedIdentifiersSnapshot = excludedIdentifiers()
+        knownIdentifiersSnapshot = knownIdentifiers()
     }
 
     private func discoverOrScan(using central: CBCentralManager, generation: UInt64) {
@@ -465,61 +792,83 @@ final class XiaomiBluetoothBridge: NSObject {
               central.state == .poweredOn
         else { return }
         resetPeripheral()
+        ignoredUnrelatedDiscoveryCount = 0
+        refreshDiscoveryIdentitySnapshots()
 
-        if reconnectPolicy.allowsCachedTargetRetrieval,
-           let identifier = targetIdentifier,
-           let saved = central.retrievePeripherals(withIdentifiers: [identifier]).first {
-            // 已保存身份不再无条件采纳：早先版本把别的产品（Chromecast Remote）误存成 Xiaomi
-            // 档案后，只按 UUID 连接会让这个错误一直重连、并且和私有 Chromecast 包抢同一台设备。
-            // 被拒绝时不 return：按「设备不在」继续走既有扫描/重试路径，不新增状态分支。
-            if adopt(
-                saved,
-                using: central,
-                generation: generation,
-                source: "target_identifier",
-                advertisesVoiceService: true,
-                advertisedName: nil,
-                usesCachedTarget: true
-            ) {
-                return
-            }
-        }
-
-        if VoiceRemoteDiscoveryPolicy.shouldQuerySystemConnectedCandidates(
-            hasSavedTarget: targetIdentifier != nil,
-            allowsCachedTargetRetrieval: reconnectPolicy.allowsCachedTargetRetrieval
-        ) {
-            // ATVV 服务可能命中多台遥控器；只记录数量，不记录系统设备名称。
-            let connectedCandidates = central.retrieveConnectedPeripherals(withServices: [serviceUUID])
-            if !connectedCandidates.isEmpty {
+        VoiceRemoteDiscovery.run(retrieveCachedTarget: { () -> CBPeripheral? in
+            guard let identifier = targetIdentifier else {
                 AppLogger.shared.write(
-                    "BLE SYSTEM CONNECTED CANDIDATES count=\(connectedCandidates.count)"
+                    "BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) source=target_identifier result=skipped reason=no_saved_target"
+                )
+                return nil
+            }
+            guard reconnectPolicy.shouldRetrieveCachedTarget(at: ProcessInfo.processInfo.systemUptime) else {
+                AppLogger.shared.write(
+                    "BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) source=target_identifier result=skipped reason=cached_target_cooldown"
+                )
+                return nil
+            }
+            let saved = central.retrievePeripherals(withIdentifiers: [identifier]).first
+            AppLogger.shared.write(
+                "BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) source=target_identifier result=\(saved == nil ? "empty" : "found")"
+            )
+            if saved != nil, !reconnectPolicy.allowsCachedTargetRetrieval {
+                AppLogger.shared.write(
+                    "BLE RECONNECT phase=probing reason=cached_target_cooldown_elapsed " +
+                        "failure_count=\(reconnectPolicy.consecutiveFailureCount) " +
+                        "cooldown_ms=\(Int(BluetoothReconnectPolicy.cachedTargetProbeInterval * 1_000))"
                 )
             }
-            // 逐个过准入：第一台被拒绝（别的产品）时继续看下一台，而不是整批放弃。
-            for candidate in connectedCandidates
-            where !excludedIdentifiers().contains(candidate.identifier)
-                && !rejectedIdentifiers.contains(candidate.identifier) {
-                if adopt(
-                    candidate,
-                    using: central,
-                    generation: generation,
-                    source: "connected_peripheral",
-                    advertisesVoiceService: true,
-                    advertisedName: nil
-                ) {
-                    return
-                }
+            return saved
+        }, retrieveConnectedCandidates: {
+            let connectedCandidates = central.retrieveConnectedPeripherals(withServices: [serviceUUID])
+            AppLogger.shared.write(
+                "BLE SYSTEM CONNECTED CANDIDATES operation_id=\(discoveryOperationID) generation=\(generation) count=\(connectedCandidates.count)"
+            )
+            let usableCandidates = connectedCandidates.filter {
+                !excludedIdentifiersSnapshot.contains($0.identifier) && !rejectedIdentifiers.contains($0.identifier)
             }
-        }
-
-        state = .scanning
-        central.scanForPeripherals(
-            withServices: nil,
-            options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
-        )
-        AppLogger.shared.write("BLE SCANNING")
-        startScanTimeout(generation: generation)
+            // 过滤不留痕时，`count=N` 会让人以为 N 台都进过准入判定；实际可能是 0 台。
+            if usableCandidates.count != connectedCandidates.count {
+                AppLogger.shared.write(
+                    "BLE CANDIDATES FILTERED operation_id=\(discoveryOperationID) generation=\(generation) " +
+                        "total=\(connectedCandidates.count) usable=\(usableCandidates.count)"
+                )
+            }
+            return usableCandidates
+        }, adopt: { candidate, source in
+            let adopted = adopt(
+                candidate,
+                using: central,
+                generation: generation,
+                source: source.rawValue,
+                advertisesVoiceService: true,
+                advertisedName: nil,
+                usesCachedTarget: source == .cachedTarget
+            )
+            AppLogger.shared.write(
+                "BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) source=\(source.rawValue) result=\(adopted ? "adopted" : "not_adopted")"
+            )
+            return adopted
+        }, startScan: {
+            guard BluetoothScanRecoveryPolicy.canStartScan(lifecycle: lifecycle, generation: generation) else {
+                // 候选已被采纳但前置条件跳过，或状态已被别的路径推进：此时开扫描会让
+                // `state` 与 `lifecycle` 分叉，只记录不执行。
+                AppLogger.shared.write(
+                    "BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) " +
+                        "source=scan result=superseded lifecycle=\(lifecycle.logName)"
+                )
+                return
+            }
+            state = .scanning
+            central.scanForPeripherals(
+                withServices: nil,
+                options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
+            )
+            AppLogger.shared.write("BLE DISCOVERY operation_id=\(discoveryOperationID) generation=\(generation) source=scan result=started")
+            AppLogger.shared.write("BLE SCANNING")
+            startScanTimeout(generation: generation)
+        })
     }
 
     /// 扫描窗口到期：结束本次 attempt，让退避策略继续排下一次重试。
@@ -530,24 +879,24 @@ final class XiaomiBluetoothBridge: NSObject {
     private func startScanTimeout(generation: UInt64) {
         cancelScanTimeout()
         guard BluetoothScanRecoveryPolicy.shouldStartScanTimeout(
-            hasSavedTarget: targetIdentifier != nil,
-            allowsCachedTargetRetrieval: reconnectPolicy.allowsCachedTargetRetrieval
+            hasSavedTarget: targetIdentifier != nil
         ) else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self,
-                  BluetoothScanRecoveryPolicy.shouldExpireScan(
-                      lifecycle: self.lifecycle,
-                      generation: generation,
-                      shouldRun: self.shouldRun,
-                      isSystemSuspended: self.systemSuspension.isSuspended
-                  )
-            else { return }
-            AppLogger.shared.write(
-                "BLE SCAN TIMEOUT generation=\(generation) phase=timed_out "
-                    + "result=retrying reason=scan_window_expired window_ms="
-                    + "\(Int((BluetoothScanRecoveryPolicy.scanWindow * 1_000).rounded()))"
-            )
-            self.scheduleReconnect()
+            guard let self else { return }
+            BluetoothScanRecoveryPolicy.handleTimeout(
+                lifecycle: self.lifecycle,
+                generation: generation,
+                shouldRun: self.shouldRun,
+                isSystemSuspended: self.systemSuspension.isSuspended
+            ) {
+                AppLogger.shared.write(
+                    "BLE SCAN TIMEOUT operation_id=\(self.discoveryOperationID) generation=\(generation) phase=timed_out "
+                        + "result=retrying reason=scan_window_expired window_ms="
+                        + "\(Int((BluetoothScanRecoveryPolicy.scanWindow * 1_000).rounded())) "
+                        + "ignored_unrelated=\(self.ignoredUnrelatedDiscoveryCount)"
+                )
+                self.scheduleReconnect()
+            }
         }
         scanTimeoutWorkItem = work
         DispatchQueue.main.asyncAfter(
@@ -573,24 +922,48 @@ final class XiaomiBluetoothBridge: NSObject {
         advertisedName: String?,
         usesCachedTarget: Bool = false
     ) -> Bool {
+        if targetIdentifier == nil,
+           reconcileCandidateIdentifier?(candidate.identifier) == true {
+            // HID 指纹已经证明这是已有档案的同一只物理设备。直接交给发现回调建立
+            // 当前 identifier 的 bridge，不依赖随后可能过期的 knownIdentifiers 快照。
+            guard let discoveredCandidate,
+                  !excludedIdentifiersSnapshot.contains(candidate.identifier) else {
+                return false
+            }
+            discoveredCandidate(candidate.identifier)
+            return false
+        }
         let decision = VoiceRemoteAdmission.decide(
             identifier: candidate.identifier,
             targetIdentifier: targetIdentifier,
+            knownIdentifiers: knownIdentifiersSnapshot,
             advertisesVoiceService: advertisesVoiceService,
             name: candidate.name,
             advertisedName: advertisedName
         )
         switch decision {
         case .adoptSavedIdentity, .adoptRecognizedName:
-            connect(
+            if let discoveredCandidate {
+                guard !excludedIdentifiersSnapshot.contains(candidate.identifier) else { return false }
+                discoveredCandidate(candidate.identifier)
+                return false
+            }
+            // 只有真的发起连接才算「已采纳」。前置条件不满足时如实返回 false，
+            // 否则 `VoiceRemoteDiscovery` 会认为本候选已处理而不再扫描（Issue #1041）。
+            return connect(
                 candidate,
                 using: central,
                 generation: generation,
                 source: source,
                 usesCachedTarget: usesCachedTarget
             )
-            return true
         case .ignore:
+            // `.ignore` 原本完全静默：候选被忽略与候选压根不存在在日志里长得一样，
+            // 无法判断「系统已连接候选里为什么没有它」。只记原因，不记设备标识。
+            AppLogger.shared.write(
+                "BLE ADOPT IGNORED source=\(source) reason=" +
+                    (targetIdentifier == nil ? "no_voice_service" : "identifier_mismatch")
+            )
             return false
         case .rejectForeignProduct, .rejectUnrecognizedName, .rejectUnnamed:
             reject(candidate, reason: decision.logReason, source: source)
@@ -605,23 +978,36 @@ final class XiaomiBluetoothBridge: NSObject {
     private func reject(_ candidate: CBPeripheral, reason: String, source: String) {
         guard rejectedIdentifiers.insert(candidate.identifier).inserted else { return }
         AppLogger.shared.write(
-            "BLE REJECTED reason=\(reason) source=\(source) name=\(candidate.name ?? "unknown")"
+            "BLE REJECTED reason=\(reason) source=\(source)"
         )
     }
 
+    /// 发起连接，返回是否真的发出去了。
+    ///
+    /// 前置条件不满足时必须如实返回 `false` 并记录原因：旧实现静默 `return` 而让
+    /// `adopt()` 继续返回 `true`，日志于是写成 `result=adopted` 却看不到 `BLE CONNECTING`，
+    /// 「没发起连接」被报成「已采纳」（Issue #1041）。
+    @discardableResult
     private func connect(
         _ candidate: CBPeripheral,
         using central: CBCentralManager,
         generation: UInt64,
         source: String,
         usesCachedTarget: Bool = false
-    ) {
-        guard shouldRun,
-              !systemSuspension.isSuspended,
-              self.central === central,
-              peripheral == nil,
-              lifecycle == .scanning(generation)
-        else { return }
+    ) -> Bool {
+        if let reason = BluetoothConnectGate.skipReason(
+            shouldRun: shouldRun,
+            isSystemSuspended: systemSuspension.isSuspended,
+            isSameCentral: self.central === central,
+            hasPeripheral: peripheral != nil,
+            lifecycle: lifecycle,
+            generation: generation
+        ) {
+            AppLogger.shared.write(
+                "BLE CONNECT skipped operation_id=\(discoveryOperationID) source=\(source) reason=\(reason)"
+            )
+            return false
+        }
         central.stopScan()
         cancelScanTimeout()
         peripheral = candidate
@@ -633,7 +1019,8 @@ final class XiaomiBluetoothBridge: NSObject {
         state = .connecting
         startConnectionTimeout(generation: generation)
         central.connect(candidate, options: nil)
-        AppLogger.shared.write("BLE CONNECTING source=\(source) name=\(candidate.name ?? "unknown")")
+        AppLogger.shared.write("BLE CONNECTING operation_id=\(discoveryOperationID) source=\(source)")
+        return true
     }
 
     private func resetPeripheral() {
@@ -700,7 +1087,7 @@ final class XiaomiBluetoothBridge: NSObject {
                   self.currentGeneration() == generation,
                   self.lifecycle == .connecting(generation)
             else { return }
-            AppLogger.shared.write("BLE CONNECT TIMEOUT")
+            AppLogger.shared.write("BLE CONNECT TIMEOUT operation_id=\(self.discoveryOperationID)")
             self.state = .reconnecting
             if let central = self.central,
                let peripheral = self.peripheral,
@@ -719,6 +1106,7 @@ final class XiaomiBluetoothBridge: NSObject {
     private func resetSession() {
         audioDiagnostics?.discardPartial(bytes: accumulator.pending.count)
         audioDiagnostics?.stop(reason: "session_reset")
+        lastVoiceStopReason = nil
         if streaming {
             streaming = false
             delegate?.bluetoothBridgeDidStopVoice(self)
@@ -757,15 +1145,19 @@ final class XiaomiBluetoothBridge: NSObject {
         finishAttempt(reconnectAfter: delay)
     }
 
-    private func nextAutomaticReconnectDelay(bypassCachedTarget: Bool) -> TimeInterval {
-        let delay = reconnectPolicy.nextAutomaticDelay(
+    private func nextAutomaticReconnectDelay(bypassCachedTarget: Bool) -> TimeInterval? {
+        guard let delay = recovery.retryDelay(at: ProcessInfo.processInfo.systemUptime) else {
+            noteTerminalRecoveryOutcome()
+            return nil
+        }
+        _ = reconnectPolicy.nextAutomaticDelay(
             bypassCachedTarget: bypassCachedTarget,
             jitterUnit: Double.random(in: 0 ... 1)
         )
         let cachedIdentifierBypassed = targetIdentifier != nil &&
             !reconnectPolicy.allowsCachedTargetRetrieval
         AppLogger.shared.write(
-            "BLE RECONNECT scheduled failure_count=\(reconnectPolicy.consecutiveFailureCount) " +
+            "BLE RECONNECT scheduled operation_id=\(discoveryOperationID) failure_count=\(reconnectPolicy.consecutiveFailureCount) " +
                 "delay_ms=\(Int((delay * 1_000).rounded())) " +
                 "cached_identifier_bypassed=\(cachedIdentifierBypassed)"
         )
@@ -794,6 +1186,12 @@ final class XiaomiBluetoothBridge: NSObject {
             central = nil
             centralGeneration = nil
             lifecycle = .stopped
+            if shouldRun, targetIdentifier != nil, !recovery.isActive {
+                recoveryDeadlineWorkItem?.cancel()
+                recoveryDeadlineWorkItem = nil
+                state = .failed(recovery.status.message)
+                AppLogger.shared.write("BLE RECOVERY_WINDOW operation_id=\(recoveryOperationID) phase=completed result=\(recovery.status.rawValue) attempts=\(recovery.attemptCount)")
+            }
             return
         }
 
@@ -822,14 +1220,24 @@ final class XiaomiBluetoothBridge: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    /// 提交一条 ATVV 命令，并如实返回它有没有真的交给系统。
+    ///
+    /// 旧实现只要 peripheral 与特征存在就返回 `true`，把「参数齐全」当成「命令已发出」。
+    /// 语音麦克风的开关与续流都靠这个返回值判断，静默丢弃会让上层停在错误状态里。
     @discardableResult
-    private func write(_ data: Data) -> Bool {
-        guard let peripheral, let transmitCharacteristic else { return false }
+    private func submit(_ data: Data) -> ATVVCommandSubmission {
+        guard let peripheral, let transmitCharacteristic else { return .channelUnavailable }
         let type: CBCharacteristicWriteType = transmitCharacteristic.properties.contains(.writeWithoutResponse)
             ? .withoutResponse
             : .withResponse
+        guard ATVVCommandTransmissionPolicy.canSubmit(
+            writeType: type,
+            canSendWithoutResponse: peripheral.canSendWriteWithoutResponse
+        ) else {
+            return .transmitQueueFull
+        }
         peripheral.writeValue(data, for: transmitCharacteristic, type: type)
-        return true
+        return .written
     }
 
     private func closeMicrophoneIfNeeded() {
@@ -848,11 +1256,15 @@ final class XiaomiBluetoothBridge: NSObject {
               let peripheral
         else { return }
         guard !capabilitiesRequested else { return }
-        capabilitiesRequested = true
-        write(ATVVProtocol.getCapabilitiesV10)
+        let capabilitiesSubmission = submit(ATVVProtocol.getCapabilitiesV10)
+        // 写失败时保持可重试：订阅状态还有机会再次触发本函数；初始化超时仍是最终兜底。
+        capabilitiesRequested = capabilitiesSubmission.isWritten
         lifecycle = .awaitingCapabilities(generation)
         state = .discovering
-        AppLogger.shared.write("ATVV CAPABILITIES requested name=\(peripheral.name ?? "MI RC")")
+        AppLogger.shared.write(
+            "ATVV CAPABILITIES requested written=\(capabilitiesSubmission.isWritten) "
+                + "reason=\(capabilitiesSubmission.logToken)"
+        )
     }
 
     private func updateBatteryPollingSchedule(generation: UInt64) {
@@ -958,10 +1370,21 @@ final class XiaomiBluetoothBridge: NSObject {
             initializationTimeoutWorkItem = nil
             reconnectPolicy.reset()
             currentAttemptUsesCachedTarget = false
+            if targetIdentifier != nil,
+               !recovery.connected(at: ProcessInfo.processInfo.systemUptime) {
+                endRecovery()
+                return
+            }
+            wasReadyBeforeSuspension = false
+            wakeRecoveryConsumed = false
+            wakeRecoveryFailed = false
+            recoveryDeadlineWorkItem?.cancel()
+            recoveryDeadlineWorkItem = nil
             lifecycle = .ready(generation)
             if let peripheral {
                 state = .ready(peripheral.name ?? "MI RC")
-                AppLogger.shared.write("BLE READY name=\(peripheral.name ?? "MI RC")")
+                AppLogger.shared.write("BLE READY operation_id=\(discoveryOperationID)")
+                AppLogger.shared.write("BLE RECOVERY_WINDOW operation_id=\(recoveryOperationID) phase=completed result=ready attempts=\(recovery.attemptCount)")
             }
         case 0x08:
             guard requestMicrophoneOpen() else {
@@ -999,13 +1422,14 @@ final class XiaomiBluetoothBridge: NSObject {
             if ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
                 cancelledAt: cancelledMicrophoneOpenAt
             ) {
-                write(ATVVProtocol.microphoneClose(
+                let cancelledCloseSubmission = submit(ATVVProtocol.microphoneClose(
                     version: capabilities.version,
                     sessionID: receivedSessionID
                 ))
                 diagnosticForAudio().rejectStart(reason: "cancelled_open")
                 AppLogger.shared.write(
-                    "ATVV STREAM_START ignored_cancelled session=\(receivedSessionID)"
+                    "ATVV STREAM_START ignored_cancelled session=\(receivedSessionID) "
+                        + "close=\(cancelledCloseSubmission.logToken)"
                 )
                 return
             }
@@ -1016,7 +1440,7 @@ final class XiaomiBluetoothBridge: NSObject {
         case 0x00:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
             audioDiagnostics?.control(.stop, at: controlAt)
-            stopStreaming()
+            stopStreaming(reason: Self.voiceStopReason(for: bytes))
         case 0x0A:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
             guard bytes.count >= 7 else { return }
@@ -1068,8 +1492,9 @@ final class XiaomiBluetoothBridge: NSObject {
         AppLogger.shared.write("ATVV STREAM START session=\(sessionID)")
     }
 
-    private func stopStreaming() {
+    private func stopStreaming(reason: BluetoothVoiceStopReason = .remoteRelease) {
         guard streaming else { return }
+        lastVoiceStopReason = reason
         streaming = false
         audioDiagnostics?.stop(reason: "remote_stop")
         microphoneOpened = false
@@ -1079,9 +1504,15 @@ final class XiaomiBluetoothBridge: NSObject {
         pendingSync = nil
         lastStopAt = Date()
         AppLogger.shared.write(
-            "ATVV STREAM STOP session=\(sessionID) partial_frame_bytes=\(partialFrameBytes)"
+            "ATVV STREAM STOP session=\(sessionID) reason=\(reason.rawValue) " +
+                "partial_frame_bytes=\(partialFrameBytes)"
         )
         delegate?.bluetoothBridgeDidStopVoice(self)
+    }
+
+    static func voiceStopReason(for bytes: [UInt8]) -> BluetoothVoiceStopReason {
+        guard bytes.count >= 2 else { return .remoteRelease }
+        return bytes[1] == 0x08 ? .remoteTimeout : .remoteRelease
     }
 
     private func handleAudio(_ data: Data) {
@@ -1165,6 +1596,11 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
         )
         switch central.state {
         case .poweredOn:
+            if targetIdentifier == nil, discoveryWindowStartedAt == nil {
+                state = .failed(LocalizedMessage("connection.history.status.waiting"))
+                refreshDiscovery()
+                return
+            }
             applyCentralRecovery(
                 .poweredOn,
                 central: central,
@@ -1213,11 +1649,16 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
         central: CBCentralManager,
         generation: UInt64
     ) {
+        if (event == .poweredOff || event == .resetting), recovery.status == .ready {
+            recovery.interrupted(suspended: systemSuspension.isSuspended, at: ProcessInfo.processInfo.systemUptime)
+            if recovery.isActive { armRecoveryDeadline() }
+        }
         let transition = BluetoothCentralRecoveryPolicy.transition(
             from: lifecycle,
             generation: generation,
             event: event,
-            shouldRun: shouldRun
+            shouldRun: shouldRun,
+            isDiscoveryObserver: targetIdentifier == nil
         )
         if transition.shouldCancelScheduledReconnect {
             reconnectWorkItem?.cancel()
@@ -1225,6 +1666,14 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
         }
         lifecycle = transition.phase
         if transition.shouldReleaseCentral {
+            if shouldRun, targetIdentifier != nil {
+                recovery.interrupted(suspended: false, at: ProcessInfo.processInfo.systemUptime)
+                recovery.finish(at: ProcessInfo.processInfo.systemUptime)
+                noteTerminalRecoveryOutcome()
+                recoveryDeadlineWorkItem?.cancel()
+                recoveryDeadlineWorkItem = nil
+                AppLogger.shared.write("BLE RECOVERY_WINDOW operation_id=\(recoveryOperationID) phase=completed result=blocked")
+            }
             resetPeripheral()
             central.stopScan()
             central.delegate = nil
@@ -1276,9 +1725,31 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
         guard let generation = centralGeneration,
               lifecycle == .scanning(generation),
               self.peripheral == nil,
-              !excludedIdentifiers().contains(peripheral.identifier),
+              !excludedIdentifiersSnapshot.contains(peripheral.identifier),
               !rejectedIdentifiers.contains(peripheral.identifier)
         else { return }
+        guard BluetoothDiscoveryScanPolicy.shouldInspect(
+            identifier: peripheral.identifier,
+            targetIdentifier: targetIdentifier,
+            knownIdentifiers: knownIdentifiersSnapshot,
+            advertisesVoiceService: serviceMatch,
+            advertisedName: advertisedName,
+            peripheralName: peripheral.name
+        ) else {
+            // #1159 的扫描过滤会先丢掉没有名称、没有语音服务且不在已知集合里的广播。
+            // 重新配对后当前 identifier 恰好可能符合这种形态，所以被过滤前再用 HID
+            // 指纹给已有档案一次机会；命中后直接走当前 identifier 的发现回调。
+            if targetIdentifier == nil,
+               reconcileCandidateIdentifier?(peripheral.identifier) == true {
+                if let discoveredCandidate,
+                   !excludedIdentifiersSnapshot.contains(peripheral.identifier) {
+                    discoveredCandidate(peripheral.identifier)
+                }
+                return
+            }
+            ignoredUnrelatedDiscoveryCount &+= 1
+            return
+        }
         adopt(
             peripheral,
             using: central,
@@ -1323,7 +1794,7 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
             batteryServiceUUID,
             deviceInformationServiceUUID,
         ])
-        AppLogger.shared.write("BLE CONNECTED name=\(peripheral.name ?? "unknown")")
+        AppLogger.shared.write("BLE CONNECTED operation_id=\(discoveryOperationID)")
     }
 
     func centralManager(
@@ -1337,7 +1808,7 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
               lifecycle.acceptsDidFailToConnect(generation: generation)
         else { return }
         AppLogger.shared.write(
-            "BLE CONNECT FAILED " + AppLogger.optionalErrorFields(error)
+            "BLE CONNECT FAILED operation_id=\(discoveryOperationID) " + AppLogger.optionalErrorFields(error)
         )
         let delay = reconnectDelayAfterFailure(
             bypassCachedTarget: currentAttemptUsesCachedTarget
@@ -1375,6 +1846,12 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
     }
 
     private func handleDisconnect(error: Error?) {
+        if lifecycle.isReady, shouldRun {
+            recovery.interrupted(suspended: systemSuspension.isSuspended, at: ProcessInfo.processInfo.systemUptime)
+            if recovery.isActive { armRecoveryDeadline() }
+            // A device that was actually online gets the first recovery attempt immediately.
+            requestedReconnectDelay = 0
+        }
         let shouldBypassCachedTarget: Bool
         switch lifecycle {
         case .connecting, .discovering, .awaitingCapabilities:
@@ -1383,7 +1860,7 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
             shouldBypassCachedTarget = false
         }
         AppLogger.shared.write(
-            "BLE DISCONNECTED phase=\(lifecycle) " + AppLogger.optionalErrorFields(error)
+            "BLE DISCONNECTED operation_id=\(discoveryOperationID) phase=\(lifecycle) " + AppLogger.optionalErrorFields(error)
         )
         let delay = reconnectDelayAfterFailure(
             bypassCachedTarget: shouldBypassCachedTarget || currentAttemptUsesCachedTarget

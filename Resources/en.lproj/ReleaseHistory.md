@@ -1,6 +1,283 @@
 # Version History
 
-## 2.0.0 (Pre-release)
+## 2.0.18 (Pre-release)
+
+- Adds Alipay payment support.
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Adds support for the new Xiaomi Bluetooth Voice Remote RC001-PM (included with some Redmi TVs).
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Adds Remote Mouse Mode: move the system pointer with the arrow buttons, set pointer distance, click with OK after moving, and see the pointer locator ring and hold acceleration guidance.
+- Adds a dedicated Touch settings category for scroll direction, mouse feedback and the pointer locator ring.
+- Adds permission guide popovers and a draggable permission card: unified Bluetooth permission entry and tutorial overlay, with a card you can drag into System Settings and automatic rechecks.
+- The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
+- Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
+- Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+- Fixes installer blocking in some upgrade paths.
+- Fixes occasional remote button failures.
+- Fixes hold-repeat and app-switcher behavior from phone remotes.
+- Fixes some audio configuration, voice state and Siri Remote component availability issues.
+
+## 2.0.15 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Adds support for the new Xiaomi Bluetooth Voice Remote RC001-PM (included with some Redmi TVs).
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Adds Remote Mouse Mode: move the system pointer with the arrow buttons, set pointer distance, click with OK after moving, and see the pointer locator ring and hold acceleration guidance.
+- Adds a dedicated Touch settings category for scroll direction, mouse feedback and the pointer locator ring.
+- Adds permission guide popovers and a draggable permission card: unified Bluetooth permission entry and tutorial overlay, with a card you can drag into System Settings and automatic rechecks.
+- The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
+- Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
+- Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+- Fixes installer blocking in some upgrade paths.
+- Fixes occasional remote button failures.
+- Fixes hold-repeat and app-switcher behavior from phone remotes.
+- Fixes some audio configuration, voice state and Siri Remote component availability issues.
+
+## 2.0.13 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Adds support for the new Xiaomi Bluetooth Voice Remote RC001-PM (included with some Redmi TVs).
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Adds Remote Mouse Mode: move the system pointer with the arrow buttons, set pointer distance, click with OK after moving, and see the pointer locator ring and hold acceleration guidance.
+- Adds a dedicated Touch settings category for scroll direction, mouse feedback and the pointer locator ring.
+- Adds permission guide popovers and a draggable permission card: unified Bluetooth permission entry and tutorial overlay, with a card you can drag into System Settings and automatic rechecks.
+- The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
+- Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
+- Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+- Fixes installer blocking in some upgrade paths.
+- Fixes occasional remote button failures.
+- Fixes hold-repeat and app-switcher behavior from phone remotes.
+- Fixes some audio configuration, voice state and Siri Remote component availability issues.
+
+## 2.0.12 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Adds Remote Mouse Mode: move the system pointer with the arrow buttons, set pointer distance, click with OK after moving, and see the pointer locator ring and hold acceleration guidance.
+- Adds a dedicated Touch settings category for scroll direction, mouse feedback and the pointer locator ring.
+- Adds permission guide popovers and a draggable permission card: unified Bluetooth permission entry and tutorial overlay, with a card you can drag into System Settings and automatic rechecks.
+- The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
+- Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
+- Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+- Fixes installer blocking in some upgrade paths.
+- Fixes occasional remote button failures.
+- Fixes hold-repeat and app-switcher behavior from phone remotes.
+- Fixes some audio configuration, voice state and Siri Remote component availability issues.
+
+## 2.0.11 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Adds Remote Mouse Mode: move the system pointer with the arrow buttons, set pointer distance, click with OK after moving, and see the pointer locator ring and hold acceleration guidance.
+- Adds a dedicated Touch settings category for scroll direction, mouse feedback and the pointer locator ring.
+- Adds permission guide popovers and a draggable permission card: unified Bluetooth permission entry and tutorial overlay, with a card you can drag into System Settings and automatic rechecks.
+- The Settings window accepts .sayall and .json configuration files by drag and drop, routing full backups and button profiles by content.
+- Adds Douyin and Xiaohongshu tutorial QR entry points in Onboarding and Settings; the QR codes work offline.
+- Chromecast shows a one-time “still recording” notice after 60 seconds without new audio, so a forgotten stop is easier to notice.
+- Adds a lightweight on-screen action feedback HUD.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+
+- Fixes installer blocking in some upgrade paths.
+- Fixes occasional remote button failures.
+- Fixes hold-repeat and app-switcher behavior from phone remotes.
+- Fixes some audio configuration, voice state and Siri Remote component availability issues.
+
+## 2.0.10 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+
+## 2.0.9 (Pre-release)
+
+- Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
+- Adds Button Profiles: save several setups and switch them with the frontmost app.
+- Official support for Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854), with Siri Remote component installation on the connection page.
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording.
+- Control this Mac with the WeChat mini program; the browser version is discontinued.
+- Buy membership with WeChat virtual payment, or redeem a code.
+- Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The voice key adds Left and Right Option, for five trigger modes.
+- Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Back up and restore a complete configuration.
+- The About page is now Settings, with version information and feedback in one place.
+- Diagnostic logs are encrypted and can be sent on request.
+- Remote cards show the system Bluetooth name; the connection page adds Connect a device, and remote cards add Restore Voice; the menu bar icon can be hidden and dims when nothing is connected; the app icon can be switched.
+- Adds Half Page Up and Half Page Down actions; Siri Remote can hide its on-screen mouse feedback; configured actions use the accent color.
+- The virtual audio device is renamed from MiRemoteV 2ch to SayAll; existing users are unaffected.
+- macOS 27 renames Accessibility to Device Control and Data Access; in-app permission names and notices now match, while older macOS versions still show Accessibility.
+- The Macros page is redesigned and supports Shell and AppleScript scripts.
+- Note: Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
+- Fixes some Onboarding failures, including voice tests not ending on release and the audio page not preparing the virtual output.
+- Fixes input focus failures in some apps, and retry after focus is lost.
+- Fixes some shortcut recordings failing, not taking effect, or overwriting another action.
+- Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
+- Fixes duplicate device entries for Xiaomi remotes, lost selected devices or button mappings, dropped first words in continuous voice sessions, and volume keys repeating after release.
+- Fixes remote cards staying on Confirming Status, disappearing after connection, and briefly showing yellow during fast connections.
+- Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
+- Fixes notice bubble shadow, wrapping and colors, plus update checks missing new versions, calendar misalignment and clipped interface text.
+- Reduces unnecessary Bluetooth scan work on the connection page for smoother scrolling and response with many nearby devices.
+
+## 2.0.8 (Pre-release)
 
 - Adds Common Phrases: insert frequently used text in one press, with editing and import/export.
 - Macros can run Shell and AppleScript scripts.
@@ -26,9 +303,45 @@
 - Fixes voice keys not recovering after a disconnect or wake, missing sound, dropped first words and a failing second session.
 - Fixes a configuration-import security issue, and unclear notices for corrupted or partially imported settings.
 - Fixes update checks missing new versions, calendar misalignment and clipped interface text.
-- Control menu bar and Dock icons separately, with refined Settings and Macros layouts.
-- Fixes complete configuration backups for settings saved by earlier previews.
-- Restores minimized windows from the app switcher and improves switching between app instances and button response.
+
+## 2.0.6 (Pre-release)
+
+- Remote cards: the buttons page header, the current device on the connection page, and previously connected devices now share one three-line card with the model, Bluetooth name, overall status, and valid battery information.
+- Overall status: Connected means local buttons and the authorized voice path are usable. Confirmed faults show Button Issue, Voice Issue, or Device Issue first. Starting states show Checking or Confirming Status.
+- Previous devices: connection history includes Apple and Chromecast profiles. The last Bluetooth name is kept when a device disconnects or its name cannot be read. An uninstalled Apple component offers Enable, and a voice entry without membership offers Join Plus.
+- Membership: Plus benefits are split into six rows, with separate notes for the iOS app and Apple Watch app. Purchase copy now says one purchase, no automatic renewal.
+- Installer: the license page syncs the November 16, 2026 privacy policy, covering the encrypted cloud relay for the web version and mini program, no recording storage on the relay, and LAN-first nearby connections.
+
+## 2.0.4 (Pre-release)
+
+- Fixed an issue where one failed ordinary button action could disable all remote buttons.
+- Custom apps that still need focus verification now open and show a verification notice.
+
+## 2.0.3 (Pre-release)
+
+- Remote buttons: fixes ordinary buttons not responding on macOS 27 while the remote remains connected; falls back to the manager report path when device callbacks go silent and rebuilds HID monitors after discovering a new remote; the voice key is unaffected.
+- Connection reliability: fixes ordinary buttons failing after a newly discovered remote's profile monitor was not rebuilt.
+- Notice bubbles: updates bubble width, shadow, and success-notice placement to match the design.
+
+## 2.0.2 (Pre-release)
+
+- Adds Common Phrases, with editing, import/export and one-press insertion.
+- Macros can run Shell and AppleScript scripts; save several Button Profiles and switch them with the frontmost app.
+- Supports Apple Remote 6th generation (Lightning, A2540) and 7th generation (Type-C, A2854).
+- Apple Watch connects more reliably and supports Double Tap to start and stop recording; control this Mac with the WeChat mini program.
+- Buy membership with WeChat virtual payment or redeem a code; Profile adds a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
+- Back up and restore a complete configuration; installers use Installer PKG with a matching uninstaller.
+- The voice key adds Left and Right Option triggers; Xiaomi remotes warn as a single voice session approaches the 60-second limit.
+- Control menu bar and Dock icons separately; the menu bar icon dims when no device is connected, and the app icon can be switched.
+- Voice key and audio: fixes the voice key becoming unusable or repeatedly triggering system dictation after a reconnect; fixes remote buttons stopping after some key mappings on macOS 27; fixes heavy audio loss after rebinding during a voice session; waits for the audio tail to drain before release to reduce dropped last words; ends long recordings correctly near the 60-second limit.
+- Microphones: supports AirPods microphone capture; the voice devices page highlights the current input and lets you disable it; the compatible microphone entry on the connection page moves to voice devices.
+- Buttons and button profiles: edit and auto-save directly on the buttons page; button profiles can be read-only or copied in full; shortcut and focus bindings inside a profile are editable, and hold dependencies are cleared when an action changes; custom buttons gain their own filter and basic key titles; the left and right keys support holding arrow keys; the key-speed panel moves recognition timing before learning; renaming a macro refreshes the buttons page and button profiles immediately.
+- Remotes and app switcher: shows real RC001 and RC003 photos by model; the app switcher follows native interaction, and Back no longer brings the highlighted app to the front; fixes Intel arrow keys moving twice per press; fixes a Caps Lock system event crashing the input method in the background.
+- Connection stability: pauses idle nearby services while the system sleeps; restores direct probes for saved devices after wake; audio recovery is more reliable after sleep, wake and disconnect.
+- Settings and interface: renames the App Adaptation page to Focus and Paging; adds a shared notice bar to the buttons and common phrases pages; fixes header jitter on the empty buttons page; removes the duplicate entry on the Reflections page; decorative icons use the accent color; first-run setup no longer shows an unhelpful AI prompt.
+- Membership: keeps the verification-code resend countdown when the login page reopens; adds a membership entry to the button profiles header.
+- Performance and diagnostics: speeds up the first switch to Reflections; merges duplicate update checks on the About page; raises the encrypted diagnostic log segment limit to 10 MB; the same button no longer runs twice.
+- Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
 
 ## 1.9.21 (Pre-release)
 

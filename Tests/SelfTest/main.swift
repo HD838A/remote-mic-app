@@ -394,7 +394,7 @@ check(
 )
 var transactionalFirstMappings = [unrelatedMapping]
 var transactionalFirstWrites = 0
-let transactionalMapper = RemoteVoiceFunctionMapper {
+let transactionalMapper = RemoteVoiceFunctionMapper(canWrite: { true }) {
     [
         RemoteVoiceMappingService(
             registryID: 1,
@@ -416,7 +416,7 @@ check(
     !transactionalMapper.apply(neutralizeVoiceKey: true) &&
         !transactionalMapper.isVoiceKeyNeutralized &&
         transactionalFirstMappings == [unrelatedMapping] &&
-        transactionalFirstWrites == 2,
+        transactionalFirstWrites == 3,
     "Xiaomi RC001/RC003 neutralization rolls back partial HID mapping success"
 )
 let changedUnrelatedMapping = HIDUsageMapping(
@@ -479,6 +479,14 @@ check(
     "test tone safety gate rejects missing device, active Xiaomi RC001/RC003 voice stream, or in-flight playback"
 )
 
+func removeSelfTestPreferences(_ defaults: UserDefaults, suiteName: String) {
+    defaults.removePersistentDomain(forName: suiteName)
+    _ = defaults.synchronize()
+    let url = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Preferences/\(suiteName).plist")
+    try? FileManager.default.removeItem(at: url)
+}
+
 let suiteName = "RemoteMicSelfTest.\(UUID().uuidString)"
 if let defaults = UserDefaults(suiteName: suiteName) {
     let saved = try JSONEncoder().encode([
@@ -502,7 +510,7 @@ if let defaults = UserDefaults(suiteName: suiteName) {
             settings.customMappingEnabled,
         "unavailable continuous recording experiment cannot replace power binding"
     )
-    defaults.removePersistentDomain(forName: suiteName)
+    removeSelfTestPreferences(defaults, suiteName: suiteName)
 } else {
     check(false, "saved bindings merge with defaults")
 }
@@ -524,7 +532,7 @@ if let defaults = UserDefaults(suiteName: scrollSuiteName) {
             reloaded.action(for: .down) == .scrollDown,
         "scroll actions repeat, stay in the basic keys and keep their stored identifiers"
     )
-    defaults.removePersistentDomain(forName: scrollSuiteName)
+    removeSelfTestPreferences(defaults, suiteName: scrollSuiteName)
 } else {
     check(false, "scroll actions keep their stored identifiers")
 }
@@ -621,6 +629,25 @@ let unnamedFresh = VoiceRemoteAdmission.decide(
 check(
     unsupportedFresh == .rejectUnrecognizedName("客厅遥控器") && unnamedFresh == .rejectUnnamed,
     "a voice device is adopted only with a saved identity or a verified model name"
+)
+
+check(
+    OnboardingVoiceStreamPolicy.action(
+        isStreaming: false,
+        step: .voiceTest,
+        voiceSessionStarted: true,
+        sourceAccepted: false
+    ) == .endVoiceAttempt,
+    "onboarding voice test ends after the source is cleared"
+)
+check(
+    OnboardingVoiceStreamPolicy.action(
+        isStreaming: true,
+        step: .voiceTest,
+        voiceSessionStarted: false,
+        sourceAccepted: false
+    ) == .ignore,
+    "onboarding voice test start still requires the selected source"
 )
 
 print("RESULT passed=\(passed) failed=\(failed)")

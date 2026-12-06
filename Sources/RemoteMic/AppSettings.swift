@@ -47,6 +47,7 @@ private struct PersonalizedConfiguration: Codable {
     let buttonShortcuts: [String: CustomKeyboardShortcut]
     let unifiedBaseBindings: [UnifiedButtonBinding]?
     let buttonApplicationProfileIDs: [String: UUID]?
+    let buttonMouseMoveDistances: [String: Int]?
     let secondaryButtonBindings: [String: [String: ConfiguredButtonAction]]
     let buttonRapidPressEnabled: [String: Bool]?
     let interactionSettings: RemoteButtonInteractionSettings?
@@ -57,6 +58,12 @@ private struct PersonalizedConfiguration: Codable {
     let appIconIdentifier: AppIconIdentifier?
     let showDockIcon: Bool
     let showStatusBarIcon: Bool?
+    let showActionFeedback: Bool?
+    let showActionSuccessFeedback: Bool?
+    /// 鼠标移动后用 OK 单击。旧配置缺字段时按默认关闭处理，与 Windows 一致。
+    let mouseClickOnOKEnabled: Bool?
+    /// 遥控器移动光标时显示定位圈；旧配置缺字段时保持当前值。
+    let mouseCursorIndicatorEnabled: Bool?
     let openMainWindowAtLaunch: Bool?
     let checksForPreReleaseUpdates: Bool?
     let experimentalContinuousRecordingEnabled: Bool?
@@ -324,6 +331,7 @@ final class AppSettings: ObservableObject {
         static let buttonBindings = "buttonBindings"
         static let buttonShortcuts = "buttonShortcuts"
         static let buttonApplicationProfileIDs = "buttonApplicationProfileIDs"
+        static let buttonMouseMoveDistances = "buttonMouseMoveDistances"
         static let secondaryButtonBindings = "secondaryButtonBindings"
         static let buttonRapidPressEnabled = "buttonRapidPressEnabled"
         static let buttonGestureTimingsByModel = "buttonGestureTimingsByModel"
@@ -336,6 +344,10 @@ final class AppSettings: ObservableObject {
         static let appIconIdentifier = "appIconIdentifier"
         static let showDockIcon = "showDockIcon"
         static let showStatusBarIcon = "showStatusBarIcon"
+        static let showActionFeedback = "showActionFeedback"
+        static let showActionSuccessFeedback = "showActionSuccessFeedback"
+        static let mouseClickOnOKEnabled = "mouseClickOnOKEnabled"
+        static let mouseCursorIndicatorEnabled = "mouseCursorIndicatorEnabled"
         static let openMainWindowAtLaunch = "openMainWindowAtLaunch"
         static let checksForPreReleaseUpdates = "checksForPreReleaseUpdates"
         static let experimentalContinuousRecordingEnabled = "experimentalContinuousRecordingEnabled"
@@ -344,6 +356,7 @@ final class AppSettings: ObservableObject {
         static let chromecastSystemReservedExceptions = "chromecast.systemReservedExceptions"
         static let voiceKeyMode = "voiceKeyMode"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
+        static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
         static let siriRemoteEnabled = "siriRemote.enabled"
         static let siriRemoteNeedsUserAction = "siriRemote.needsUserAction"
         static let chromecastEnabled = "chromecast.enabled"
@@ -362,6 +375,7 @@ final class AppSettings: ObservableObject {
         static let onboardingRemoteAvailability = "onboarding.remoteAvailability"
         static let onboardingControlMethod = "onboarding.controlMethod"
         static let onboardingControlSource = "onboarding.controlSource"
+        static let onboardingXiaomiRemoteModel = "onboarding.xiaomiRemoteModel"
         static let onboardingAppleRemoteGeneration = "onboarding.appleRemoteGeneration"
         static let onboardingVoiceTool = "onboarding.voiceTool"
         static let onboardingVoiceBindingPreference = "onboarding.voiceBindingPreference"
@@ -381,6 +395,32 @@ final class AppSettings: ObservableObject {
     static let agentConfigurationPendingKey = Keys.onboardingAgentConfigurationPending
 
     private let defaults: UserDefaults
+    /// Suppresses persistence while stored settings are being decoded. A decode failure must
+    /// never overwrite the raw profile array that a newer app version wrote.
+    private var isLoadingStoredSettings = true
+    /// Raw profile data that could not be decoded. It is copied to a recovery key before the
+    /// first later save replaces the live value.
+    private var unreadableStoredRemoteProfiles: Data?
+    static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
+    static let mergedRemoteProfilesBackupKey = "remoteDeviceProfilesMergeBackup"
+    static let mergedRemoteProfileSelectionBackupKey = "remoteDeviceProfilesMergeSelectionBackup"
+    static let mergedRemoteProfilesLatestBackupKey = "remoteDeviceProfilesLatestMergeBackup"
+    static let mergedRemoteProfileLatestSelectionBackupKey = "remoteDeviceProfilesLatestMergeSelectionBackup"
+    static let remappedScopedBindingConflictsKey = "unifiedBaseBindingsRecoveryConflicts"
+    /// 记录已经检查过快捷键恢复的档案 ID。恢复只针对升级窗口，不能每次启动
+    /// 都把用户后来主动重置的快捷键重新补回。
+    static let shortcutRecoveryEvaluatedKey = "remoteProfileShortcutRecoveryEvaluated"
+    /// 旧版本在解码失败或合并前留下的档案快照。只用于恢复仍然被
+    /// `unifiedBaseBindings` 引用的档案，不能作为活动档案的来源。
+    /// 顺序从较新到较旧；同一按键出现不同值时，先读到的较新值优先。
+    private static let remoteProfileRecoverySnapshotKeys = [
+        "remoteDeviceProfilesLatestMergeBackup",
+        "remoteDeviceProfilesMergeBackup",
+        "remoteDeviceProfiles.corrupt",
+        "buttonInteractionMigrationBackup",
+        "remoteDeviceProfilesUnreadableBackup",
+        "unifiedRemoteProfilesMigrationBackup",
+    ]
     private lazy var localUsageLedger = LocalUsageLedger(defaults: defaults,
         buttonCount: totalButtonPressCount, voiceDuration: totalVoiceDuration,
         longestVoice: voiceSessionRanking.map(\.duration).max() ?? 0)
@@ -441,6 +481,7 @@ final class AppSettings: ObservableObject {
     var configuredActionOverride: ((UUID?, RemoteButton, ButtonTrigger) -> ConfiguredButtonAction?)?
     @Published var unifiedBaseBindings: [UnifiedButtonBinding] = [] {
         didSet {
+            guard !isLoadingStoredSettings else { return }
             onInteractionModeChanged?(selectedRemoteProfileID)
             if let data = try? JSONEncoder().encode(unifiedBaseBindings) {
                 defaults.set(data, forKey: "unifiedBaseBindings")
@@ -450,21 +491,110 @@ final class AppSettings: ObservableObject {
 
     func setBaseBinding(_ configured: ConfiguredButtonAction, for button: RemoteButton,
                         trigger: ButtonTrigger, profileID: UUID?) {
+        let stored = normalizedBaseBinding(configured, button: button, profileID: profileID)
         unifiedBaseBindings.removeAll { $0.remoteProfileID == profileID && $0.button == button && $0.trigger == trigger }
         unifiedBaseBindings.append(UnifiedButtonBinding(remoteProfileID: profileID, button: button,
-                                                        trigger: trigger, configured: configured))
+                                                        trigger: trigger, configured: stored))
         guard profileID == selectedRemoteProfileID else { return }
         if trigger == .singleClick {
-            buttonBindings[button] = configured.action
-            buttonShortcuts[button] = configured.shortcut
-            buttonApplicationProfileIDs[button] = configured.applicationProfileID
+            buttonBindings[button] = stored.action
+            buttonShortcuts[button] = stored.shortcut
+            buttonApplicationProfileIDs[button] = stored.applicationProfileID
+            if stored.isMouseMove {
+                buttonMouseMoveDistances[button] = stored.resolvedMouseMoveDistance
+            }
         } else {
             var bindings = secondaryButtonBindings[button] ?? [:]
-            bindings[trigger] = configured
+            bindings[trigger] = stored
             secondaryButtonBindings[button] = bindings
         }
         dropUnrunnableHoldMode(for: button)
         saveSelectedRemoteProfileMappings()
+    }
+
+    /// 鼠标距离是绑定级参数，而不是动作枚举的一部分。动作切走再切回时
+    /// 保持上一次距离；旧配置缺字段时使用仓库默认值。
+    private func normalizedBaseBinding(
+        _ configured: ConfiguredButtonAction,
+        button: RemoteButton,
+        profileID: UUID?
+    ) -> ConfiguredButtonAction {
+        guard configured.isMouseMove, configured.mouseMoveDistance == nil else {
+            return configured
+        }
+        var result = configured
+        result.mouseMoveDistance = profileID == selectedRemoteProfileID
+            ? buttonMouseMoveDistances[button] ?? ConfiguredButtonAction.defaultMouseMoveDistance
+            : ConfiguredButtonAction.defaultMouseMoveDistance
+        return result
+    }
+
+    @discardableResult
+    func writeBaseBinding(_ configured: ConfiguredButtonAction, for button: RemoteButton,
+                          trigger: ButtonTrigger, profileID: UUID?) -> Bool {
+        setBaseBinding(configured, for: button, trigger: trigger, profileID: profileID)
+        guard let data = defaults.data(forKey: "unifiedBaseBindings"),
+              let stored = try? JSONDecoder().decode([UnifiedButtonBinding].self, from: data)
+        else { return false }
+        return stored.first { $0.remoteProfileID == profileID && $0.button == button && $0.trigger == trigger }?.configured
+            == normalizedBaseBinding(configured, button: button, profileID: profileID)
+    }
+
+    func hasExplicitBaseBinding(for button: RemoteButton, trigger: ButtonTrigger,
+                                profileID: UUID?) -> Bool {
+        unifiedBaseBindings.contains {
+            ($0.remoteProfileID == profileID || $0.remoteProfileID == nil) &&
+                $0.button == button && $0.trigger == trigger
+        }
+    }
+
+    /// Copy only explicit base values into a new profile. An unset action or hold mode
+    /// stays inherited so later base changes still reach the profile.
+    func mappingProfileSnapshot(deviceID: UUID?, supports: (String) -> Bool)
+        -> (bindings: [UnifiedButtonBinding], holdModes: [String: String]) {
+        var bindings: [UnifiedButtonBinding] = []
+        var holdModes: [String: String] = [:]
+        for button in RemoteButton.allCases where supports(button.rawValue) {
+            for trigger in ButtonTrigger.allCases {
+                let configured = configuredBaseAction(for: button, trigger: trigger, profileID: deviceID)
+                guard configured.action != .disabled ||
+                    hasExplicitBaseBinding(for: button, trigger: trigger, profileID: deviceID)
+                else { continue }
+                bindings.append(UnifiedButtonBinding(remoteProfileID: deviceID, button: button,
+                    trigger: trigger, configured: configured))
+            }
+            if let mode = interactionSettings.modes[button.rawValue] {
+                holdModes[button.rawValue] = mode
+            }
+        }
+        return (bindings, holdModes)
+    }
+
+    func reloadBaseMapping() -> Bool {
+        guard let data = defaults.data(forKey: "unifiedBaseBindings"),
+              let stored = try? JSONDecoder().decode([UnifiedButtonBinding].self, from: data)
+        else { return false }
+        unifiedBaseBindings = stored
+        recoverRemoteProfileDataIfNeeded()
+        return true
+    }
+
+    @discardableResult
+    func writeHoldMode(_ mode: RemoteButtonHoldMode, for button: RemoteButton, profileID: UUID?) -> Bool {
+        guard profileID == selectedRemoteProfileID else { return false }
+        setHoldMode(mode, for: button)
+        guard let data = defaults.data(forKey: "buttonInteractionSettings"),
+              let stored = try? JSONDecoder().decode(RemoteButtonInteractionSettings.self, from: data)
+        else { return false }
+        return stored.modes[button.rawValue] == mode.rawValue
+    }
+
+    func reloadBaseHoldModes() -> Bool {
+        guard let data = defaults.data(forKey: "buttonInteractionSettings"),
+              let stored = try? JSONDecoder().decode(RemoteButtonInteractionSettings.self, from: data)
+        else { return false }
+        interactionSettings = stored
+        return true
     }
 
     /// Remove every persisted reference to a deleted combination action.
@@ -540,6 +670,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var buttonMouseMoveDistances: [RemoteButton: Int] {
+        didSet {
+            saveButtonMouseMoveDistances()
+            saveSelectedRemoteProfileMappings()
+        }
+    }
+
     @Published var secondaryButtonBindings: [RemoteButton: [ButtonTrigger: ConfiguredButtonAction]] {
         didSet {
             onInteractionModeChanged?(selectedRemoteProfileID)
@@ -551,7 +688,8 @@ final class AppSettings: ObservableObject {
     /// Timing edits affect the next interaction. Mode edits cancel through the binding hook.
     @Published var interactionSettings = RemoteButtonInteractionSettings() {
         didSet {
-            if oldValue.modes != interactionSettings.modes || oldValue.migratedRepeatButtons != interactionSettings.migratedRepeatButtons {
+            if oldValue.modes != interactionSettings.modes ||
+                oldValue.migratedRepeatButtons != interactionSettings.migratedRepeatButtons {
                 onInteractionModeChanged?(selectedRemoteProfileID)
             }
             if let data = try? JSONEncoder().encode(interactionSettings) {
@@ -601,6 +739,7 @@ final class AppSettings: ObservableObject {
     @Published private(set) var selectedRemoteProfileID: UUID? {
         didSet {
             onInteractionModeChanged?(oldValue)
+            guard persistsSelectedRemoteProfile, !selectedRemoteProfileIsTransient else { return }
             defaults.set(selectedRemoteProfileID?.uuidString, forKey: Keys.selectedRemoteProfileID)
         }
     }
@@ -621,6 +760,32 @@ final class AppSettings: ObservableObject {
 
     @Published var showStatusBarIcon: Bool {
         didSet { defaults.set(showStatusBarIcon, forKey: Keys.showStatusBarIcon) }
+    }
+
+    @Published var showActionFeedback: Bool {
+        didSet {
+            defaults.set(showActionFeedback, forKey: Keys.showActionFeedback)
+        }
+    }
+
+    @Published var showActionSuccessFeedback: Bool {
+        didSet {
+            defaults.set(showActionSuccessFeedback, forKey: Keys.showActionSuccessFeedback)
+        }
+    }
+
+    /// 鼠标移动后，OK 在最近有效移动窗口内改为左键单击。
+    @Published var mouseClickOnOKEnabled: Bool {
+        didSet {
+            defaults.set(mouseClickOnOKEnabled, forKey: Keys.mouseClickOnOKEnabled)
+        }
+    }
+
+    /// 遥控器鼠标移动成功时，在光标周围显示定位圈。
+    @Published var mouseCursorIndicatorEnabled: Bool {
+        didSet {
+            defaults.set(mouseCursorIndicatorEnabled, forKey: Keys.mouseCursorIndicatorEnabled)
+        }
     }
 
     @Published var openMainWindowAtLaunch: Bool {
@@ -693,6 +858,16 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 只控制触摸反馈是否显示在屏幕上；指针移动、滚动和点击本身不受影响。
+    @Published var siriRemoteCursorFeedbackVisible: Bool {
+        didSet {
+            defaults.set(
+                siriRemoteCursorFeedbackVisible,
+                forKey: Keys.siriRemoteCursorFeedbackVisible
+            )
+        }
+    }
+
     /// Only an explicit user action enables Apple Remote runtime services.
     @Published var siriRemoteEnabled: Bool {
         didSet { defaults.set(siriRemoteEnabled, forKey: Keys.siriRemoteEnabled) }
@@ -742,6 +917,11 @@ final class AppSettings: ObservableObject {
     }
 
     private var isLoadingRemoteProfile = false
+    private var persistsSelectedRemoteProfile = true
+    /// 同一进程内只保存一次恢复前快照，避免新增恢复路径覆盖原始证据。
+    private var didPreserveRecoverySnapshot = false
+    /// 自动回退只改变当前画布。后续去重/合并迁移这条临时选中项时，不得写回偏好。
+    private var selectedRemoteProfileIsTransient = false
 
     @Published private(set) var totalButtonPressCount: UInt64 {
         didSet {
@@ -806,6 +986,15 @@ final class AppSettings: ObservableObject {
     @Published private(set) var onboardingControlSource: OnboardingControlSource {
         didSet {
             defaults.set(onboardingControlSource.rawValue, forKey: Keys.onboardingControlSource)
+        }
+    }
+
+    @Published private(set) var onboardingXiaomiRemoteModel: OnboardingXiaomiRemoteModel? {
+        didSet {
+            defaults.set(
+                onboardingXiaomiRemoteModel?.rawValue,
+                forKey: Keys.onboardingXiaomiRemoteModel
+            )
         }
     }
 
@@ -992,6 +1181,21 @@ final class AppSettings: ObservableObject {
         }
 
         if let decoded = Self.decodeSetting(
+            [String: Int].self,
+            forKey: Keys.buttonMouseMoveDistances,
+            from: defaults,
+            corrupted: &corruptedKeys
+        ) {
+            buttonMouseMoveDistances = Dictionary(
+                uniqueKeysWithValues: decoded.compactMap { key, value in
+                    RemoteButton(rawValue: key).map { ($0, value) }
+                }
+            )
+        } else {
+            buttonMouseMoveDistances = [:]
+        }
+
+        if let decoded = Self.decodeSetting(
             [String: Bool].self,
             forKey: Keys.buttonRapidPressEnabled,
             from: defaults,
@@ -1045,6 +1249,16 @@ final class AppSettings: ObservableObject {
         showStatusBarIcon = defaults.object(forKey: Keys.showStatusBarIcon) == nil
             ? true
             : defaults.bool(forKey: Keys.showStatusBarIcon)
+        showActionFeedback = defaults.object(forKey: Keys.showActionFeedback) == nil
+            ? false
+            : defaults.bool(forKey: Keys.showActionFeedback)
+        showActionSuccessFeedback = defaults.object(forKey: Keys.showActionSuccessFeedback) == nil
+            ? true
+            : defaults.bool(forKey: Keys.showActionSuccessFeedback)
+        mouseClickOnOKEnabled = defaults.bool(forKey: Keys.mouseClickOnOKEnabled)
+        mouseCursorIndicatorEnabled = defaults.object(
+            forKey: Keys.mouseCursorIndicatorEnabled
+        ) == nil ? true : defaults.bool(forKey: Keys.mouseCursorIndicatorEnabled)
         openMainWindowAtLaunch = defaults.object(forKey: Keys.openMainWindowAtLaunch) == nil
             ? true
             : defaults.bool(forKey: Keys.openMainWindowAtLaunch)
@@ -1068,6 +1282,9 @@ final class AppSettings: ObservableObject {
         siriRemoteScrollArrowReversed = defaults.bool(
             forKey: Keys.siriRemoteScrollArrowReversed
         )
+        siriRemoteCursorFeedbackVisible = defaults.object(
+            forKey: Keys.siriRemoteCursorFeedbackVisible
+        ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteCursorFeedbackVisible)
         siriRemoteEnabled = defaults.bool(forKey: Keys.siriRemoteEnabled)
         siriRemoteNeedsUserAction = defaults.bool(forKey: Keys.siriRemoteNeedsUserAction)
         // 首次运行默认开启：私有包只会被编入有该硬件的构建，让用户先找开关再测试没有意义。
@@ -1132,6 +1349,17 @@ final class AppSettings: ObservableObject {
         onboardingControlSource = defaults.string(forKey: Keys.onboardingControlSource)
             .flatMap(OnboardingControlSource.init(rawValue:))
             ?? OnboardingControlSource.migrated(from: persistedControlMethod)
+        let persistedXiaomiRemoteModel = defaults.string(
+            forKey: Keys.onboardingXiaomiRemoteModel
+        )
+        let decodedXiaomiRemoteModel = persistedXiaomiRemoteModel
+            .flatMap(OnboardingXiaomiRemoteModel.init(rawValue:))
+        onboardingXiaomiRemoteModel = decodedXiaomiRemoteModel
+        if persistedXiaomiRemoteModel != nil, decodedXiaomiRemoteModel == nil {
+            AppLogger.shared.write(
+                "SETTINGS onboarding_xiaomi_model phase=discarded reason=invalid_value"
+            )
+        }
         onboardingAppleRemoteGeneration = defaults.string(
             forKey: Keys.onboardingAppleRemoteGeneration
         ).flatMap(OnboardingAppleRemoteGeneration.init(rawValue:))
@@ -1194,6 +1422,12 @@ final class AppSettings: ObservableObject {
             buttonRapidPressEnabled: buttonRapidPressEnabled,
             interactionSettings: interactionSettings
         )
+        unifiedBaseBindings = Self.decodeSetting(
+            [UnifiedButtonBinding].self, forKey: "unifiedBaseBindings",
+            from: defaults, corrupted: &corruptedKeys
+        ) ?? []
+        let scopedBindingsReadable = !corruptedKeys.contains("unifiedBaseBindings")
+        let storedRemoteProfilesData = defaults.data(forKey: Keys.remoteDeviceProfiles)
         if
             let decoded = Self.decodeSetting(
                 [RemoteDeviceProfile].self,
@@ -1204,10 +1438,23 @@ final class AppSettings: ObservableObject {
             !decoded.isEmpty
         {
             let savedID = defaults.string(forKey: Keys.selectedRemoteProfileID).flatMap(UUID.init(uuidString:))
-            let deduplicated = Self.deduplicateRemoteProfiles(decoded, selectedProfileID: savedID)
+            let deduplicated = Self.deduplicateRemoteProfiles(
+                decoded,
+                selectedProfileID: savedID,
+                protectedProfileIDs: protectedRemoteProfileIDs(
+                    in: decoded, scopedBindingsReadable: scopedBindingsReadable
+                )
+            )
             if defaults.data(forKey: "buttonInteractionMigrationBackup") == nil,
                let original = defaults.data(forKey: Keys.remoteDeviceProfiles) {
                 defaults.set(original, forKey: "buttonInteractionMigrationBackup")
+            }
+            if deduplicated.removedCount > 0 {
+                Self.persistRemoteProfilesRecoverySnapshot(
+                    decoded,
+                    selectedProfileID: savedID,
+                    defaults: defaults
+                )
             }
             remoteDeviceProfiles = deduplicated.profiles.map(Self.migratingButtonInteraction)
             if deduplicated.removedCount > 0 {
@@ -1235,6 +1482,16 @@ final class AppSettings: ObservableObject {
                 interactionSettings = selected.mappings.interactionSettings ?? RemoteButtonInteractionSettings()
             }
         } else {
+            // A newer app version may have written a model or action this build cannot decode.
+            // Keep the original bytes instead of replacing the whole array with one fallback
+            // profile. Otherwise opening an older build silently deletes every newer profile.
+            if let storedRemoteProfilesData, !storedRemoteProfilesData.isEmpty {
+                unreadableStoredRemoteProfiles = storedRemoteProfilesData
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILES phase=completed result=preserved_unreadable " +
+                        "reason=stored_decode_failed"
+                )
+            }
             var original = RemoteDeviceProfile(
                 bluetoothIdentifier: defaults.string(forKey: Keys.peripheralIdentifier).flatMap(UUID.init(uuidString:)),
                 mappings: legacyMappings
@@ -1278,17 +1535,16 @@ final class AppSettings: ObservableObject {
             enabled: experimentalContinuousRecordingEnabled,
             backup: continuousRecordingPowerBindingBackup
         )
-        if let data = defaults.data(forKey: "unifiedBaseBindings") {
-            do { unifiedBaseBindings = try JSONDecoder().decode([UnifiedButtonBinding].self, from: data) }
-            catch { corruptedKeys.append("unifiedBaseBindings") }
-        }
         corruptedSettingKeys = corruptedKeys
-        if let data = try? JSONEncoder().encode(remoteDeviceProfiles) {
+        if unreadableStoredRemoteProfiles == nil,
+           let data = try? JSONEncoder().encode(remoteDeviceProfiles) {
             defaults.set(data, forKey: Keys.remoteDeviceProfiles)
         }
         if let data = try? JSONEncoder().encode(interactionSettings) {
             defaults.set(data, forKey: "buttonInteractionSettings")
         }
+        isLoadingStoredSettings = false
+        recoverRemoteProfileDataIfNeeded()
         _ = localUsageLedger
     }
 
@@ -1374,6 +1630,19 @@ final class AppSettings: ObservableObject {
         discardOnboardingVoiceTrial()
         onboardingPreferredGesture = gesture
         stagedVoiceToolBinding = nil
+    }
+
+    func setOnboardingXiaomiRemoteModel(
+        _ model: OnboardingXiaomiRemoteModel?,
+        source: String = "user"
+    ) {
+        guard onboardingXiaomiRemoteModel != model else { return }
+        onboardingXiaomiRemoteModel = model
+        if let model {
+            AppLogger.shared.write(
+                "ONBOARDING XIAOMI_MODEL selected=\(model.rawValue) source=\(source)"
+            )
+        }
     }
 
     func setOnboardingControlSource(_ source: OnboardingControlSource) {
@@ -1530,6 +1799,7 @@ final class AppSettings: ObservableObject {
         onboardingRemoteAvailability = .unselected
         onboardingControlMethod = .unselected
         onboardingControlSource = .unselected
+        onboardingXiaomiRemoteModel = nil
         onboardingAppleRemoteGeneration = nil
         onboardingVoiceBindingPreference = .documentedDefault
         onboardingPreferredGesture = nil
@@ -1681,7 +1951,8 @@ final class AppSettings: ObservableObject {
             return ConfiguredButtonAction(
                 action: buttonBindings[button] ?? .disabled,
                 shortcut: buttonShortcuts[button],
-                applicationProfileID: applicationProfileID(for: button)
+                applicationProfileID: applicationProfileID(for: button),
+                mouseMoveDistance: buttonMouseMoveDistances[button]
             )
         }
         return secondaryButtonBindings[button]?[trigger] ?? .disabled
@@ -1707,7 +1978,8 @@ final class AppSettings: ObservableObject {
             return ConfiguredButtonAction(
                 action: bindings[button] ?? Self.defaultBindings[button] ?? .disabled,
                 shortcut: shortcuts[button],
-                applicationProfileID: profile.mappings.parsedButtonApplicationProfileIDs[button]
+                applicationProfileID: profile.mappings.parsedButtonApplicationProfileIDs[button],
+                mouseMoveDistance: profile.mappings.parsedButtonMouseMoveDistances[button]
             )
         }
         return profile.mappings.parsedSecondaryButtonBindings[button]?[trigger] ?? .disabled
@@ -1729,21 +2001,52 @@ final class AppSettings: ObservableObject {
         return remoteDeviceProfiles.first(where: { $0.id == selectedRemoteProfileID })
     }
 
-    func selectRemoteProfile(_ profileID: UUID) {
-        guard profileID != selectedRemoteProfileID,
-              let profile = remoteDeviceProfiles.first(where: { $0.id == profileID })
-        else { return }
-        isLoadingRemoteProfile = true
+    func selectRemoteProfile(_ profileID: UUID, persistSelection: Bool = true) {
+        guard let profile = remoteDeviceProfiles.first(where: { $0.id == profileID }) else { return }
+        if persistSelection, profileID == selectedRemoteProfileID {
+            guard selectedRemoteProfileIsTransient else { return }
+            // 自动回退可能只改变当前显示；用户手动点选同一条档案时，必须把
+            // 偏好重新落到磁盘，否则下次启动仍会回到旧档案。
+            selectedRemoteProfileIsTransient = false
+            defaults.set(profileID.uuidString, forKey: Keys.selectedRemoteProfileID)
+            return
+        }
+        guard profileID != selectedRemoteProfileID else { return }
+        persistsSelectedRemoteProfile = persistSelection
+        selectedRemoteProfileIsTransient = !persistSelection
         selectedRemoteProfileID = profileID
+        loadRemoteProfileMappings(profile)
+        persistsSelectedRemoteProfile = true
+        recoverMissingShortcutsFromHistoricalSnapshotsIfNeeded()
+    }
+
+    /// 把档案映射加载到当前编辑/执行内存态。合并后即使选中 ID 不变，档案内容也可能已补齐，
+    /// 必须重新加载，否则下一次编辑会用旧内存覆盖刚合并的用户配置。
+    private func loadRemoteProfileMappings(_ profile: RemoteDeviceProfile) {
+        isLoadingRemoteProfile = true
         buttonBindings = Self.defaultBindings.merging(profile.mappings.parsedButtonBindings) {
             _, saved in saved
         }
         buttonShortcuts = profile.mappings.parsedButtonShortcuts
         buttonApplicationProfileIDs = profile.mappings.parsedButtonApplicationProfileIDs
+        buttonMouseMoveDistances = profile.mappings.parsedButtonMouseMoveDistances
         secondaryButtonBindings = profile.mappings.parsedSecondaryButtonBindings
         buttonRapidPressEnabled = profile.mappings.parsedButtonRapidPressEnabled
         interactionSettings = profile.mappings.interactionSettings ?? RemoteButtonInteractionSettings()
         isLoadingRemoteProfile = false
+    }
+
+    /// 临时显示时，磁盘偏好可能指向另一条档案。合并替换表也要更新它，
+    /// 否则重启后原 ID 已不存在，选中项会退回第一条。
+    private func remapPersistedSelectedProfile(_ replacements: [UUID: UUID]) {
+        guard let persisted = defaults.string(forKey: Keys.selectedRemoteProfileID)
+            .flatMap(UUID.init(uuidString:)),
+              let kept = replacements[persisted]
+        else { return }
+        defaults.set(kept.uuidString, forKey: Keys.selectedRemoteProfileID)
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILES phase=completed result=selection_remapped"
+        )
     }
 
     @discardableResult
@@ -1751,18 +2054,90 @@ final class AppSettings: ObservableObject {
         if let existing = remoteDeviceProfiles.first(where: { $0.bluetoothIdentifier == identifier }) {
             return existing.id
         }
+        if let index = hidOnlyProfileIndex(matching: identifier) {
+            preserveRemoteProfilesBeforeMerge()
+            remoteDeviceProfiles[index].bluetoothIdentifier = identifier
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILE_PAIR phase=completed result=linked " +
+                    "reason=hid_fingerprint_match"
+            )
+            return remoteDeviceProfiles[index].id
+        }
+        // 只收养完全没有 HID 指纹的临时档案。已有 HID 指纹的档案可能属于另一只
+        // 同型号遥控器，不能仅凭「型号未知」就把蓝牙标识写进去。
         if let index = remoteDeviceProfiles.firstIndex(where: {
-            $0.bluetoothIdentifier == nil && $0.model == .unknown
+            $0.bluetoothIdentifier == nil && $0.hidFingerprint == nil && $0.model == .unknown
         }) {
             remoteDeviceProfiles[index].bluetoothIdentifier = identifier
             return remoteDeviceProfiles[index].id
         }
         let profile = RemoteDeviceProfile(
             bluetoothIdentifier: identifier,
-            mappings: mappingsForNewRemote()
+            mappings: Self.defaultRemoteMappings()
         )
         remoteDeviceProfiles.append(profile)
         return profile.id
+    }
+
+    private func hidOnlyProfileIndex(matching identifier: UUID) -> Int? {
+        let fingerprints = RemoteIdentityFingerprint.candidates(for: identifier)
+        let matches = remoteDeviceProfiles.indices.filter { index in
+            remoteDeviceProfiles[index].hidFingerprint.map(fingerprints.contains) == true
+        }
+        guard matches.count == 1, let index = matches.first else { return nil }
+        let profile = remoteDeviceProfiles[index]
+        guard profile.bluetoothIdentifier == nil, !profile.model.usesPrivateAdapter else {
+            return nil
+        }
+        return index
+    }
+
+    /// 将 HID-only 档案绑定到 HID 指纹已经证明是同一物理设备的 BLE identifier。
+    ///
+    /// 只用于档案还没有 BLE 字段的首次绑定；已有 identifier 的替换必须走
+    /// `replaceBluetoothIdentifier`，避免两条路径对旧值和恢复预算产生不同语义。
+    @discardableResult
+    func linkBluetoothIdentifier(for profileID: UUID, with identifier: UUID) -> Bool {
+        guard let index = remoteDeviceProfiles.firstIndex(where: { $0.id == profileID }) else {
+            return false
+        }
+        guard remoteDeviceProfiles[index].bluetoothIdentifier == nil,
+              let fingerprint = remoteDeviceProfiles[index].hidFingerprint,
+              RemoteIdentityFingerprint.candidates(for: identifier).contains(fingerprint),
+              remoteDeviceProfiles[index].model == .unknown ||
+                  remoteDeviceProfiles[index].model == .rc001 ||
+                  remoteDeviceProfiles[index].model == .rc003
+        else { return false }
+        guard !remoteDeviceProfiles.contains(where: {
+            $0.id != profileID && $0.bluetoothIdentifier == identifier
+        }) else { return false }
+        preserveRemoteProfilesBeforeMerge()
+        remoteDeviceProfiles[index].bluetoothIdentifier = identifier
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_IDENTITY phase=completed result=linked reason=hid_fingerprint_match"
+        )
+        return true
+    }
+
+    /// 将同一物理设备的新 CoreBluetooth identifier 写回已有档案。
+    ///
+    /// 调用方必须已经用 HID 指纹证明当前 BLE 设备与档案是同一物理设备。这里再次拒绝
+    /// 已被其他档案占用的 identifier，避免新设备或重复数据造成串台；映射和其他字段不动。
+    @discardableResult
+    func replaceBluetoothIdentifier(for profileID: UUID, with identifier: UUID) -> UUID? {
+        guard let index = remoteDeviceProfiles.firstIndex(where: { $0.id == profileID }) else {
+            return nil
+        }
+        let previousIdentifier = remoteDeviceProfiles[index].bluetoothIdentifier
+        guard previousIdentifier != identifier else { return nil }
+        guard !remoteDeviceProfiles.contains(where: {
+            $0.id != profileID && $0.bluetoothIdentifier == identifier
+        }) else { return nil }
+        remoteDeviceProfiles[index].bluetoothIdentifier = identifier
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_IDENTITY phase=completed result=replaced reason=hid_fingerprint_match"
+        )
+        return previousIdentifier
     }
 
     @discardableResult
@@ -1770,27 +2145,32 @@ final class AppSettings: ObservableObject {
         if let existing = remoteDeviceProfiles.first(where: { $0.hidFingerprint == fingerprint }) {
             return existing.id
         }
-        let selectedUnboundIndex = remoteDeviceProfiles.firstIndex(where: {
-            $0.id == selectedRemoteProfileID && $0.hidFingerprint == nil
-        })
-        if let index = selectedUnboundIndex ?? remoteDeviceProfiles.firstIndex(where: { $0.hidFingerprint == nil }) {
-            let defaultMappings = RemoteDeviceMappings(
-                buttonBindings: Self.defaultBindings,
-                buttonShortcuts: [:],
-                secondaryButtonBindings: [:]
-            )
-            if remoteDeviceProfiles[index].mappings == defaultMappings,
-               let configured = remoteDeviceProfiles.first(where: {
-                   $0.id != remoteDeviceProfiles[index].id && $0.mappings != defaultMappings
-               }) {
-                remoteDeviceProfiles[index].mappings = configured.mappings
+        let matches = remoteDeviceProfiles.indices.filter { index in
+            let profile = remoteDeviceProfiles[index]
+            guard !profile.model.usesPrivateAdapter, let identifier = profile.bluetoothIdentifier else {
+                return false
             }
+            return RemoteIdentityFingerprint.candidates(for: identifier).contains(fingerprint)
+        }
+        if matches.count == 1, let index = matches.first,
+           remoteDeviceProfiles[index].hidFingerprint == nil {
+            preserveRemoteProfilesBeforeMerge()
+            remoteDeviceProfiles[index].hidFingerprint = fingerprint
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILE_PAIR phase=completed result=linked " +
+                    "reason=bluetooth_identifier_match"
+            )
+            return remoteDeviceProfiles[index].id
+        }
+        if let index = remoteDeviceProfiles.firstIndex(where: {
+            !$0.model.usesPrivateAdapter && $0.hidFingerprint == nil && $0.bluetoothIdentifier == nil
+        }) {
             remoteDeviceProfiles[index].hidFingerprint = fingerprint
             return remoteDeviceProfiles[index].id
         }
         let profile = RemoteDeviceProfile(
             hidFingerprint: fingerprint,
-            mappings: mappingsForNewRemote()
+            mappings: Self.defaultRemoteMappings()
         )
         remoteDeviceProfiles.append(profile)
         return profile.id
@@ -1855,11 +2235,17 @@ final class AppSettings: ObservableObject {
     }
 
     func profileID(forBluetoothIdentifier identifier: UUID) -> UUID? {
-        remoteDeviceProfiles.first(where: { $0.bluetoothIdentifier == identifier })?.id
+        // 冲突档案可能保留两条相同标识。优先当前选中项，避免用户选中第二张卡片后
+        // 按键仍路由到第一条。
+        let matches = remoteDeviceProfiles.filter { $0.bluetoothIdentifier == identifier }
+        return matches.first(where: { $0.id == selectedRemoteProfileID })?.id
+            ?? matches.first?.id
     }
 
     func profileID(forHIDFingerprint fingerprint: String) -> UUID? {
-        remoteDeviceProfiles.first(where: { $0.hidFingerprint == fingerprint })?.id
+        let matches = remoteDeviceProfiles.filter { $0.hidFingerprint == fingerprint }
+        return matches.first(where: { $0.id == selectedRemoteProfileID })?.id
+            ?? matches.first?.id
     }
 
     func bindHIDFingerprint(_ fingerprint: String, to profileID: UUID) {
@@ -1870,11 +2256,31 @@ final class AppSettings: ObservableObject {
         remoteDeviceProfiles[index].hidFingerprint = fingerprint
     }
 
+    private static func defaultRemoteMappings() -> RemoteDeviceMappings {
+        RemoteDeviceMappings(
+            buttonBindings: defaultBindings,
+            buttonShortcuts: [:],
+            secondaryButtonBindings: [:]
+        )
+    }
+
+    /// A new physical remote never inherits another remote's custom mappings.
+    ///
+    /// Only the first profile created before any profile exists may adopt the legacy
+    /// in-memory bindings, because that is the user's existing single-device configuration.
+    /// Once any profile exists, a new remote starts from defaults even when it has the same
+    /// model. This keeps two same-model remotes independent.
     private func mappingsForNewRemote() -> RemoteDeviceMappings {
-        selectedRemoteProfile?.mappings ?? RemoteDeviceMappings(
+        guard selectedRemoteProfile == nil, remoteDeviceProfiles.isEmpty else {
+            return Self.defaultRemoteMappings()
+        }
+        // No selected profile yet: the in-memory bindings are the only configuration
+        // the user has, so the first physical remote keeps them.
+        return RemoteDeviceMappings(
             buttonBindings: buttonBindings,
             buttonShortcuts: buttonShortcuts,
             buttonApplicationProfileIDs: buttonApplicationProfileIDs,
+            buttonMouseMoveDistances: buttonMouseMoveDistances,
             secondaryButtonBindings: secondaryButtonBindings,
             buttonRapidPressEnabled: buttonRapidPressEnabled,
             interactionSettings: interactionSettings
@@ -1890,6 +2296,26 @@ final class AppSettings: ObservableObject {
         var removedCount: Int { replacements.count }
     }
 
+    var privateRemoteProfileReferences: (() -> Set<UUID>?)?
+
+    private func protectedRemoteProfileIDs(
+        in profiles: [RemoteDeviceProfile], scopedBindingsReadable: Bool
+    ) -> Set<UUID> {
+        guard scopedBindingsReadable else { return Set(profiles.map(\.id)) }
+        let local = Set(unifiedBaseBindings.compactMap(\.remoteProfileID))
+        #if canImport(SayAllButtonProfiles) || canImport(SayAllMacroRemoteMic)
+        // The production stores load after AppSettings. Preserve every possible
+        // owner until the components can supply an authoritative reference list.
+        if defaults === UserDefaults.standard {
+            guard let references = privateRemoteProfileReferences?() else {
+                return Set(profiles.map(\.id))
+            }
+            return local.union(references)
+        }
+        #endif
+        return local
+    }
+
     /// 把同一台遥控器的重复档案并成一条。
     ///
     /// 去重键是 `RemoteDeviceIdentity` 给的稳定身份，不再只看 `hidFingerprint`：
@@ -1901,15 +2327,21 @@ final class AppSettings: ObservableObject {
     private static func deduplicateRemoteProfiles(
         _ profiles: [RemoteDeviceProfile],
         selectedProfileID: UUID?,
-        preferredProfileIDs: Set<UUID> = []
+        preferredProfileIDs: Set<UUID> = [],
+        protectedProfileIDs: Set<UUID> = []
     ) -> RemoteProfileDeduplicationResult {
         var result: [RemoteDeviceProfile] = []
         var indicesByIdentity: [String: Int] = [:]
+        var conflictedIdentities: Set<String> = []
         var replacements: [UUID: UUID] = [:]
         var selected = selectedProfileID
 
         for profile in profiles {
             let identity = RemoteDeviceIdentity.key(for: profile)
+            guard !conflictedIdentities.contains(identity) else {
+                result.append(profile)
+                continue
+            }
             guard let existingIndex = indicesByIdentity[identity] else {
                 indicesByIdentity[identity] = result.count
                 result.append(profile)
@@ -1917,14 +2349,37 @@ final class AppSettings: ObservableObject {
             }
 
             let existing = result[existingIndex]
-            let keepExisting = Self.shouldKeepRemoteProfile(
-                existing,
-                over: profile,
-                selectedProfileID: selectedProfileID,
-                preferredProfileIDs: preferredProfileIDs
-            )
+            if Self.remoteMappingsConflict(existing.mappings, profile.mappings) {
+                conflictedIdentities.insert(identity)
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILES phase=completed result=merge_skipped " +
+                        "reason=conflicting_mappings"
+                )
+                result.append(profile)
+                continue
+            }
+            let existingProtected = protectedProfileIDs.contains(existing.id)
+            let candidateProtected = protectedProfileIDs.contains(profile.id)
+            let keepExisting = existingProtected != candidateProtected
+                ? existingProtected
+                : Self.shouldKeepRemoteProfile(
+                    existing,
+                    over: profile,
+                    selectedProfileID: selectedProfileID,
+                    preferredProfileIDs: preferredProfileIDs
+                )
             let kept = keepExisting ? existing : profile
             let discarded = keepExisting ? profile : existing
+            if protectedProfileIDs.contains(discarded.id) ||
+                (preferredProfileIDs.contains(discarded.id) && protectedProfileIDs.contains(kept.id)) {
+                conflictedIdentities.insert(identity)
+                result.append(profile)
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILES phase=completed result=merge_skipped " +
+                        "reason=scoped_bindings_preserved"
+                )
+                continue
+            }
             result[existingIndex] = Self.mergingRemoteProfile(kept, with: discarded)
             replacements[discarded.id] = kept.id
             // 选中项可能落在被并掉的那条上，跟着搬到留下的那条。
@@ -1947,6 +2402,9 @@ final class AppSettings: ObservableObject {
         if merged.model == .unknown, discarded.model != .unknown {
             merged.model = discarded.model
         }
+        if merged.lastKnownBluetoothName == nil {
+            merged.lastKnownBluetoothName = discarded.lastKnownBluetoothName
+        }
         if merged.hardwareIdentity == nil {
             merged.hardwareIdentity = discarded.hardwareIdentity
         }
@@ -1963,10 +2421,57 @@ final class AppSettings: ObservableObject {
            RemoteDeviceIdentity.legacyToken(storedName: discarded.customName) == nil {
             merged.customName = discarded.customName
         }
-        if Self.isDefaultRemoteMappings(merged.mappings),
-           !Self.isDefaultRemoteMappings(discarded.mappings) {
-            merged.mappings = discarded.mappings
+        // 动作载荷和交互设置分别补齐。不能因为主档已有自定义交互设置，就跳过
+        // 被并档案的自定义动作；两类配置都属于用户数据。
+        if !Self.hasCustomActionMappings(merged.mappings),
+           Self.hasCustomActionMappings(discarded.mappings) {
+            merged.mappings.buttonBindings = discarded.mappings.buttonBindings
+            merged.mappings.buttonShortcuts = discarded.mappings.buttonShortcuts
+            merged.mappings.buttonApplicationProfileIDs = discarded.mappings.buttonApplicationProfileIDs
+            merged.mappings.buttonMouseMoveDistances = discarded.mappings.buttonMouseMoveDistances
+            merged.mappings.secondaryButtonBindings = discarded.mappings.secondaryButtonBindings
+            merged.mappings.buttonRapidPressEnabled = discarded.mappings.buttonRapidPressEnabled
         }
+        // 交互设置按字段补齐。不能整体替换主档，否则会丢掉迁移生成的按住/连发模式。
+        merged.mappings.interactionSettings = Self.mergingInteractionSettings(
+            kept: merged.mappings.interactionSettings,
+            discarded: discarded.mappings.interactionSettings
+        )
+        return merged
+    }
+
+    /// 主档已有的模式和时间优先；缺失项从旧档补齐。迁移生成的 `repeatSingle`
+    /// 也是用户行为配置，不能因为 `hasCustomInteractionSettings` 为 false 就丢弃。
+    private static func mergingInteractionSettings(
+        kept: RemoteButtonInteractionSettings?,
+        discarded: RemoteButtonInteractionSettings?
+    ) -> RemoteButtonInteractionSettings? {
+        guard let discarded else { return kept }
+        var merged = kept ?? RemoteButtonInteractionSettings()
+        let defaultTiming = RemoteButtonGestureTiming()
+        if merged.doubleClickMilliseconds == defaultTiming.doubleClickMilliseconds,
+           discarded.doubleClickMilliseconds != defaultTiming.doubleClickMilliseconds {
+            merged.doubleClickMilliseconds = discarded.doubleClickMilliseconds
+        }
+        if merged.longPressMilliseconds == defaultTiming.longPressMilliseconds,
+           discarded.longPressMilliseconds != defaultTiming.longPressMilliseconds {
+            merged.longPressMilliseconds = discarded.longPressMilliseconds
+        }
+        let discardedMigrated = Set(discarded.migratedRepeatButtons ?? [])
+        for (button, mode) in discarded.modes where merged.modes[button] == nil {
+            merged.modes[button] = mode
+            if discardedMigrated.contains(button),
+               mode == RemoteButtonHoldMode.repeatSingle.rawValue {
+                var migrated = merged.migratedRepeatButtons ?? []
+                if !migrated.contains(button) {
+                    migrated.append(button)
+                }
+                merged.migratedRepeatButtons = migrated
+            } else {
+                merged.migratedRepeatButtons?.removeAll { $0 == button }
+            }
+        }
+        if kept == nil, merged == RemoteButtonInteractionSettings() { return nil }
         return merged
     }
 
@@ -1991,13 +2496,83 @@ final class AppSettings: ObservableObject {
             (isDefaultRemoteMappings(profile.mappings) ? 0 : 2)
     }
 
+    /// 旧档案可能只保存部分按键字典；缺失键在运行时继承默认值，比较时也必须先补齐。
+    private static func effectiveButtonBindings(
+        _ mappings: RemoteDeviceMappings
+    ) -> [RemoteButton: ButtonAction] {
+        defaultBindings.merging(mappings.parsedButtonBindings) { _, saved in saved }
+    }
+
     private static func isDefaultRemoteMappings(_ mappings: RemoteDeviceMappings) -> Bool {
-        mappings.parsedButtonBindings == defaultBindings &&
+        effectiveButtonBindings(mappings) == defaultBindings &&
             mappings.parsedButtonShortcuts.isEmpty &&
             mappings.parsedButtonApplicationProfileIDs.isEmpty &&
             mappings.parsedSecondaryButtonBindings.isEmpty &&
             mappings.parsedButtonRapidPressEnabled.isEmpty &&
             (mappings.interactionSettings == nil || mappings.interactionSettings == RemoteButtonInteractionSettings())
+    }
+
+    /// Action payloads are the user-authored mapping. Interaction settings include fields
+    /// synthesized by the one-time migration, so they are compared separately.
+    private static func hasCustomActionMappings(_ mappings: RemoteDeviceMappings) -> Bool {
+        effectiveButtonBindings(mappings) != defaultBindings ||
+            !mappings.parsedButtonShortcuts.isEmpty ||
+            !mappings.parsedButtonApplicationProfileIDs.isEmpty ||
+            !mappings.parsedButtonMouseMoveDistances.isEmpty ||
+            !mappings.parsedSecondaryButtonBindings.isEmpty ||
+            !mappings.parsedButtonRapidPressEnabled.isEmpty
+    }
+
+    private static func actionMappingsEqual(
+        _ lhs: RemoteDeviceMappings,
+        _ rhs: RemoteDeviceMappings
+    ) -> Bool {
+        effectiveButtonBindings(lhs) == effectiveButtonBindings(rhs) &&
+            lhs.parsedButtonShortcuts == rhs.parsedButtonShortcuts &&
+            lhs.parsedButtonApplicationProfileIDs == rhs.parsedButtonApplicationProfileIDs &&
+            lhs.parsedButtonMouseMoveDistances == rhs.parsedButtonMouseMoveDistances &&
+            lhs.parsedSecondaryButtonBindings == rhs.parsedSecondaryButtonBindings &&
+            lhs.parsedButtonRapidPressEnabled == rhs.parsedButtonRapidPressEnabled
+    }
+
+    /// A migrated profile may contain repeat modes synthesized from old bindings. Those
+    /// settings are not a second user-authored configuration and must not block a safe merge.
+    private static func hasCustomInteractionSettings(
+        _ settings: RemoteButtonInteractionSettings?
+    ) -> Bool {
+        guard let settings else { return false }
+        if settings == RemoteButtonInteractionSettings() { return false }
+        guard let migrated = settings.migratedRepeatButtons else { return true }
+        guard settings.doubleClickMilliseconds == RemoteButtonGestureTiming().doubleClickMilliseconds,
+              settings.longPressMilliseconds == RemoteButtonGestureTiming().longPressMilliseconds
+        else { return true }
+        return settings.modes.contains { button, value in
+            value != RemoteButtonHoldMode.repeatSingle.rawValue || !migrated.contains(button)
+        }
+    }
+
+    /// Two different custom configurations cannot be merged without choosing one and losing
+    /// the other. A single customized side is safe to carry over. Defaults may be filled from
+    /// the other side, but two different custom sets must stay independent until resolved.
+    private static func remoteMappingsConflict(
+        _ lhs: RemoteDeviceMappings,
+        _ rhs: RemoteDeviceMappings
+    ) -> Bool {
+        let lhsHasActions = hasCustomActionMappings(lhs)
+        let rhsHasActions = hasCustomActionMappings(rhs)
+        if lhsHasActions && rhsHasActions && !actionMappingsEqual(lhs, rhs) {
+            return true
+        }
+        let lhsHasInteraction = hasCustomInteractionSettings(lhs.interactionSettings)
+        let rhsHasInteraction = hasCustomInteractionSettings(rhs.interactionSettings)
+        if lhsHasInteraction && rhsHasInteraction {
+            var lhsSettings = lhs.interactionSettings
+            var rhsSettings = rhs.interactionSettings
+            lhsSettings?.migratedRepeatButtons = nil
+            rhsSettings?.migratedRepeatButtons = nil
+            return lhsSettings != rhsSettings
+        }
+        return false
     }
 
     func updateRemoteProfile(
@@ -2020,11 +2595,19 @@ final class AppSettings: ObservableObject {
         guard let index = remoteDeviceProfiles.firstIndex(where: { $0.id == profileID }),
               let customName = RemoteDeviceNamePolicy.customName(
                 from: name, model: remoteDeviceProfiles[index].model, serialNumber: serialNumber
-              ),
-              remoteDeviceProfiles[index].customName != customName
-        else { return false }
-        remoteDeviceProfiles[index].customName = customName
-        return true
+              ) else { return false }
+        var changed = false
+        if let observed = RemoteDeviceNamePolicy.observedSystemName(from: name),
+           observed != serialNumber, !RemoteDeviceIdentity.looksLikeSerial(observed),
+           remoteDeviceProfiles[index].lastKnownBluetoothName != observed {
+            remoteDeviceProfiles[index].lastKnownBluetoothName = observed
+            changed = true
+        }
+        if remoteDeviceProfiles[index].customName != customName {
+            remoteDeviceProfiles[index].customName = customName
+            changed = true
+        }
+        return changed
     }
 
     /// 记下序列号的单向摘要，作为这台遥控器的稳定身份。
@@ -2052,18 +2635,318 @@ final class AppSettings: ObservableObject {
         let result = Self.deduplicateRemoteProfiles(
             remoteDeviceProfiles,
             selectedProfileID: selectedRemoteProfileID,
-            preferredProfileIDs: preferredProfileIDs
+            preferredProfileIDs: preferredProfileIDs,
+            protectedProfileIDs: protectedRemoteProfileIDs(
+                in: remoteDeviceProfiles,
+                scopedBindingsReadable: !corruptedSettingKeys.contains("unifiedBaseBindings")
+            )
         )
         guard !result.replacements.isEmpty else { return [:] }
+        preserveRemoteProfilesBeforeMerge()
+        let previousSelectedID = selectedRemoteProfileID
         remoteDeviceProfiles = result.profiles
-        if selectedRemoteProfileID != result.selectedProfileID {
-            selectedRemoteProfileID = result.selectedProfileID
+        if previousSelectedID != result.selectedProfileID {
+            if let selectedID = result.selectedProfileID {
+                selectRemoteProfile(
+                    selectedID,
+                    persistSelection: !selectedRemoteProfileIsTransient
+                )
+            }
+        } else if let selected = selectedRemoteProfile {
+            loadRemoteProfileMappings(selected)
         }
+        remapScopedBindings(result.replacements)
+        remapPersistedSelectedProfile(result.replacements)
         AppLogger.shared.write(
             "SETTINGS REMOTE_PROFILES phase=completed result=deduplicated " +
                 "removed=\(result.removedCount) remaining=\(result.profiles.count)"
         )
         return result.replacements
+    }
+
+    /// Merge the two records one physical Xiaomi remote can leave behind.
+    ///
+    /// A BLE registration and an HID registration can create separate profiles for the
+    /// same remote. The HID profile owns the button monitor and active mappings; the BLE
+    /// profile owns the connection, battery and voice link. Without this reconciliation
+    /// the connected card asks the BLE profile for HID readiness, gets no signal and
+    /// stays at "状态确认中", while the HID profile's mappings are edited in a different
+    /// record.
+    ///
+    /// Only an unambiguous pair is merged: exactly two profiles of one Xiaomi model, one
+    /// HID-only and one BLE-only, with both sides currently live. The HID record is kept,
+    /// so its monitor, mappings and selection remain the single source of truth.
+    @discardableResult
+    func reconcileComplementaryRemoteProfiles(
+        connectedProfileIDs: Set<UUID> = [],
+        activeHIDProfileIDs: Set<UUID> = []
+    ) -> [UUID: UUID] {
+        let protectedProfileIDs = protectedRemoteProfileIDs(
+            in: remoteDeviceProfiles,
+            scopedBindingsReadable: !corruptedSettingKeys.contains("unifiedBaseBindings")
+        )
+        var replacements: [UUID: UUID] = [:]
+        for model in [XiaomiRemoteModel.rc001, .rc003] {
+            var group = remoteDeviceProfiles.filter { $0.model == model }
+            // HID reports do not identify a Xiaomi model. A connected BLE-only record can
+            // supply it when the system identity uniquely matches the existing HID record.
+            if group.count == 1, let ble = group.first,
+               ble.hidFingerprint == nil, connectedProfileIDs.contains(ble.id),
+               let identifier = ble.bluetoothIdentifier,
+               let index = hidOnlyProfileIndex(matching: identifier),
+               remoteDeviceProfiles[index].model == .unknown,
+               activeHIDProfileIDs.contains(remoteDeviceProfiles[index].id) {
+                group.append(remoteDeviceProfiles[index])
+            }
+            let hidOnly = group.filter {
+                $0.hidFingerprint != nil && $0.bluetoothIdentifier == nil
+            }
+            let bleOnly = group.filter {
+                $0.bluetoothIdentifier != nil && $0.hidFingerprint == nil
+            }
+            let both = group.filter {
+                $0.hidFingerprint != nil && $0.bluetoothIdentifier != nil
+            }
+            let hidIDs = Set(hidOnly.map(\.id))
+            let bleIDs = Set(bleOnly.map(\.id))
+            let hidLive = hidIDs.contains { activeHIDProfileIDs.contains($0) }
+                || selectedRemoteProfileID.map(hidIDs.contains) == true
+            let bleConnected = bleIDs.contains { connectedProfileIDs.contains($0) }
+
+            func logSkip(_ reason: String) {
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILE_PAIR phase=skipped result=not_merged " +
+                        "model=\(model.rawValue) reason=\(reason) " +
+                        "group_count=\(group.count) hid_only=\(hidOnly.count) " +
+                        "ble_only=\(bleOnly.count) both=\(both.count) " +
+                        "active_hid=\(hidLive) " +
+                        "selected_hid=\(selectedRemoteProfileID.map(hidIDs.contains) == true) " +
+                        "connected_ble=\(bleConnected)"
+                )
+            }
+
+            guard group.count == 2 else {
+                logSkip("group_count")
+                continue
+            }
+            if hidOnly.isEmpty, both.count == 1, bleOnly.count == 1,
+               let bothProfile = both.first, let bleProfile = bleOnly.first {
+                // An older BLE registration can leave a default BLE-only record next to the
+                // profile that already owns both transports. The connected BLE identifier must
+                // hash to the both-profile HID fingerprint; only then is the split identity
+                // proven. The default-field check only proves removal cannot lose user data.
+                let bothLive = selectedRemoteProfileID == bothProfile.id
+                    || activeHIDProfileIDs.contains(bothProfile.id)
+                guard bothLive else {
+                    logSkip("both_not_live_or_selected")
+                    continue
+                }
+                guard !connectedProfileIDs.contains(bothProfile.id) else {
+                    logSkip("both_ble_connected")
+                    continue
+                }
+                guard connectedProfileIDs.contains(bleProfile.id) else {
+                    logSkip("ble_not_connected")
+                    continue
+                }
+                guard Self.bluetoothIdentifierMatchesHIDFingerprint(
+                    bleProfile,
+                    bothProfile
+                ) else {
+                    logSkip("identity_mismatch")
+                    continue
+                }
+                guard !protectedProfileIDs.contains(bleProfile.id),
+                      Self.defaultBLEOnlyDuplicateIsSafeToRemove(bleProfile)
+                else {
+                    logSkip("ble_duplicate_has_user_data")
+                    continue
+                }
+                let merged = Self.mergingDefaultBLEDuplicate(into: bothProfile, from: bleProfile)
+                guard let index = remoteDeviceProfiles.firstIndex(where: {
+                    $0.id == bothProfile.id
+                }) else {
+                    continue
+                }
+                preserveRemoteProfilesBeforeMerge()
+                let previousSelectedID = selectedRemoteProfileID
+                remoteDeviceProfiles[index] = merged
+                remoteDeviceProfiles.removeAll { $0.id == bleProfile.id }
+                if previousSelectedID == bleProfile.id {
+                    selectRemoteProfile(
+                        bothProfile.id,
+                        persistSelection: !selectedRemoteProfileIsTransient
+                    )
+                } else if previousSelectedID == bothProfile.id {
+                    loadRemoteProfileMappings(merged)
+                }
+                replacements[bleProfile.id] = bothProfile.id
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILE_PAIR phase=completed result=merged " +
+                        "model=\(model.rawValue) kept=both " +
+                        "reason=default_ble_duplicate_identity_match"
+                )
+                continue
+            }
+            guard hidOnly.count == 1 else {
+                logSkip("hid_only_count")
+                continue
+            }
+            guard bleOnly.count == 1 else {
+                logSkip("ble_only_count")
+                continue
+            }
+            guard hidLive else {
+                logSkip("hid_not_live_or_selected")
+                continue
+            }
+            guard bleConnected else {
+                logSkip("ble_not_connected")
+                continue
+            }
+            guard let hid = hidOnly.first, let ble = bleOnly.first,
+                  Self.complementaryProfilesMayDescribeTheSameRemote(
+                      hid,
+                      ble,
+                      fingerprintMatches: ble.bluetoothIdentifier
+                          .flatMap(hidOnlyProfileIndex(matching:))
+                          .map { remoteDeviceProfiles[$0].id == hid.id } == true
+                  )
+            else {
+                logSkip("identity_or_name_conflict")
+                continue
+            }
+            guard !protectedProfileIDs.contains(ble.id),
+                  !Self.remoteMappingsConflict(hid.mappings, ble.mappings)
+            else {
+                logSkip("conflicting_mappings")
+                continue
+            }
+
+            let merged = Self.mergingRemoteProfile(hid, with: ble)
+            guard let index = remoteDeviceProfiles.firstIndex(where: { $0.id == hid.id }) else {
+                continue
+            }
+            preserveRemoteProfilesBeforeMerge()
+            let previousSelectedID = selectedRemoteProfileID
+            remoteDeviceProfiles[index] = merged
+            remoteDeviceProfiles.removeAll { $0.id == ble.id }
+            if previousSelectedID == ble.id {
+                selectRemoteProfile(
+                    hid.id,
+                    persistSelection: !selectedRemoteProfileIsTransient
+                )
+            } else if previousSelectedID == hid.id {
+                loadRemoteProfileMappings(merged)
+            }
+            replacements[ble.id] = hid.id
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILE_PAIR phase=completed result=merged " +
+                    "model=\(model.rawValue) kept=hid reason=complementary_identity"
+            )
+        }
+        remapScopedBindings(replacements)
+        remapPersistedSelectedProfile(replacements)
+        return replacements
+    }
+
+    /// Two named profiles with different identities must not be paired just because
+    /// their model and identifier shapes complement each other.
+    private static func complementaryProfilesMayDescribeTheSameRemote(
+        _ hid: RemoteDeviceProfile,
+        _ ble: RemoteDeviceProfile,
+        fingerprintMatches: Bool
+    ) -> Bool {
+        // 互补形状只能说明「可能是一台设备的两种传输」，不能证明是同一台物理设备。
+        // 没有双方一致的稳定身份时保持两条档案，避免两只同型号遥控器共用映射。
+        let hidIdentity = hid.hardwareIdentity
+            ?? RemoteDeviceIdentity.legacyToken(storedName: hid.customName)
+        let bleIdentity = ble.hardwareIdentity
+            ?? RemoteDeviceIdentity.legacyToken(storedName: ble.customName)
+        if let hidIdentity, let bleIdentity, hidIdentity != bleIdentity { return false }
+        guard fingerprintMatches || (hidIdentity?.isEmpty == false && hidIdentity == bleIdentity) else {
+            return false
+        }
+        let hidName = hid.lastKnownBluetoothName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let bleName = ble.lastKnownBluetoothName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let hidName, let bleName, !hidName.isEmpty, !bleName.isEmpty, hidName != bleName {
+            return false
+        }
+        let hidCustomName = hid.customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bleCustomName = ble.customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !hidCustomName.isEmpty, !bleCustomName.isEmpty, hidCustomName != bleCustomName {
+            return false
+        }
+        return true
+    }
+
+    /// The system BLE identifier and the HID `PhysicalDeviceUniqueID` can be the same UUID.
+    /// HID profiles store its SHA-256; hashing the BLE identifier with the same rule proves the
+    /// two records describe one physical remote before anything is removed.
+    ///
+    /// 用 `candidates` 而不是单个 `fingerprint`：HID 侧哈希的是系统属性的原始字面量，
+    /// 大小写不保证；身份同步路径（`BridgeAppModel.reconcileStaleRemoteIdentity`）已经
+    /// 同时接受两个变体，这里必须用同一套判定，否则同一个分裂档案会在一条路径上能修、
+    /// 在另一条路径上静默不修。
+    private static func bluetoothIdentifierMatchesHIDFingerprint(
+        _ ble: RemoteDeviceProfile,
+        _ both: RemoteDeviceProfile
+    ) -> Bool {
+        guard let identifier = ble.bluetoothIdentifier,
+              let hidFingerprint = both.hidFingerprint
+        else { return false }
+        return RemoteIdentityFingerprint.candidates(for: identifier).contains(hidFingerprint)
+    }
+
+    /// Identity match proves which two records belong together; this guard proves removing the
+    /// BLE-only record cannot discard user edits. The one allowed non-nil field is the migration
+    /// marker that older builds wrote to every profile.
+    private static func defaultBLEOnlyDuplicateIsSafeToRemove(
+        _ ble: RemoteDeviceProfile
+    ) -> Bool {
+        guard ble.customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return false }
+        let mappings = ble.mappings
+        guard mappings.buttonBindings.count == defaultBindings.count,
+              mappings.parsedButtonBindings == defaultBindings,
+              mappings.buttonShortcuts.isEmpty,
+              (mappings.buttonApplicationProfileIDs ?? [:]).isEmpty,
+              (mappings.buttonMouseMoveDistances ?? [:]).isEmpty,
+              mappings.secondaryButtonBindings.isEmpty,
+              (mappings.buttonRapidPressEnabled ?? [:]).isEmpty,
+              interactionSettingsAreMigrationOnly(mappings.interactionSettings)
+        else { return false }
+        return true
+    }
+
+    private static func interactionSettingsAreMigrationOnly(
+        _ settings: RemoteButtonInteractionSettings?
+    ) -> Bool {
+        guard let settings else { return true }
+        guard settings.isWellFormed,
+              settings.doubleClickMilliseconds == 300,
+              settings.longPressMilliseconds == 550
+        else { return false }
+        let migrated = Set(settings.migratedRepeatButtons ?? [])
+        guard Set(settings.modes.keys) == migrated else { return false }
+        return settings.modes.values.allSatisfy {
+            $0 == RemoteButtonHoldMode.repeatSingle.rawValue
+        }
+    }
+
+    private static func mergingDefaultBLEDuplicate(
+        into both: RemoteDeviceProfile,
+        from ble: RemoteDeviceProfile
+    ) -> RemoteDeviceProfile {
+        var merged = both
+        merged.bluetoothIdentifier = ble.bluetoothIdentifier
+        if merged.lastKnownBluetoothName?
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+            merged.lastKnownBluetoothName = ble.lastKnownBluetoothName
+        }
+        return merged
     }
 
     func updateRemoteProfileModel(_ profileID: UUID, model: XiaomiRemoteModel) {
@@ -2084,10 +2967,12 @@ final class AppSettings: ObservableObject {
         var bindings = secondaryButtonBindings[button] ?? [:]
         let shortcut = bindings[trigger]?.shortcut
         let applicationProfileID = bindings[trigger]?.applicationProfileID
+        let mouseMoveDistance = bindings[trigger]?.mouseMoveDistance
         bindings[trigger] = ConfiguredButtonAction(
             action: action,
             shortcut: shortcut,
-            applicationProfileID: applicationProfileID
+            applicationProfileID: applicationProfileID,
+            mouseMoveDistance: mouseMoveDistance
         )
         secondaryButtonBindings[button] = bindings.isEmpty ? nil : bindings
     }
@@ -2146,6 +3031,9 @@ final class AppSettings: ObservableObject {
     }
 
     func resetBindings() {
+        if let selectedRemoteProfileID {
+            markShortcutRecoveryEvaluated(selectedRemoteProfileID)
+        }
         buttonBindings = Self.defaultBindings
         buttonShortcuts = [:]
         unifiedBaseBindings.removeAll { $0.remoteProfileID == selectedRemoteProfileID }
@@ -2520,6 +3408,11 @@ final class AppSettings: ObservableObject {
             buttonApplicationProfileIDs: Dictionary(
                 uniqueKeysWithValues: buttonApplicationProfileIDs.map { ($0.key.rawValue, $0.value) }
             ),
+            buttonMouseMoveDistances: buttonMouseMoveDistances.isEmpty
+                ? nil
+                : Dictionary(
+                    uniqueKeysWithValues: buttonMouseMoveDistances.map { ($0.key.rawValue, $0.value) }
+                ),
             secondaryButtonBindings: Dictionary(
                 uniqueKeysWithValues: secondaryButtonBindings.map { button, bindings in
                     (
@@ -2543,6 +3436,10 @@ final class AppSettings: ObservableObject {
             appIconIdentifier: appIconIdentifier,
             showDockIcon: showDockIcon,
             showStatusBarIcon: showStatusBarIcon,
+            showActionFeedback: showActionFeedback,
+            showActionSuccessFeedback: showActionSuccessFeedback,
+            mouseClickOnOKEnabled: mouseClickOnOKEnabled,
+            mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             openMainWindowAtLaunch: openMainWindowAtLaunch,
             checksForPreReleaseUpdates: checksForPreReleaseUpdates,
             experimentalContinuousRecordingEnabled: experimentalContinuousRecordingEnabled,
@@ -2645,6 +3542,11 @@ final class AppSettings: ObservableObject {
             let mappings = profile.mappings
             try validate(mappings.buttonBindings, mappings.buttonShortcuts,
                 mappings.buttonApplicationProfileIDs ?? [:], mappings.secondaryButtonBindings)
+            for (key, distance) in mappings.buttonMouseMoveDistances ?? [:] {
+                guard RemoteButton(rawValue: key) != nil,
+                      ConfiguredButtonAction.mouseMoveDistanceRange.contains(distance)
+                else { throw AppConfigurationError.invalidValues }
+            }
         }
         // Reuse local pairing only for an existing configuration ID. Never import pairing identities.
         preferences.remoteDeviceProfiles = preferences.remoteDeviceProfiles.map { value in
@@ -2674,6 +3576,8 @@ final class AppSettings: ObservableObject {
             chromecastSystemReservedExceptions: chromecastSystemReservedExceptions.sorted(),
             chromecastEnabled: chromecastEnabled, chromecastVoiceMode: chromecastVoiceMode,
             siriRemoteScrollArrowReversed: siriRemoteScrollArrowReversed,
+            siriRemoteCursorFeedbackVisible: siriRemoteCursorFeedbackVisible,
+            mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
             localOriginalAudioRecordingEnabled: localOriginalAudioRecordingEnabled,
@@ -2744,6 +3648,7 @@ final class AppSettings: ObservableObject {
             }
             isLoadingRemoteProfile = true
             remoteDeviceProfiles = preferences.remoteDeviceProfiles
+            selectedRemoteProfileIsTransient = false
             selectedRemoteProfileID = preferences.selectedRemoteProfileID
             isLoadingRemoteProfile = false
         }
@@ -2761,6 +3666,7 @@ final class AppSettings: ObservableObject {
         buttonBindings = Dictionary(uniqueKeysWithValues: c.buttonBindings.compactMap { key,value in RemoteButton(rawValue: key).map { ($0,value) } })
         buttonShortcuts = Dictionary(uniqueKeysWithValues: c.buttonShortcuts.compactMap { key,value in RemoteButton(rawValue: key).map { ($0,value) } })
         buttonApplicationProfileIDs = Dictionary(uniqueKeysWithValues: (c.buttonApplicationProfileIDs ?? [:]).compactMap { key,value in RemoteButton(rawValue: key).map { ($0,value) } })
+        buttonMouseMoveDistances = Dictionary(uniqueKeysWithValues: (c.buttonMouseMoveDistances ?? [:]).compactMap { key,value in RemoteButton(rawValue: key).map { ($0,value) } })
         secondaryButtonBindings = Dictionary(uniqueKeysWithValues: c.secondaryButtonBindings.compactMap { key,values in
             RemoteButton(rawValue: key).map { button in (button, Dictionary(uniqueKeysWithValues: values.compactMap { k,v in ButtonTrigger(rawValue: k).map { ($0,v) } })) }
         })
@@ -2777,6 +3683,10 @@ final class AppSettings: ObservableObject {
         if let value = c.appIconIdentifier { appIconIdentifier = value }
         showDockIcon = c.showDockIcon
         if let value = c.showStatusBarIcon { showStatusBarIcon = value }
+        if let value = c.showActionFeedback { showActionFeedback = value }
+        if let value = c.showActionSuccessFeedback { showActionSuccessFeedback = value }
+        if let value = c.mouseClickOnOKEnabled { mouseClickOnOKEnabled = value }
+        if let value = c.mouseCursorIndicatorEnabled { mouseCursorIndicatorEnabled = value }
         if let value = c.openMainWindowAtLaunch { openMainWindowAtLaunch = value }
         if let value = c.checksForPreReleaseUpdates { checksForPreReleaseUpdates = value }
         voiceKeyMode = c.voiceKeyMode ?? .function
@@ -2789,6 +3699,12 @@ final class AppSettings: ObservableObject {
             chromecastEnabled = preferences.chromecastEnabled
             chromecastVoiceMode = preferences.chromecastVoiceMode
             siriRemoteScrollArrowReversed = preferences.siriRemoteScrollArrowReversed
+            if let visible = preferences.siriRemoteCursorFeedbackVisible {
+                siriRemoteCursorFeedbackVisible = visible
+            }
+            if let indicator = preferences.mouseCursorIndicatorEnabled {
+                mouseCursorIndicatorEnabled = indicator
+            }
             siriRemoteEnabled = preferences.siriRemoteEnabled
             siriRemoteNeedsUserAction = preferences.siriRemoteNeedsUserAction
             localTranscriptHistoryEnabled = preferences.localTranscriptHistoryEnabled
@@ -2797,6 +3713,9 @@ final class AppSettings: ObservableObject {
         }
         if let supplement, try configurationSupplementSnapshot?() != supplement {
             try configurationSupplementApply?(supplement)
+        }
+        if let selectedRemoteProfileID {
+            markShortcutRecoveryEvaluated(selectedRemoteProfileID)
         }
         defaults.set(pending, forKey: "portableTransferPendingApplications")
         configurationImportNotice = nil
@@ -2988,6 +3907,18 @@ final class AppSettings: ObservableObject {
         if let showStatusBarIcon = configuration.showStatusBarIcon {
             self.showStatusBarIcon = showStatusBarIcon
         }
+        if let showActionFeedback = configuration.showActionFeedback {
+            self.showActionFeedback = showActionFeedback
+        }
+        if let showActionSuccessFeedback = configuration.showActionSuccessFeedback {
+            self.showActionSuccessFeedback = showActionSuccessFeedback
+        }
+        if let mouseClickOnOKEnabled = configuration.mouseClickOnOKEnabled {
+            self.mouseClickOnOKEnabled = mouseClickOnOKEnabled
+        }
+        if let mouseCursorIndicatorEnabled = configuration.mouseCursorIndicatorEnabled {
+            self.mouseCursorIndicatorEnabled = mouseCursorIndicatorEnabled
+        }
         if let openMainWindowAtLaunch = configuration.openMainWindowAtLaunch {
             self.openMainWindowAtLaunch = openMainWindowAtLaunch
         }
@@ -3010,6 +3941,9 @@ final class AppSettings: ObservableObject {
                 "SETTINGS import_filtered rejected=\(report.rejectedEntryStorageKeys.joined(separator: ",")) " +
                     "missing_apps=\(report.applicationsMissingOnThisMac.count)"
             )
+        }
+        if let selectedRemoteProfileID {
+            markShortcutRecoveryEvaluated(selectedRemoteProfileID)
         }
         configurationImportNotice = report.isClean ? nil : report
     }
@@ -3044,6 +3978,11 @@ final class AppSettings: ObservableObject {
     private static func validatedConfiguredAction(
         _ binding: ConfiguredButtonAction
     ) -> ConfiguredButtonAction? {
+        if binding.isMouseMove,
+           let distance = binding.mouseMoveDistance,
+           !ConfiguredButtonAction.mouseMoveDistanceRange.contains(distance) {
+            return nil
+        }
         if binding.action == .combinationAction {
             guard let id = binding.macroID, id.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$", options: .regularExpression) != nil else { return nil }
         }
@@ -3169,6 +4108,29 @@ final class AppSettings: ObservableObject {
                 throw AppConfigurationError.invalidValues
             }
         }
+        let validDistance = ConfiguredButtonAction.mouseMoveDistanceRange
+        for binding in configuration.unifiedBaseBindings ?? [] where binding.configured.isMouseMove {
+            guard binding.configured.mouseMoveDistance.map(validDistance.contains) ?? true else {
+                throw AppConfigurationError.invalidValues
+            }
+        }
+        for bindings in configuration.secondaryButtonBindings.values {
+            for binding in bindings.values where binding.isMouseMove {
+                guard binding.mouseMoveDistance.map(validDistance.contains) ?? true else {
+                    throw AppConfigurationError.invalidValues
+                }
+            }
+        }
+        if let backup = configuration.continuousRecordingPowerBindingBackup, backup.isMouseMove {
+            guard backup.mouseMoveDistance.map(validDistance.contains) ?? true else {
+                throw AppConfigurationError.invalidValues
+            }
+        }
+        for distance in (configuration.buttonMouseMoveDistances ?? [:]).values {
+            guard validDistance.contains(distance) else {
+                throw AppConfigurationError.invalidValues
+            }
+        }
         return configuration
     }
 
@@ -3192,6 +4154,15 @@ final class AppSettings: ObservableObject {
         )
         if let data = try? JSONEncoder().encode(raw) {
             defaults.set(data, forKey: Keys.buttonApplicationProfileIDs)
+        }
+    }
+
+    private func saveButtonMouseMoveDistances() {
+        let raw = Dictionary(
+            uniqueKeysWithValues: buttonMouseMoveDistances.map { ($0.key.rawValue, $0.value) }
+        )
+        if let data = try? JSONEncoder().encode(raw) {
+            defaults.set(data, forKey: Keys.buttonMouseMoveDistances)
         }
     }
 
@@ -3252,7 +4223,8 @@ final class AppSettings: ObservableObject {
         AppLogger.shared.write(
             "BUTTON GESTURE TIMING operation_id=\(UUID().uuidString) phase=completed result=saved " +
                 "model=\(model.rawValue) double_ms=\(timing.doubleClickMilliseconds) " +
-                "long_ms=\(timing.longPressMilliseconds)"
+                "long_ms=\(timing.longPressMilliseconds) " +
+                "repeat_start_ms=\(timing.repeatSingleStartMilliseconds.map(String.init) ?? "legacy")"
         )
     }
 
@@ -3262,9 +4234,14 @@ final class AppSettings: ObservableObject {
     }
 
     func setHoldMode(_ mode: RemoteButtonHoldMode, for button: RemoteButton) {
+        let savedMode = mode.isHoldDown && !button.allowsKeyHold ? .once : mode
         onInteractionModeChanged?(selectedRemoteProfileID)
         interactionSettings.migratedRepeatButtons?.removeAll { $0 == button.rawValue }
-        interactionSettings.modes[button.rawValue] = mode.rawValue
+        interactionSettings.modes[button.rawValue] = savedMode.rawValue
+        AppLogger.shared.write(
+            "BUTTON HOLD CONFIG operation_id=\(UUID().uuidString) phase=completed result=saved " +
+                "button=\(button.rawValue) requested_mode=\(mode.rawValue) mode=\(savedMode.rawValue)"
+        )
     }
 
     /// An action change can make the saved hold choice unrunnable. Drop it to "unset" so the
@@ -3287,16 +4264,32 @@ final class AppSettings: ObservableObject {
             hasOpaqueBinding: ButtonTrigger.allCases.contains(where: opaque),
             repeatInterval: HIDRemoteTiming.repeatIntervalMilliseconds(for: button) ?? 100,
             opaqueDouble: opaque(.doubleClick), opaqueLong: opaque(.longPress))
+        if let model = settingsModel(for: profileID) {
+            snapshot.repeatSingleStartMilliseconds = buttonGestureTiming(for: model)
+                .repeatSingleStartMilliseconds
+        }
+        // 默认取基础层的动作；方案生效时由监听层按活动方案覆盖。
+        snapshot.allowsKeyHold = button.allowsKeyHold
+        snapshot.holdableSingle = snapshot.single
+        snapshot.holdableLong = snapshot.long
+        // 旧迁移把隐式重复当作一次性配置；如果之后增加了双击，键盘动作要退回单击。
+        // 鼠标移动不同：交互控制器会在双击窗口结束后启动连续移动，不能把用户可见的
+        // 「按住时重复单击动作」静默降级成只移动一次。
+        let doubleClickRequiresOneShot = snapshot.recognizesDouble && !snapshot.single.isMouseMove
         if snapshot.mode == .repeatSingle,
            interactionModeOverride?(profileID ?? selectedRemoteProfileID, button) == nil,
            timing.migratedRepeatButtons?.contains(button.rawValue) == true,
-           snapshot.hasOpaqueBinding || snapshot.recognizesDouble || snapshot.recognizesLong ||
-            !snapshot.single.allowsHoldRepeat {
+           snapshot.hasOpaqueBinding || doubleClickRequiresOneShot ||
+            snapshot.recognizesLong || !snapshot.single.allowsHoldRepeat {
             snapshot.mode = .once
         }
         // A hold choice that the current actions cannot run is dropped, not turned into a
         // paused state: the button must keep its click and long press instead of going dead.
-        if let mode = snapshot.mode, !snapshot.blockers(for: mode).isEmpty {
+        // 方案接管时报废模式先留一层：这里的动作用的是基础映射，方案里的动作要等监听层
+        // 解析后再判断，否则方案里配好方向键也会被误判成不可用。
+        let modeFromProfile = interactionModeOverride?(profileID ?? selectedRemoteProfileID, button) != nil
+        if let mode = snapshot.mode, !snapshot.blockers(for: mode).isEmpty,
+           !(mode.isHoldDown && modeFromProfile) {
             snapshot.mode = .once
         }
         return snapshot
@@ -3365,7 +4358,8 @@ final class AppSettings: ObservableObject {
     }
 
     private func saveSelectedRemoteProfileMappings() {
-        guard !isLoadingRemoteProfile,
+        guard !isLoadingStoredSettings,
+              !isLoadingRemoteProfile,
               let selectedRemoteProfileID,
               let index = remoteDeviceProfiles.firstIndex(where: { $0.id == selectedRemoteProfileID })
         else { return }
@@ -3373,6 +4367,7 @@ final class AppSettings: ObservableObject {
             buttonBindings: buttonBindings,
             buttonShortcuts: buttonShortcuts,
             buttonApplicationProfileIDs: buttonApplicationProfileIDs,
+            buttonMouseMoveDistances: buttonMouseMoveDistances,
             secondaryButtonBindings: secondaryButtonBindings,
             buttonRapidPressEnabled: buttonRapidPressEnabled,
             interactionSettings: interactionSettings
@@ -3384,7 +4379,690 @@ final class AppSettings: ObservableObject {
         defaults.set(data, forKey: Keys.customApplicationProfiles)
     }
 
+    /// 第一次合并前快照用于追溯原始状态；每次合并前的最新快照用于恢复最近一次操作。
+    /// 两者都只保存原始数据，不包含任何设备名称或用户内容日志。
+    private func preserveRemoteProfilesBeforeMerge() {
+        Self.persistRemoteProfilesRecoverySnapshot(
+            remoteDeviceProfiles,
+            selectedProfileID: selectedRemoteProfileID,
+            defaults: defaults
+        )
+    }
+
+    private func preserveRemoteProfilesBeforeRecovery() {
+        guard !didPreserveRecoverySnapshot else { return }
+        didPreserveRecoverySnapshot = true
+        preserveRemoteProfilesBeforeMerge()
+    }
+
+    private static func persistRemoteProfilesRecoverySnapshot(
+        _ profiles: [RemoteDeviceProfile],
+        selectedProfileID: UUID?,
+        defaults: UserDefaults
+    ) {
+        guard let data = try? JSONEncoder().encode(profiles) else { return }
+        let selection = selectedProfileID?.uuidString ?? ""
+        defaults.set(data, forKey: Self.mergedRemoteProfilesLatestBackupKey)
+        defaults.set(selection, forKey: Self.mergedRemoteProfileLatestSelectionBackupKey)
+        if defaults.data(forKey: Self.mergedRemoteProfilesBackupKey) == nil {
+            defaults.set(data, forKey: Self.mergedRemoteProfilesBackupKey)
+            defaults.set(selection, forKey: Self.mergedRemoteProfileSelectionBackupKey)
+        }
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILES phase=completed result=recovery_snapshot_saved reason=merge"
+        )
+    }
+
+    /// 从最近一次（默认）或第一次合并前快照恢复档案。没有设置页入口，供隔离诊断或后续 UI 使用。
+    @discardableResult
+    func restoreMergedRemoteProfilesBackup(latest: Bool = true) -> Bool {
+        let dataKey = latest
+            ? Self.mergedRemoteProfilesLatestBackupKey
+            : Self.mergedRemoteProfilesBackupKey
+        let selectionKey = latest
+            ? Self.mergedRemoteProfileLatestSelectionBackupKey
+            : Self.mergedRemoteProfileSelectionBackupKey
+        guard let data = defaults.data(forKey: dataKey),
+              let profiles = try? JSONDecoder().decode([RemoteDeviceProfile].self, from: data),
+              !profiles.isEmpty
+        else { return false }
+        remoteDeviceProfiles = profiles
+        let restoredID = defaults.string(forKey: selectionKey)
+            .flatMap(UUID.init(uuidString:))
+            .flatMap { id in profiles.contains(where: { $0.id == id }) ? id : nil }
+            ?? profiles.first?.id
+        guard let restoredID else { return false }
+        selectRemoteProfile(restoredID)
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILES phase=completed result=restored reason=merge_backup"
+        )
+        return true
+    }
+
+    /// Never rewrite unreadable profiles or a corrupt scoped-binding store. Profile
+    /// selection also checks this gate before invoking recovery.
+    private var canRecoverRemoteProfileData: Bool {
+        unreadableStoredRemoteProfiles == nil &&
+            !corruptedSettingKeys.contains(Keys.remoteDeviceProfiles) &&
+            !corruptedSettingKeys.contains("unifiedBaseBindings")
+    }
+
+    /// Reattach custom data that older builds left under profile IDs that are no longer active.
+    ///
+    /// Three cases are handled:
+    /// - `unifiedBaseBindings` still references an old profile ID.
+    /// - A 1.9.21-style fallback is the only profile and matches a richer history record.
+    /// - The selected known profile lost only its keyboard shortcuts when 2.0.8 removed the
+    ///   older record; the old shortcut remains in a migration snapshot.
+    ///
+    /// A reset profile with a known identity is not replayed wholesale. Shortcut recovery is
+    /// narrower, runs once per profile, and only fills a missing shortcut plus its
+    /// `customShortcut` action when the current value is still default.
+    @discardableResult
+    func recoverRemoteProfileDataIfNeeded() -> Bool {
+        guard canRecoverRemoteProfileData else { return false }
+        let restoredShortcuts = recoverMissingShortcutsFromHistoricalSnapshotsIfNeeded()
+        let restoredProfiles = recoverRemoteProfileDataFromSnapshotsIfNeeded()
+        return restoredShortcuts || restoredProfiles
+    }
+
+    private func recoverRemoteProfileDataFromSnapshotsIfNeeded() -> Bool {
+        let activeIDs = Set(remoteDeviceProfiles.map(\.id))
+        let orphanIDs = Set(unifiedBaseBindings.compactMap(\.remoteProfileID))
+            .subtracting(activeIDs)
+        let fallbackProfile = Self.legacyFallbackProfileForRecovery(remoteDeviceProfiles)
+        guard !orphanIDs.isEmpty || fallbackProfile != nil else { return false }
+
+        var snapshots: [UUID: RemoteDeviceProfile] = [:]
+        var snapshotOrder: [UUID] = []
+        for key in Self.remoteProfileRecoverySnapshotKeys {
+            guard let data = defaults.data(forKey: key),
+                  let profiles = try? JSONDecoder().decode(
+                      [RemoteDeviceProfile].self,
+                      from: data
+                  )
+            else { continue }
+            for profile in profiles {
+                let isOrphan = orphanIDs.contains(profile.id)
+                let isFallbackCandidate = fallbackProfile.map {
+                    Self.fallbackRecoveryCandidate(profile, matches: $0)
+                } ?? false
+                guard isOrphan || isFallbackCandidate else { continue }
+                if let existing = snapshots[profile.id] {
+                    snapshots[profile.id] = Self.mergingRecoveredProfile(
+                        existing,
+                        with: profile
+                    )
+                } else {
+                    snapshots[profile.id] = profile
+                    snapshotOrder.append(profile.id)
+                }
+            }
+        }
+        guard !snapshots.isEmpty else { return false }
+
+        var replacements: [UUID: UUID] = [:]
+        var selectedMappingsChanged = false
+        var preservedBeforeRecovery = false
+        var usedFallback = false
+        for recoveredID in snapshotOrder {
+            guard let recovered = snapshots[recoveredID] else { continue }
+            let targetID: UUID
+            if let fallbackProfile,
+               Self.fallbackRecoveryCandidate(recovered, matches: fallbackProfile) {
+                targetID = fallbackProfile.id
+                usedFallback = true
+            } else {
+                guard let matchedID = Self.uniqueRecoveryTargetID(
+                    for: recovered,
+                    in: remoteDeviceProfiles
+                ) else {
+                    continue
+                }
+                targetID = matchedID
+            }
+
+            guard let index = remoteDeviceProfiles.firstIndex(where: {
+                $0.id == targetID
+            }) else { continue }
+            var candidate = remoteDeviceProfiles[index]
+            Self.fillMissingRemoteProfileDisplayFields(
+                in: &candidate,
+                from: recovered
+            )
+            Self.fillUniqueRecoveredIdentifiers(
+                in: &candidate,
+                from: recovered,
+                activeProfileID: targetID,
+                active: remoteDeviceProfiles
+            )
+            candidate.mappings = Self.mergingMissingRecoveredMappings(
+                candidate.mappings,
+                with: recovered.mappings
+            )
+            if let model = candidate.model != .unknown ? candidate.model : nil,
+               let timing = candidate.mappings.interactionSettings?.timing,
+               timing.isValid,
+               timing != RemoteButtonGestureTiming(),
+               buttonGestureTimingsByModel[model.rawValue] == nil ||
+                   buttonGestureTimingsByModel[model.rawValue]
+                       == RemoteButtonGestureTiming() {
+                buttonGestureTimingsByModel[model.rawValue] = timing
+            }
+            if candidate != remoteDeviceProfiles[index] {
+                if !preservedBeforeRecovery {
+                    preserveRemoteProfilesBeforeRecovery()
+                    preservedBeforeRecovery = true
+                }
+                remoteDeviceProfiles[index] = candidate
+                if targetID == selectedRemoteProfileID {
+                    selectedMappingsChanged = true
+                }
+            }
+            replacements[recovered.id] = targetID
+        }
+
+        let remappedBindings = remapScopedBindings(replacements)
+        if selectedMappingsChanged, let selected = selectedRemoteProfile {
+            loadRemoteProfileMappings(selected)
+        }
+        guard !replacements.isEmpty || remappedBindings > 0 else {
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=skipped " +
+                    "reason=no_unique_target profiles=\(snapshots.count) " +
+                    "bindings=\(orphanIDs.count)"
+            )
+            return false
+        }
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=restored " +
+                "reason=\(usedFallback ? "legacy_fallback" : "orphaned_bindings") " +
+                "profiles=\(replacements.count) bindings=\(remappedBindings)"
+        )
+        return true
+    }
+
+    /// 2.0.8 could remove the old custom profile while the replacement already had another
+    /// custom action. Its deduplication then skipped copying the old shortcuts, and 2.0.9 had
+    /// no orphan binding or legacy fallback to trigger the broader recovery. Restore only the
+    /// missing keyboard shortcuts from historical snapshots, once per selected profile.
+    private func recoverMissingShortcutsFromHistoricalSnapshotsIfNeeded() -> Bool {
+        guard canRecoverRemoteProfileData,
+              let selected = selectedRemoteProfile else { return false }
+        let evaluatedIDs = Set(
+            defaults.stringArray(forKey: Self.shortcutRecoveryEvaluatedKey) ?? []
+        )
+        guard !evaluatedIDs.contains(selected.id.uuidString) else { return false }
+
+        let defaultBindings = Self.defaultBindings
+        let selectedBindings = selected.mappings.parsedButtonBindings
+        let missingButtons = RemoteButton.allCases.filter { button in
+            guard selected.mappings.parsedButtonShortcuts[button] == nil,
+                  !hasExplicitBaseBinding(
+                      for: button,
+                      trigger: .singleClick,
+                      profileID: selected.id
+                  )
+            else { return false }
+            let action = selectedBindings[button] ?? defaultBindings[button] ?? .disabled
+            let defaultAction = defaultBindings[button] ?? .disabled
+            return action == .customShortcut || action == defaultAction
+        }
+        guard !missingButtons.isEmpty else {
+            markShortcutRecoveryEvaluated(selected.id)
+            return false
+        }
+
+        let activeIDs = Set(remoteDeviceProfiles.map(\.id))
+        var shortcutsByButton: [RemoteButton: [CustomKeyboardShortcut]] = [:]
+        var matchedProfileCount = 0
+        var shortcutConflict = false
+        var readSnapshot = false
+        for key in Self.remoteProfileRecoverySnapshotKeys {
+            guard let data = defaults.data(forKey: key),
+                  let profiles = try? JSONDecoder().decode(
+                      [RemoteDeviceProfile].self,
+                      from: data
+                  )
+            else { continue }
+            readSnapshot = true
+            for profile in profiles {
+                guard !activeIDs.contains(profile.id),
+                      profile.id != selected.id,
+                      Self.uniqueRecoveryTargetID(
+                          for: profile,
+                          in: remoteDeviceProfiles
+                      ) == selected.id
+                else { continue }
+                matchedProfileCount += 1
+                let recoveredBindings = profile.mappings.parsedButtonBindings
+                for button in missingButtons {
+                    let recoveredAction = recoveredBindings[button]
+                        ?? defaultBindings[button] ?? .disabled
+                    guard recoveredAction == .customShortcut,
+                          let shortcut = profile.mappings.parsedButtonShortcuts[button]
+                    else { continue }
+                    if !shortcutsByButton[button, default: []].contains(shortcut) {
+                        shortcutsByButton[button, default: []].append(shortcut)
+                        if shortcutsByButton[button]?.count ?? 0 > 1 {
+                            shortcutConflict = true
+                        }
+                    }
+                }
+            }
+        }
+        guard readSnapshot else { return false }
+
+        var updated = selected
+        var recoveredCount = 0
+        for button in missingButtons {
+            guard let shortcuts = shortcutsByButton[button],
+                  shortcuts.count == 1,
+                  let shortcut = shortcuts.first
+            else { continue }
+            let currentAction = selectedBindings[button]
+                ?? defaultBindings[button] ?? .disabled
+            if currentAction == .customShortcut {
+                // The action is already correct; only the shortcut was removed.
+            } else {
+                let defaultAction = defaultBindings[button] ?? .disabled
+                guard currentAction == defaultAction else { continue }
+                updated.mappings.buttonBindings[button.rawValue] = .customShortcut
+            }
+            updated.mappings.buttonShortcuts[button.rawValue] = shortcut
+            recoveredCount += 1
+        }
+
+        guard recoveredCount > 0,
+              let index = remoteDeviceProfiles.firstIndex(where: {
+                  $0.id == selected.id
+              })
+        else {
+            guard matchedProfileCount > 0 else { return false }
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed " +
+                    "result=skipped reason=" +
+                    "\(shortcutConflict ? "shortcut_conflict" : "no_usable_shortcut") " +
+                    "profiles=\(matchedProfileCount) bindings=\(missingButtons.count)"
+            )
+            return false
+        }
+        preserveRemoteProfilesBeforeRecovery()
+        remoteDeviceProfiles[index] = updated
+        loadRemoteProfileMappings(updated)
+        markShortcutRecoveryEvaluated(selected.id)
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed " +
+                "result=restored_shortcuts reason=historical_migration " +
+                "profiles=1 bindings=\(recoveredCount)"
+        )
+        return true
+    }
+
+    private func markShortcutRecoveryEvaluated(_ profileID: UUID) {
+        var evaluated = Set(
+            defaults.stringArray(forKey: Self.shortcutRecoveryEvaluatedKey) ?? []
+        )
+        guard evaluated.insert(profileID.uuidString).inserted else { return }
+        defaults.set(evaluated.sorted(), forKey: Self.shortcutRecoveryEvaluatedKey)
+    }
+
+    private static func legacyFallbackProfileForRecovery(
+        _ profiles: [RemoteDeviceProfile]
+    ) -> RemoteDeviceProfile? {
+        guard profiles.count == 1, let profile = profiles.first,
+              profile.model == .unknown,
+              profile.hidFingerprint == nil else { return nil }
+        return profile
+    }
+
+    private static func fallbackRecoveryCandidate(
+        _ candidate: RemoteDeviceProfile,
+        matches fallback: RemoteDeviceProfile
+    ) -> Bool {
+        guard candidate.id != fallback.id,
+              candidate.model != .unknown else { return false }
+        func identity(_ profile: RemoteDeviceProfile) -> String? {
+            profile.hardwareIdentity
+                ?? RemoteDeviceIdentity.legacyToken(storedName: profile.customName)
+        }
+        let fallbackIdentity = identity(fallback)
+        let candidateIdentity = identity(candidate)
+        if let fallbackIdentity, !fallbackIdentity.isEmpty,
+           let candidateIdentity, !candidateIdentity.isEmpty,
+           fallbackIdentity != candidateIdentity {
+            return false
+        }
+        if let fallbackIdentifier = fallback.bluetoothIdentifier,
+           candidate.bluetoothIdentifier == fallbackIdentifier {
+            return true
+        }
+        guard let fallbackIdentity, !fallbackIdentity.isEmpty else { return false }
+        return candidateIdentity == fallbackIdentity
+    }
+
+    /// Merge two snapshots of the same profile without letting a later snapshot erase a
+    /// custom category that only the earlier one retained.
+    private static func mergingRecoveredProfile(
+        _ existing: RemoteDeviceProfile,
+        with candidate: RemoteDeviceProfile
+    ) -> RemoteDeviceProfile {
+        var merged = existing
+        Self.fillMissingRemoteProfileDisplayFields(in: &merged, from: candidate)
+        if merged.hardwareIdentity == nil {
+            merged.hardwareIdentity = candidate.hardwareIdentity
+        }
+        if merged.hidFingerprint == nil {
+            merged.hidFingerprint = candidate.hidFingerprint
+        }
+        if merged.bluetoothIdentifier == nil {
+            merged.bluetoothIdentifier = candidate.bluetoothIdentifier
+        }
+        merged.mappings = Self.mergingMissingRecoveredMappings(
+            merged.mappings,
+            with: candidate.mappings
+        )
+        return merged
+    }
+
+    /// Fill only categories that are still default on the fallback profile. Used after an
+    /// older build replaced the profile array with one fallback while custom data survived in
+    /// a migration snapshot.
+    private static func mergingMissingRecoveredMappings(
+        _ target: RemoteDeviceMappings,
+        with recovered: RemoteDeviceMappings
+    ) -> RemoteDeviceMappings {
+        var merged = target
+        let targetBindings = target.parsedButtonBindings
+        let recoveredBindings = recovered.parsedButtonBindings
+        for button in RemoteButton.allCases {
+            let defaultAction = Self.defaultBindings[button] ?? .disabled
+            let targetAction = targetBindings[button] ?? defaultAction
+            if targetAction == defaultAction,
+               let recoveredAction = recoveredBindings[button],
+               recoveredAction != defaultAction {
+                merged.buttonBindings[button.rawValue] = recoveredAction
+            }
+            if merged.buttonShortcuts[button.rawValue] == nil,
+               let shortcut = recovered.buttonShortcuts[button.rawValue] {
+                merged.buttonShortcuts[button.rawValue] = shortcut
+            }
+            if merged.buttonApplicationProfileIDs?[button.rawValue] == nil,
+               let applicationProfileID = recovered.buttonApplicationProfileIDs?[button.rawValue] {
+                var applicationProfileIDs = merged.buttonApplicationProfileIDs ?? [:]
+                applicationProfileIDs[button.rawValue] = applicationProfileID
+                merged.buttonApplicationProfileIDs = applicationProfileIDs
+            }
+            if merged.buttonRapidPressEnabled?[button.rawValue] == nil,
+               recovered.buttonRapidPressEnabled?[button.rawValue] == true {
+                var rapidPressEnabled = merged.buttonRapidPressEnabled ?? [:]
+                rapidPressEnabled[button.rawValue] = true
+                merged.buttonRapidPressEnabled = rapidPressEnabled
+            }
+            guard let recoveredSecondary =
+                recovered.secondaryButtonBindings[button.rawValue] else { continue }
+            var secondary = merged.secondaryButtonBindings[button.rawValue] ?? [:]
+            for (triggerKey, binding) in recoveredSecondary
+            where secondary[triggerKey] == nil {
+                secondary[triggerKey] = binding
+            }
+            if !secondary.isEmpty {
+                merged.secondaryButtonBindings[button.rawValue] = secondary
+            }
+        }
+        merged.interactionSettings = Self.mergingRecoveredInteractionSettings(
+            kept: merged.interactionSettings,
+            discarded: recovered.interactionSettings
+        )
+        return merged
+    }
+
+    /// Complementary recovery merge for interaction settings. Existing explicit values win,
+    /// but missing modes and custom timing from another snapshot are retained. A migration-only
+    /// snapshot still carries real hold behavior and must not be dropped.
+    private static func mergingRecoveredInteractionSettings(
+        kept: RemoteButtonInteractionSettings?,
+        discarded: RemoteButtonInteractionSettings?
+    ) -> RemoteButtonInteractionSettings? {
+        guard let discarded else { return kept }
+        let recovered = sanitizingRecoveredInteractionSettings(discarded)
+        guard var merged = kept else {
+            return recovered == RemoteButtonInteractionSettings() ? nil : recovered
+        }
+        let defaultTiming = RemoteButtonGestureTiming()
+        if merged.doubleClickMilliseconds == defaultTiming.doubleClickMilliseconds,
+           recovered.doubleClickMilliseconds != defaultTiming.doubleClickMilliseconds {
+            merged.doubleClickMilliseconds = recovered.doubleClickMilliseconds
+        }
+        if merged.longPressMilliseconds == defaultTiming.longPressMilliseconds,
+           recovered.longPressMilliseconds != defaultTiming.longPressMilliseconds {
+            merged.longPressMilliseconds = recovered.longPressMilliseconds
+        }
+        let migrated = Set(merged.migratedRepeatButtons ?? [])
+        for (button, mode) in recovered.modes {
+            if let existing = merged.modes[button] {
+                guard existing == RemoteButtonHoldMode.repeatSingle.rawValue,
+                      migrated.contains(button),
+                      mode != existing else { continue }
+            }
+            merged.modes[button] = mode
+            if merged.modes[button] == RemoteButtonHoldMode.repeatSingle.rawValue,
+               recovered.migratedRepeatButtons?.contains(button) == true {
+                var mergedMigrated = merged.migratedRepeatButtons ?? []
+                if !mergedMigrated.contains(button) {
+                    mergedMigrated.append(button)
+                }
+                merged.migratedRepeatButtons = mergedMigrated
+            } else {
+                merged.migratedRepeatButtons?.removeAll { $0 == button }
+            }
+        }
+        return merged
+    }
+
+    /// A migration marker is only meaningful while the stored mode is the synthesized
+    /// `repeatSingle`. Older payloads can pair the marker with another mode; normalize before
+    /// merging so the marker cannot make a real hold choice look replaceable.
+    private static func sanitizingRecoveredInteractionSettings(
+        _ settings: RemoteButtonInteractionSettings
+    ) -> RemoteButtonInteractionSettings {
+        guard let migrated = settings.migratedRepeatButtons else { return settings }
+        var normalized = settings
+        normalized.migratedRepeatButtons = migrated.filter { button in
+            normalized.modes[button] == RemoteButtonHoldMode.repeatSingle.rawValue
+        }
+        return normalized
+    }
+
+    /// Fill display-only metadata. Identifiers are deliberately not copied: they may already
+    /// belong to another active profile and must be proven, not guessed.
+    private static func fillMissingRemoteProfileDisplayFields(
+        in target: inout RemoteDeviceProfile,
+        from recovered: RemoteDeviceProfile
+    ) {
+        if target.model == .unknown, recovered.model != .unknown {
+            target.model = recovered.model
+        }
+        if target.lastKnownBluetoothName == nil {
+            target.lastKnownBluetoothName = recovered.lastKnownBluetoothName
+        }
+        if target.customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !recovered.customName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           RemoteDeviceIdentity.legacyToken(storedName: recovered.customName) == nil {
+            target.customName = recovered.customName
+        }
+    }
+
+    /// Fill identifiers only when no other active profile already owns them. This keeps the
+    /// recovered UUID reusable by later BLE/HID registration without creating a duplicate.
+    private static func fillUniqueRecoveredIdentifiers(
+        in target: inout RemoteDeviceProfile,
+        from recovered: RemoteDeviceProfile,
+        activeProfileID: UUID,
+        active: [RemoteDeviceProfile]
+    ) {
+        let others = active.filter { $0.id != activeProfileID }
+        if target.hardwareIdentity == nil,
+           let identity = recovered.hardwareIdentity,
+           !identity.isEmpty,
+           !others.contains(where: { $0.hardwareIdentity == identity }) {
+            target.hardwareIdentity = identity
+        }
+        if target.hidFingerprint == nil,
+           let fingerprint = recovered.hidFingerprint,
+           !fingerprint.isEmpty,
+           !others.contains(where: { $0.hidFingerprint == fingerprint }) {
+            target.hidFingerprint = fingerprint
+        }
+        if target.bluetoothIdentifier == nil,
+           let identifier = recovered.bluetoothIdentifier,
+           !others.contains(where: { $0.bluetoothIdentifier == identifier }) {
+            let matchesHIDFingerprint = target.hidFingerprint.map { fingerprint in
+                RemoteIdentityFingerprint.candidates(for: identifier).contains(fingerprint)
+            } ?? true
+            if matchesHIDFingerprint {
+                target.bluetoothIdentifier = identifier
+            }
+        }
+    }
+
+    /// A recovered profile can only be attached when one active profile wins at the strongest
+    /// available identity tier. Ambiguous matches stay untouched.
+    private static func uniqueRecoveryTargetID(
+        for recovered: RemoteDeviceProfile,
+        in active: [RemoteDeviceProfile]
+    ) -> UUID? {
+        func uniqueMatch(_ matches: [RemoteDeviceProfile]) -> UUID? {
+            matches.count == 1 ? matches[0].id : nil
+        }
+        func hardwareIdentity(_ profile: RemoteDeviceProfile) -> String? {
+            profile.hardwareIdentity
+                ?? RemoteDeviceIdentity.legacyToken(storedName: profile.customName)
+        }
+        if let identity = hardwareIdentity(recovered), !identity.isEmpty {
+            let matches = active.filter { hardwareIdentity($0) == identity }
+            if !matches.isEmpty { return uniqueMatch(matches) }
+            let activeHasIdentity = active.contains {
+                hardwareIdentity($0)?.isEmpty == false
+            }
+            if activeHasIdentity { return nil }
+        }
+        if let fingerprint = recovered.hidFingerprint, !fingerprint.isEmpty {
+            let matches = active.filter { $0.hidFingerprint == fingerprint }
+            if !matches.isEmpty { return uniqueMatch(matches) }
+            // No active profile has this HID. If the active profile sharing the Bluetooth
+            // identifier already has a different HID, the two records contradict each other.
+            // If it has no HID at all, the HID was never captured for the active split and
+            // Bluetooth identity is still the only available link.
+            guard let identifier = recovered.bluetoothIdentifier else { return nil }
+            let sameBluetooth = active.filter { $0.bluetoothIdentifier == identifier }
+            if sameBluetooth.contains(where: { $0.hidFingerprint?.isEmpty == false }) {
+                return nil
+            }
+            return uniqueMatch(sameBluetooth)
+        }
+        if let identifier = recovered.bluetoothIdentifier {
+            return uniqueMatch(active.filter { $0.bluetoothIdentifier == identifier })
+        }
+        return nil
+    }
+
+    /// Move scoped bindings from replaced profiles to the kept profile.
+    ///
+    /// Existing bindings on the kept profile win. The method is idempotent and returns the
+    /// number of moved bindings.
+    @discardableResult
+    private func remapScopedBindings(_ replacements: [UUID: UUID]) -> Int {
+        guard !replacements.isEmpty else { return 0 }
+        struct ScopedBindingKey: Hashable {
+            let profileID: UUID
+            let button: RemoteButton
+            let trigger: ButtonTrigger
+        }
+        var result: [UnifiedButtonBinding] = []
+        var occupied = Set<ScopedBindingKey>()
+        for binding in unifiedBaseBindings {
+            guard let profileID = binding.remoteProfileID else {
+                result.append(binding)
+                continue
+            }
+            if replacements[profileID] != nil { continue }
+            result.append(binding)
+            occupied.insert(ScopedBindingKey(
+                profileID: profileID,
+                button: binding.button,
+                trigger: binding.trigger
+            ))
+        }
+        var moved = 0
+        var conflicts: [UnifiedButtonBinding] = []
+        for binding in unifiedBaseBindings {
+            guard let profileID = binding.remoteProfileID,
+                  let targetID = replacements[profileID],
+                  targetID != profileID else { continue }
+            var remapped = binding
+            remapped.remoteProfileID = targetID
+            let key = ScopedBindingKey(
+                profileID: targetID,
+                button: binding.button,
+                trigger: binding.trigger
+            )
+            guard occupied.insert(key).inserted else {
+                conflicts.append(remapped)
+                continue
+            }
+            result.append(remapped)
+            moved += 1
+        }
+        if !conflicts.isEmpty {
+            persistScopedBindingConflicts(conflicts)
+        }
+        guard moved > 0 || !conflicts.isEmpty else { return 0 }
+        unifiedBaseBindings = result
+        return moved
+    }
+
+    /// Keep a conflicting old binding out of the active list but do not discard the bytes.
+    /// The kept profile's explicit binding wins; the old value remains auditable here.
+    private func persistScopedBindingConflicts(_ conflicts: [UnifiedButtonBinding]) {
+        guard !conflicts.isEmpty else { return }
+        var stored: [UnifiedButtonBinding] = []
+        if let data = defaults.data(forKey: Self.remappedScopedBindingConflictsKey) {
+            if let decoded = try? JSONDecoder().decode(
+                [UnifiedButtonBinding].self,
+                from: data
+            ) {
+                stored = decoded
+            } else {
+                let corruptKey = Self.remappedScopedBindingConflictsKey + ".corrupt"
+                if defaults.data(forKey: corruptKey) == nil {
+                    defaults.set(data, forKey: corruptKey)
+                }
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed " +
+                        "result=archive_preserved_unreadable"
+                )
+            }
+        }
+        stored.append(contentsOf: conflicts)
+        guard let data = try? JSONEncoder().encode(stored) else { return }
+        defaults.set(data, forKey: Self.remappedScopedBindingConflictsKey)
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed " +
+                "result=conflict_preserved bindings=\(conflicts.count)"
+        )
+    }
+
     private func saveRemoteDeviceProfiles() {
+        guard !isLoadingStoredSettings else { return }
+        if let unreadableStoredRemoteProfiles {
+            defaults.set(unreadableStoredRemoteProfiles, forKey: Self.unreadableRemoteProfilesBackupKey)
+            self.unreadableStoredRemoteProfiles = nil
+            AppLogger.shared.write(
+                "SETTINGS REMOTE_PROFILES phase=completed result=recovery_snapshot_saved " +
+                    "reason=stored_decode_failed"
+            )
+        }
         guard let data = try? JSONEncoder().encode(remoteDeviceProfiles) else { return }
         defaults.set(data, forKey: Keys.remoteDeviceProfiles)
     }

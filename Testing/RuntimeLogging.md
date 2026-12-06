@@ -2,7 +2,7 @@
 
 ## 适用范围
 
-本手册验证当前 `.rmlog` 会话文件、顺序元数据、加密失败闭锁和普通运行日志的脱敏边界。`.rmlog` 是二进制加密文件，不能用 Finder 直接打开，也不能把它当作 UTF-8 `runtime.log` 阅读。
+本手册验证当前 `.rmlog` 会话文件、顺序元数据、公钥缺失回退和普通运行日志的脱敏边界。`.rmlog` 是二进制加密文件，不能用 Finder 直接打开，也不能把它当作 UTF-8 `runtime.log` 阅读。
 
 ## 测试前准备
 
@@ -51,6 +51,20 @@ swift test --disable-keychain --filter AppLoggerTests
 
 失败判定：任何测试失败，或为了测试读取了生产用户文件。
 
+单段默认上限为 10 MB，即 10,000,000 字节，包含文件头、长度字段与 AES-GCM 开销。定向回归先写入超过 2 MiB 的测试记录，确认仍为一个文件；再写入超过 10 MB 的总量，确认生成下一段、每段不超过上限，且全部记录均能按连续序号解密。文件名日期表示会话启动日期，跨日后继续使用同一会话的 part 编号。
+
+### 交错重复发现日志
+
+1. 在隔离测试中交替输入多个 central 的电源观察、扫描观察以及 Chromecast 发现和不可用状态，持续超过 60 秒。
+2. 插入连接失败、实际 Ready、正常语音终态和类型化诊断事件，再显式 flush。
+3. 解密并合计首条观察与 `repeat_count`，核对输入总数。
+
+预期：每种观察的首次记录可见，交错重复进入 60 秒摘要。摘要包含准确计数、首末时间和最后观察，连接序号更新保留在最后观察中。最多 32 组，淘汰前结算计数。失败、Ready 和语音终态逐条保留且前面的摘要先结算。下轮发现重新输出首条。Chromecast 保留结构化连接及宿主状态，省去重复本地化文案。
+
+失败判定：计数不符、关键事件被合并、缺少恢复后首次记录、组数无界增长，或加密、轮转和序号校验失败。
+
+2026-11-11 候选使用生成的 5,518 次电源抖动测试，以及用户授权日志的本地回放。回放输入 87,819 条，按已移除的文案入口扣除 11,043 条后，生产日志器输出 19,561 条、5,162,921 字节。该结果验证记录减量，不证明系统蓝牙抖动已消除。真实睡眠与硬件行为验收单独记录。
+
 ## 用例 5：内部解密工具边界
 
 1. 由受控支持环境取得与构建公钥对应的私钥，不将私钥复制到用户机器或公开仓库。
@@ -95,7 +109,7 @@ swift test --disable-keychain --filter DiagnosticLogUploaderTests
 
 ## 自动化与人工边界
 
-- 自动化可证明格式、字段白名单、加密写入、公钥闭锁、DSN 缺失和 Sentry 发送器调用边界。
+- 自动化可证明格式、字段白名单、加密写入、公钥缺失回退、DSN 缺失和 Sentry 发送器调用边界。
 - 2026-09-27 已在受控测试项目完成真实网络发送、控制台字段检查、私有事件成功确认、重复发送去重和内部工具解密测试；仓库 `.env` 仍保持 DSN 与公钥为空。
 - 仍需在生产环境单独验收生产私钥保管/轮换，以及真实用户主动提供现场日志后的支持流程。
 - 全量回归命令：
@@ -161,3 +175,72 @@ swift test --disable-keychain --disable-sandbox --filter ATVVAudioDiagnosticsTes
 失败判定包括来源字段输出无效值、一般键或原始报告进入日志、回读被误记为系统 Fn 送达、前一会话混入下一会话边沿，以及增加语音开始等待、改变正常结束排空或重复触发。
 
 自动化命令为 `swift test --disable-keychain --filter 'VoiceKeyDiagnosticTests|ATVVAudioDiagnosticsTests|ShortcutLifecycleTests|RemoteVoiceFunctionMapperTests|PreferredInputSourceMonitorTests'`。模拟事件与构建仅证明各自边界。Intel 实机 Fn、正常首尾字和目标工具文字须独立验收。
+
+## 用例 11：Typeless Fn 组合诊断
+
+适用于 2026-11-20 之后包含 Fn 诊断的构建。本用例不要求用户做 A/B 测试；按正常方式使用 SayAll 和 Typeless，故障后导出诊断日志。
+
+1. 启动 App，确认 `VOICE KEY fn_snapshot source=launch` 出现。未授予辅助功能时应为 `result=skipped reason=accessibility_denied`，不能写 `result=observed`。
+2. 按一次物理 Fn，再按 `Fn + T`，然后松开。确认 `fn_observe` 的按下、`fn_combo_observe` 和松开三条都可按时间对应；普通按键不得产生 Fn 行。
+3. 如果开启“用所选麦克风说话”，重复第 2 步，并确认出现 `source=hid_tap` 的 `fn_observe`。
+4. 退出 App，确认 `source=terminate_begin` 和 `source=terminate_end` 均出现。
+5. 在 Typeless 中复现快捷键失效后，导出诊断日志并记录时间、版本、Build、macOS 版本、Typeless 版本和是否开启 Mac 麦克风。
+
+预期日志：
+
+```text
+VOICE KEY fn_snapshot source=launch result=observed fn_flag=false key63_down=false secure_input=false system_fn_usage=do_nothing voice_key_mode=fn voice_fn_tap=false voice_tool=<tool>
+VOICE KEY fn_observe source=session_tap tap=session phase=observed synthetic=false pressed=true event_timestamp_ns=<n>
+VOICE KEY fn_combo_observe source=session_tap tap=session phase=observed synthetic=false primary_kind=unclassified event_timestamp_ns=<n>
+VOICE KEY fn_observe source=session_tap tap=session phase=observed synthetic=false pressed=false event_timestamp_ns=<n>
+```
+
+失败判定：普通输入被写成 Fn 观察、记录按键码或字符、方向键/Home 等伪 Fn 键生成组合行、未授权却写 `result=observed`、只有 `fn_submit edge=down` 没有 `edge=up` 却被写成功，或把 `fn_submit result=submitted` 写成 Typeless 已触发。
+
+判定顺序：
+
+- `key63_down=true` 且前一会话有 `fn_submit edge=down` 没有 `edge=up`，或有 `fn_observe pressed=true` 没有对应的 `pressed=false`：Fn 残留（软件注入或遥控器硬件映射）。
+- `fn_observe` 的 HID 层存在、session 层缺失：事件在 HID 与 session 之间被消费。
+- HID 和 session 都存在，`SHORTCUT CAPTURE has_function=true`：SayAll 已观察到 Fn，失败点在外部工具或其上游。
+- `system_fn_usage=assigned` 或 `secure_input=true`：外部系统配置或安全输入边界。
+
+自动化命令：
+
+```bash
+SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
+  --filter 'FnKeyDiagnosticsTests|KeyboardEventSuppressorTests|ShortcutCaptureMonitorTests|VoiceKeyModeTests'
+```
+
+自动化只证明字段、分类和保守结果；真实物理 Fn、Typeless 和遥控器仍需现场日志。日志只包含稳定枚举、布尔值、计数和进程内时间戳，不包含按键内容、字符、前台 App、设备身份或第三方私有状态。
+
+## 用例 12：语音有声音但没有文字的归因日志
+
+适用于 2026-12-05 之后包含输入框时间线和输入法面板观察的构建。前提是音频终态为 `completion=normal`，并且目标工具对语音有反应。按正常方式复现一次“有声音、没有文字”，然后导出日志。
+
+1. 每次语音会话应有一行 `TRANSCRIPT CAPTURE target_ready ... field_role=<角色>`，并有一行 `VOICE PANEL OBSERVATION result=observed`。输入法进程找不到或未授予辅助功能时，该行为 `result=unavailable` 并带原因。
+2. 有文字时，`TRANSCRIPT CAPTURE saved` 行的 `text_changes` 大于 0，`text_final_characters` 等于 `characters`。
+3. 没有文字时，`TRANSCRIPT CAPTURE canceled` 行应显示 `text_changes=0`。如果 `text_changes` 大于 0，先看 `text_decreases` 和 `text_last_change_ms`。`text_decreases` 大于 0 不表示文字丢失。豆包会在语音过程中修改已输出的文字。如果结束时 `text_final_characters` 等于 `text_initial_characters`，说明豆包写过文字，又把它改回原样，最终没有留下文字。
+4. 出现 `canceled reason=discontinuous_after_finish` 时，记录 `text_before_characters`、`text_after_characters`、`selection_before` 和 `selection_after`。这四个值说明输入框里变化的位置和长度。
+5. 结合 `VOICE PANEL OBSERVATION` 读取面板情况：`panel_seen`、`panel_wide_window_seen`、`panel_text_elements_max` 和 `panel_longest_text`。它们只说明输入法显示了什么结构，不说明识别结果是否正确。
+6. 核对语音开始和结束时的 `VOICE KEY fn_snapshot`。`option_pressed`、`command_pressed`、`shift_pressed`、`control_pressed` 在语音结束时都应为 `false`。
+
+预期日志（无文字的一次会话）：
+
+```text
+TRANSCRIPT CAPTURE target_ready retry=false field_role=AXTextArea
+VOICE PANEL OBSERVATION result=observed reason=voice_session_end panel_read_failures=0 panel_samples=<n> panel_seen=true panel_first_seen_ms=<n> panel_last_seen_ms=<n> panel_windows_max=1 panel_wide_window_seen=false panel_text_elements_max=1 panel_longest_text=5
+TRANSCRIPT CAPTURE canceled reason=timeout text_changes=0 text_decreases=0 text_first_change_ms=none text_last_change_ms=none text_initial_characters=<n> text_final_characters=<n> text_max_characters=<n> text_selection_location=<n> text_selection_length=<n> text_focus_changed_samples=0 text_unavailable_samples=0
+```
+
+失败判定：日志出现输入框文字、面板文字或面板标题；`text_changes=0` 时输出 `text_first_change_ms` 的数值；输入法进程不存在时输出 `panel_seen=false`；辅助功能未授权却输出 `result=observed`。
+
+归因边界：`text_changes=0` 只证明文字没有到达被观察的输入框。它不能单独区分输入法没有识别出文字和识别后没有提交。下结论前必须结合 `VOICE PANEL OBSERVATION` 和用户看到的面板内容。
+
+自动化命令：
+
+```bash
+SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
+  --filter 'TranscriptCaptureCoordinatorTests|VoiceToolPanelObserverTests|FnKeyDiagnosticsTests'
+```
+
+日志量：每次语音会话增加 1 行 `VOICE PANEL OBSERVATION`，其余字段追加在已有的 `TRANSCRIPT CAPTURE` 行上。面板每 250 毫秒读取一次，读取结果不逐条输出。

@@ -94,6 +94,7 @@ enum AppEntryPointVisibilityPolicy {
 struct ButtonProfileImportRequest: Equatable {
     let url: URL
     let operationID: UInt
+    let source: String
 }
 
 final class ButtonProfileImportRequestStore: ObservableObject {
@@ -101,9 +102,13 @@ final class ButtonProfileImportRequestStore: ObservableObject {
     private var nextOperationID: UInt = 0
 
     @discardableResult
-    func enqueue(url: URL) -> ButtonProfileImportRequest {
+    func enqueue(url: URL, source: String = "finder_file") -> ButtonProfileImportRequest {
         nextOperationID += 1
-        let request = ButtonProfileImportRequest(url: url, operationID: nextOperationID)
+        let request = ButtonProfileImportRequest(
+            url: url,
+            operationID: nextOperationID,
+            source: source
+        )
         pendingRequest = request
         return request
     }
@@ -120,6 +125,30 @@ enum RemoteMicApp {
         if ProcessInfo.processInfo.arguments.contains("--agent-configure") {
             let arguments = Array(ProcessInfo.processInfo.arguments.dropFirst())
             exit(AgentConfigurationCommand.run(arguments: arguments))
+        }
+        if let screenshotDirectory = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_SCREENSHOT_DIR"
+        ] {
+            do {
+                try ActionFeedbackScreenshotRenderer.renderAll(
+                    to: URL(fileURLWithPath: screenshotDirectory, isDirectory: true)
+                )
+            } catch {
+                fputs("Action feedback screenshot rendering failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
+        }
+        if let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PANEL_PREVIEW"
+        ], preview == "success" || preview == "failure" {
+            do {
+                try ActionFeedbackScreenshotRenderer.presentPanelPreview(preview)
+            } catch {
+                fputs("Action feedback panel preview failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
         }
         if let screenshotDirectory = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"
@@ -161,19 +190,23 @@ enum RemoteMicApp {
         }
         let bundleIdentifier = Bundle.main.bundleIdentifier
             ?? ApplicationInstanceGuard.fallbackBundleIdentifier
-        let existingInstances = NSRunningApplication.runningApplications(
+        // runningApplications includes this process; expose the other-instance count
+        // explicitly so a normal existing_instances=1 is not mistaken for a duplicate.
+        let runningInstances = NSRunningApplication.runningApplications(
             withBundleIdentifier: bundleIdentifier
         ).count
+        let otherInstances = max(0, runningInstances - 1)
         AppLogger.shared.write(
             "APP INSTANCE phase=launch bundle_id=\(bundleIdentifier) " +
                 "pid=\(ProcessInfo.processInfo.processIdentifier) " +
-                "existing_instances=\(existingInstances)"
+                "existing_instances=\(runningInstances) other_instances=\(otherInstances)"
         )
         var instanceLock: ApplicationInstanceLock?
         if let lockURL = ApplicationInstanceGuard.defaultLockURL() {
             switch ApplicationInstanceLock.acquire(at: lockURL) {
             case let .acquired(lock):
                 instanceLock = lock
+                HardwareMappingWriteAuthorization.authorize()
             case .alreadyLocked:
                 AppLogger.shared.write(
                     "APP INSTANCE phase=blocked result=existing_instance reason=lock_held"
@@ -187,12 +220,17 @@ enum RemoteMicApp {
                     "APP INSTANCE phase=warning result=lock_unavailable reason=\(reason)"
                 )
                 fputs("Single-instance lock unavailable: \(reason)\n", stderr)
+                // The lock failed for a reason other than another live instance.
+                // Keep the established single-process behavior instead of
+                // silently disabling voice-key mapping.
+                HardwareMappingWriteAuthorization.authorize()
             }
         } else {
             AppLogger.shared.write(
                 "APP INSTANCE phase=warning result=lock_unavailable reason=application_support_missing"
             )
             fputs("Single-instance lock unavailable: application_support_missing\n", stderr)
+            HardwareMappingWriteAuthorization.authorize()
         }
 
         if let existingApplication = ApplicationInstanceGuard.existingApplication(
@@ -222,11 +260,6 @@ enum RemoteMicApp {
 private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation,
     NSWindowDelegate, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate
 {
-    private enum UpdateCheckPurpose {
-        case information
-        case userInitiated
-    }
-
     /// 设置窗口的默认尺寸与最小尺寸（整窗，含标题栏）。
     ///
     /// 数值取自用户确认的按键页截图（实测整窗 1067×760）。默认值和最小值都绑这一个常量，
@@ -261,12 +294,14 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         stableFeedURLString: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
     )
     private var updateCheckTask: Task<Void, Never>?
+    private var updateChecks = UpdateCheckCoordinator()
     private let buttonProfileImportRequests = ButtonProfileImportRequestStore()
     private let searchFocusCoordinator = SearchFocusCoordinator()
     /// 「编辑 > 查找…」当前实例。`configureApplicationMenu()` 在语言切换后会重建菜单，
     /// 因此这里必须保存最新引用，供 `validateMenuItem` 判断。
     private var findMenuItem: NSMenuItem?
     private let settingsNavigation = SettingsNavigationStore()
+    private let actionFeedbackWindow = ActionFeedbackWindowCoordinator()
     /// 「前往」菜单。`configureApplicationMenu()` 在语言切换后会重建菜单，
     /// 因此保存最新引用，供 `menuNeedsUpdate` 识别。
     private var goMenu: NSMenu?
@@ -293,6 +328,15 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         ).publicEvent {
             AppLogger.shared.record(environmentEvent)
         }
+        let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        let inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
+        FnKeyDiagnostics.logSnapshot(
+            source: "launch",
+            voiceKeyMode: model.settings.voiceKeyMode.rawValue,
+            voiceFnTap: model.settings.voiceFnTapModeEnabled,
+            voiceTool: model.settings.onboardingVoiceTool.rawValue,
+            accessibilityGranted: accessibilityGranted
+        )
         let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let completedUpdate = model.settings.recordLaunchAndDetectCompletedUpdate(
             currentBuild: currentBuild,
@@ -303,6 +347,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         configureUpdater()
         installTerminationSignalHandlers()
         configureApplicationMenu()
+        configureActionFeedback()
         installApplicationKeyboardShortcuts()
         applyStatusBarIconVisibility(
             model.settings.showStatusBarIcon,
@@ -314,7 +359,6 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         installWorkspaceAudioLifecycleObservers()
         model.privateFeature.refreshAccessIfNeeded()
         model.macroFeature.refreshAccessIfNeeded()
-        model.membershipFeature.refreshIfNeeded()
         if OnboardingLaunchPolicy.shouldStartRuntime(
             isComplete: model.settings.isOnboardingComplete,
             step: model.settings.onboardingStep
@@ -332,14 +376,14 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             isOnboardingComplete: model.settings.isOnboardingComplete,
             completedUpdate: completedUpdate,
             bluetoothGranted: CBManager.authorization == .allowedAlways,
-            inputMonitoringGranted: HIDRemoteMonitor.isInputMonitoringGranted,
-            accessibilityGranted: KeyboardInjector.isAccessibilityTrusted
+            inputMonitoringGranted: inputMonitoringGranted,
+            accessibilityGranted: accessibilityGranted
         )
         if shouldOpenPermissionRepair {
             AppLogger.shared.write(
                 "UPDATE PERMISSION_REPAIR bluetooth=\(CBManager.authorization == .allowedAlways) " +
-                    "input=\(HIDRemoteMonitor.isInputMonitoringGranted) " +
-                    "accessibility=\(KeyboardInjector.isAccessibilityTrusted)"
+                    "input=\(inputMonitoringGranted) " +
+                    "accessibility=\(accessibilityGranted)"
             )
         }
         refreshMenuStatus()
@@ -375,8 +419,24 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        FnKeyDiagnostics.logSnapshot(
+            source: "terminate_begin",
+            voiceKeyMode: model.settings.voiceKeyMode.rawValue,
+            voiceFnTap: model.settings.voiceFnTapModeEnabled,
+            voiceTool: model.settings.onboardingVoiceTool.rawValue,
+            accessibilityGranted: accessibilityGranted
+        )
         model.privateFeature.hideHUDImmediately()
         model.stop()
+        actionFeedbackWindow.stop()
+        FnKeyDiagnostics.logSnapshot(
+            source: "terminate_end",
+            voiceKeyMode: model.settings.voiceKeyMode.rawValue,
+            voiceFnTap: model.settings.voiceFnTapModeEnabled,
+            voiceTool: model.settings.onboardingVoiceTool.rawValue,
+            accessibilityGranted: accessibilityGranted
+        )
         model.settings.discardOnboardingVoiceTrial()
         updateCheckTask?.cancel()
         terminationSignalSources.forEach { $0.cancel() }
@@ -393,10 +453,10 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        model.refreshRemoteDiscovery()
         model.refreshRemoteDeviceNames(reason: .foreground)
         model.privateFeature.refreshAccessIfNeeded()
         model.macroFeature.refreshAccessIfNeeded()
-        model.membershipFeature.refreshIfNeeded()
         model.refreshHIDAfterPermissionChange()
     }
 
@@ -421,7 +481,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             let request = buttonProfileImportRequests.enqueue(url: buttonProfileURL)
             AppLogger.shared.write(
                 "BUTTON_PROFILE_IMPORT phase=requested result=accepted " +
-                    "source=finder_file operation_id=button_profile_import_\(request.operationID)"
+                    "source=\(request.source) operation_id=button_profile_import_\(request.operationID)"
             )
             showSettingsWindow()
         }
@@ -469,13 +529,12 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         ]
         workspaceAudioLifecycleObservers = events.map { name, event in
             notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor [weak self] in
+                MainActor.assumeIsolated { [weak self] in
                     guard let self else { return }
                     self.model.handleSystemAudioLifecycle(event)
                     if event == .systemDidWake {
                         self.model.privateFeature.refreshAccessIfNeeded()
                         self.model.macroFeature.refreshAccessIfNeeded()
-                        self.model.membershipFeature.refreshIfNeeded()
                     }
                 }
             }
@@ -1008,7 +1067,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             .receive(on: RunLoop.main)
             .sink { [weak self] isEnabled in
                 guard let self else { return }
+                updateChecks.invalidate(cancelPreparation: updateCheckTask != nil)
                 updateCheckTask?.cancel()
+                updateCheckTask = nil
                 resolvedUpdateFeedURLString = nil
                 updateInformation.reset()
                 let policy = UpdateCheckPolicy(checksForPreReleaseUpdates: isEnabled)
@@ -1084,10 +1145,19 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             ? localization.text("connection.status.voice_active")
             : model.audioStatus.text(using: localization)
         hidItem.title = model.hidStatus.text(using: localization)
-        macMicrophoneItem.title = localization.text(model.macMicrophoneButtonKey)
+        macMicrophoneItem.title = model.macMicrophoneButtonTitle(using: localization)
+        if model.macMicrophoneEnabled {
+            macMicrophoneItem.attributedTitle = NSAttributedString(
+                string: macMicrophoneItem.title,
+                attributes: [.foregroundColor: NSColor.systemRed]
+            )
+        } else {
+            macMicrophoneItem.attributedTitle = nil
+        }
         macMicrophoneItem.toolTip = localization.text("audio.mac_microphone.help")
         macMicrophoneItem.state = model.macMicrophoneEnabled ? .on : .off
         macMicrophoneItem.isEnabled = model.macMicrophoneState != .stopping
+        macMicrophoneItem.isHidden = !model.macMicrophoneSelectedDeviceIsReady
     }
 
     private func refreshStatusItemPresentation() {
@@ -1171,6 +1241,60 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
     @objc private func showSettingsFromStatusMenu() {
         showSettingsWindow()
+    }
+
+    private func configureActionFeedback() {
+        ActionFeedbackCenter.shared.configureStandardActions(
+            openSystemSettings: {
+                guard let url = URL(
+                    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                ) else { return }
+                NSWorkspace.shared.open(url)
+            },
+            reselectAction: { [weak self] in
+                self?.showSettingsWindow(initialSection: .mapping)
+            }
+        )
+        actionFeedbackWindow.start()
+        showActionFeedbackPreviewIfRequested()
+    }
+
+    private func showActionFeedbackPreviewIfRequested() {
+        guard let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PREVIEW"
+        ], preview == "success" || preview == "failure" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            let localization = LocalizationStore(
+                settings: model.settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+            )
+            let strings = ActionFeedbackStrings(localization: localization)
+            let event: ActionFeedbackEvent
+            if preview == "success" {
+                event = ActionFeedbackEvent(
+                    operationID: "preview-success",
+                    actionID: "openWeChat",
+                    actionName: localization.text("action.open_wechat"),
+                    result: .success,
+                    elapsedMilliseconds: 96
+                )
+            } else {
+                event = ActionFeedbackEvent(
+                    operationID: "preview-failure",
+                    actionID: "combinationAction",
+                    actionName: localization.text("action.combination_action"),
+                    result: .failure(.shortcutNotDelivered),
+                    elapsedMilliseconds: 128,
+                    stepCount: 3
+                )
+            }
+            ActionFeedbackCenter.shared.record(
+                event,
+                strings: strings,
+                handlers: ActionFeedbackActionHandlers(retry: {})
+            )
+        }
     }
 
     private func showSettingsWindow(initialSection: SettingsSection? = nil) {
@@ -1319,10 +1443,23 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         performUpdateCheck(.information)
     }
 
-    private func performUpdateCheck(_ purpose: UpdateCheckPurpose) {
-        updateCheckTask?.cancel()
+    private func performUpdateCheck(_ purpose: UpdateCheckCoordinator.Purpose) {
+        let decision = updateChecks.request(
+            purpose,
+            sessionInProgress: updaterStarted && updaterController.updater.sessionInProgress
+        )
+        guard decision == .start else {
+            AppLogger.shared.write(
+                "UPDATE CHECK phase=completed result=reused " +
+                    "reason=\(decision == .cached ? "fresh_information" : "check_in_progress")"
+            )
+            return
+        }
         updateCheckTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if !Task.isCancelled { updateCheckTask = nil }
+            }
             updateInformation.beginChecking()
             let includePreRelease = model.settings.checksForPreReleaseUpdates
             let testFeed = UpdateFeedResolver.testInjectedFeed(
@@ -1349,6 +1486,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 }
                 guard !Task.isCancelled else { return }
                 guard let selectedFeed = resolution.selected else {
+                    finishUpdateCheck(success: false)
                     updateInformation.setUnavailable()
                     AppLogger.shared.write(
                         "UPDATE CHECK prerelease_enabled=true resolved=false " +
@@ -1367,6 +1505,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 )
             } else {
                 guard updateFeedSelection.feedURLString(checksForPreReleaseUpdates: false) != nil else {
+                    finishUpdateCheck(success: false)
                     updateInformation.setUnavailable()
                     AppLogger.shared.write(
                         "UPDATE CHECK prerelease_enabled=false resolved=false " +
@@ -1380,7 +1519,13 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 )
             }
             startUpdaterIfNeeded()
-            guard !updaterController.updater.sessionInProgress else { return }
+            guard !updaterController.updater.sessionInProgress else {
+                let queuedUserCheck = updateChecks.finish(success: false)
+                if purpose == .userInitiated || queuedUserCheck {
+                    _ = updateChecks.request(.userInitiated, sessionInProgress: true)
+                }
+                return
+            }
             switch purpose {
             case .information:
                 updateInformation.beginChecking()
@@ -1452,6 +1597,20 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     ) {
         if error != nil, updateInformation.state == .checking {
             updateInformation.setUnavailable()
+        }
+        let success: Bool
+        switch updateInformation.state {
+        case .available, .upToDate: success = true
+        case .idle, .checking, .unavailable: success = false
+        }
+        finishUpdateCheck(success: success)
+    }
+
+    private func finishUpdateCheck(success: Bool) {
+        guard updateChecks.finish(success: success) else { return }
+        Task { @MainActor [weak self] in
+            // Let Sparkle finish closing its previous session before opening the requested UI.
+            self?.performUpdateCheck(.userInitiated)
         }
     }
 

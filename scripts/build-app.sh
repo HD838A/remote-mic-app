@@ -42,8 +42,8 @@ SAYALL_BUILD_CHANNEL="${SAYALL_BUILD_CHANNEL:-}"
 # private checkout verifier then falls back to its own release default, which
 # matches the previous behaviour of protected builds.
 case "$SAYALL_BUILD_CHANNEL" in
-  ""|local|internalQA|release) ;;
-  *) print -u2 "SAYALL_BUILD_CHANNEL must be local, internalQA, or release"; exit 1 ;;
+  ""|public|local|internalQA|release) ;;
+  *) print -u2 "SAYALL_BUILD_CHANNEL must be public, local, internalQA, or release"; exit 1 ;;
 esac
 RELEASE_STAGE_TIMEOUTS="${RELEASE_STAGE_TIMEOUTS:-0}"
 RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-300}"
@@ -219,9 +219,15 @@ if [[ "$SAYALL_PRIVATE_PLATFORM_MODE" == public && "$PRIVATE_PATHS_PROVIDED" == 
   print -u2 "Public packaging excludes private platform inputs; unset the private package paths"
   exit 1
 fi
+if [[ "$SAYALL_BUILD_CHANNEL" == public && "$SAYALL_PRIVATE_PLATFORM_MODE" != public ]]; then
+  print -u2 "The public build channel requires public platform mode"
+  exit 1
+fi
 if [[ "$PRIVATE_PATHS_PROVIDED" == false ]]; then
   private_channel_args=()
-  [[ -z "$SAYALL_BUILD_CHANNEL" ]] || private_channel_args=(--channel "$SAYALL_BUILD_CHANNEL")
+  if [[ -n "$SAYALL_BUILD_CHANNEL" && "$SAYALL_BUILD_CHANNEL" != public ]]; then
+    private_channel_args=(--channel "$SAYALL_BUILD_CHANNEL")
+  fi
   PRIVATE_PREPARATION="$(python3 "$ROOT/scripts/prepare-private-platform.py" package \
     --mode "$SAYALL_PRIVATE_PLATFORM_MODE" --artifacts "$SAYALL_PRIVATE_ARTIFACTS_SOURCE" \
     "${private_channel_args[@]}")"
@@ -512,6 +518,9 @@ fi
 
 # Source inputs must all belong to the fixed private monorepo tag.
 PRIVATE_SOURCE_ROOT=""
+if [[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" == "true" ]]; then
+  PRIVATE_SOURCE_ROOT="${SAYALL_PRIVATE_SOURCE_ROOT:-}"
+fi
 for private_source in "$SAYALL_COMBINATION_ACTIONS_PATH" "$SAYALL_BUTTON_PROFILES_PACKAGE_PATH" \
   "$SAYALL_MAC_REMOTE_PACKAGE_PATH" "$SAYALL_SIRI_REMOTE_PACKAGE_PATH" "$SAYALL_CHROMECAST_PACKAGE_PATH"; do
   [[ -n "$private_source" ]] || continue
@@ -737,13 +746,20 @@ if [[ -n "$SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64" ]]; then
   plutil -insert SayAllDiagnosticPublicKey -string "$SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64" \
     "$APP_DIR/Contents/Info.plist"
 fi
-# 会员服务的客户端请求证明密钥。与诊断公钥同一条路径：只在最终产物的 Info.plist 里出现，
-# 不写入仓库中的 Info.plist 源文件，也不经过命令行参数。未提供时留空，客户端请求就不带证明，
-# 服务端在 `CLIENT_PROOF_MODE=off` 下不受影响。
+# 在签名前写入最终 App。通过环境变量传值，避免把密钥放进进程参数。
 plutil -remove SayAllClientProofKey "$APP_DIR/Contents/Info.plist" 2>/dev/null || true
 if [[ -n "$SAYALL_CLIENT_PROOF_KEY" ]]; then
-  plutil -insert SayAllClientProofKey -string "$SAYALL_CLIENT_PROOF_KEY" \
-    "$APP_DIR/Contents/Info.plist"
+  SAYALL_CLIENT_PROOF_KEY="$SAYALL_CLIENT_PROOF_KEY" python3 - "$APP_DIR/Contents/Info.plist" <<'PYTHON'
+import os
+import plistlib
+import sys
+from pathlib import Path
+
+plist = Path(sys.argv[1])
+info = plistlib.loads(plist.read_bytes())
+info["SayAllClientProofKey"] = os.environ["SAYALL_CLIENT_PROOF_KEY"]
+plist.write_bytes(plistlib.dumps(info, sort_keys=False))
+PYTHON
 fi
 plutil -remove SayAllSentryDSN "$APP_DIR/Contents/Info.plist" 2>/dev/null || true
 if [[ -n "$REMOTE_MIC_SENTRY_DSN" ]]; then
@@ -856,8 +872,17 @@ ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/首次安装说明.en.md" \
   "$APP_DIR/Contents/Resources/FirstInstallGuide.md"
 ditto --norsrc --noextattr --noqtn --noacl \
+  "$ROOT/Resources/RC001-remote-photo.png" \
+  "$APP_DIR/Contents/Resources/RC001-remote-photo.png"
+ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/RC003-remote-photo.png" \
   "$APP_DIR/Contents/Resources/RC003-remote-photo.png"
+ditto --norsrc --noextattr --noqtn --noacl \
+  "$ROOT/Resources/community-help-douyin-qr.png" \
+  "$APP_DIR/Contents/Resources/community-help-douyin-qr.png"
+ditto --norsrc --noextattr --noqtn --noacl \
+  "$ROOT/Resources/community-help-xiaohongshu-qr.png" \
+  "$APP_DIR/Contents/Resources/community-help-xiaohongshu-qr.png"
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/Onboarding" \
   "$APP_DIR/Contents/Resources/Onboarding"
@@ -939,6 +964,11 @@ if [[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == "true" &&
     "$SAYALL_COMMON_PHRASES_RESOURCE_BUNDLE" \
     "$APP_DIR/Contents/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle"
 fi
+run_release_stage app-sanitize-paths 60 \
+  python3 "$ROOT/scripts/sanitize-release-paths.py" "$APP_DIR"
+/usr/bin/find "$APP_DIR" -type d -exec /bin/chmod 0755 {} +
+/usr/bin/find "$APP_DIR" -type f -perm -0100 -exec /bin/chmod 0755 {} +
+/usr/bin/find "$APP_DIR" -type f ! -perm -0100 -exec /bin/chmod 0644 {} +
 SPARKLE_VERSION_DIR="$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B"
 if [[ "$SIGNING_IDENTITY" != "-" ]]; then
   run_release_stage app-codesign-installer-xpc "$RELEASE_CODESIGN_TIMEOUT_SECONDS" \

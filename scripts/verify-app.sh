@@ -128,6 +128,7 @@ if (( ${#FORBIDDEN_ICON_RESOURCES} > 0 )); then
   exit 1
 fi
 SAYALL_SIRI_REMOTE_INCLUDED="$(plutil -extract SayAllSiriRemoteIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_SIRI_REMOTE_INCLUDED" == *"Could not extract value"* ]] && SAYALL_SIRI_REMOTE_INCLUDED=""
 SAYALL_SIRI_REMOTE_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
 SAYALL_CHROMECAST_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllChromecast_SayAllChromecast.bundle"
 case "$SAYALL_SIRI_REMOTE_INCLUDED" in
@@ -162,6 +163,7 @@ test -x "$SPARKLE_FRAMEWORK/Versions/B/Sparkle"
 test -x "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
 test -x "$SPARKLE_FRAMEWORK/Versions/B/Updater.app/Contents/MacOS/Updater"
 SAYALL_CHROMECAST_INCLUDED="$(plutil -extract SayAllChromecastIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_CHROMECAST_INCLUDED" == *"Could not extract value"* ]] && SAYALL_CHROMECAST_INCLUDED=""
 case "$SAYALL_CHROMECAST_INCLUDED" in
   true)
     test -d "$SAYALL_CHROMECAST_RESOURCE_BUNDLE"
@@ -191,6 +193,12 @@ test -f "$APP/Contents/Resources/TROUBLESHOOTING.md"
 test -f "$APP/Contents/Resources/COPYRIGHT.md"
 test -f "$APP/Contents/Resources/LOGO-LICENSE.md"
 test -f "$APP/Contents/Resources/FirstInstallGuide.md"
+for onboarding_prompt_localization in en zh-Hans; do
+  onboarding_prompt="$APP/Contents/Resources/$onboarding_prompt_localization.lproj/OnboardingAIAssistantPrompt.txt"
+  test -f "$onboarding_prompt"
+  /usr/bin/grep -Fq -- '--agent-configure --auto --json' "$onboarding_prompt"
+done
+test -f "$APP/Contents/Resources/RC001-remote-photo.png"
 test -f "$APP/Contents/Resources/RC003-remote-photo.png"
 for onboarding_image in "$ROOT"/Resources/Onboarding/*.png(N); do
   test -f "$APP/Contents/Resources/Onboarding/${onboarding_image:t}"
@@ -298,6 +306,7 @@ test "$(plutil -extract CFBundleName raw -o - "$PLIST")" = "SayAll"
 test "$(plutil -extract CFBundleExecutable raw -o - "$PLIST")" = "RemoteMic"
 test "$(plutil -extract CFBundleIconFile raw -o - "$PLIST")" = "AppIcon"
 SAYALL_BUILD_CHANNEL="$(plutil -extract SayAllBuildChannel raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUILD_CHANNEL" == *"Could not extract value"* ]] && SAYALL_BUILD_CHANNEL=""
 if [[ "$REQUIRE_RELEASE_BUILD_CHANNEL" == "1" && "$SAYALL_BUILD_CHANNEL" != "release" ]]; then
   print -u2 "Protected release App must declare SayAllBuildChannel=release"
   exit 1
@@ -380,6 +389,7 @@ if [[ -n "$SAYALL_CLIENT_PROOF_KEY" && ${#SAYALL_CLIENT_PROOF_KEY} -ne 43 ]]; th
   exit 1
 fi
 SAYALL_AI_INCLUDED="$(plutil -extract SayAllAIIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_AI_INCLUDED" == *"Could not extract value"* ]] && SAYALL_AI_INCLUDED=""
 if [[ "$SAYALL_AI_INCLUDED" == "true" ]]; then
   SAYALL_AI_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllAI_SayAllAI.bundle"
   test -d "$SAYALL_AI_RESOURCE_BUNDLE"
@@ -403,6 +413,7 @@ if [[ "$REQUIRE_SAYALL_AI_PACKAGE" == "1" && "$SAYALL_AI_INCLUDED" != "true" ]];
   exit 1
 fi
 SAYALL_COMBINATION_ACTIONS_INCLUDED="$(plutil -extract SayAllCombinationActionsIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_COMBINATION_ACTIONS_INCLUDED" == *"Could not extract value"* ]] && SAYALL_COMBINATION_ACTIONS_INCLUDED=""
 SAYALL_MACRO_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllCombinationActions_SayAllMacroRemoteMic.bundle"
 if [[ "$SAYALL_COMBINATION_ACTIONS_INCLUDED" == "true" ]]; then
   test -d "$SAYALL_MACRO_RESOURCE_BUNDLE"
@@ -431,13 +442,16 @@ if [[ "$REQUIRE_SAYALL_COMBINATION_ACTIONS" == "1" && \
   exit 1
 fi
 SAYALL_PRIVATE_ARTIFACT_INCLUDED="$(plutil -extract SayAllPrivateArtifactsIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" == *"Could not extract value"* ]] && SAYALL_PRIVATE_ARTIFACT_INCLUDED=""
 SAYALL_PRIVATE_PLATFORM_VERSION="$(plutil -extract SayAllPrivatePlatformVersion raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_PRIVATE_PLATFORM_VERSION" == *"Could not extract value"* ]] && SAYALL_PRIVATE_PLATFORM_VERSION=""
 if [[ -n "$SAYALL_PRIVATE_PLATFORM_VERSION" ]] && \
    [[ ! "$SAYALL_PRIVATE_PLATFORM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   print -u2 "App declares an invalid SayAllPrivatePlatformVersion: $SAYALL_PRIVATE_PLATFORM_VERSION"
   exit 1
 fi
 SAYALL_BUTTON_PROFILES_INCLUDED="$(plutil -extract SayAllButtonProfilesIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == *"Could not extract value"* ]] && SAYALL_BUTTON_PROFILES_INCLUDED=""
 SAYALL_BUTTON_PROFILES_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllButtonProfiles_SayAllButtonProfiles.bundle"
 SAYALL_MEMBERSHIP_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllMembership_SayAllMembershipUI.bundle"
 SAYALL_COMMON_PHRASES_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle"
@@ -493,6 +507,7 @@ if [[ "$REQUIRE_SAYALL_BUTTON_PROFILES" == "1" && \
   exit 1
 fi
 SAYALL_BUTTON_PROFILES_TEST_ACCESS="$(plutil -extract SayAllButtonProfilesTestAccess raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUTTON_PROFILES_TEST_ACCESS" == *"Could not extract value"* ]] && SAYALL_BUTTON_PROFILES_TEST_ACCESS=""
 case "$SAYALL_BUTTON_PROFILES_TEST_ACCESS" in
   true|false) ;;
   "") SAYALL_BUTTON_PROFILES_TEST_ACCESS=false ;;
@@ -543,11 +558,13 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
 fi
 if [[ "$REQUIRE_DEVELOPER_ID_SIGNING" == "1" ]]; then
   RELAY_URL="$(plutil -extract RemoteWebRelayURL raw -o - "$PLIST" 2>/dev/null || true)"
+  [[ "$RELAY_URL" == *"Could not extract value"* ]] && RELAY_URL=""
   if [[ "$RELAY_URL" != wss://?*/ws ]]; then
     print -u2 "Developer ID app is missing a production Web Remote relay URL"
     exit 1
   fi
   EARLY_ACCESS_URL="$(plutil -extract EarlyAccessServiceURL raw -o - "$PLIST" 2>/dev/null || true)"
+  [[ "$EARLY_ACCESS_URL" == *"Could not extract value"* ]] && EARLY_ACCESS_URL=""
   if ! print -r -- "$EARLY_ACCESS_URL" | rg -q '^https://[^/?#]+/?$'; then
     print -u2 "Developer ID app is missing a production root HTTPS Early Access URL"
     exit 1
@@ -631,7 +648,7 @@ if [[ "$RELEASE_VARIANT" == "intel" ]]; then
   done
 fi
 
-EXPECTED_APP_FILES=$'Contents/Helpers/SayAllMCP\nContents/Info.plist\nContents/MacOS/RemoteMic\nContents/Resources/AppIcon.icns\nContents/Resources/COPYRIGHT.md\nContents/Resources/FirstInstallGuide.md\nContents/Resources/LICENSE.md\nContents/Resources/LOGO-LICENSE.md\nContents/Resources/RC003-remote-photo.png\nContents/Resources/README.md\nContents/Resources/StatusIconActiveTemplate.png\nContents/Resources/StatusIconActiveTemplate@2x.png\nContents/Resources/StatusIconTemplate.png\nContents/Resources/StatusIconTemplate@2x.png\nContents/Resources/TECHNICAL.md\nContents/Resources/THIRD_PARTY_NOTICES.md\nContents/Resources/TROUBLESHOOTING.md\nContents/_CodeSignature/CodeResources'
+EXPECTED_APP_FILES=$'Contents/Helpers/SayAllMCP\nContents/Info.plist\nContents/MacOS/RemoteMic\nContents/Resources/AppIcon.icns\nContents/Resources/COPYRIGHT.md\nContents/Resources/FirstInstallGuide.md\nContents/Resources/LICENSE.md\nContents/Resources/LOGO-LICENSE.md\nContents/Resources/RC001-remote-photo.png\nContents/Resources/RC003-remote-photo.png\nContents/Resources/README.md\nContents/Resources/StatusIconActiveTemplate.png\nContents/Resources/StatusIconActiveTemplate@2x.png\nContents/Resources/StatusIconTemplate.png\nContents/Resources/StatusIconTemplate@2x.png\nContents/Resources/TECHNICAL.md\nContents/Resources/THIRD_PARTY_NOTICES.md\nContents/Resources/TROUBLESHOOTING.md\nContents/_CodeSignature/CodeResources'
 if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
   EXPECTED_APP_FILES=$'Contents/Frameworks/libopus.0.dylib\nContents/Helpers/SayAllAppleRemoteAudioCapture\nContents/Helpers/SayAllAppleRemoteHCIService\nContents/Library/LaunchServices/com.hd838a.SayAll.AppleRemoteHCIService\n'"$EXPECTED_APP_FILES"
 fi
@@ -688,6 +705,56 @@ if rg -a -o --no-filename "$FORBIDDEN_CONTENT_PATTERN" "$APP/Contents" \
           fi
         ' -- "$FORBIDDEN_CONTENT_PATTERN" "$PUBLIC_SENTRY_PATH_PATTERN" \
         "$APP/Contents/$component" || true
+      # Only fixed Mach-O location labels leave this diagnostic. Matched bytes,
+      # filenames and section names remain inside the protected process.
+      for content_location in $(python3 - "$APP/Contents/$component" <<'PY'
+from pathlib import Path
+import re
+import struct
+import sys
+
+pattern = re.compile(rb"/Users/[^\s\x00]+|/tmp/remote-bridge|AA:BB:CC:DD:EE:FF")
+public = re.compile(rb"/Users/runner/work/sentry-cocoa/sentry-cocoa/Sources/([A-Za-z0-9_-]+/)+[A-Za-z0-9_+-]+\.(m|mm|c|cpp|h|swift)")
+root = Path(sys.argv[1])
+locations = set()
+for path in ([root] if root.is_file() else root.rglob("*")):
+    if not path.is_file() or path.is_symlink():
+        continue
+    data = path.read_bytes()
+    matches = [m for m in pattern.finditer(data) if not public.fullmatch(m.group())]
+    if not matches:
+        continue
+    ranges = []
+    if data[:4] == b"\xcf\xfa\xed\xfe":
+        offset = 32
+        for _ in range(struct.unpack_from("<I", data, 16)[0]):
+            command, size = struct.unpack_from("<II", data, offset)
+            if command in (0x8000001C, 0xC):
+                ranges.append((offset, offset + size, "rpath" if command == 0x8000001C else "dylib"))
+            elif command == 0x2:
+                start, length = struct.unpack_from("<II", data, offset + 16)
+                ranges.append((start, start + length, "symbols"))
+            elif command == 0x1D:
+                start, length = struct.unpack_from("<II", data, offset + 8)
+                ranges.append((start, start + length, "signature"))
+            elif command == 0x19:
+                for index in range(struct.unpack_from("<I", data, offset + 64)[0]):
+                    section = offset + 72 + index * 80
+                    name = data[section:section + 16].split(b"\0")[0]
+                    length, start = struct.unpack_from("<QI", data, section + 40)
+                    label = {b"__cstring": "strings", b"__const": "constants",
+                             b"__swift5_reflstr": "reflection"}.get(name, "section")
+                    ranges.append((start, start + length, label))
+            offset += size
+    for match in matches:
+        locations.add(next((label for start, end, label in ranges
+                            if start <= match.start() < end), "other"))
+print("\n".join(sorted(locations)))
+PY
+      ); do
+        "$ROOT/scripts/run-release-stage.sh" "$RELEASE_VARIANT" \
+          "app-content-${component:l}-$content_location" 3 -- /usr/bin/false || true
+      done
     fi
   done
   print -u2 "bundle contains a forbidden local path or example device address"

@@ -776,6 +776,156 @@ struct VirtualAudioConnectionLifecycleTests {
         #expect(!modelSource.contains("audioOutput.configure(deviceUID:"))
     }
 
+    @Test func audioEngineStartReturnsReadyAndFailureOutcomes() {
+        let coordinator = AudioEngineStartCoordinator(timeout: 0.5)
+        let ready = coordinator.start(operationID: 1, attempt: 1) { _ in } cleanup: {}
+        if case .ready = ready {} else { Issue.record("A completed engine start must report ready") }
+
+        let failed = coordinator.start(operationID: 2, attempt: 1) { _ in
+            throw AudioEngineStartTestError.expected
+        } cleanup: {}
+        if case .failed(let error) = failed {
+            #expect(error is AudioEngineStartTestError)
+        } else {
+            Issue.record("A thrown engine start must report failure")
+        }
+    }
+
+    @Test func blockedAudioEngineStartTimesOutAndRunsCleanup() {
+        let queue = DispatchQueue(label: "test.blocked_audio_engine_start")
+        let gate = DispatchSemaphore(value: 0)
+        let cleanupRan = DispatchSemaphore(value: 0)
+        let coordinator = AudioEngineStartCoordinator(
+            timeout: 0.05,
+            queueFactory: { _, _ in queue }
+        )
+        defer { gate.signal() }
+
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let outcome = coordinator.start(operationID: 1, attempt: 1) { _ in
+            gate.wait()
+        } cleanup: {
+            cleanupRan.signal()
+        }
+
+        if case .timedOut = outcome {} else {
+            Issue.record("A blocked engine preparation must time out")
+        }
+        #expect(ProcessInfo.processInfo.systemUptime - startedAt < 0.5)
+
+        gate.signal()
+        #expect(cleanupRan.wait(timeout: .now() + 1) == .success)
+    }
+
+    @Test func audioConfigurationRetriesOnlyAfterPrepareTimeout() {
+        #expect(AudioConfigurationRetryPolicy.shouldRetry(result: .timedOut, afterAttempt: 1))
+        #expect(!AudioConfigurationRetryPolicy.shouldRetry(result: .timedOut, afterAttempt: 2))
+        #expect(!AudioConfigurationRetryPolicy.shouldRetry(result: .failed, afterAttempt: 1))
+        #expect(!AudioConfigurationRetryPolicy.shouldRetry(result: .ready, afterAttempt: 1))
+    }
+
+    @Test func bluetoothStartupBufferKeepsAllPCMFromBothEngineStartAttempts() {
+        var buffer = CommandVoiceActivationAudioBuffer(
+            maximumSampleCount: AudioConfigurationRetryPolicy.bluetoothStartupBufferSampleCount
+        )
+        let samplesPerAttempt = Int(
+            AudioEngineStartCoordinator.defaultTimeout * 1_000 * ATVVProtocol.realTimeSamplesPerMillisecond
+        )
+        let initialPCM = Array(repeating: Int16(101), count: samplesPerAttempt)
+        let retryPCM = Array(repeating: Int16(202), count: samplesPerAttempt)
+        buffer.begin()
+        let bufferedInitialPCM = buffer.appendIfWaiting(initialPCM)
+        let bufferedRetryPCM = buffer.appendIfWaiting(retryPCM)
+        let drainedPCM = buffer.drain()
+        let acceptedLatePCM = buffer.appendIfWaiting([303])
+        #expect(bufferedInitialPCM && bufferedRetryPCM)
+        #expect(drainedPCM == initialPCM + retryPCM)
+        #expect(!acceptedLatePCM)
+    }
+
+    @Test func audioConfigurationUsesBoundedEngineStartAndLogsRetry() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let outputSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/AudioOutput.swift"),
+            encoding: .utf8
+        )
+
+        #expect(outputSource.contains("engineStartCoordinator.run("))
+        #expect(outputSource.contains("AudioConfigurationRetryPolicy.shouldRetry("))
+        #expect(outputSource.contains("AUDIO CONFIGURE retry"))
+        #expect(outputSource.contains("phase=timed_out result=failed reason=prepare_timeout"))
+        #expect(outputSource.contains("AUDIO CONFIGURE cleanup"))
+        #expect(outputSource.contains("attempts=\\(attempts)"))
+        #expect(outputSource.contains("logStage(\"engine_created\")"))
+        #expect(outputSource.contains("logStage(\"player_created\")"))
+        #expect(outputSource.contains("logStage(\"attach_player_completed\")"))
+        #expect(outputSource.contains("logStage(\"connect_mixer_completed\")"))
+        #expect(outputSource.contains("logStage(\"open_output_unit_completed\")"))
+        #expect(outputSource.contains("logStage(\"select_device_completed\")"))
+        #expect(outputSource.contains("logStage(\"prepare_engine_completed\")"))
+        #expect(outputSource.contains("logStage(\"start_engine_completed\")"))
+
+        // 建图（含 AVAudioEngine 构造）必须和 prepare/start 一起跑在有界工作队列上。
+        let coordinatorRange = try #require(outputSource.range(of: "engineStartCoordinator.run("))
+        let graphRange = try #require(outputSource.range(of: "let graph = try self.audioGraphFactory()"))
+        let prepareRange = try #require(outputSource.range(of: "logStage(\"prepare_engine\")"))
+        #expect(coordinatorRange.lowerBound < graphRange.lowerBound)
+        #expect(graphRange.lowerBound < prepareRange.lowerBound)
+    }
+
+    /// 2026-11-24 现场：`AVAudioEngine()` 构造在 Core Audio 上不再返回，共享的串行配置
+    /// 队列被永久占住，之后 831 次配置请求只有 `phase=requested`、没有一次 `phase=started`，
+    /// 语音会话因此永远等不到配置回调，菜单栏一直停在超时告警上。
+    ///
+    /// 修复后第一次配置必须在有界时间内失败，并且后续配置仍能继续执行。
+    @Test @MainActor func blockedAudioGraphBuildKeepsTheSharedConfigurationQueueMoving() async {
+        guard let device = CoreAudioDeviceCatalog.outputDevices().first(where: {
+            VirtualAudioDeviceDiagnosticKind.classify($0) == .other
+        }) else { return }
+        let logs = ConfigurationLogRecorder()
+        let gate = DispatchSemaphore(value: 0)
+        defer { for _ in 0..<4 { gate.signal() } }
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineStartCoordinator: AudioEngineStartCoordinator(timeout: 0.05),
+            audioGraphFactory: {
+                // 模拟 HAL 在引擎构造处卡住：worker 阻塞，调用方只能等到超时。
+                _ = gate.wait(timeout: .now() + 10)
+                throw AudioEngineStartTestError.expected
+            }
+        )
+
+        let first = AsyncStream<Bool>.makeStream()
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        output.configureAsync(deviceUID: device.uid) {
+            first.continuation.yield($0)
+            first.continuation.finish()
+        }
+        var firstResponses: [Bool] = []
+        for await value in first.stream { firstResponses.append(value) }
+        let firstElapsed = ProcessInfo.processInfo.systemUptime - startedAt
+
+        #expect(firstResponses == [false])
+        #expect(firstElapsed < 2)
+        #expect(logs.values.contains {
+            $0.contains("phase=timed_out") && $0.contains("last_stage=connect_mixer")
+        })
+
+        let second = AsyncStream<Bool>.makeStream()
+        output.configureAsync(deviceUID: device.uid) {
+            second.continuation.yield($0)
+            second.continuation.finish()
+        }
+        var secondResponses: [Bool] = []
+        for await value in second.stream { secondResponses.append(value) }
+
+        #expect(secondResponses == [false])
+        #expect(logs.values.contains { $0.contains("operation_id=2 phase=started") })
+    }
+
     @Test @MainActor func blockedAudioQueueDoesNotBlockMainThreadConfigurationStopOrDiagnostics() async {
         let queue = DispatchQueue(label: "test.blocked_audio_engine")
         let gate = DispatchSemaphore(value: 0)
@@ -962,6 +1112,10 @@ struct VirtualAudioConnectionLifecycleTests {
         }
     }
 
+    private enum AudioEngineStartTestError: Error {
+        case expected
+    }
+
     private final class ConfigurationLogRecorder: @unchecked Sendable {
         private let lock = NSLock()
         private var storage: [String] = []
@@ -1041,6 +1195,37 @@ struct VirtualAudioConnectionLifecycleTests {
             testToneActive: true,
             systemSuspended: false,
             idleBridgeReleaseDue: true
+        ))
+    }
+
+    @Test func onboardingPreparationKeepsAudioActiveWithoutBridgeOrVoice() {
+        #expect(VirtualAudioConnectionLifecyclePolicy.shouldBeActive(
+            readyBluetoothBridgeCount: 0,
+            bluetoothVoiceActive: false,
+            mobileVoiceActive: false,
+            testToneActive: false,
+            systemSuspended: false,
+            onboardingPreparationActive: true
+        ))
+        // 租约只用于 Onboarding 页面停留，不能突破系统挂起。
+        #expect(!VirtualAudioConnectionLifecyclePolicy.shouldBeActive(
+            readyBluetoothBridgeCount: 0,
+            bluetoothVoiceActive: false,
+            mobileVoiceActive: false,
+            testToneActive: false,
+            systemSuspended: true,
+            onboardingPreparationActive: true
+        ))
+    }
+
+    @Test func onboardingPreparationEndRestoresNormalReleaseBehavior() {
+        #expect(!VirtualAudioConnectionLifecyclePolicy.shouldBeActive(
+            readyBluetoothBridgeCount: 0,
+            bluetoothVoiceActive: false,
+            mobileVoiceActive: false,
+            testToneActive: false,
+            systemSuspended: false,
+            onboardingPreparationActive: false
         ))
     }
 

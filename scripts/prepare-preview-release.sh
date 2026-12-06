@@ -4,11 +4,15 @@ umask 077
 
 ROOT="${REPOSITORY_ROOT:-${0:A:h:h}}"
 REPOSITORY="${GITHUB_REPOSITORY:-HD838A/remote-mic-app}"
+PRIVATE_DRAFT_REPOSITORY="GetSayAll/SayAll"
+PREVIEW_BUILD_STEP=10
 GH_BIN="${GH_BIN:-gh}"
 REQUESTED_VERSION="${1:-}"
 REQUESTED_BUILD="${2:-}"
 ZH_NOTES="${3:-}"
 EN_NOTES="${4:-}"
+BUNDLE="${PREVIEW_RELEASE_BUNDLE:-0}"
+EXTRA_PATHS="${PREVIEW_RELEASE_EXTRA_PATHS:-}"
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   print -u2 "Preview metadata preparation is restricted to HD838A/remote-mic-app"
@@ -50,10 +54,12 @@ for notes_file in "$ZH_NOTES" "$EN_NOTES"; do
 done
 
 cd "$ROOT"
-[[ -z "$(git status --porcelain)" ]] || {
-  print -u2 "preview metadata preparation requires a clean worktree"
-  exit 1
-}
+if [[ "$BUNDLE" != "1" ]]; then
+  [[ -z "$(git status --porcelain)" ]] || {
+    print -u2 "preview metadata preparation requires a clean worktree"
+    exit 1
+  }
+fi
 branch="$(git symbolic-ref --quiet --short HEAD)" || {
   print -u2 "preview metadata preparation requires a named branch"
   exit 1
@@ -130,9 +136,29 @@ version="$REQUESTED_VERSION"
 if version_is_less "$version" "$base_version"; then
   version="$base_version"
 fi
+
+# Preview and private Draft share one build-number series. Draft tags record
+# every consumed number, so Preview must start from the larger of that remote
+# maximum and main's plist baseline, then leave a gap for Drafts that will be
+# produced before the next Preview.
+private_build_max="$("$GH_BIN" release list --repo "$PRIVATE_DRAFT_REPOSITORY" \
+  --limit 100 --json tagName --jq '
+    [.[].tagName
+     | select(test("-local\\.[0-9]+$"))
+     | capture("\\.(?<n>[0-9]+)$").n
+     | tonumber] | max // 0')" || {
+  print -u2 "unable to read remote private Draft build tags from $PRIVATE_DRAFT_REPOSITORY; refusing to guess the Build number"
+  exit 1
+}
+[[ "$private_build_max" =~ ^[0-9]+$ ]] || {
+  print -u2 "remote private Draft build tag query returned an invalid value: $private_build_max"
+  exit 1
+}
+base_for_build=$(( base_build > private_build_max ? base_build : private_build_max ))
+minimum_build=$(( base_for_build + PREVIEW_BUILD_STEP ))
 build="$REQUESTED_BUILD"
-if (( build <= base_build )); then
-  build=$(( base_build + 1 ))
+if (( build < minimum_build )); then
+  build="$minimum_build"
 fi
 while true; do
   tag="v$version"
@@ -208,6 +234,10 @@ prepend_history Resources/zh-Hans.lproj/ReleaseHistory.md "$ZH_NOTES" "${version
 prepend_history Resources/en.lproj/ReleaseHistory.md "$EN_NOTES" "${version} (Pre-release)"
 
 expected_paths=$'Resources/Info.plist\nResources/en.lproj/ReleaseHistory.md\nResources/zh-Hans.lproj/ReleaseHistory.md'
+if [[ "$BUNDLE" == "1" && -n "$EXTRA_PATHS" ]]; then
+  expected_paths="${expected_paths}
+${EXTRA_PATHS}"
+fi
 changed_paths="$(git diff --name-only | LC_ALL=C /usr/bin/sort)"
 [[ "$changed_paths" == "$(print -r -- "$expected_paths" | LC_ALL=C /usr/bin/sort)" ]] || {
   print -u2 "preview metadata preparation changed an unexpected file"
@@ -222,6 +252,7 @@ if rg -i -q \
 fi
 
 print "PREVIEW METADATA READY"
+print "PREVIEW_RELEASE_BUNDLE: $BUNDLE"
 print "SELECTED_VERSION: $version"
 print "SELECTED_BUILD: $build"
 print "BASE_MAIN_COMMIT: $base_commit"

@@ -2,6 +2,161 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 连接页右栏去重、遥控器放大、配对动画与文案收紧（2026-11-20）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `codex/onboarding-remote-pairing-animation-ui-20261121`。影响分类为局部 UI 与文案变化：连接页右栏移除与左栏重复的连接检查面板；小米实体遥控器图在 `1020 × 772` 窗口内由 `190 × 285 pt` 放大到 `300 × 450 pt`，苹果遥控器图由 `1.8× / 190 × 360 pt` 放大到 `2.5× / 300 × 450 pt`；小米遥控器尚未连接时 Home 与 Menu 同步呼吸，苹果遥控器尚未连接时返回与音量加同步呼吸；连接页文案去掉末尾句号。步骤顺序、连接判定、普通按键门禁、音频、持久化和语音键生命周期均不变。
+
+### 验证步骤
+
+1. 使用生产离屏入口生成中文、英文、浅色和深色的 `04-remote.png`，分别覆盖 `xiaomi_remote` 与 `siri_remote`。预期：右栏底部不再出现“连接检查”面板，左栏状态卡仍然显示连接和按键结果。
+2. 分别选择小米蓝牙遥控器 2 Pro 和小米蓝牙遥控器 2。预期：两者都显示唤醒和 Home + Menu 两步；2 Pro 的唤醒步骤为“长按 TV 键约 2 秒，直到遥控器底部白灯开始闪烁”，小米蓝牙遥控器 2 的唤醒步骤只保留“长按 TV 键约 2 秒”，不出现白灯提示。型号未知时同样使用不带白灯的短唤醒文案。
+3. 检查右栏遥控器图。预期：小米和苹果遥控器都明显大于修改前，完整落在 `1020 × 772` 内容区内，不被裁切，底部留白不挤压左栏或底部导航。
+4. 在未连接状态进入两种小米连接页。预期：Home 与 Menu 两颗键同时出现同相位高亮并持续呼吸；高亮中心与按键中心重合。RC001 与 RC003 都必须显示动画。
+5. 在未连接状态进入苹果遥控器连接页。预期：返回与音量加两颗键同时出现同相位高亮并持续呼吸；高亮中心与按键中心重合，不得亮到音量减、TV 或播放键。
+6. 开启“减弱动态效果”后重新进入连接页。预期：两组高亮都保留静态显示，不播放呼吸动画。
+7. 连接所选遥控器并收到普通按键。预期：配对高亮停止，左栏状态卡继续按原门禁更新。
+8. 检查连接页所有静态文案和状态说明。预期：末尾不加句号；内部句子标点保留。苹果遥控器第 5 步写“名称可能是一串序列号或‘蓝牙设备’”。
+9. 在 `1020 × 772` 和更大的窗口尺寸分别检查两种遥控器。预期：遥控器图保持居中，高亮始终贴合按键；窗口放大或缩小时不得出现圆环漂移。
+10. 依次进入权限、音频、语音测试和普通按键页。预期：这些页面的右栏检查面板不受本次修改影响。
+11. 切换到 iPhone / Apple Watch 或 Web 远程控制方式并进入连接页。预期：右栏同样不再重复连接检查，二维码、会员入口和原有状态卡不被裁切。
+
+失败判定：右栏仍显示“连接检查”或两项检查；小米蓝牙遥控器 2 仍显示白灯步骤，或它的唤醒步骤被整条删除；遥控器仍为旧尺寸、被裁切或挤压导航；动画只覆盖一颗键、位置偏移、窗口缩放后漂移或连接后仍继续播放；减弱动态效果下仍播放动画；连接页文案仍以句号结尾；其他页面的右栏面板被误删；iPhone / Web 连接页出现空白面板或布局跳动，均判定失败。
+
+验证边界：离屏截图只能证明静态布局、文案和高亮位置。真实窗口中的动画流畅度、减弱动态效果、真实 RC001 / RC003 / Apple Remote 连接、普通按键观察以及 iPhone / Web 连接仍须现场验收。本轮公开构建不包含 iPhone / Web 控制来源，未生成这两条路径的截图；苹果遥控器截图使用本地私有源码包构建，公开构建不编译该分支。另发现苹果遥控器英文五步卡在默认 `1020 × 772` 下会把“打开蓝牙连接”推到滚动区底部并部分裁切；这是左栏既有布局，标签变长后仍需按离屏截图复验，本轮未修改布局。
+
+### 本轮结果
+
+- 公开构建 `swift build --disable-keychain`：通过。
+- 设置 `SAYALL_SIRI_REMOTE_PACKAGE_PATH` 的苹果遥控器构建：通过。
+- `swift test --disable-keychain --filter OnboardingFlowTests`：124 项通过，包含 RC001 / RC003 唤醒文案差异和连接页末尾句号检查。
+- `swift test --disable-keychain --filter LocalizationTests`：10 项通过，四组去句号文案的中英文资源与测试期望一致。
+- 生产离屏入口生成 RC003 四张、RC001 一张、苹果遥控器四张，另用临时 `1400 × 1000` 内容尺寸生成小米和苹果遥控器各一张缩放核对图；全部为 PNG，默认窗口图 `2040 × 1600`，缩放核对图 `2800 × 2056`。逐张查看确认右栏检查面板已移除、遥控器放大、高亮同相位且中心落在按键本体上，默认尺寸和大窗口下位置一致。
+- RC003 四张按中文浅色、中文深色、英文浅色、英文深色顺序的 SHA-256 为 `96e7dec03d97c0bd6f3d6cc14b59039c1aabc89ff56e8c84c51e58d7da8945b1`、`5646fc3ca5758447f431012b1909dcc71bc7719707d477264a7a0f2e701ac7b9`、`9e688873a57893c054ba7c5b91b6efce0f02b91afdf98d144de87b18df2bc81d`、`4b8e30fc671971ae32326d189bc1e303247455becc58bacae27892abc54e9ae0`；RC001 核对图为 `c9c878b10863f55c57044850171d3cbba40f23501b692c93e14772835ebb7359`。
+- 苹果遥控器四张按同一顺序的 SHA-256 为 `64abc5ac95173ac16d6bc083b6224843dc1903419c88234eb2d4fd7bd4f538bc`、`9ecf2a2227e53c76ff4def9b6c3e22ad55b3dd1ccbe7fec3ed6324a48c280046`、`5f6ccdedbc4f8e113055fed67efd097a7a42f24890f4938b5e6c8882fd90abb8`、`61223ecc0264a1277a316205024e5d82b88e885b49e8608866a7c51794c729a6`。
+- 缩放核对图 SHA-256 为小米 `ecdc073df0526934a3a161a158b071de3e3bc65a019464c868151d7796f59bc8`、苹果 `0e29d86b7cdcb40cfae7cb7ffbb404ed7b24466dbe57bea10b89a5101cd090d1`。原始字节保存在仓库外目录 `/Users/andy/SayAllEvidence/onboarding-remote-pairing-animation-20261120/`，索引见 [`Screenshots/2026-11-20-onboarding-remote-pairing-animation/manifest.json`](../Screenshots/2026-11-20-onboarding-remote-pairing-animation/manifest.json)。
+- 动画在连接成功后的停止、真实窗口流畅度、减弱动态效果、苹果遥控器英文五步卡的既有裁切、iPhone / Web 连接页布局和真实遥控器现场均未在本轮验证。
+
+## 语音测试松键结束判定修复（2026-11-19）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `fix/onboarding-voice-test-end-20261119`。影响分类为 Onboarding 流程行为变化：`voiceTest` 松键后必须结束本次尝试并进入文字等待，不改变页面布局、文案或音频链路。
+
+### 自动化与构建
+
+- `./scripts/test.sh`：通过，`RESULT passed=50 failed=0`；新增的语音流策略断言通过，应用 `swift build --disable-keychain` 成功。
+- `xcrun swift test --disable-keychain --filter OnboardingFlowTests`：本机仅安装 Command Line Tools，缺少完整 XCTest 和 Testing/Foundation cross-import overlay，未能运行；该用例由 CI 执行。
+- `SAYALL_PRIVATE_PLATFORM_MODE=public ./scripts/build-app.sh`：通过（`Build complete! (163.34s)`，`SANITIZE RELEASE PATHS result=passed`，ad-hoc 签名）。
+- CI：Public Swift tests and dual-architecture build、Apple Silicon、Intel Ventura、Repository governance 全部通过。运行：https://github.com/HD838A/remote-mic-app/actions/runs/44472820670
+- 回归覆盖点：`isStreaming=false` 且来源已清空时仍执行 `endVoiceAttempt()`；开始语音仍要求来源被接受；未开始的松键事件不产生动作。
+
+### 生产页面检查与截图
+
+- 本修复不改变静态布局，但属于 Onboarding 流程行为变化。按门禁仍需覆盖 `voiceTest` 页面的完成流程截图（中英文、浅色/深色），并在 PR 附件或持久链接提供。
+- 在截图和真机验收补齐前，PR 保持 Draft，不标记 Ready。
+
+### 真实设备验收
+
+- 使用小米 RC003 或 RC001、`MiRemoteV 2ch` 和微信输入法完成一次真实语音测试。
+- 预期：松键后侧边“语音键已按下并松开”完成，外部工具文字出现，页面允许进入 `controls`。
+- 失败判定：日志仍显示 `ONBOARDING TRANSCRIPT_TARGET ... phase=recording`，或侧边第一项不完成，或应用不进入文字等待。
+- 2026-11-19 实测（Build 176）：attempt 1 通过，`audio_received/scheduled/played=20400`，`focus_loss_count=0`，`transcript_wait_ms=728`；随后 `controls` 和 `complete` 通过，Onboarding 完成。该构建使用与 PR 相同行为修复的最小补丁；策略重构由 CI 覆盖。
+- 2026-11-21 已合入 `main`（合并提交 `08e0dae5`）。独立 build 413 在 RC003 上复验通过，证据见该 Bug 记录。
+
+### 验证边界
+
+- 单元测试只证明状态转换策略；真实遥控器信号、微信输入法上屏时机、权限变化和完整 Onboarding 旅程仍需真机验收。
+- 模拟事件、单元测试和构建不能替代真实遥控器与第三方输入法的文字上屏证据。
+
+## 小米 HID 先到的验证（2026-11-21）
+
+在系统蓝牙完成配对后，先按确定或方向键，再等待 BLE 语音链路握手。选中的型号确认后，向导应能将已收集的普通按键计入当前遥控器，并继续到音频设置。同型号的另一只遥控器、无法确认身份的报告和语音键都不能代替这一枚按键。RC001 和 RC003 分别验证首次配对及重跑向导。档案登记、迁移和映射保留由公开自动化覆盖，真实配对和向导旅程待验收。
+
+## 小米遥控器型号拆分与输入法指引更新（2026-11-18）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `codex/onboarding-remote-models-20261118`。影响分类为控制来源选择、能力门禁、共享布局和工具页右栏内容变化。
+
+### 控制设备页
+
+1. 使用同时包含小米和苹果遥控器支持的构建进入控制设备页。预期：实体遥控器顺序为小米蓝牙遥控器 2 Pro、小米蓝牙遥控器 2、苹果遥控器 Type-C、苹果遥控器 Lightning。
+2. 公开构建（无苹果遥控器 Package）预期只显示前两张小米卡片。
+3. 在 `1020 × 772` 窗口检查中文、英文、浅色和深色。预期：4 行卡片、“更多控制方式”和“继续”均在首屏可见，左栏不依赖内部滚动；型号名称保持单行；中文最终字号不小于 12pt。
+4. 逐张点击 4 张卡片。预期：选中态、右栏真机图和连接页目标同步切换；不会因为另一只遥控器已连接而显示错误的已连接状态。
+5. 未选择小米型号时“继续”不可用。选择任一小米型号或苹果型号后可以继续。
+
+### RC003 已连接、选择 RC001
+
+1. 先让 RC003 连接并完成至少一次普通按键。保持 RC003 在线。
+2. 如果 RC001 已配对但未连接，在控制设备页选择“小米蓝牙遥控器 2”，进入连接页。
+3. 预期：连接页显示“正在查找小米蓝牙遥控器 2”，右栏显示 RC001 真机图；App 对 RC001 档案发起定向连接，而不是把 RC003 的已连接状态当成 RC001。
+4. 唤醒 RC001 并按普通键。预期：无需重启 App，RC001 连接并识别为小米蓝牙遥控器 2；普通按键只计入所选型号。
+5. 反向执行：RC001 已连接时选择 RC003，预期相同。
+6. 两只同时连接后切换卡片。预期：普通按键、语音和完成门禁只接受所选型号；按另一只的普通键或语音键不计数、不点亮成功状态，也不把选择切走。
+7. 如果新遥控器的档案型号尚未识别，第一份普通按键可显示“正在识别遥控器型号”。预期：型号确认前不能通过；确认是所选型号后继续，确认是另一型号时要求重新唤醒正确遥控器。
+
+### 语音与恢复
+
+1. RC001 和 RC003 分别完成一次真实语音文字上屏。预期：首字、尾字完整，正常松键不丢尾音，语音键生命周期不变。
+2. 覆盖极速按下/释放、连续两次会话、录音中断连并重连。预期：每次会话独立，异常中断有明确终态。
+3. 按另一只已识别小米遥控器的语音键。预期：不进入当前语音会话、不触发输入法、不点亮成功状态，日志记录脱敏的型号不匹配原因。
+4. 返回、退出续接、从关于页重跑。预期：型号选择保存和恢复正确，旧语音配置、音频设备和按键映射不被清除。
+
+### 输入工具右栏
+
+1. 选择豆包输入法，点击第 2 步。预期：显示新的豆包语音输入设置截图，麦克风为 SayAll；英文说明不再写 MiRemoteV 2ch。
+2. 选择微信输入法，点击第 2 步。预期：显示新的微信输入法语音输入设置截图，包含快捷键和麦克风 SayAll；英文说明与图一致。
+3. 点击第 4 步。预期：同一页上下显示微信 App 和飞书 App 两个截图块，标签分别为“微信 App / WeChat”和“飞书 App / Feishu”；两张图都能点击放大。
+4. 只点击第 4 步一次即算完成该步骤；继续按钮仍要求 4 个步骤全部查看。
+5. 中文、英文、浅色、深色分别检查右栏滚动、放大层、标签和说明文字，不得裁切或出现未翻译键名。
+
+### 截图入口
+
+- 控制来源页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 选择预置型号；新增 `REMOTE_MIC_ONBOARDING_SCREENSHOT_XIAOMI_MODEL=none` 可生成未选择型号的状态。
+- 工具页：`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=doubao|weixin`，`REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=1|3` 分别查看第 2 步和第 4 步。
+- 语言和外观：`REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark`。
+- HID 独占提示：`REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY=karabiner|other` 注入已连接的遥控器和对应占用文案，只影响截图进程。
+- 检查 PNG 格式、尺寸和 SHA-256；截图字节保存在仓库外持久目录，仓库只保留索引。
+
+### 失败判定
+
+- 仍显示合并的“小米蓝牙遥控器 2 / 2 Pro”卡片。
+- 4 张卡顺序错误，或 `1020 × 772` 首屏需要滚动才能看到“继续”。
+- 选择 RC001 后仍以 RC003 的连接、按键或语音通过。
+- RC003 已连接时无法发起 RC001 连接，或必须重启 App。
+- 按错遥控器仍点亮连接、按键或语音成功状态。
+- 第 4 步只显示微信，或飞书截图无法放大、被裁切。
+- 豆包/微信第 2 步仍显示旧截图，或英文说明与图不一致。
+- 语音键生命周期、首字、尾字、连续会话或异常恢复出现回退。
+
+### 验证边界
+
+自动化覆盖卡片顺序、型号持久化、控制来源门禁、事件归属纯策略、右栏分组资源和放大层状态。离屏截图只证明静态布局和文案；真实 RC001/RC003 连接、HID/ATVV 事件、第三方输入法文字上屏和飞书写字板设置仍须实机验收。
+
+本轮结果（2026-11-18）：公开模式 `swift build --disable-keychain` 通过；`OnboardingFlowTests` 119 项、`LocalizationTests` 10 项通过；完整 `swift test --disable-keychain` 1522 项 / 112 个 suite 通过。生产离屏入口生成 17 张证据图（PNG，2040 × 1600），覆盖 RC001/RC003 选中态、公开 2 卡与完整 4 卡布局、连接页状态、豆包/微信第 2 步和第 4 步微信 + 飞书分组，中文/英文/浅色/深色；逐张查看确认无文字裁切、无重叠、4 卡顺序正确、RC001 与 RC003 右栏真机图不同且与选中型号一致。索引见 [`Screenshots/2026-11-18-onboarding-remote-models/manifest.json`](../Screenshots/2026-11-18-onboarding-remote-models/manifest.json)，原始字节保存在仓库外持久目录，PR 附件待上传。真实 RC003 已连接时连接 RC001、双设备切换、按错遥控器拒绝和两型号语音文字上屏仍未在本轮完成，不能以静态截图替代。
+
+## 欢迎页隐藏 AI 配置提示入口（2026-11-15）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `codex/hide-onboarding-ai-prompt-20261115`。本次只隐藏欢迎页底部的“让 AI 工具帮我配置”按钮，不改无屏配置命令、提示词生成逻辑、步骤顺序、完成门禁、持久化或语音链路。影响分类为局部 UI 变化。
+
+1. 使用生产 `OnboardingView` 离屏入口分别生成中文、英文、浅色和深色的欢迎页。预期：`01-welcome.png` 底部只有“开始设置”主按钮，不显示“让 AI 工具帮我配置”、复制成功或复制失败文案，也不留下空白按钮位。
+2. 在真实窗口进入欢迎页，按 Tab 检查可聚焦控件。预期：只能聚焦“开始设置”；不存在隐藏的 AI 配置按钮，焦点顺序和窗口几何不变。
+3. 从欢迎页进入控制设备页，再返回欢迎页。预期：AI 配置入口仍不显示；返回、步骤进度和恢复位置保持原行为。
+4. 运行 `swift test --disable-keychain --filter OnboardingFlowTests` 和生产离屏控件回归。预期：欢迎页可交互控件集合只有 `continue`；无屏配置命令、提示词生成和原有步骤门禁测试仍通过。
+
+失败判定：欢迎页仍显示 AI 配置入口、出现空白按钮位、残留复制成功或失败提示、键盘焦点落到不可见控件，或步骤导航、门禁和持久化发生变化，均判定失败。
+
+验证范围：自动化覆盖欢迎页可交互控件集合与既有配置门禁；离屏截图覆盖中英文、浅色和深色的欢迎页布局。真实窗口键盘操作和外部 AI 工具对提示词的实际完成能力仍须现场验收；本次隐藏入口不代表提示词质量已经通过验收。
+
+本轮结果：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter OnboardingFlowTests` 通过 111 项测试，`swift build --disable-keychain` 构建通过。生产离屏入口生成中文浅色、中文深色、英文浅色和英文深色欢迎页，均为 PNG、2040 × 1600；逐张查看确认底部只保留右侧“开始设置”，没有 AI 配置入口、复制结果文案、空白按钮位、裁切或错位。四张图按中文浅色、中文深色、英文浅色、英文深色顺序的 SHA-256 分别为 `75f718f5518c0d1c7c2cb25eb80bbab492d16182aa22d086daa4ada4afe3116b`、`916df2367362ec5c029d7815547eadb3eeee9a24fc9789bbe2db095c10955ce8`、`93004a9c8e4797aad61ebfdcb1085aa8b50e830119a115f37bae47adef57ce1a` 和 `f7c19c58f4dd1c68b1d6d9adba18e0e51982c8b025f0464ca0be273c560c19a4`，原始文件保存在仓库外持久目录 `.screenshot-workdir/onboarding-hide-ai-prompt-20261115/`（位于本仓库父目录）。真实窗口 Tab 焦点、返回恢复和外部 AI 工具实际完成能力未在本轮验证；本次只证明入口已隐藏，不代表提示词质量通过验收。
+
+## 附近连接等待的系统睡眠回归（2026-11-12）
+
+适用版本为包含本修复的 `main` 或对应版本 / Build；当前真机记录为 build 352。影响分类为连接生命周期变化。自动化验证附近资源暂停/恢复，并运行现有引导流程回归。生产完成门槛保持原定义。
+
+选择 iPhone / Apple Watch 来源，在等待连接时让 Mac 系统睡眠。唤醒后完成新的发现或扫码、授权、普通按键、真实收音、正常松键与文字上屏。再覆盖返回、退出续接、关于页重跑，以及睡眠恢复前取消等待。步骤、预期结果和失败判定见 [附近连接用例八](NearbyMobileWaitingCancellation.md#用例八空闲等待期间系统睡眠与恢复)。
+
+本轮完整流程截图、真实权限、iPhone / Watch 及目标语音工具旅程待验收。自动化、构建和旧版本现场结果分别记录，不代替本轮真实结果。
+
+2026-11-13 build 352：已有 iPhone 连接时空闲睡眠/唤醒自动重连、音量 +、唤醒后语音、连续三轮和 Watch 两次回归已通过；完整流程截图、整夜功耗和实际资源撤销仍待验收。
+
 ## RC003 语音键与手动输入（PR #909 历史记录）
 
 2026-11-10 维护者要求撤回 PR #909。下列步骤和 build 314 结果属于撤回前的历史证据。当前实现恢复 F5 单一语音映射及原手动输入判定；撤回后的 Intel 语音、极速按放、连续会话和断连恢复须重新验收。
@@ -55,6 +210,33 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 本轮结果：公开宿主 1040 项全量测试、Siri 编译开关下的 120 项定向测试通过。私有 Siri Remote Package 的 105 项测试通过。四组生产离屏截图各 9 张，均为 PNG、2040 × 1600，并逐张查看授权待处理的语音测试页。四张页面证据保存在 [`Screenshots/onboarding-siri-authorization-recovery/`](../Screenshots/onboarding-siri-authorization-recovery/)。输入框旁保留“复制诊断”操作。现场重新选择苹果遥控器并授权后已有文字，可以继续；该结果证明现有准备接口可恢复，不是新候选包的真机验收。真实系统授权保存失败的底层原因、不同遥控器代际和第三方工具仍待签名候选包验收。
 
+## 苹果遥控器语音测试组件缺失（2026-11-18）
+
+适用范围：本机 Siri Remote helper / LaunchDaemon 未安装的升级、自定义安装或 PKG 未勾选组件环境；Installer 收据可以存在或不存在。
+
+测试前准备：
+
+1. 使用隔离测试机或虚拟机制造“App 已安装、Siri Remote 系统组件缺失”的状态，并分别覆盖 Installer 收据存在和不存在；不要手工删除用户机器的系统文件。
+2. 准备真实 A2854 或 A2540 遥控器、受支持虚拟音频设备和语音工具。
+3. 打开 `~/Library/Logs/RemoteMic/runtime.log`。
+
+操作步骤：
+
+1. 进入苹果遥控器语音测试页。预期：输入框旁显示“Siri Remote 组件未安装”和“安装组件”，不得显示“重新授权”。
+2. 点击“安装组件”。预期：请求一次管理员授权；安装期间不能显示已收音或通过。
+3. 在管理员授权窗口点击取消。预期：页面保留“安装组件”，不会自动重复弹窗，也不会误报为普通授权失败。
+4. 再次点击“安装组件”并允许授权。预期：系统 helper 和 LaunchDaemon 安装完成；页面离开组件缺失状态，随后才按真实授权、音频和文字门禁判断结果。
+5. 在已安装组件的环境重新进入语音测试页。预期：不再显示“安装组件”；授权待处理时仍显示“重新授权”。
+6. 使用已安装组件的苹果遥控器完成一次真实语音文字测试，并回归小米遥控器、手机或网页来源。预期：这些来源不出现组件安装入口，首字、尾字、连续会话和返回恢复保持原行为。
+
+失败判定：组件缺失仍显示“重新授权”、点击安装没有管理员授权、取消后入口消失、安装成功但仍显示组件缺失、未安装却显示已就绪、安装入口出现在非苹果遥控器来源，或真实语音文字未完成却被标记通过。
+
+验证范围：自动化覆盖失败原因优先级、恢复控件和生产门禁；离屏截图只证明静态 UI。真实管理员授权、SMJobBless、LaunchDaemon 状态、两代遥控器和第三方文字上屏必须由签名候选包人工验收，不能用单元测试或截图替代。
+
+日志重点核对：`APPLE REMOTE COMPONENT_INSTALL phase=requested action=install source=onboarding`、语音结果原因码 `voice.component_missing`，以及 `SIRI REMOTE COMPONENT state trigger=startup|status|onboarding_voice_test`。该状态行只包含 `build_supported`、`installer_receipt_present`、`helper_present`、`launch_daemon_present`、`component_installed`、`enabled`、`needs_user_action` 和 `audio_status`；用户复制的诊断摘要包含同一组脱敏字段。无需让用户执行 `test -x` 或检查系统路径，直接用上述日志字段判断组件是否安装。日志不得包含设备身份、用户内容、路径或凭据。
+
+本轮结果：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter OnboardingFlowTests` 通过 114 项；增加 `SAYALL_SIRI_REMOTE_ENABLED` 编译开关后，`OnboardingFlowTests`、`SiriRemoteActivationTests`、`LocalizationTests` 与 `AppleRemoteComponentInstallationTests` 共 133 项通过。中英文浅色、深色各生成一组生产离屏截图，`07-voice-test.png` 均为 PNG、2040 × 1600；逐张查看确认显示“Siri Remote 组件未安装”和“安装组件”，没有“重新授权”，按钮、复制诊断与底部导航未裁切。四张截图的 SHA-256 分别为 `1db4c8c9cfe1b53342b7a3fb67441b771923bc5366af6017dea5dfc79f7621df`（中文浅色）、`fc3eaa6ec75d780c7178bf9bb38424690ca13fc93251997273f152bd88fa839f`（中文深色）、`1be21086673e4ed19e92d1fb7c9e0031c18a8182eb2ea5c0964ca2ab8fca43f7`（英文浅色）、`db13dedbcb49847d7e9b8ae57618fed02f5b53007aacc6ea1e20b20ed8b84b31`（英文深色），原始文件保存在仓库外 `/Users/andy/Develop/Src/AISrc/.screenshot-workdir/onboarding-siri-component-missing-20261118/`。真实管理员授权、SMJobBless 取消/允许、helper 安装完成和两代遥控器语音仍待签名候选包验收。
+
 ## `.sayall` 文件打开与首次 Onboarding
 
 适用范围：用户首次安装 SayAll 后，从 Finder 双击键位方案 `.sayall` 文件。
@@ -100,7 +282,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 ### 相对用户口述步骤的两处调整
 
-- **「打开系统设置 → 蓝牙」从第 4 步提到第 2 步。** 用户口述的顺序是「先忽略旧设备（第 2 步）→ 重置（第 3 步）→ 打开蓝牙设置（第 4 步）」，但第 2 步说的「在 Mac 蓝牙设置中忽略旧设备」本来就要求先打开这个页面，第 4 步再「打开」一次是重复动作。合并后五个动作一个不少，顺序变成「关电视 → 开蓝牙 → 移除旧设备 → 重置 → 进配对」。
+- **「打开系统设置 → 蓝牙」从第 4 步提到第 2 步。** 用户口述的顺序是「先忽略旧设备（第 2 步）→ 重置（第 3 步）→ 打开蓝牙连接（第 4 步）」，但第 2 步说的「在 Mac 蓝牙设置中忽略旧设备」本来就要求先打开这个页面，第 4 步再「打开」一次是重复动作。合并后五个动作一个不少，顺序变成「关电视 → 开蓝牙 → 移除旧设备 → 重置 → 进配对」。
 - **「忽略」改成「移除」。** macOS 蓝牙设置里对已配对设备没有「忽略」这个按钮，实际菜单项是「移除」（iOS 才叫「忽略此设备」）。文案跟着系统叫法写，用户才不会在界面上找一个不存在的词。
 - **第 3 步写的是「别的 Mac」，不是「这台 Mac」。** 遥控器以前配对的是哪台 Mac，就会往哪台连——用户手上这台可能是全新的，也可能有旧记录，所以两处都要处理：先去那台 Mac 上移除，本机上有的旧记录也一起删。
 
@@ -121,9 +303,9 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 ### 离屏渲染证据
 
-苹果遥控器来源在公开构建里不参与编译（`OnboardingFlow.swift` 的 `#if SAYALL_SIRI_REMOTE_ENABLED`），所以这几张图用 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` + `_SIRI_REMOTE_INSTALLED=1` + `_CONTROL_SOURCE=siri_remote` 构建渲染；**这只是构建配置差异，仓库代码没有为此改动**。三张图（中文浅色 / 中文深色 / 英文浅色，`04-remote.png`，2040 × 1600）逐张看过：五步完整、没有被裁切，下方两张状态卡、「打开蓝牙设置」和「继续」都在首屏内。图已随分支提交到 [Screenshots/onboarding-siri-pairing-steps/](../Screenshots/onboarding-siri-pairing-steps/)，`manifest.json` 记录 SHA-256、字节数与尺寸。
+苹果遥控器来源在公开构建里不参与编译（`OnboardingFlow.swift` 的 `#if SAYALL_SIRI_REMOTE_ENABLED`），所以这几张图用 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` + `_SIRI_REMOTE_INSTALLED=1` + `_CONTROL_SOURCE=siri_remote` 构建渲染；**这只是构建配置差异，仓库代码没有为此改动**。三张图（中文浅色 / 中文深色 / 英文浅色，`04-remote.png`，2040 × 1600）逐张看过：五步完整、没有被裁切，下方两张状态卡、「打开蓝牙连接」和「继续」都在首屏内。图已随分支提交到 [Screenshots/onboarding-siri-pairing-steps/](../Screenshots/onboarding-siri-pairing-steps/)，`manifest.json` 记录 SHA-256、字节数与尺寸。
 
-英文这版比中文长，第一次渲染时把「Open Bluetooth Settings」按钮顶出了可视区（左栏是 `ScrollView`，不算丢内容，但首屏看不全）。压缩英文措辞与页面说明（每步控制在两行内）之后重新渲染，现已完整落在 1020 × 772 内。中文版一直放得下。
+英文这版比中文长，第一次渲染时把「Open Bluetooth Connection」按钮顶出了可视区（左栏是 `ScrollView`，不算丢内容，但首屏看不全）。压缩英文措辞与页面说明（每步控制在两行内）之后重新渲染，现已完整落在 1020 × 772 内。中文版一直放得下。
 
 ### 生产页面检查
 
@@ -646,7 +828,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 流程自动化必须分为两层：进程内离屏交互和真实环境验收。进程内层复用生产 `OnboardingView`，在屏幕外的 `NSWindow` 中加载页面，并通过仅供测试注入的 action probe 驱动生产 `Button`、`Link`、`Toggle` action，检查状态更新和导航断言；它不使用屏幕坐标、`CGEvent` 或外部辅助功能点击，因此锁屏、屏幕熄灭或当前用户未登录都不应阻止这层测试。`真实环境` 仍记录需要权限、遥控器、手机或第三方工具的结果；它不能用离屏测试替代。
 
-当前 PR 的 `OnboardingFlowTests.offscreenOnboardingRegistersAndDrivesEveryInteractiveControl` 逐页覆盖生产 Onboarding 中的所有可点击控件：欢迎、AI 配置提示复制、返回/继续、实体设备、更多控制方式展开、备用来源、按住/按一次、五个输入工具、权限行、音频设备、语音测试确认、重新打开、失败恢复、诊断复制和完成动作。系统设置、真实硬件、第三方 App 启动结果和真实文字上屏仍按下表进入现场层。
+当前 PR 的 `OnboardingFlowTests.offscreenOnboardingRegistersAndDrivesEveryInteractiveControl` 逐页覆盖生产 Onboarding 中的所有可点击控件：欢迎、返回/继续、实体设备、更多控制方式展开、备用来源、按住/按一次、五个输入工具、权限行、音频设备、语音测试确认、重新打开、失败恢复、诊断复制和完成动作。系统设置、真实硬件、第三方 App 启动结果和真实文字上屏仍按下表进入现场层。
 
 如果外部 UI 自动化工具报告“Mac 已锁定”或无法取得辅助功能权限，只能将其记录为该自动化通道不可用，不能把“解锁 Mac”列为 Onboarding 的产品前置条件，也不能因此修改用户流程。需要屏幕级坐标、系统权限弹窗、真实蓝牙/音频或第三方 App 文字上屏的用例，单独安排在已登录的现场验收中。
 
@@ -662,7 +844,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 | 输入工具 | 安装豆包 | 仅在明确点击后打开官方入口 | URL 门禁 | 需点击 | 浏览器需真机 |
 | 输入工具 | 右栏步骤 1/2/3/4、Vokie 官网 | 每个工具均显示匹配步骤；Vokie 打开官方页面，浅色/深色使用对应截图 | 步骤路由、资源解析、URL 门禁 | 需逐项点击 | 第三方设置需真机 |
 | 权限 | 蓝牙、输入监控、辅助功能三整行 | 打开正确系统设置；授权后回到本页刷新 | 权限门禁 | 需点击 | TCC 状态需真机 |
-| 连接 | 打开蓝牙设置、重新连接、重新检测按键 | 打开对应入口或重新启动当前来源；实体遥控器、iPhone/Watch、网页版分别显示对应恢复说明，不因点击直接通过 | 恢复去重、来源映射 | 需点击 | 遥控器需真机 |
+| 连接 | 打开蓝牙连接、重新连接、重新检测按键 | 打开对应入口或重新启动当前来源；实体遥控器、iPhone/Watch、网页版分别显示对应恢复说明，不因点击直接通过 | 恢复去重、来源映射 | 需点击 | 遥控器需真机 |
 | iPhone | 安装或打开 iOS App | 打开公开安装入口；连接状态仍由真实会话决定 | URL/连接门禁 | 需点击 | iPhone/Watch 需真机 |
 | 网页 | 重新生成二维码 | 生成新二维码并保持当前页面 | WSS 状态机 | 需点击 | 手机浏览器需真机 |
 | 音频 | 每个 MiRemoteV 2ch/BlackHole 2ch 行 | 选中设备并刷新输出状态 | 支持设备过滤 | 需逐项点击 | 音频设备需真机 |
@@ -774,7 +956,10 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 - 能力矩阵中的默认快捷键只用于后续配置说明；Onboarding 本次 staged 语音键始终固定为 Fn，不因工具默认值或用户历史配置改变。
 - 工具页选择和重跑 Onboarding 不立即改动正式 `VoiceKeyMode`、Fn 点按开关或 Chromecast 模式；只有下一页同时选定控制来源并确认配对计划后才能进入 staged 状态。
 - 选择“其他语音工具”仍使用 Fn staged 配置，并在语音测试页要求用户确认目标工具的语音快捷键和麦克风；Onboarding 不提供快捷键学习或配置来源选择。
-- 选择任一可见工具后右栏都显示步骤 1/2/3/4，第 3 项始终显示“去除系统 Fn 占用”；Vokie 使用对应浅色/深色截图并显示官方简介与网址。
+- 选择任一可见工具后右栏都显示步骤 1/2/3/4，第 3 项始终显示“去除系统 Fn 占用”，第 4 项同时显示“微信 App”和“飞书 App”的快捷键设置截图；Vokie 使用对应浅色/深色截图并显示官方简介与网址。
+- 豆包和微信第 2 步使用当前设置界面截图：豆包显示语音输入、Fn、SayAll 麦克风和全局唤起；微信显示语音输入、快捷键、麦克风和 SayAll。英文说明必须与新图一致，不得继续写旧设备名 MiRemoteV 2ch。
+- 控制设备页的小米卡片顺序固定为小米蓝牙遥控器 2 Pro、小米蓝牙遥控器 2，随后才是苹果遥控器 Type-C、Lightning；选择哪个小米型号，连接、普通按键、语音、完成门禁和右栏真机图都以该型号为准。
+- 4 张实体卡片、“更多控制方式”和“继续”必须在 `1020 × 772` 首屏可见，型号名称单行，中文最终字号不小于 12pt。
 
 失败判定：未安装的微信或 Typeless 仍显示、已安装后没有显示、未安装 Vokie 被隐藏、卡片相对顺序变化、选择没有保存、卡片因输入源变化跳动、默认值被写成“已检测到当前配置”、工具选择立即覆盖正式语音键、未知 hold 快捷键仍被自动采用、选择 Radio 就弹出系统设置、离开选择页后重复切换输入源、页面裁切，或退回旧的 Fn-only 文案，均视为失败。
 
@@ -903,7 +1088,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 1. 在没有第三方 HID 工具接管遥控器的环境中完成用例 4B-1，确认普通按键可被发现。
 2. 安装并运行 Karabiner-Elements，在“设备”中找到“小米蓝牙语音遥控器”，开启该设备的 “Modify events”。重新进入 Onboarding 遥控器页并点击重新检测。
-3. 确认页面显示“遥控器被其他输入工具占用”，而不是泛化的权限失败；日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
+3. 确认恢复卡标题显示“遥控器被其他输入工具占用”，详情给出该工具的处理步骤，按钮仍为“重新检测按键”；不得只显示“还没有收到控制按键”或泛化的权限失败。日志出现 `reason=exclusive_access` 和 `karabiner_installed=true`。
 4. 关闭 Karabiner-Elements 中该设备的 “Modify events”，或将该设备设为 “Ignore”，回到 SayAll 后点击重新检测。
 5. 确认无需重启 App 即可出现 `HID DEVICE probing`、`HID CONNECTED` 和真实 `HID REPORT`，普通按键可以继续 Onboarding。
 6. 在 Karabiner-Elements 已安装但没有管理该遥控器的环境中重复，确认不会因为“已安装”本身阻止正常连接。
@@ -946,10 +1131,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 8. 明确区分两端配置：本页选择 `MiRemoteV 2ch` 或 `BlackHole 2ch` 只代表 SayAll 把遥控器/手机声音输出到该设备；随后还必须在豆包、微信输入法、Typeless 或其他语音工具自己的设置中，把同一个设备选为麦克风。本页选择成功不得被描述为已经修改第三方工具麦克风。
 9. 对 MiRemoteV 2ch 分别把 input/output scope 主声道设为 `mute=1 / volume=0` 和 `mute=0 / volume=0.19`，再开始测试音或真实语音；确认 SayAll 只对该受支持虚拟设备自动解除静音并把低于 `0.2` 的音量恢复为 `1.0`。重复设置为 `volume=0.20` 和 `0.25`，确认 SayAll 不覆盖阈值及以上音量。若使用测试命令，必须先保存原值并在测试结束后读回确认已恢复。
 10. 对不公开 mute/volume 属性的受支持虚拟设备，确认属性状态记录为 `unknown`，设备不会仅因此被错误拒绝；对普通扬声器、实体麦克风和未知设备，确认 SayAll 不写入其静音或音量属性。
+11. 断开所选实体遥控器的语音连接，但保持普通按键 HID 可用，重新进入音频页。确认页面自动准备已选中的受支持设备，第三项「音频输出正常」自动勾选，不需要点击「重试音频设置」；复制诊断确认 `audio_output_ready=true`、`audio_gate=ready_required`、`failure=none`。离开音频页后确认输出被释放；重新进入时再次自动准备。若自动配置失败，确认原有恢复卡和「重试音频设置」出现，并且点击后真的发起配置，不再空操作。
 
-预期结果：三条路径都要求 MiRemoteV 2ch 或 BlackHole 2ch 存在且被实际选中。明确静音或音量低于 `0.2` 的受支持虚拟设备在配置或语音开始前自动恢复，阈值及以上音量不变；无法恢复时设备不能被标为 Ready。实体遥控器还要求持续音频输出就绪；iPhone/网页版使用按需输出，手机开始语音时才连接所选虚拟设备，并由下一步的真实声音、停止和文字测试确认完整链路。
+预期结果：三条路径都要求 MiRemoteV 2ch 或 BlackHole 2ch 存在且被实际选中。明确静音或音量低于 `0.2` 的受支持虚拟设备在配置或语音开始前自动恢复，阈值及以上音量不变；无法恢复时设备不能被标为 Ready。实体遥控器还要求持续音频输出就绪，但页面进入时必须自动准备所选设备，不能要求用户先点一次重试；iPhone/网页版使用按需输出，手机开始语音时才连接所选虚拟设备，并由下一步的真实声音、停止和文字测试确认完整链路。
 
-失败判定：BlackHole 2ch 无法选择或继续、Beosound/扬声器等普通设备可以通过、受支持设备未选择或已失效仍可继续、实体遥控器输出未就绪仍继续、iPhone/网页版必须先开始一次语音才能离开音频页、静音/低音量修复后仍被报告为 Ready、`volume>=0.2` 被覆盖、普通实体设备的静音/音量被修改，或向导修改/删除用户主设置中的其他音频设备。
+失败判定：BlackHole 2ch 无法选择或继续、Beosound/扬声器等普通设备可以通过、受支持设备未选择或已失效仍可继续、实体遥控器输出未就绪仍继续、音频页进入后不自动准备而要求用户先点重试、点击「重试音频设置」没有产生新的 `AUDIO CONFIGURE`、iPhone/网页版必须先开始一次语音才能离开音频页、静音/低音量修复后仍被报告为 Ready、`volume>=0.2` 被覆盖、普通实体设备的静音/音量被修改，或向导修改/删除用户主设置中的其他音频设备。
 
 ## 用例 6：真实端到端语音文字
 
@@ -1070,11 +1256,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 | 矩阵维度 | 适用集合 |
 | --- | --- |
-| 来源 | 公开包：xiaomi_remote；完整包另含 siri_remote 的 generation_6 / generation_7、chromecast_remote、apple_companion、web_remote；以实际 Package 能力为准；Siri 另需 Installer 收据 |
+| 来源 | 公开包：xiaomi_remote，并用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003` 区分所选型号；完整包另含 siri_remote 的 generation_6 / generation_7、chromecast_remote、apple_companion、web_remote；以实际 Package 能力为准；Siri 是否显示只看构建是否包含实现，组件是否安装只决定语音测试页是否显示安装入口 |
 | 语言 | zh-Hans、en |
 | 外观 | light、dark |
 | 工具附加状态 | 五种工具、右栏四步、可观察的安装/运行状态、Fn 占用、Vokie partial/failed；只用生产入口支持的状态注入，不能把不支持的注入写为通过 |
-| 来源附加状态 | 更多方式折叠/展开、连接恢复、误按语音键、Siri 收据有/无、会员试用完成提示及当前变更影响的状态 |
+| 来源附加状态 | 更多方式折叠/展开、连接恢复、误按语音键、Siri 组件已安装/未安装、会员试用完成提示及当前变更影响的状态 |
 
 基础数量为各启用来源的页面数总和 × 语言数 × 外观数。附加状态单独列出并去重，不混入基础数量。完整验证覆盖整张矩阵；定向验证在 PR 列出受影响单元和排除理由，并核对完整清单未改变。逐文件记录格式、像素尺寸、SHA-256、Commit、来源、语言、外观和状态。
 
@@ -1084,8 +1270,8 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 1. 保持 Mac 锁屏或不依赖当前屏幕读取权限。
 2. 使用生产隐藏入口构建一次 App，并通过 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark` 生成截图；第 2 页为 `02-control-source.png`，第 6 页为 `06-voice-tool.png`。
-3. 公开构建设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，按生产页面清单生成适用语言和外观集合。
-4. 包含 Siri 的截图构建可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_INSTALLED=1|0` 注入收据存在/缺失；可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
+3. 公开构建设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，按生产页面清单生成适用语言和外观集合；需要指定小米型号真机图时设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003`。
+4. 包含 Siri 的截图构建用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED=1|0` 注入系统 helper 组件存在/缺失；组件缺失不得隐藏来源，只影响语音测试页的“安装组件”状态。可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
 5. 对输入工具页额外覆盖豆包、微信、Typeless、Vokie、其他工具，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
 6. 分别覆盖五个输入工具，确认固定排序、单行卡片标题、Fn staged 配置和右栏步骤无裁切。
 7. 对旧正式配置设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_KEY_MODE=left_command|right_command|right_option`，确认重新运行不会在欢迎或工具选择时立即覆盖；旧 Fn-only 迁移提示不得再被当作现行配置规则。
@@ -1102,6 +1288,10 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 当前完整包截图记录（2026-09-23）：使用包含小米遥控器、Siri Remote、Chromecast 遥控器、iPhone / Apple Watch App 与 Web 遥控器入口的生产 `OnboardingView` 隐藏离屏入口，为五个来源分别生成浅色和深色各 9 张，共 90 张。输出目录为 `历史截图证据已按仓库清理规则移出`；每张 PNG 均为 `2040 × 1608`，按文件名排序后对逐文件 SHA-256 清单再次计算得到组合 SHA-256 `53982846f8d396a8cb3ad6ff0987c2b43e4c736169bd8d65b6a6fc74c3a96938`。90 张图片已逐张查看窗口 chrome、标题、阶段导航、状态卡、右栏、底部导航、裁切、对比度和中文字号；同时重点复核 Chromecast 浅色/深色 `05-remote.png`、来源专属恢复文案、Apple Watch 状态、Web 二维码内容、权限说明和普通用户页面中的内部测试术语，静态页面检查通过。该记录只证明本次构建的静态布局、外观和文案，不替代 TCC 权限弹窗与恢复、真实遥控器、iPhone / Apple Watch Nearby、Web WSS、MiRemoteV / BlackHole 音频、第三方输入工具快捷键与运行状态，以及松开语音键后文字真实保留在输入框中的现场验收。
 
 当前公开构建增益布局复核记录（2026-09-24）：使用公开能力构建的生产 `OnboardingView` 隐藏离屏入口生成小米遥控器分支浅色/深色各 9 张，共 18 张。输出目录为 `Screenshots/design-drafts/onboarding-tool-binding-fixes/ui-audit-light-2` 与 `ui-audit-dark-2`；每张 PNG 均为 `2040 × 1608`，逐张检查了标题、阶段导航、左侧内容、右栏真实遥控器图片、继续按钮、底部提示、浅深色对比度和中文字号，重点确认语音测试页的输入框、增益说明、滑块、当前 dB 值及底部导航均未裁切；欢迎页中文标题也已调整为自然两行，避免孤立单字。按文件名排序后的 SHA-256 清单组合哈希为 `c169997869333b24884a282c59122c3f0e19e5a6a28f2b64a27516799f5e50f3`。该记录仍不替代真实遥控器、权限、音频和第三方输入工具文字上屏验收。
+
+RC001 真机图切换复核记录（2026-11-14）：生产公开包 `2.0.0 (320)` 使用 `OnboardingScreenshotRenderer`，设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，生成简体中文浅色/深色各 9 张。窗口内容为 `1020 × 772`，每张 PNG 为 `2040 × 1600`；逐张检查了 `02-control-source.png` 的来源卡缩略图和 `04-remote.png` 的右栏主图，确认显示 RC001 的红色电源键、无外圈麦克风键和底部 NFC 标识，标题、导航、状态卡、裁切、对比度和中文字号正常。浅色 `02-control-source.png` / `04-remote.png` 的 SHA-256 分别为 `77729d1c8cb470471e653a25f292074d581997f3b385251ff514c8ee4eabfb8a` / `6a18d05fecd5d8e12570fde1756c0edd7702baefc623587910b394790def036e`；深色分别为 `d4ba71e150cd2c73cf22357b6ed16420500f1124154f760a09f1a985f979dee9` / `1591385015f1436efdbee13d3a588e41d84ac6ed732a82adbf487909c0290871`。RC003 基线继续显示描边电源键与麦克风外圈，浅色 `04-remote.png` 的 SHA-256 为 `6839b2c9089451e7c7b5e6771a2bc4cdc25dba949915b094aee04731a74c89ec`。截图字节保存在仓库外持久证据目录，PR 附件待补；该记录只证明静态 UI，真实 RC001/RC003 连接后的 DIS 型号识别与图片切换仍需现场验收。
+
+同型号第二只遥控器按键校验修复记录（2026-12-04）：RC001 系列存在 RC001-PM 与 RC001-MS 两只实体遥控器，型号目录都把 DIS `RC001` 归入同一个 `rc001` 型号。原实现在遥控器步骤除了按型号匹配（`OnboardingXiaomiEventPolicy.disposition`）之外，还要求按键必须来自 `profileID(forXiaomiModel:)` 返回的第一个档案；第二只同型号遥控器的按键会被静默忽略，遥控器步骤无法通过。本次改为 `OnboardingXiaomiEventPolicy.acceptsConfirmedButton`：小米来源接受任意已确认的同型号档案（型号匹配由 disposition 保证），其他控制来源保持原有「必须是该型号主档案」的限制，并新增 `ONBOARDING REMOTE_INPUT accepted=same_model_secondary_profile` 日志。同一修复还覆盖语音测试的两处「第一个档案」假设：向导不再在遥控器步骤后把选中档案强制切回该型号第一个档案（当前选中同型号档案时保持不变），语音会话按型号采纳（`acceptsVoiceSessionProfile`），同型号第二只遥控器的语音测试不再被判为来源不一致。验证分类：流程/能力门禁变化。自动化：`OnboardingFlowTests` 通过（新增用例覆盖按键主档案、同型号第二档案、无档案、非小米来源，以及语音会话主型号、异型号、无档案、无所选型号）；全量公开测试 1777 项 / 129 套件通过；`swift build --disable-keychain` 通过；`verify-repository-governance.sh` 与 `check-repository-boundaries.sh` 通过。页面布局与文案未变，本次只改按键与语音校验逻辑，未重新出图；真实两只同型号遥控器分别通过遥控器步骤与语音测试的现场验收待完成，需在测试包上分别用两只遥控器执行。
 
 历史候选截图记录（2026-08-31，非当前门禁结果）：实体遥控器浅色/深色各 9 张，iPhone App 浅色/深色各 10 张，网页版浅色/深色各 10 张，共 58 张；均由生产 `OnboardingView` 离屏入口生成并逐张查看。设置页另生成中文/英文、浅色/深色各 7 张（`800 × 650` 离屏压力尺寸），用于检查主设置页布局和按键模式相关内容。截图均保存在当时的本地证据目录，不代表当前 PR 已完成这些检查。
 
@@ -1363,3 +1553,161 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 - 真机复验**通过**：机器上只连一只苹果遥控器，从关于页重新运行设置向导，音频页不再停在「音频输出正常」未勾选，可以继续并走完后续流程。
 - 观察到本次唯一应有的差异：音频页第三项显示「语音开始时连接音频」并已勾选。
 - 未复核：小米遥控器/Chromecast 的真机对照、诊断摘要中 `audio_gate` 的实际取值、干净机器首次安装（需管理员认证）。
+
+## 2026-11-25 Siri Remote 组件可用性按真实安装状态裁决
+
+> 2026-11-29 后续变更：C 状态现在也显示苹果遥控器来源；组件仍不默认安装。本节 C 的旧预期仅适用于 2026-11-25 分支，现行规则见下节。
+
+适用分支：`fix/onboarding-siri-remote-availability-20261125`。本次只改控制设备页的来源可用性判定与求值时机，不改组件安装实现、SMJobBless 授权、PKG 收据写入、会员门禁或语音链路。
+
+### 前置
+
+- 准备三种机器状态，禁止手工删除其他用户的系统文件：
+  - A：PKG 安装且勾选 Siri Remote 组件（`pkgutil --pkg-info com.hd838a.RemoteMic.siri-remote` 成功）。
+  - B：App 内安装组件（连接页「安装组件」完成授权），`/Library/PrivilegedHelperTools` 与 `/Library/LaunchDaemons` 有对应文件，但没有 Installer 收据。
+  - C：两者都没有。
+
+### 步骤
+
+1. 三种状态分别从连接页点「连接新设备」进入向导，停在控制设备页。
+2. 检查「实体遥控器」分组出现的卡片，并查看日志 `ONBOARDING SIRI_REMOTE phase=availability` 的 `receipt_present`、`component_available`、`available`。
+3. 在 B 状态下先走完向导，再回到设置页重新进入一次向导，确认卡片仍存在（组件已安装不应只在首次可见）。
+4. 在状态 A 手工触发一次组件缺失（隔离机器上移除 helper），确认仍能看到苹果遥控器入口，语音测试页给出「安装组件」而不是「重新授权」。
+5. 在 B 状态直接点苹果遥控器卡片的「启用」，确认不再弹出「去下载安装包」提示。
+
+### 预期
+
+- A 与 B 都在控制设备页显示两代苹果遥控器；C 不显示。
+- B 的日志为 `receipt_present=false component_available=true available=true`，A 为 `receipt_present=true`。
+- 状态 A 下组件缺失时仍是「安装组件」入口，可重新安装。
+- B 下点卡片「启用」直接启用，不出现下载安装包提示。
+
+### 失败判定
+
+- B 状态看不到苹果遥控器，或日志 `component_available=false`（本缺陷未修好）。
+- C 状态出现苹果遥控器（收据或 helper 残留被当成可用）。
+- 半装状态（只有 helper、没有 LaunchDaemon，或反向）被当成可用。
+- 公开构建出现苹果遥控器来源。
+- 状态 A 下组件缺失时回到「重新授权」文案。
+
+### 结果
+
+自动化见 [Bugs/2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md](../Bugs/2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md)。真实 PKG 与 App 内安装两条路径的现场验收尚未完成，静态截图和单元测试不能替代。
+
+## 2026-11-29 未安装组件时仍显示苹果遥控器来源
+
+适用分支：`fix/onboarding-apple-remote-visible-20261129`。本次只改控制设备页的来源可见性：构建包含苹果遥控器实现时始终显示两代入口；组件仍按需安装，不改 PKG 默认勾选、SMJobBless 授权、音频、会员或语音链路。
+
+### 前置
+
+- 准备包含 Apple Package 的签名或隔离构建，并分别测试以下状态；不要手工删除用户机器的系统文件：
+  - A：PKG 勾选 Siri Remote 组件，Installer 收据存在，helper / LaunchDaemon 存在。
+  - B：App 内安装组件，helper / LaunchDaemon 存在，但无 Installer 收据。
+  - C：Installer 收据、helper 和 LaunchDaemon 都不存在。
+- 另准备公开构建（无 Apple Package），确认苹果遥控器来源仍隐藏。
+- 打开运行日志，记录 App 版本、Build、macOS 版本和三种组件状态。
+
+### 步骤
+
+1. 状态 C 进入控制设备页，确认两代苹果遥控器卡片出现；查看日志 `ONBOARDING SIRI_REMOTE phase=availability` 的 `receipt_present=false`、`component_installed=false`、`source_visible=true`。
+2. 在 C 状态选择苹果遥控器并继续到语音测试页；预期显示“安装组件”，不显示“重新授权”。点击后才请求一次管理员授权。
+3. 在管理员授权窗口取消一次，确认“安装组件”入口保留且不自动重复弹窗；再次点击并允许授权，确认组件安装完成。
+4. 状态 A、B 分别进入控制设备页，确认两代苹果遥控器卡片仍显示；B 的日志为 `receipt_present=false component_installed=true source_visible=true`，A 的 `receipt_present=true`。
+5. 公开构建进入控制设备页，确认只有小米卡片，无苹果入口。
+6. 回归小米遥控器、已安装组件的苹果遥控器、连接、普通按键、音频、语音测试和完成路径；确认 PKG 默认仍不勾选组件，向导不会自动安装组件。
+
+### 预期
+
+- A、B、C 都显示两代苹果遥控器；C 的语音测试页显示“安装组件”，组件只在用户点击后安装。
+- 来源可见性不再依赖 Installer 收据或 helper；收据和 helper 只决定组件安装状态。
+- 公开构建仍隐藏苹果遥控器；未选择组件的用户不会被默认安装或静默安装。
+- 日志使用 `receipt_present`、`component_installed`、`source_visible`；不得再把 `component_available` 或 `available` 当作来源可见性字段。
+
+### 失败判定
+
+- C 状态看不到苹果遥控器卡片。
+- 进入向导、选择苹果遥控器或打开语音测试页时自动安装组件、弹出管理员授权，或 PKG 组件被默认勾选。
+- 组件缺失却显示“重新授权”；组件已安装仍显示“安装组件”。
+- 公开构建出现苹果遥控器来源；半装 helper / LaunchDaemon 被当成已安装。
+- 小米、已安装组件苹果遥控器或语音门禁回归失败。
+
+### 本轮结果
+
+- 自动化：合并 `origin/main@706fe0b3` 后，公开模式 `swift build --disable-keychain` 通过；公开完整测试 1766 项 / 128 套件通过；`OnboardingFlowTests` 公开 130 项通过。加 `-Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED` 后，独立 scratch path 的 `OnboardingFlowTests` 132 项通过，包含 `siriRemoteWithoutInstalledComponentKeepsSourceVisible` 和 `missingSiriRemoteComponentUsesInstallRecovery`；公开构建仍由 `publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection` 覆盖。
+- 截图：生产离屏入口用公开兼容构建加 `-DSAYALL_SIRI_REMOTE_ENABLED` 生成 missing/installed × 中英 × 浅深 × 九页共 72 张 PNG，全部 2040 × 1600。`missing/*/09-complete.png` 四张与 installed 字节相同并显示语音检查通过，组件缺失时不可达，已排除；有效证据 68 张，组合 SHA-256 `87315a188c62b212147938f5ecd54a40c53f89cb024613e1ef238d6cbf944a73`，索引见 [`manifest.json`](../Screenshots/2026-11-29-onboarding-siri-visible-no-component/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-siri-visible-no-component-20261129/` 和 PR 附件。截图源提交为 `4788350e`（合并 #1256 前）；#1256 的 HID 独占提示只在注入状态显示，不改变本次来源页和语音测试页截图的状态。
+- 已逐张检查：`02-control-source` 的四张卡片（两代苹果 + 两代小米）在 missing/installed 都可见，苹果卡片可选；`07-voice-test` 在 missing 显示“安装组件 / Install Component”，installed 显示正常语音测试；其余页面无额外裁切、重叠或中文字号问题。苹果图片是公开兼容层占位图，不是私有 Siri Remote 真实产品图。
+- 已知边界：英文 `04-remote` 的 `Open Bluetooth Connection` 按钮在首屏底部被既有布局裁切（中文页正常）；本 PR 未改布局，按独立工作项处理。真实管理员授权、取消/允许、组件安装完成、两代苹果遥控器真机语音和第三方文字上屏仍须签名候选包验收；静态截图和单元测试不能替代。
+
+## 2026-11-26 页脚教程二维码入口
+
+适用分支：`feat/community-help-qr-20261126`。本次只在每一步页脚左侧增加只读教程入口，并复用设置页的同一个二维码浮层；不改向导步骤、门禁、权限、设备、音频或持久化。完整步骤、失败判定和设置页用例见 [`CommunityHelpEntries.md`](CommunityHelpEntries.md)。
+
+### 前置
+
+- 使用公开模式本地测试包，或生产 `OnboardingView` 离屏入口；不要使用旧包。
+- 手机安装抖音和小红书；真实扫码验收必须用手机。
+- 覆盖中文/英文、浅色/深色和 `1020 × 772` 画布。
+
+### 步骤
+
+1. 从设置页「通用」→「重新运行设置向导」进入欢迎页。
+2. 检查页脚左侧：二维码图标和「配置有问题？扫码关注抖音、小红书，了解教程」完整显示；右侧「开始设置」按钮位置不变。
+3. 点击入口：打开浮层，标题「配置有问题？」、说明、两张二维码、卡片标题、扫码提示和右上角 x 关闭按钮完整；点击遮罩空白处、按 Esc 或右上角 x 都能退出。
+4. 关闭后焦点回到入口；点「开始设置」仍按原门禁进入下一步。
+5. 走到语音工具页的「继续」禁用态：页脚提示和入口换行但不重叠，主按钮不被挤出。
+6. 中文/英文、浅色/深色各重复一次；中文不小于 12pt，英文入口最多两行。
+
+### 预期
+
+- 入口只读，不写设置、不重置向导、不触发连接或权限检查。
+- 浮层与设置页入口完全相同；断网时二维码仍显示。
+- 日志包含 `COMMUNITY_HELP action=requested|presented|closed source=onboarding`，不含二维码内容或用户内容。
+
+### 失败判定
+
+- 入口缺失、被裁切、中文小于 12pt，或挤占右侧主按钮，判定失败。
+- 点击不打开浮层，或点击遮罩、Esc/「关闭」不能退出，或关闭后焦点不回到入口，判定失败。
+- 打开浮层 后向导步骤、设备、权限或音频状态变化，判定失败。
+- 断网时二维码缺失或发起网络请求，判定失败。
+
+### 结果（2026-11-26）
+
+- 公开模式构建通过；本地公开测试包 Build 444 通过 `verify-app.sh`。
+- 定向测试 232 项通过，包含欢迎页新 `community-help` 离屏探针的注册与驱动；完整公开测试 1705 项 / 124 个 suite 通过。
+- 真实窗口中文浅色：欢迎页入口可见，点击后浮层完整显示并可关闭；浮层截图见 [`CommunityHelpEntries.md`](CommunityHelpEntries.md#截图证据)。
+- 生产离屏截图：欢迎页中文/英文 × 浅色/深色各一张，PNG 2040 × 1600；逐张查看入口、主按钮、换行和中文字号，无裁切或重叠。
+- 真实手机扫码、英文/深色真实窗口逐项点击和断网状态仍待现场验收；截图不能替代。
+
+## 权限拖动卡（2026-11-27）
+
+适用分支：`feat/permission-drag-helper-20261127`。本次在保持权限门禁、步骤顺序、设备连接、音频和持久化不变的前提下，在输入监控/辅助功能打开系统设置后增加真实 App 拖动卡。完整案例、日志、回退和证据见 [`PermissionDragHelper.md`](PermissionDragHelper.md)。
+
+### 验证步骤
+
+1. 进入权限页，点击「输入监控」。预期：系统设置打开，拖动卡在列表下方，真实 app 图标和文件名完整，左边缘对齐列表，不覆盖权限行和 `+ / −`。
+2. 把卡片拖入列表。预期：出现 40 × 40 拖影；松手后显示检查中/等待授权。
+3. 系统密码或 Touch ID 弹窗出现。预期：卡片隐藏，弹窗完整可操作；取消后卡片重新出现，完成授权后自动关闭。
+4. 点击「辅助功能（新名称：设备控制和数据访问）」。预期：长列表外侧显示同一张卡片，优先右侧，空间不足时左侧或安全区，不覆盖任何权限行。
+5. 关闭系统设置，或在设置页「打开系统设置」。预期：卡片关闭；设置页复用同一动作，不新增按钮、不写设置。
+6. 已授权后再次点击权限行。预期：系统设置仍可打开，但不显示拖动卡。
+7. 浅色/深色、中文/英文、主屏/副屏各重复一次。预期：系统语义色、强调色、文字和布局正确；中文不小于 12 pt，英文不截断。
+
+### 预期
+
+- 拖动卡使用真实 bundle 图标、文件名和 `NSDraggingItem` 的 bundle URL；不使用 512 px 源图作为拖影。
+- 卡片不覆盖权限行、开关、`+ / −` 或系统授权弹窗；找不到系统设置窗口时有安全区回退和「重新打开系统设置」。
+- 权限门禁、继续条件、设备连接、音频、向导进度和现有「打开系统设置」按钮不变。
+- 日志包含 `PERMISSION_HELPER action=requested|shown|hidden|drag_started|drag_ended|permission_granted|closed`，不含路径、窗口坐标、用户内容或第三方 App 私有状态。
+
+### 失败判定
+
+- 不出现卡片，或卡片覆盖权限行/开关/`+ / −`/系统授权弹窗，判定失败。
+- 拖入后没有检查/等待状态，或授权成功后卡片不关闭，判定失败。
+- 已授权后仍出现拖动卡，或卡片改变向导步骤、继续门禁、设备、音频或持久化，判定失败。
+- 找不到窗口时没有回退，或关闭/重开/系统设置关闭路径不能收起卡片，判定失败。
+- 中文小于 12 pt、英文截断、浅色/深色不可读，或副屏/Dock 安全区外，判定失败。
+
+### 验证边界
+
+- 单元测试和离屏截图只证明布局计算、资源/文案和接线；真实权限、真实拖动、Touch ID/密码、系统设置窗口、多显示器和正式签名 TCC 仍须现场验收。
+- 正式签名升级后的权限连续性按发布流程和 `MacPreviewPermissionContinuity.md` 单独验证；ad-hoc 测试副本不能替代。

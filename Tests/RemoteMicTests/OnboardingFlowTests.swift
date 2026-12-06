@@ -20,6 +20,39 @@ struct OnboardingFlowTests {
         #expect(context.failureReason?.recoveryStep == .voiceTest)
     }
 
+    @Test func missingSiriRemoteComponentOutranksDeferredAuthorization() {
+        let context = FirstUseDiagnosticContext(
+            step: .voiceTest,
+            controlSource: .siriRemote,
+            capabilities: OnboardingCapabilities(),
+            hasSelectedAudioUID: true,
+            voiceAttempt: FirstUseVoiceAttemptDiagnostic(),
+            voiceComponentMissing: true,
+            voiceAuthorizationRequired: true
+        )
+        #expect(context.failureReason == .voiceComponentMissing)
+        #expect(context.failureReason?.recoveryStep == .voiceTest)
+    }
+
+    #if SAYALL_SIRI_REMOTE_ENABLED && !canImport(SayAllSiriRemote)
+    @Test @MainActor func missingSiriRemoteComponentUsesInstallRecovery() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            controlSource: .siriRemote,
+            siriRemoteInitiallyEnabled: true,
+            siriRemoteNeedsUserAction: true,
+            siriRemoteComponentInstalled: false
+        )
+        defer { fixture.close() }
+        #expect(fixture.probe.actions["voice-test.audio-retry"] != nil)
+        fixture.probe.invoke("voice-test.audio-retry")
+        #expect(fixture.settings.firstUseEvents.contains {
+            $0.kind == .retry && $0.failureReason == .voiceComponentMissing
+        })
+        #expect(!fixture.settings.siriRemoteNeedsUserAction)
+    }
+    #endif
+
     #if SAYALL_SIRI_REMOTE_ENABLED && !canImport(SayAllSiriRemote)
     @Test @MainActor func resumedSiriVoiceTestExposesAuthorizationRetryWithoutRecording() throws {
         let fixture = try OnboardingOffscreenFixture(
@@ -104,29 +137,49 @@ struct OnboardingFlowTests {
         #expect(!english.contains("\"onboarding.web_remote.preparing\" = \"Generating a QR code\";"))
     }
 
-    @Test func siriRemoteRequiresBothBuildSupportAndInstallerReceipt() {
+    @Test func siriRemoteSourceRequiresBuildSupportOnly() {
         #expect(OnboardingBuildCapabilities.isSiriRemotePackageInstalled { path in
             path == "/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist"
         })
         #expect(!OnboardingBuildCapabilities.isSiriRemotePackageInstalled { _ in false })
-        #expect(!OnboardingBuildCapabilities.availableControlSources(
-            siriRemotePackageInstalled: false
-        ).contains(.siriRemote))
         #if SAYALL_SIRI_REMOTE_ENABLED
-        #expect(OnboardingBuildCapabilities.availableControlSources(
-            siriRemotePackageInstalled: true
-        ).contains(.siriRemote))
+        // 组件未安装时来源仍必须可见；安装入口在语音测试页按需出现。
+        #expect(OnboardingBuildCapabilities.availableControlSources.contains(.siriRemote))
         #else
-        #expect(!OnboardingBuildCapabilities.availableControlSources(
-            siriRemotePackageInstalled: true
-        ).contains(.siriRemote))
+        #expect(!OnboardingBuildCapabilities.availableControlSources.contains(.siriRemote))
         #endif
+    }
+
+    /// App 内安装（SMJobBless）只写 helper 与 LaunchDaemon，不写 Installer 收据。
+    /// 组件安装状态必须接受这两种来源；来源是否显示由构建能力决定。
+    @Test func siriRemoteComponentAvailableWithoutInstallerReceipt() {
+        #expect(OnboardingBuildCapabilities.isSiriRemoteComponentAvailable(
+            receiptExists: { _ in false },
+            helperExists: { $0 == "/Library/PrivilegedHelperTools/com.hd838a.SayAll.AppleRemoteHCIService" },
+            launchDaemonExists: { $0 == "/Library/LaunchDaemons/com.hd838a.SayAll.AppleRemoteHCIService.plist" }
+        ))
+        #expect(OnboardingBuildCapabilities.isSiriRemoteComponentAvailable(
+            receiptExists: { $0 == OnboardingBuildCapabilities.siriRemoteReceiptPath },
+            helperExists: { _ in false },
+            launchDaemonExists: { _ in false }
+        ))
+        // 半装状态不能当成可用，否则用户会被引到一个跑不起来的来源。
+        #expect(!OnboardingBuildCapabilities.isSiriRemoteComponentAvailable(
+            receiptExists: { _ in false },
+            helperExists: { _ in true },
+            launchDaemonExists: { _ in false }
+        ))
+        #expect(!OnboardingBuildCapabilities.isSiriRemoteComponentAvailable(
+            receiptExists: { _ in false },
+            helperExists: { _ in false },
+            launchDaemonExists: { _ in true }
+        ))
     }
 
     @Test @MainActor func siriRemoteTrialPreservesEntryStateAndMembershipAccessAcrossResume() throws {
         for initiallyEnabled in [false, true] {
             let suite = "RemoteMicTests.Onboarding.SiriTrial.\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: suite))
+            let defaults = try #require(TestUserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let settings = AppSettings(defaults: defaults)
             settings.siriRemoteEnabled = initiallyEnabled
@@ -155,11 +208,29 @@ struct OnboardingFlowTests {
         #expect(fixture.probe.actions["control-source.chromecast_remote"] == nil)
     }
 
-    @Test @MainActor func missingSiriRemotePackageRemovesCardsAndRepairsSavedSelection() throws {
+    #if SAYALL_SIRI_REMOTE_ENABLED
+    /// PKG 未勾选可选组件时，控制设备页仍必须显示两代苹果遥控器；
+    /// 组件安装入口由后续语音测试页按需提供。
+    @Test @MainActor func siriRemoteWithoutInstalledComponentKeepsSourceVisible() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .remoteAvailability,
+            controlSource: .siriRemote,
+            siriRemoteComponentInstalled: false
+        )
+        defer { fixture.close() }
+        #expect(fixture.settings.onboardingStep == .remoteAvailability)
+        #expect(fixture.settings.onboardingControlSource == .siriRemote)
+        #expect(!fixture.settings.siriRemoteEnabled)
+        for generation in OnboardingAppleRemoteGeneration.allCases {
+            #expect(fixture.probe.actions["control-source.siri_remote.\(generation.rawValue)"] != nil)
+        }
+    }
+    #else
+    /// 公开构建不包含苹果遥控器实现，来源和卡片都必须隐藏。
+    @Test @MainActor func publicBuildRemovesSiriRemoteCardsAndRepairsSavedSelection() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .remote,
-            controlSource: .siriRemote,
-            siriRemotePackageInstalled: false
+            controlSource: .siriRemote
         )
         defer { fixture.close() }
         #expect(fixture.settings.onboardingStep == .remoteAvailability)
@@ -169,6 +240,7 @@ struct OnboardingFlowTests {
             #expect(fixture.probe.actions["control-source.siri_remote.\(generation.rawValue)"] == nil)
         }
     }
+    #endif
 
     @Test @MainActor func completingProductionViewKeepsSiriRemoteSupportWithoutMembership() throws {
         for initiallyEnabled in [false, true] {
@@ -186,10 +258,25 @@ struct OnboardingFlowTests {
         }
     }
 
+    @Test @MainActor func switchingAwayFromSiriTrialRestoresInitialDisabledState() throws {
+        for initiallyEnabled in [false, true] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .remoteAvailability,
+                controlSource: .webRemote,
+                siriRemoteInitiallyEnabled: initiallyEnabled
+            )
+            defer { fixture.close() }
+            fixture.model.enableSiriRemoteForOnboarding()
+            #expect(fixture.settings.siriRemoteEnabled)
+            fixture.model.endSiriRemoteOnboardingTrialIfNeeded()
+            #expect(fixture.settings.siriRemoteEnabled == initiallyEnabled)
+        }
+    }
+
     @Test func allAudioNamesKeepTheSavedSelectionAcrossResumeAndRerun() throws {
         for name in ["SayAll", "MiRemoteV 2ch", "BlackHole 2ch"] {
             let suite = "RemoteMicTests.Onboarding.AudioName.\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: suite))
+            let defaults = try #require(TestUserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let settings = AppSettings(defaults: defaults)
             let uid = name == "BlackHole 2ch" ? "BlackHole2ch_UID" : DoubaoAudioDevicePolicy.deviceUID
@@ -207,7 +294,7 @@ struct OnboardingFlowTests {
 
     @Test @MainActor func offscreenProductionViewCanBeHostedWithoutUnlockingMac() throws {
         let suiteName = "RemoteMicTests.Onboarding.Offscreen.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -230,8 +317,7 @@ struct OnboardingFlowTests {
                 .vokie: .available,
                 .other: .unknown,
             ],
-            interactionProbe: probe,
-            siriRemotePackageInstalledOverride: true
+            interactionProbe: probe
         )
         .environmentObject(localization)
         .frame(width: 1020, height: 772)
@@ -295,7 +381,7 @@ struct OnboardingFlowTests {
 
     @Test func legacyChatterFlySelectionMigratesToUnselected() throws {
         let suiteName = "RemoteMicTests.Onboarding.ChatterFlyMigration.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         defaults.set("chatterfly", forKey: "onboarding.voiceTool")
@@ -324,12 +410,49 @@ struct OnboardingFlowTests {
         #expect(prompt.contains("音频输出设备"))
         #expect(prompt.contains("同一设备选择为麦克风"))
         #expect(prompt.contains("staged 配置已准备"))
+        #expect(prompt.contains("不能在这台 Mac 上运行终端命令"))
+        #expect(prompt.contains("系统蓝牙显示遥控器已连接"))
+        #expect(prompt.contains("不等于无线麦 SayAll 已经连接"))
+        #expect(prompt.contains("connected_remote"))
+        #expect(prompt.contains("HCI"))
+        #expect(prompt.contains("蓝牙地址"))
+        #expect(prompt.contains("系统权限数据库"))
+        #expect(prompt.contains("完全退出应用"))
+        #expect(prompt.contains("--verify"))
+        #expect(prompt.contains("不要用 --help"))
+        #expect(prompt.contains("输入监控"))
         #expect(!prompt.contains("/Users/"))
 
         let english = OnboardingAIAssistantPrompt.english
         #expect(english.contains("audio output device"))
         #expect(english.contains("same device as its microphone"))
         #expect(english.contains("staged configuration is prepared"))
+        #expect(english.contains("cannot run terminal commands"))
+        #expect(english.contains("macOS Bluetooth connection"))
+        #expect(english.contains("does not mean SayAll is connected"))
+        #expect(english.contains("connected_remote"))
+        #expect(english.contains("HCI"))
+        #expect(english.contains("Bluetooth addresses"))
+        #expect(english.contains("system permission database"))
+        #expect(english.contains("quit it completely"))
+        #expect(english.contains("--verify"))
+        #expect(english.contains("Do not probe with --help"))
+        #expect(english.contains("Input Monitoring"))
+    }
+
+    @Test func welcomePromptIsLoadedFromLocalizedResources() throws {
+        let bundle = RemoteMicResourceBundle.mainOrDevelopment
+        for localization in ["en", "zh-Hans"] {
+            let url = try #require(
+                bundle.url(
+                    forResource: "OnboardingAIAssistantPrompt",
+                    withExtension: "txt",
+                    subdirectory: nil,
+                    localization: localization
+                )
+            )
+            #expect(url.path.contains("\(localization).lproj/OnboardingAIAssistantPrompt.txt"))
+        }
     }
 
     @Test func welcomePromptSelectsOnlyInstalledApplicationCopies() throws {
@@ -400,6 +523,23 @@ struct OnboardingFlowTests {
         }
     }
 
+    @Test func readmeAIPromptKeepsPermissionsAndAppConnectionBoundary() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let readme = try String(
+            contentsOf: root.appendingPathComponent("README.md"),
+            encoding: .utf8
+        )
+        #expect(readme.contains("首次设置向导允许“蓝牙”“输入监控”和“辅助功能（新名称：设备控制和数据访问）”三项权限"))
+        #expect(readme.contains("系统蓝牙显示已连接不等于 SayAll 已经连接"))
+        #expect(readme.contains("--agent-configure --auto --json"))
+        #expect(readme.contains("not_found / connected_remote"))
+        #expect(readme.contains("不要检查蓝牙地址、HCI、系统权限数据库或系统服务"))
+        #expect(!readme.contains("如果还要自定义按键，再允许“输入监控”和“辅助功能”"))
+    }
+
     @Test func agentConfigurationCommandIsHeadlessAndKeepsVerificationAsASeparateStep() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -424,9 +564,31 @@ struct OnboardingFlowTests {
     }
 
     @Test func controlSourcePresentationUsesSourceSpecificPairingAndButtons() throws {
-        let xiaomiPairing = OnboardingView.physicalRemotePairingGuide(for: .xiaomiRemote)
-        #expect(xiaomiPairing.steps == [
+        let xiaomiProPairing = OnboardingView.physicalRemotePairingGuide(
+            for: .xiaomiRemote,
+            xiaomiModel: .rc003
+        )
+        #expect(xiaomiProPairing.steps == [
             "onboarding.remote.first_pairing.wake",
+            "onboarding.remote.first_pairing.pair",
+        ])
+
+        // 小米蓝牙遥控器 2 没有底部白灯：保留唤醒步骤，但只说到长按 2 秒。
+        let xiaomi2Pairing = OnboardingView.physicalRemotePairingGuide(
+            for: .xiaomiRemote,
+            xiaomiModel: .rc001
+        )
+        #expect(xiaomi2Pairing.steps == [
+            "onboarding.remote.first_pairing.wake_without_light",
+            "onboarding.remote.first_pairing.pair",
+        ])
+
+        let unknownModelPairing = OnboardingView.physicalRemotePairingGuide(
+            for: .xiaomiRemote,
+            xiaomiModel: nil
+        )
+        #expect(unknownModelPairing.steps == [
+            "onboarding.remote.first_pairing.wake_without_light",
             "onboarding.remote.first_pairing.pair",
         ])
 
@@ -467,6 +629,205 @@ struct OnboardingFlowTests {
             "onboarding.controls.web_remote.detail")
     }
 
+    @Test func xiaomiRemote2KeepsWakeStepWithoutWhiteLightCopy() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        #expect(zh.contains(
+            "\"onboarding.remote.first_pairing.wake_without_light\" = \"长按 TV 键约 2 秒\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.remote.first_pairing.wake_without_light\" = \"Hold the TV button for about 2 seconds\";"
+        ))
+        #expect(!zh.contains(
+            "\"onboarding.remote.first_pairing.wake_without_light\" = \"长按 TV 键约 2 秒，直到遥控器底部白灯开始闪烁\";"
+        ))
+    }
+
+    @Test func physicalRemoteCardsSplitXiaomiAndFollowRequiredOrder() {
+        #expect(OnboardingXiaomiRemoteModel.allCases == [.rc003, .rc001])
+        #expect(OnboardingPhysicalRemoteCard.ordered(availableSources: [.xiaomiRemote]) == [
+            .xiaomi(.rc003),
+            .xiaomi(.rc001),
+        ])
+        #expect(OnboardingPhysicalRemoteCard.ordered(
+            availableSources: [.xiaomiRemote, .siriRemote]
+        ) == [
+            .xiaomi(.rc003),
+            .xiaomi(.rc001),
+            .apple(.generation7),
+            .apple(.generation6),
+        ])
+        #expect(OnboardingPhysicalRemoteCard.ordered(
+            availableSources: [.siriRemote]
+        ) == [
+            .apple(.generation7),
+            .apple(.generation6),
+        ])
+    }
+
+    @Test func onboardingControlSourceSelectionRequiresXiaomiModel() {
+        #expect(!OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .unselected,
+            xiaomiModel: nil
+        ))
+        #expect(!OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .xiaomiRemote,
+            xiaomiModel: nil
+        ))
+        #expect(OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .xiaomiRemote,
+            xiaomiModel: .rc001
+        ))
+        #expect(OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .xiaomiRemote,
+            xiaomiModel: .rc003
+        ))
+        #expect(OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .siriRemote,
+            xiaomiModel: nil
+        ))
+        #expect(OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .appleCompanion,
+            xiaomiModel: nil
+        ))
+        #expect(OnboardingControlSourceSelectionPolicy.isComplete(
+            source: .webRemote,
+            xiaomiModel: nil
+        ))
+    }
+
+    @Test func onboardingXiaomiModelPersistsAndRestartClearsIt() throws {
+        let suiteName = "RemoteMicTests.Onboarding.XiaomiModel.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.onboardingXiaomiRemoteModel == nil)
+        settings.setOnboardingXiaomiRemoteModel(.rc001)
+        #expect(settings.onboardingXiaomiRemoteModel == .rc001)
+
+        let resumed = AppSettings(defaults: defaults)
+        #expect(resumed.onboardingXiaomiRemoteModel == .rc001)
+        resumed.restartOnboarding()
+        #expect(resumed.onboardingXiaomiRemoteModel == nil)
+    }
+
+    @Test func onboardingXiaomiEventPolicyProtectsSelectedModel() {
+        #expect(OnboardingXiaomiEventPolicy.disposition(
+            profileModel: .rc001,
+            selectedModel: .rc001,
+            controlSource: .xiaomiRemote
+        ) == .accept)
+        #expect(OnboardingXiaomiEventPolicy.disposition(
+            profileModel: .rc003,
+            selectedModel: .rc001,
+            controlSource: .xiaomiRemote
+        ) == .rejectOtherModel)
+        #expect(OnboardingXiaomiEventPolicy.disposition(
+            profileModel: .unknown,
+            selectedModel: .rc001,
+            controlSource: .xiaomiRemote
+        ) == .pendingIdentity)
+        #expect(OnboardingXiaomiEventPolicy.disposition(
+            profileModel: .rc003,
+            selectedModel: .rc001,
+            controlSource: .siriRemote
+        ) == .accept)
+
+        #expect(OnboardingXiaomiEventPolicy.shouldAdoptSelection(
+            profileModel: .rc001,
+            selectedModel: .rc001,
+            selectedModelProfileExists: true,
+            controlSource: .xiaomiRemote
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.shouldAdoptSelection(
+            profileModel: .rc003,
+            selectedModel: .rc001,
+            selectedModelProfileExists: true,
+            controlSource: .xiaomiRemote
+        ))
+        #expect(OnboardingXiaomiEventPolicy.shouldAdoptSelection(
+            profileModel: .unknown,
+            selectedModel: .rc001,
+            selectedModelProfileExists: false,
+            controlSource: .xiaomiRemote
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.shouldAdoptSelection(
+            profileModel: .unknown,
+            selectedModel: .rc001,
+            selectedModelProfileExists: true,
+            controlSource: .xiaomiRemote
+        ))
+    }
+
+    @Test func confirmedButtonAcceptsAnySameModelXiaomiProfile() {
+        let primary = UUID()
+        let secondary = UUID()
+
+        // 小米来源：同型号第二只实体遥控器（如 RC001-MS）的按键同样通过校验。
+        #expect(OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+            pressedProfileID: primary,
+            primaryProfileID: primary,
+            controlSource: .xiaomiRemote
+        ))
+        #expect(OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+            pressedProfileID: secondary,
+            primaryProfileID: primary,
+            controlSource: .xiaomiRemote
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+            pressedProfileID: nil,
+            primaryProfileID: primary,
+            controlSource: .xiaomiRemote
+        ))
+
+        // 其他控制来源保持原来的「必须是该型号主档案」限制。
+        #expect(OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+            pressedProfileID: primary,
+            primaryProfileID: primary,
+            controlSource: .siriRemote
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsConfirmedButton(
+            pressedProfileID: secondary,
+            primaryProfileID: primary,
+            controlSource: .siriRemote
+        ))
+    }
+
+    @Test func voiceSessionAcceptsAnySameModelXiaomiProfile() {
+        let profileID = UUID()
+        #expect(OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: .rc001,
+            activeProfileID: profileID
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc003,
+            selectedModel: .rc001,
+            activeProfileID: profileID
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: .rc001,
+            activeProfileID: nil
+        ))
+        #expect(!OnboardingXiaomiEventPolicy.acceptsVoiceSessionProfile(
+            activeProfileModel: .rc001,
+            selectedModel: nil,
+            activeProfileID: profileID
+        ))
+    }
+
     @Test func siriPairingGuideLandsEveryStepInBothLanguages() throws {
         // 苹果遥控器的配对有两个坑，用户照着一句话版本做基本都会失败：
         // 遥控器会自己连回原来的 Apple TV；这台 Mac 上的旧配对记录会让它连不上。
@@ -498,11 +859,43 @@ struct OnboardingFlowTests {
         )
         // 「必须做」这一步不能被压成可选项：它是用户按下按键却连不上的最常见原因。
         #expect(zh.contains("这一步必须做"))
-        // 遥控器在蓝牙列表里常常显示成序列号，不能再让用户只按名字找。
-        #expect(zh.contains("名称可能是一串序列号"))
+        // 遥控器在蓝牙列表里常常显示成序列号或通用蓝牙设备名，不能再让用户只按名字找。
+        #expect(zh.contains("名称可能是一串序列号或“蓝牙设备”"))
         // 页面说明不能再写死步数：小米两步、苹果遥控器五步，同一句话会自相矛盾。
         #expect(!zh.contains("下面两步"))
         #expect(zh.contains("首次连接请先按下面的步骤配对"))
+    }
+
+    @Test func connectionPageCopyHasNoTrailingPeriods() throws {
+        // 连接页统一不在文案末尾加句号；内部句子标点保留，避免整段失去停顿。
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let prefixes = [
+            "onboarding.remote.",
+            "onboarding.iphone_remote.",
+            "onboarding.apple_companion.",
+            "onboarding.web_remote.",
+            "onboarding.secure_input.",
+            "onboarding.recovery.remote.",
+        ]
+        for resource in ["zh-Hans", "en"] {
+            let text = try String(
+                contentsOf: root.appendingPathComponent(
+                    "Resources/\(resource).lproj/Localizable.strings"
+                ),
+                encoding: .utf8
+            )
+            for line in text.split(separator: "\n") {
+                guard line.hasPrefix("\""),
+                      let separator = line.range(of: "\" = \"") else { continue }
+                let key = String(line[line.index(after: line.startIndex)..<separator.lowerBound])
+                guard prefixes.contains(where: key.hasPrefix),
+                      line.hasSuffix("。\";") || line.hasSuffix(".\";") else { continue }
+                Issue.record("\(resource) 连接页文案以句号结尾：\(key)")
+            }
+        }
     }
 
     @Test func navigationOrderIsStableAndGroupedIntoThreePhases() {
@@ -598,6 +991,65 @@ struct OnboardingFlowTests {
             waitStartedAtUptime: 10,
             nowUptime: 13
         ))
+    }
+
+    @Test func hidBusyWarningOnlyShowsForExclusiveAccessWhileWaitingForXiaomiButtons() {
+        func warning(
+            step: OnboardingStep = .remote,
+            source: OnboardingControlSource = .xiaomiRemote,
+            buttonObserved: Bool = false,
+            statusKey: String
+        ) -> OnboardingHIDBusyWarning? {
+            OnboardingHIDBusyPolicy.warning(
+                step: step,
+                source: source,
+                buttonObserved: buttonObserved,
+                hidStatusKey: statusKey
+            )
+        }
+
+        #expect(warning(
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == .karabiner)
+        #expect(warning(
+            statusKey: "button_mapping.error.exclusive_access"
+        ) == .otherInputTool)
+        #expect(OnboardingHIDBusyWarning.karabiner.titleKey
+            == "onboarding.remote.hid_busy.title")
+        #expect(OnboardingHIDBusyWarning.karabiner.detailKey
+            == "onboarding.remote.hid_busy.karabiner_detail")
+        #expect(OnboardingHIDBusyWarning.otherInputTool.detailKey
+            == "onboarding.remote.hid_busy.detail")
+
+        // 只有真的打开失败才提示；等待设备、已连接和权限类状态都不能归因为占用。
+        #expect(warning(statusKey: "button_mapping.status.waiting_for_device") == nil)
+        #expect(warning(statusKey: "button_mapping.status.connected") == nil)
+        #expect(warning(statusKey: "button_mapping.permission.input_monitoring_required") == nil)
+        #expect(warning(statusKey: "") == nil)
+
+        // 普通按键已经收到、或不在遥控器页时，这条提示没有意义。
+        #expect(warning(
+            buttonObserved: true,
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == nil)
+        #expect(warning(
+            step: .controls,
+            statusKey: "button_mapping.error.exclusive_access.karabiner"
+        ) == nil)
+
+        // Siri Remote、Chromecast 和手机路径不经过小米 HID 监视器。
+        for source in [
+            OnboardingControlSource.siriRemote,
+            .chromecastRemote,
+            .appleCompanion,
+            .webRemote,
+            .unselected,
+        ] {
+            #expect(warning(
+                source: source,
+                statusKey: "button_mapping.error.exclusive_access.karabiner"
+            ) == nil)
+        }
     }
 
     @Test func everyControlMethodRequiresAllThreePermissions() {
@@ -787,6 +1239,32 @@ struct OnboardingFlowTests {
         ])
     }
 
+    @Test @MainActor func guideScreenshotGroupOpensEachImageZoom() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTool,
+            voiceTool: .doubao,
+            initialInputMethodGuideStep: 3
+        )
+        defer { fixture.close() }
+        let probe = fixture.probe
+
+        #expect(probe.actions["guide.screenshot.zoom.wechat"] != nil)
+        #expect(probe.actions["guide.screenshot.zoom.feishu"] != nil)
+
+        probe.invoke("guide.screenshot.zoom.wechat")
+        fixture.settleLayout()
+        #expect(probe.stateEvents == [
+            "guide.screenshot.zoom=weixin-app-shortcuts",
+        ])
+        probe.invoke("guide.screenshot.zoom.close")
+        fixture.settleLayout()
+
+        probe.invoke("guide.screenshot.zoom.feishu")
+        fixture.settleLayout()
+        #expect(probe.stateEvents.last ==
+            "guide.screenshot.zoom=feishu-settings-remove-shortcuts")
+    }
+
     @MainActor
     private func hostedOnboardingProbe(
         suite: String,
@@ -794,7 +1272,7 @@ struct OnboardingFlowTests {
         installed: Bool
     ) throws -> (probe: OnboardingInteractionProbe, teardown: () -> Void) {
         let suiteName = "\(suite).\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = .simplifiedChinese
         settings.setOnboardingControlMethod(method)
@@ -817,7 +1295,6 @@ struct OnboardingFlowTests {
                 .other: .unknown,
             ],
             interactionProbe: probe,
-            siriRemotePackageInstalledOverride: true,
             initialPhoneAppInstalled: installed
         )
         .environmentObject(localization)
@@ -857,8 +1334,8 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("action: requestBluetoothPermission"))
         #expect(viewSource.contains("action: requestInputMonitoringPermission"))
         #expect(viewSource.contains("action: requestAccessibilityPermission"))
-        #expect(viewSource.contains("model.requestInputMonitoringPermission()"))
-        #expect(viewSource.contains("model.requestAccessibilityPermission()"))
+        #expect(viewSource.contains("model.requestInputMonitoringPermission(source: .onboarding)"))
+        #expect(viewSource.contains("model.requestAccessibilityPermission(source: .onboarding)"))
         #expect(viewSource.contains("if bluetoothAuthorization == .allowedAlways"))
         #expect(viewSource.contains("Privacy_Bluetooth"))
     }
@@ -1365,7 +1842,7 @@ struct OnboardingFlowTests {
 
     @Test func selectingVoiceToolAndRestartingPreserveTheFormalVoiceConfiguration() throws {
         let suiteName = "RemoteMicTests.Onboarding.FnOnlyPolicy.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -1388,7 +1865,7 @@ struct OnboardingFlowTests {
 
     @Test func onboardingFnModeDoesNotCreateVoiceKeyMigrationNotice() throws {
         let suiteName = "RemoteMicTests.Onboarding.FnOnlyPolicyNotice.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -1401,7 +1878,7 @@ struct OnboardingFlowTests {
 
     @Test func typelessUsesFnTapOnlyAfterItsPairingPlanIsStaged() throws {
         let suiteName = "RemoteMicTests.Onboarding.TypelessFnMode.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -1457,7 +1934,7 @@ struct OnboardingFlowTests {
         for resourceName in [
             "doubao-menu", "doubao-settings", "weixin-input-menu",
             "weixin-input-settings", "system-fn", "weixin-app-shortcuts",
-            "vokie-step-1", "vokie-step-2",
+            "feishu-settings-remove-shortcuts", "vokie-step-1", "vokie-step-2",
         ] {
             #expect(viewSource.contains(resourceName))
             for appearance in ["light", "dark"] {
@@ -1484,7 +1961,11 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("columns: physicalColumns"))
         #expect(viewSource.contains("inputMethodGuide(for: settings.onboardingVoiceTool)"))
         #expect(viewSource.contains("content: .systemFunctionKey"))
+        #expect(viewSource.contains("content: .screenshotGroup"))
         #expect(viewSource.contains("onboarding.voice_tool.guide.release_system_fn"))
+        #expect(viewSource.contains("onboarding.voice_tool.guide.release_wechat_feishu_fn"))
+        #expect(viewSource.contains("feishu-settings-remove-shortcuts"))
+        #expect(viewSource.contains("onboarding.voice_tool.guide.screenshot.feishu_app"))
         #expect(viewSource.contains("allRecognizedVoiceToolsUnavailable"))
         #expect(viewSource.contains("onboarding.voice_tool.none_detected"))
         #expect(viewSource.contains("onboarding.voice_tool.other.setup_detail"))
@@ -1504,6 +1985,7 @@ struct OnboardingFlowTests {
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_SYSTEM_FN_AVAILABLE"))
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_METHOD"))
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE"))
+        #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL"))
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION"))
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_ALL_VOICE_TOOLS_UNAVAILABLE"))
         #expect(rendererSource.contains("REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE"))
@@ -1645,6 +2127,56 @@ struct OnboardingFlowTests {
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .typeless))
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .vokie))
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .other))
+    }
+
+    @Test func voiceStreamEndEndsAttemptAfterSourceIsCleared() {
+        // `BridgeAppModel` sets isStreaming = false and then clears activeVoiceSource.
+        // The release must still end the attempt even though the source is gone.
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: false,
+            step: .voiceTest,
+            voiceSessionStarted: true,
+            sourceAccepted: false
+        ) == .endVoiceAttempt)
+    }
+
+    @Test func voiceStreamEndWithoutStartedAttemptStaysIdle() {
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: false,
+            step: .voiceTest,
+            voiceSessionStarted: false,
+            sourceAccepted: false
+        ) == .ignore)
+    }
+
+    @Test func voiceStreamStartStillRequiresTheSelectedSource() {
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: true,
+            step: .voiceTest,
+            voiceSessionStarted: false,
+            sourceAccepted: false
+        ) == .ignore)
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: true,
+            step: .voiceTest,
+            voiceSessionStarted: false,
+            sourceAccepted: true
+        ) == .beginVoiceAttempt)
+    }
+
+    @Test func remoteVoiceObservationStillRequiresTheSelectedSource() {
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: true,
+            step: .remote,
+            voiceSessionStarted: false,
+            sourceAccepted: false
+        ) == .ignore)
+        #expect(OnboardingVoiceStreamPolicy.action(
+            isStreaming: true,
+            step: .remote,
+            voiceSessionStarted: false,
+            sourceAccepted: true
+        ) == .recordRemoteVoiceButtonPress)
     }
 
     @Test func globalVoiceSupportIsUnknownForToolsWeNeverObserved() {
@@ -1908,7 +2440,7 @@ struct OnboardingFlowTests {
 
     @Test @MainActor func phoneRemoteConnectionIsBlockedByMembership() throws {
         let suiteName = "RemoteMicTests.Onboarding.PhoneMembership.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let model = BridgeAppModel(settings: settings)
@@ -2049,7 +2581,7 @@ struct OnboardingFlowTests {
         // 「重试连接」必须是真重跑门禁，不是空按钮：门禁没放开时仍是门禁态，
         // 放开时才启动连接服务。这条同时锁住「不会再变成静默 return」。
         let suiteName = "RemoteMicTests.Onboarding.PhoneRetry.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let model = BridgeAppModel(settings: settings)
@@ -2105,7 +2637,7 @@ struct OnboardingFlowTests {
 
         let detailStart = try #require(source.range(of: "private var webRemoteConnectionIsBlocked"))
         let detailEnd = try #require(source.range(
-            of: "private var selectedControlConnectedKey",
+            of: "private var primaryActionKey",
             range: detailStart.upperBound..<source.endIndex
         ))
         let detail = String(source[detailStart.lowerBound..<detailEnd.lowerBound])
@@ -2115,6 +2647,28 @@ struct OnboardingFlowTests {
         // 服务端判定（`.plusRequired`）要一直被算作被挡：本地权益对了也不该放过。
         #expect(detail.contains("case .plusRequired:"))
         #expect(detail.contains("return !membershipFeature.canStartCompanionConnection"))
+    }
+
+    @Test func remoteConnectionPageDoesNotRepeatChecksInTheSidePanel() throws {
+        // 连接页左栏已经用状态卡展示连接和按键结果，右栏再放一份「连接检查」
+        // 既重复又挤掉遥控器。这里锁住右栏面板的移除，避免以后又长回来。
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        let panelStart = try #require(source.range(of: "private var sideStatusPanel"))
+        let panelEnd = try #require(source.range(
+            of: "private func sidePanel",
+            range: panelStart.upperBound..<source.endIndex
+        ))
+        let panel = String(source[panelStart.lowerBound..<panelEnd.lowerBound])
+        #expect(!panel.contains("case .remote:"))
+        #expect(!panel.contains("onboarding.side.remote"))
+        #expect(!panel.contains("onboarding.side.button_received"))
     }
 
     @Test func webRemoteMembershipCopyExistsInBothLanguages() throws {
@@ -2131,10 +2685,10 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
         #expect(chinese.contains(
-            "\"onboarding.web_remote.membership_detail\" = \"开通会员后即可连接；右侧按钮可直接开通。\";"
+            "\"onboarding.web_remote.membership_detail\" = \"开通会员后即可连接；右侧按钮可直接开通\";"
         ))
         #expect(english.contains(
-            "\"onboarding.web_remote.membership_detail\" = \"Open the membership to connect. Use the button on the right.\";"
+            "\"onboarding.web_remote.membership_detail\" = \"Open the membership to connect. Use the button on the right\";"
         ))
         // 权益放开后要用的那句「下一步生成二维码」也得在两边。
         #expect(chinese.contains("\"onboarding.web_remote.preparing\" = \"下一步生成二维码\";"))
@@ -2185,7 +2739,7 @@ struct OnboardingFlowTests {
 
     @Test @MainActor func membershipRetryIsArmedOnlyWhileTheGateBlocks() throws {
         let suiteName = "RemoteMicTests.Onboarding.RetryArmed.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let model = BridgeAppModel(settings: AppSettings(defaults: defaults))
         // 一开始没有任何监听挂着。
@@ -2249,13 +2803,13 @@ struct OnboardingFlowTests {
             "\"onboarding.apple_companion.membership_title\" = \"此连接是会员功能\";"
         ))
         #expect(chinese.contains(
-            "\"onboarding.apple_companion.membership_detail\" = \"开通会员后即可连接；右侧按钮可直接开通。\";"
+            "\"onboarding.apple_companion.membership_detail\" = \"开通会员后即可连接；右侧按钮可直接开通\";"
         ))
         #expect(english.contains(
             "\"onboarding.apple_companion.membership_title\" = \"This connection is a member feature\";"
         ))
         #expect(english.contains(
-            "\"onboarding.apple_companion.membership_detail\" = \"Open the membership to connect. Use the button on the right.\";"
+            "\"onboarding.apple_companion.membership_detail\" = \"Open the membership to connect. Use the button on the right\";"
         ))
         // 门禁态下的重试按钮文案也要两边都有。
         #expect(chinese.contains(
@@ -2625,7 +3179,7 @@ struct OnboardingFlowTests {
             range: prepareStart.upperBound..<viewSource.endIndex
         ))
         let prepareSource = viewSource[prepareStart.lowerBound..<prepareEnd.lowerBound]
-        #expect(prepareSource.contains("model.refreshRemoteDiscovery()"))
+        #expect(prepareSource.contains("model.findRemoteDevices()"))
         #expect(prepareSource.contains("model.applyHIDSettings()"))
 
         let modelSource = try String(
@@ -2638,7 +3192,10 @@ struct OnboardingFlowTests {
             range: refreshStart.upperBound..<modelSource.endIndex
         ))
         let refreshSource = modelSource[refreshStart.lowerBound..<refreshEnd.lowerBound]
-        #expect(refreshSource.contains("discoveryBluetoothBridge?.reconnectNow()"))
+        #expect(refreshSource.contains("discoveryBluetoothBridge?.refreshDiscovery()"))
+        #expect(refreshSource.contains("hasBusyBluetoothTarget"))
+        #expect(refreshSource.contains("cancelAutomaticDiscovery()"))
+        #expect(!refreshSource.contains("discoveryBluetoothBridge?.reconnectNow()"))
     }
 
     @Test func returningToAudioSetupRefreshesAvailableOutputs() throws {
@@ -2681,6 +3238,7 @@ struct OnboardingFlowTests {
         let remoteSource = viewSource[remoteStart.lowerBound..<remoteEnd.lowerBound]
         #expect(!remoteSource.contains("model.hidStatus.text(using: localization)"))
         #expect(!remoteSource.contains("onboarding.remote.listener_status"))
+        #expect(remoteSource.contains("OnboardingHIDBusyPolicy.warning("))
         #expect(remoteSource.contains("physicalRemotePairingGuide.title"))
         #expect(remoteSource.contains("ForEach(Array(physicalRemotePairingGuide.steps.enumerated())"))
         #expect(!remoteSource.contains("ViewThatFits(in: .horizontal)"))
@@ -2692,6 +3250,8 @@ struct OnboardingFlowTests {
         let recoverySource = viewSource[recoveryStart.lowerBound..<recoveryEnd.lowerBound]
         #expect(recoverySource.contains("case .remoteButtonNotReady, .controlsNotConfirmed:"))
         #expect(recoverySource.contains("model.applyHIDSettings()"))
+        #expect(viewSource.contains("Text(recoveryTitleText(for: failure))"))
+        #expect(viewSource.contains("if failure == .remoteButtonNotReady, let hidBusyWarning"))
     }
 
     @Test func remoteStepCorrectsVoiceButtonMistakesWithoutWeakeningTheControlGate() throws {
@@ -2806,10 +3366,32 @@ struct OnboardingFlowTests {
         #expect(!audioSource.contains("ForEach(model.audioDevices"))
         #expect(!audioSource.contains("Picker("))
         #expect(audioSource.contains("settings.selectedAudioDeviceUID = device.uid"))
-        #expect(audioSource.contains("model.applyAudioSettings(reason: \"onboarding_audio_device_selected\")"))
+        #expect(audioSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_device_selected\")"))
         #expect(viewSource.contains("OnboardingAudioSelectionPolicy.isSupportedDevice"))
         #expect(viewSource.contains("onboarding.audio.on_demand_detail"))
         #expect(viewSource.contains("onboarding.side.audio_on_demand"))
+    }
+
+    /// 音频页不能要求用户先点重试才配置输出。进入页面、设备枚举完成和重新回到前台
+    /// 都要主动准备；离开页面必须解除临时租约，避免把没有语音来源的引擎长期保留。
+    @Test func onboardingAudioStepPreparesAndReleasesTheTemporaryOutputLease() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(viewSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_entered\")"))
+        #expect(viewSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_devices_refreshed\")"))
+        #expect(viewSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_became_active\")"))
+        #expect(viewSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_device_selected\")"))
+        #expect(viewSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_recovery\")"))
+        #expect(viewSource.contains("model.endOnboardingAudioPreparation(reason: \"onboarding_step_\\(step.rawValue)\")"))
+        #expect(viewSource.contains("model.endOnboardingAudioPreparation(reason: \"onboarding_view_disappeared\")"))
+        #expect(!viewSource.contains("model.applyAudioSettings(reason: \"onboarding_recovery\")"))
     }
 
     @Test func onlySayAllLegacyMiRemoteAndBlackHoleCanSatisfyTheAudioSelectionGate() {
@@ -2856,7 +3438,7 @@ struct OnboardingFlowTests {
 
     @Test func progressVoiceToolAndCompletionPersistAcrossLaunches() throws {
         let suiteName = "RemoteMicTests.Onboarding.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -2911,7 +3493,7 @@ struct OnboardingFlowTests {
 
     @Test func onboardingPairingPlanControlsFnTapWithoutToolSelectionSideEffects() throws {
         let suiteName = "RemoteMicTests.OnboardingFnTap.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -2943,7 +3525,7 @@ struct OnboardingFlowTests {
 
     @Test func existingInstallSkipsOnboardingWhileNewAndResumedFlowsRemainRequired() throws {
         let legacySuiteName = "RemoteMicTests.Onboarding.Legacy.\(UUID().uuidString)"
-        let legacyDefaults = try #require(UserDefaults(suiteName: legacySuiteName))
+        let legacyDefaults = try #require(TestUserDefaults(suiteName: legacySuiteName))
         defer { legacyDefaults.removePersistentDomain(forName: legacySuiteName) }
         legacyDefaults.set("68", forKey: "launch.lastLaunchedBuild")
 
@@ -2956,7 +3538,7 @@ struct OnboardingFlowTests {
         #expect(legacySettings.onboardingStep == .complete)
 
         let sparkleLegacySuiteName = "RemoteMicTests.Onboarding.SparkleLegacy.\(UUID().uuidString)"
-        let sparkleLegacyDefaults = try #require(UserDefaults(suiteName: sparkleLegacySuiteName))
+        let sparkleLegacyDefaults = try #require(TestUserDefaults(suiteName: sparkleLegacySuiteName))
         defer { sparkleLegacyDefaults.removePersistentDomain(forName: sparkleLegacySuiteName) }
 
         let sparkleLegacySettings = AppSettings(defaults: sparkleLegacyDefaults)
@@ -2967,7 +3549,7 @@ struct OnboardingFlowTests {
         #expect(sparkleLegacySettings.isOnboardingComplete)
 
         let configuredLegacySuiteName = "RemoteMicTests.Onboarding.ConfiguredLegacy.\(UUID().uuidString)"
-        let configuredLegacyDefaults = try #require(UserDefaults(suiteName: configuredLegacySuiteName))
+        let configuredLegacyDefaults = try #require(TestUserDefaults(suiteName: configuredLegacySuiteName))
         defer { configuredLegacyDefaults.removePersistentDomain(forName: configuredLegacySuiteName) }
         configuredLegacyDefaults.set(Data("legacy".utf8), forKey: "buttonBindings")
         let configuredLegacySettings = AppSettings(defaults: configuredLegacyDefaults)
@@ -2978,7 +3560,7 @@ struct OnboardingFlowTests {
         #expect(configuredLegacySettings.isOnboardingComplete)
 
         let configuredAfterMigrationSuiteName = "RemoteMicTests.Onboarding.ConfiguredAfterMigration.\(UUID().uuidString)"
-        let configuredAfterMigrationDefaults = try #require(UserDefaults(suiteName: configuredAfterMigrationSuiteName))
+        let configuredAfterMigrationDefaults = try #require(TestUserDefaults(suiteName: configuredAfterMigrationSuiteName))
         defer { configuredAfterMigrationDefaults.removePersistentDomain(forName: configuredAfterMigrationSuiteName) }
         configuredAfterMigrationDefaults.set(AppSettings.currentOnboardingVersion, forKey: "onboarding.migrationVersion")
         configuredAfterMigrationDefaults.set(Data("legacy".utf8), forKey: "buttonBindings")
@@ -2990,7 +3572,7 @@ struct OnboardingFlowTests {
         #expect(configuredAfterMigrationSettings.isOnboardingComplete)
 
         let freshSuiteName = "RemoteMicTests.Onboarding.Fresh.\(UUID().uuidString)"
-        let freshDefaults = try #require(UserDefaults(suiteName: freshSuiteName))
+        let freshDefaults = try #require(TestUserDefaults(suiteName: freshSuiteName))
         defer { freshDefaults.removePersistentDomain(forName: freshSuiteName) }
 
         let firstFreshLaunch = AppSettings(defaults: freshDefaults)
@@ -3009,7 +3591,7 @@ struct OnboardingFlowTests {
         #expect(secondFreshLaunch.onboardingStep == .welcome)
 
         let resumedSuiteName = "RemoteMicTests.Onboarding.Resumed.\(UUID().uuidString)"
-        let resumedDefaults = try #require(UserDefaults(suiteName: resumedSuiteName))
+        let resumedDefaults = try #require(TestUserDefaults(suiteName: resumedSuiteName))
         defer { resumedDefaults.removePersistentDomain(forName: resumedSuiteName) }
         resumedDefaults.set("101", forKey: "launch.lastLaunchedBuild")
         resumedDefaults.set(OnboardingStep.audio.rawValue, forKey: "onboarding.step")
@@ -3421,7 +4003,7 @@ struct OnboardingFlowTests {
 
     @Test func firstUseEventsDeduplicatePollingAndKeepExplicitRetries() throws {
         let suiteName = "RemoteMicTests.Onboarding.Diagnostics.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -3458,7 +4040,7 @@ struct OnboardingFlowTests {
 
     @Test func firstUseEventsPersistVoiceAttemptIdentityAndDecodeLegacyEvents() throws {
         let suiteName = "RemoteMicTests.Onboarding.VoiceDiagnostics.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
 
@@ -3573,6 +4155,11 @@ struct OnboardingFlowTests {
         #expect(text.contains("voice_fn_tap_mode_enabled=true"))
         #expect(text.contains("voice_key_policy_compliant=true"))
         #expect(text.contains("control_source=xiaomi_remote"))
+        #expect(text.contains("siri_remote_build_supported=false"))
+        #expect(text.contains("siri_remote_installer_receipt_present=false"))
+        #expect(text.contains("siri_remote_helper_present=false"))
+        #expect(text.contains("siri_remote_launch_daemon_present=false"))
+        #expect(text.contains("siri_remote_component_installed=false"))
         #expect(text.contains("voice_gesture=toggle"))
         #expect(text.contains("voice_binding_source=documented_default"))
         #expect(text.contains("voice_binding_validation=staged"))
@@ -3616,7 +4203,8 @@ struct OnboardingFlowTests {
 
         let welcome = try OnboardingOffscreenFixture(step: .welcome)
         defer { welcome.close() }
-        #expect(Set(welcome.probe.actions.keys) == ["welcome.copy-ai-prompt", "continue"])
+        #expect(Set(welcome.probe.actions.keys) == ["community-help", "continue"])
+        invoke("community-help", on: welcome)
         invoke("continue", on: welcome)
         #expect(welcome.settings.onboardingStep == .remoteAvailability)
 
@@ -3677,21 +4265,28 @@ struct OnboardingFlowTests {
         let visibleSources = OnboardingControlSourceVisibilityPolicy.visibleSources(
             OnboardingBuildCapabilities.availableControlSources
         )
+        for card in OnboardingPhysicalRemoteCard.ordered(availableSources: visibleSources) {
+            let id = "control-source.\(card.id)"
+            invoke(id, on: remoteSource)
+            switch card {
+            case let .xiaomi(model):
+                #expect(remoteSource.settings.onboardingControlSource == .xiaomiRemote)
+                #expect(remoteSource.settings.onboardingXiaomiRemoteModel == model)
+                #expect(!remoteSource.settings.siriRemoteEnabled)
+            case let .apple(generation):
+                #expect(remoteSource.settings.onboardingControlSource == .siriRemote)
+                #expect(remoteSource.settings.onboardingAppleRemoteGeneration == generation)
+                #expect(remoteSource.settings.siriRemoteEnabled)
+            }
+        }
         for source in visibleSources where source != .siriRemote {
+            guard source != .xiaomiRemote else { continue }
             let id = "control-source.\(source.rawValue)"
             invoke(id, on: remoteSource)
             #expect(remoteSource.settings.onboardingControlSource == source)
             #expect(!remoteSource.settings.siriRemoteEnabled)
         }
-        #if SAYALL_SIRI_REMOTE_ENABLED
-        for generation in OnboardingAppleRemoteGeneration.allCases {
-            let id = "control-source.siri_remote.\(generation.rawValue)"
-            invoke(id, on: remoteSource)
-            #expect(remoteSource.settings.onboardingAppleRemoteGeneration == generation)
-            #expect(remoteSource.settings.siriRemoteEnabled)
-        }
-        #endif
-        invoke("control-source.xiaomi_remote", on: remoteSource)
+        invoke("control-source.xiaomi_remote.rc001", on: remoteSource)
         invoke("continue", on: remoteSource)
         invoke("back", on: remoteSource)
 
@@ -3893,13 +4488,14 @@ private final class OnboardingOffscreenFixture {
         systemFunctionKeyAvailable: Bool = true,
         initialInputMethodGuideStep: Int? = nil,
         controlSource: OnboardingControlSource? = nil,
+        xiaomiModel: OnboardingXiaomiRemoteModel? = nil,
         voiceToolAvailability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]? = nil,
-        siriRemotePackageInstalled: Bool = true,
         siriRemoteInitiallyEnabled: Bool = false,
-        siriRemoteNeedsUserAction: Bool = false
+        siriRemoteNeedsUserAction: Bool = false,
+        siriRemoteComponentInstalled: Bool = true
     ) throws {
         let suiteName = "RemoteMicTests.Onboarding.Fixture.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = TestUserDefaults(suiteName: suiteName) else {
             throw FixtureError.defaultsUnavailable
         }
         self.suiteName = suiteName
@@ -3912,7 +4508,14 @@ private final class OnboardingOffscreenFixture {
         settings.setOnboardingVoiceBindingPreference(bindingPreference)
         settings.setOnboardingRemoteAvailability(remoteAvailability)
         settings.setOnboardingControlMethod(controlMethod)
-        settings.setOnboardingControlSource(controlSource ?? .migrated(from: controlMethod))
+        let resolvedControlSource = controlSource ?? .migrated(from: controlMethod)
+        settings.setOnboardingControlSource(resolvedControlSource)
+        if let xiaomiModel {
+            settings.setOnboardingXiaomiRemoteModel(xiaomiModel)
+        } else if resolvedControlSource == .xiaomiRemote,
+                  step != .remoteAvailability {
+            settings.setOnboardingXiaomiRemoteModel(.rc003)
+        }
         settings.setOnboardingStep(step)
         probe = OnboardingInteractionProbe(openURL: { _ in })
         model = BridgeAppModel(
@@ -3940,7 +4543,7 @@ private final class OnboardingOffscreenFixture {
             ],
             initialInputMethodGuideStep: initialInputMethodGuideStep,
             interactionProbe: probe,
-            siriRemotePackageInstalledOverride: siriRemotePackageInstalled
+            siriRemoteComponentInstalledOverride: siriRemoteComponentInstalled
         )
         .environmentObject(localization)
         .frame(width: 1020, height: 772)

@@ -107,7 +107,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("button_mapping.hold.repeat_prefix"))
         #expect(source.contains("button_mapping.hold.clear_long_to_enable"))
         // Both hold targets share one card height, so the pair cannot look ragged.
-        #expect(source.contains("minHeight: 62, maxHeight: 62"))
+        #expect(source.contains("minHeight: 108, maxHeight: .infinity"))
         let holdPanelStart = try #require(source.range(of: "private func mappingHoldEditorPanel"))
         let holdPanelEnd = try #require(source.range(
             of: "private func mappingHoldOptionColumn",
@@ -202,6 +202,9 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("beginWaitingForPreviousRemote(trigger: \"mapping_page\")"))
         #expect(modelSource.contains("reason=previous_remote_absent"))
         #expect(modelSource.contains("RemoteDeviceNamePolicy.fallbackSelection("))
+        // 自动回退只改变当前画布；已有首选设备时不得把回退目标写进持久化偏好。
+        #expect(modelSource.contains("let persistsFallback = settings.selectedRemoteProfileID == nil"))
+        #expect(modelSource.contains("persistSelection: persistsFallback"))
 
         // 用户手动点设备卡之后，连接事件不得把画布抢回小米。
         let settingsSource = try String(
@@ -282,7 +285,7 @@ struct SettingsPageRegressionTests {
         ))
     }
 
-    @Test func connectionPageKeepsCompatibilityAudioControlsWithoutExtraTools() throws {
+    @Test func connectionPageShowsCompatibilityAudioOnlyWhenMissing() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -293,12 +296,35 @@ struct SettingsPageRegressionTests {
         )
 
         #expect(settingsSource.contains("audio.action.refresh_devices"))
-        #expect(settingsSource.contains("audioCompatibilityPanel"))
-        #expect(settingsSource.contains("model.selectDoubaoAudioDevice()"))
+        #expect(settingsSource.contains("model.hasCompatibleVoiceOutputDevice"))
+        #expect(settingsSource.contains("audio.compatibility.missing_notice"))
         #expect(settingsSource.contains("model.openDoubaoDriverInstructions(using: localization)"))
+        #expect(!settingsSource.contains("audioCompatibilityPanel"))
+        #expect(!settingsSource.contains("model.selectDoubaoAudioDevice()"))
         #expect(!settingsSource.contains("audio.action.learn_virtual_microphones"))
         #expect(!settingsSource.contains("audio.action.send_test_tone"))
         #expect(!settingsSource.contains("model.testToneStatus.text(using: localization)"))
+    }
+
+    /// Chromecast 在连接页只出现在左侧当前设备面板和“连接过的设备”，
+    /// 不得恢复独立的右侧连接卡片。
+    @Test func connectionPageHasNoSeparateChromecastCard() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(!settingsSource.contains("chromecastConnectionCard"))
+        #expect(!modelSource.contains("isChromecastHIDPresent"))
+        #expect(settingsSource.contains("connectionRemotePhoto"))
     }
 
     @Test func connectionPageShowsVoiceKeyCompatibilityWarningOnlyFromModelState() throws {
@@ -335,6 +361,11 @@ struct SettingsPageRegressionTests {
         #expect(settingsSource.contains("siriRemoteMappingPage"))
         #expect(settingsSource.contains("model.isAppleSiriRemote"))
         #expect(settingsSource.contains("SiriRemoteMappingCanvas("))
+        // Siri 画布与共享画布共用继承/显式/不可用来源和主题色语义。
+        #expect(settingsSource.contains("SAYALL_SIRI_PROFILE_ACTION_STYLE"))
+        #expect(settingsSource.contains("siriRemoteCanvasActionSource"))
+        #expect(settingsSource.contains("siriRemoteCanvasActionConfigured"))
+        #expect(packageSource.contains("SAYALL_SIRI_PROFILE_ACTION_STYLE"))
         #expect(settingsSource.contains("private func hardwareMappingPage<HardwareCanvas: View>"))
         #expect(settingsSource.components(separatedBy: "hardwareMappingPage").count >= 4)
         #expect(settingsSource.components(separatedBy: "mappingEditorPanel(target)").count == 2)
@@ -355,6 +386,9 @@ struct SettingsPageRegressionTests {
         #expect(SettingsPageBehavior.permissionAction(for: .accessibility, isGranted: false) == .request)
         #expect(SettingsPageBehavior.permissionAction(for: .bluetooth, isGranted: false) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.BluetoothSettings"
+        ))
+        #expect(SettingsPageBehavior.bluetoothPrivacyAction == .openSystemSettings(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
         ))
         #expect(SettingsPageBehavior.permissionAction(for: .inputMonitoring, isGranted: true) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
@@ -649,8 +683,11 @@ struct SettingsPageRegressionTests {
             range: phoneEntry.upperBound..<source.endIndex
         ))
         let phoneEntrySource = source[phoneEntry.lowerBound..<watchEntry.lowerBound]
-        #expect(phoneEntrySource.contains("phoneRemoteServer.start()"))
-        #expect(phoneEntrySource.contains("watchBluetoothServer.start()"))
+        #expect(phoneEntrySource.contains("isPhoneRemoteConnectionEnabled = true"))
+        #expect(phoneEntrySource.contains("updateNearbyRemoteLifecycle(reason: \"enabled_by_user\")"))
+        #expect(phoneEntrySource.contains("enabled: started && isPhoneRemoteConnectionEnabled"))
+        #expect(source.contains("self?.phoneRemoteServer.start()"))
+        #expect(source.contains("self?.watchBluetoothServer.start()"))
 
         let webEntry = try #require(source.range(
             of: "func enableWebRemoteConnection()",
@@ -661,11 +698,14 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("func disablePhoneRemoteConnection()"))
         #expect(source.contains("phoneRemoteServer.stop()"))
         #expect(source.contains("watchBluetoothServer.stop()"))
-        #expect(source.contains("watchBluetoothServer.updateButtonTitles(titles)"))
+        // 手机 / 网页收全量标题；Watch 走 BLE 通知、只看自定义键的小字典。
+        #expect(source.contains("phoneRemoteServer.updateButtonTitles(titles)"))
+        #expect(source.contains("webRemoteClient.updateButtonTitles(titles)"))
+        #expect(source.contains("watchBluetoothServer.updateButtonTitles(watchTitles)"))
         #expect(source.contains("func togglePhoneRemoteConnection()"))
         #expect(source.contains("localization.text(\"connection.phone.cancel_waiting\")"))
         #expect(source.contains("response == .alertThirdButtonReturn"))
-        #expect(source.contains("guard let self, self.isPhoneRemoteConnectionEnabled,"))
+        #expect(source.contains("self.nearbyRemoteLifecycle.acceptsEvents(generation: generation)"))
         #expect(source.contains("guard self.isPhoneRemoteConnectionEnabled else"))
         #expect(source.contains("phoneRemoteServer.onInvitationChange"))
         #expect(source.contains("@Published private(set) var phoneRemoteInvitation"))
@@ -773,8 +813,8 @@ struct SettingsPageRegressionTests {
         #expect(mappingSource.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
         #expect(mappingSource.contains(".fixedSize(horizontal: true, vertical: false)"))
 
-        #expect(settingsSource.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
         #expect(settingsSource.contains("hardwareMappingPage {"))
+        #expect(settingsSource.contains("mappingTouchSettingsPanel"))
     }
 
     /// 保存入口必须落在横向滚动区域之外，否则方案一多，它就会跟着方案左右漂移而不是右对齐。
@@ -807,7 +847,7 @@ struct SettingsPageRegressionTests {
 
         let saveButtonStart = try #require(source.range(of: "private var mappingSaveAsProfileButton"))
         let saveButtonEnd = try #require(source.range(
-            of: "private func mappingInheritanceControl",
+            of: "private func mappingMacroChoices",
             range: saveButtonStart.upperBound..<source.endIndex
         ))
         let saveButtonSource = source[saveButtonStart.lowerBound..<saveButtonEnd.lowerBound]
@@ -824,70 +864,14 @@ struct SettingsPageRegressionTests {
         #expect(rowButtonSource.contains(".fixedSize()"))
     }
 
-    /// 选中方案只是**浏览**：右侧出现「编辑」，编辑是会员功能，未解锁时整页只读。
-    @Test func mappingProfileEditingIsGatedByTheEditEntryAndMembership() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
-            encoding: .utf8
-        )
-
-        // 行内右端只放一个动作：基础映射是「保存」，选中方案后是「编辑 / 完成」。
-        let selectorStart = try #require(source.range(of: "private var mappingProfileSelector"))
-        let chipHelper = try #require(source.range(
-            of: "private func mappingProfileChip",
-            range: selectorStart.upperBound..<source.endIndex
-        ))
-        let rowSource = source[selectorStart.lowerBound..<chipHelper.lowerBound]
-        #expect(rowSource.contains("\"button_mapping.profile.edit\""))
-        #expect(rowSource.contains("\"button_mapping.profile.edit_done\""))
-        #expect(rowSource.contains("if isMappingProfileUnlocked"))
-        #expect(rowSource.contains("} else if selectedMappingProfileIsEditable {"))
-
-        // 会员判定必须复用按键方案页那套决策，不能自己发明一套规则；
-        // 而且要先过方案组件自己那份访问判定，否则测试构建里会出现「列表看得见、编辑被拦」的死按钮。
-        let gateStart = try #require(source.range(of: "private var canEditMappingProfiles"))
-        let gateSource = source[gateStart.lowerBound...].prefix(1400)
-        #expect(gateSource.contains("guard macroFeature.canUseMappingProfiles else { return false }"))
-        #expect(gateSource.contains("membershipFeature.buttonProfilesAccessDecision"))
-        #expect(gateSource.contains("case .allowed, .temporarilyOffline, .authorized:"))
-        #expect(gateSource.contains("case .requiresPlus, .unavailable:"))
-        // 会员模块整体不可用的构建里没有可点开通的入口，不能把人锁死。
-        #expect(gateSource.contains("guard membershipFeature.isFeatureVisible else { return true }"))
-
-        let integration = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/MacroFeatureIntegration.swift"),
-            encoding: .utf8
-        )
-        let accessStart = try #require(integration.range(of: "var canUseMappingProfiles: Bool"))
-        let accessSource = integration[accessStart.lowerBound...].prefix(600)
-        #expect(accessSource.contains("buttonProfilesFeature.buttonProfilesAccessDecision.permitsAccess"))
-
-        // 唯一的会员入口是私有模块的视图，仓库不得自绘第二个开通按钮。
-        let toolbarStart = try #require(source.range(of: "private var mappingProfileToolbar"))
-        let toolbarSource = source[toolbarStart.lowerBound..<gateStart.lowerBound]
-        #expect(toolbarSource.contains("membershipFeature.membershipRequiredView(forButtonProfiles: true)"))
-        #expect(toolbarSource.contains("showsProfileMembershipNotice"))
-
-        // 写入路径：编辑器禁用之外，保存函数自己也要拒绝只读预览。
-        #expect(source.contains("guard !isMappingProfilePreviewOnly else { return }"))
-        // 动作编辑器、单独的按住区，加页脚的「恢复默认」；
-        // 编辑器内的按住面板跟随外层统一禁用，不再单独计一处。
-        #expect(source.components(separatedBy: ".disabled(isMappingProfilePreviewOnly)").count - 1 == 3)
-        #expect(source.contains("private var isMappingProfilePreviewOnly: Bool"))
-
-        // 切换方案必须回到只读预览，不能让「刚解锁过」跟着带过去。
-        let selectStart = try #require(source.range(of: "private func selectMappingProfile("))
-        let selectEnd = try #require(source.range(
-            of: "private func openMappingProfileForEditing",
-            range: selectStart.upperBound..<source.endIndex
-        ))
-        let selectSource = source[selectStart.lowerBound..<selectEnd.lowerBound]
-        #expect(selectSource.contains("isEditingMappingProfile = false"))
-        #expect(selectSource.contains("showsProfileMembershipNotice = false"))
+    @Test func mappingSaveFailureCanRecoverCommittedValue() {
+        var reloads = 0
+        let result = ButtonMappingWriteRecovery.perform(write: { false }, reload: {
+            reloads += 1
+            return true
+        }, matches: { true })
+        #expect(result == .saved)
+        #expect(reloads == 1)
     }
 
     /// 私有「默认」方案就是基础映射：行内只能出现一项，不能同时显示「基础映射」和「默认」。
@@ -914,7 +898,204 @@ struct SettingsPageRegressionTests {
         #expect(!rowSource.contains("ForEach(macroFeature.mappingProfiles(device:"))
         // 组件无法区分可编辑性时回退到「基础映射 + 全部方案」，不能因此隐藏用户方案。
         #expect(rowSource.contains("baseMappingProfile(in: profiles)"))
-        #expect(source.contains("!macroFeature.isMappingProfileEditable($0.id)"))
+        #expect(source.contains("profiles.first(where: \\.isDefault)"))
+    }
+
+    @Test func mappingProfileListStaysVisibleWithoutAutosaveInterface() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let integrationSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/MacroFeatureIntegration.swift"),
+            encoding: .utf8
+        )
+
+        let toolbarStart = try #require(source.range(of: "private var mappingProfileToolbar"))
+        let canEditStart = try #require(source.range(
+            of: "private var canEditMappingProfiles",
+            range: toolbarStart.upperBound..<source.endIndex
+        ))
+        let selectorStart = try #require(source.range(
+            of: "private var mappingProfileSelector",
+            range: canEditStart.upperBound..<source.endIndex
+        ))
+        let baseHelper = try #require(source.range(
+            of: "private func baseMappingProfile",
+            range: selectorStart.upperBound..<source.endIndex
+        ))
+        let toolbarSource = source[toolbarStart.lowerBound..<canEditStart.lowerBound]
+        let selectorSource = source[selectorStart.lowerBound..<baseHelper.lowerBound]
+
+        // 方案列表、创建/复制入口不能绑定到新版自动保存接口；旧构件只把内容降为只读。
+        #expect(!toolbarSource.contains("supportsMappingProfileAutosave"))
+        #expect(source.contains("if macroFeature.isButtonProfilesVisible { mappingProfileToolbar }"))
+        #expect(!selectorSource.contains("if macroFeature.supportsMappingProfileAutosave"))
+        #expect(selectorSource.contains("if macroFeature.isButtonProfilesVisible"))
+        #expect(selectorSource.contains("mappingSaveAsProfileButton"))
+        #expect(integrationSource.contains("buttonProfilesFeature.profiles(for: device)"))
+        #expect(integrationSource.contains("rawProfileBinding(device: device, profile: profile"))
+        #expect(integrationSource.contains("createLegacyMappingProfile"))
+        #expect(integrationSource.contains("legacyProfileHoldMode"))
+        // 钉住的组合动作版本过期时仍必须可编辑；只在宏已被删除时降为只读。
+        #expect(integrationSource.contains("editable = feature.savedMacroVersion(id: reference.macroID) != nil"))
+        #expect(integrationSource.contains("supportedProfileHoldModes"))
+        // 执行回退不能把宏库初次加载窗口或失效 focus 目标误判成可执行覆盖。
+        #expect(integrationSource.contains("feature.hasLoadedLibrary, feature.savedMacroVersion"))
+        #expect(integrationSource.contains("case .unavailable = buttonProfilesFeature.displayBinding("))
+    }
+
+    @Test func mappingProfileBindingStateAndClearEntryStayAvailable() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        // 继承/显式/不可用必须在编辑区可见，并且不可用覆盖可以单独清除。
+        #expect(source.contains("mappingProfileBindingControl(button: target.button, trigger: target.trigger)"))
+        #expect(source.contains("\"button_mapping.binding.inherited\""))
+        // 网格每键摘要显示实际动作，重复的“继承：”前缀只允许留在编辑区状态行。
+        #expect(!source.contains("button_mapping.binding.inherited_prefix"))
+        #expect(source.contains("\"button_mapping.binding.clear_override\""))
+        #expect(source.contains("private func clearMappingOverride(button: RemoteButton, trigger: ButtonTrigger)"))
+        #expect(source.contains("macroFeature.profileBindingMatches(nil, profile: profile"))
+        // 引用失效时执行回退基础映射，编辑区允许直接替换，并有一次清理全部失效覆盖的入口。
+        #expect(source.contains("button_mapping.binding.unavailable_detail"))
+        #expect(source.contains("button_mapping.profile_unavailable.clear"))
+        #expect(source.contains("private func clearUnavailableProfileBindings("))
+        // 只有原始绑定存在时才算可清理的失效覆盖，整份方案读取失败不能被误报。
+        #expect(source.contains("macroFeature.rawProfileBinding("))
+        // 卡片显示基础回退，但主题色仍标为失效；按住判断使用同一个基础动作。
+        #expect(source.contains("private func mappingActionIsConfigured("))
+        #expect(source.contains("case .inherited, .unavailable:"))
+        #expect(source.contains("case .unavailable: return true"))
+        let canvas = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteMappingCanvas.swift"),
+            encoding: .utf8
+        )
+        #expect(canvas.contains("exclamationmark.triangle.fill"))
+        #expect(canvas.contains("button_mapping.binding.unavailable_short"))
+        // 会员只读门禁不能因直接修改而丢失。
+        #expect(source.contains("return !macroFeature.supportsMappingProfileAutosave || !canEditMappingProfiles"))
+        #expect(source.contains("guard !isMappingProfilePreviewOnly else { return false }"))
+        #expect(source.contains("guard macroFeature.canUseMappingProfiles else { return false }"))
+        #expect(source.contains("membershipFeature.buttonProfilesAccessDecision"))
+        #expect(source.contains("mappingSaveAsProfileButton.disabled(!canEditMappingProfiles)"))
+        #expect(source.contains("if editingMappingProfileID != nil && membershipCanUnlock"))
+        // 方案里的按住只暴露组件能持久化的模式，并说明方向键按住属于默认方案。
+        #expect(source.contains("macroFeature.supportedProfileHoldModes"))
+        #expect(source.contains("button_mapping.hold.profile_repeat_only"))
+    }
+
+    @Test func profileDisabledBindingReadsAsNotSet() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        // 方案里的 disabled 表示“本方案未设置动作”，不是禁用按键。
+        #expect(source.contains("\"button_mapping.action.profile_not_set\""))
+        #expect(!source.contains("button_mapping.action.profile_disabled"))
+        #expect(!source.contains("button_mapping.action.profile_not_set_detail"))
+        #expect(zh.contains("\"button_mapping.action.profile_not_set\" = \"未设置\";"))
+        #expect(en.contains("\"button_mapping.action.profile_not_set\" = \"Not set\";"))
+        // 基础映射的“无动作”和“禁用”保持独立，不改写它们的含义。
+        #expect(zh.contains("\"button_mapping.action.not_set\" = \"无动作\";"))
+        #expect(zh.contains("\"button_mapping.action.no_action\" = \"禁用\";"))
+    }
+
+    @Test func profileHoldSummaryUsesTheViewedProfileAction() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let integration = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/MacroFeatureIntegration.swift"),
+            encoding: .utf8
+        )
+        // 方案页可能浏览 A 方案，而按键页正在编辑 B 方案；按住标签必须按浏览的方案解析动作。
+        #expect(source.contains("ProfileHoldPresentationResolver.resolve("))
+        #expect(source.contains("profileHoldPresentation(for: button"))
+        #expect(source.contains("holdModeProvider:"))
+        #expect(integration.contains("holdModeProvider:"))
+    }
+
+    @Test func nonMemberMappingHeaderUsesContextualMembershipCTA() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let renderer = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsScreenshotRenderer.swift"),
+            encoding: .utf8
+        )
+
+        let gate = try #require(source.range(of: "private var showsMappingProfileMembershipCTA"))
+        let gateEnd = try #require(source.range(
+            of: "private func clearMappingSaveFeedback",
+            range: gate.upperBound..<source.endIndex
+        ))
+        let gateSource = source[gate.lowerBound..<gateEnd.lowerBound]
+        #expect(gateSource.contains("membershipFeature.isFeatureVisible"))
+        #expect(gateSource.contains("membershipFeature.buttonProfilesAccessDecision == .requiresPlus"))
+        #expect(gateSource.contains("!canEditMappingProfiles"))
+
+        let cta = try #require(source.range(of: "private var mappingProfileMembershipCTA"))
+        let ctaEnd = try #require(source.range(
+            of: "private func mappingMacroChoices",
+            range: cta.upperBound..<source.endIndex
+        ))
+        let ctaSource = source[cta.lowerBound..<ctaEnd.lowerBound]
+        #expect(ctaSource.contains("selectedSection = .membership"))
+        #expect(ctaSource.contains("MEMBERSHIP ENTRY source=mapping_profile_toolbar"))
+        #expect(ctaSource.contains("button_mapping.profile.membership.open"))
+
+        #expect(source.contains("if showsMappingProfileMembershipCTA {"))
+        #expect(source.contains("mappingSaveAsProfileButton.disabled(!canEditMappingProfiles)"))
+        #expect(source.contains("\"button_mapping.profile.membership.create_hint\""))
+        #expect(source.contains("\"button_mapping.profile.membership.copy_hint\""))
+        #expect(zh.contains("\"button_mapping.profile.membership.create_hint\" = \"开通后可创建新方案\";"))
+        #expect(zh.contains("\"button_mapping.profile.membership.copy_hint\" = \"开通后可复制当前方案\";"))
+        #expect(zh.contains("\"button_mapping.profile.membership.open\" = \"开通会员\";"))
+        #expect(en.contains("\"button_mapping.profile.membership.create_hint\" = \"Membership unlocks new profiles\";"))
+        #expect(en.contains("\"button_mapping.profile.membership.copy_hint\" = \"Membership unlocks profile copies\";"))
+        #expect(en.contains("\"button_mapping.profile.membership.open\" = \"Open membership\";"))
+        #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_MEMBERSHIP_ACCESS"))
+        #expect(renderer.contains("applyScreenshotState("))
     }
 
     @Test func remoteMappingScrollsResetWhenSwitchingProfilesAndConnectionPhotoFollowsModel() throws {
@@ -971,6 +1152,13 @@ struct SettingsPageRegressionTests {
         #expect(panelSource.contains("mappingVoiceKeyModeControl"))
         #expect(!panelSource.contains("\"connection.voice_key_mode.unverified\""))
         #expect(panelSource.contains("connection.voice_key_mode.unverified_detail"))
+        // 非 Fn 触发键要目标工具配同一个键，SayAll 读不到对方设置；提示必须带可执行动作，
+        // 不能只是一行灰色说明，否则用户会当成介绍直接跳过。
+        #expect(panelSource.contains("NoticeInline("))
+        #expect(panelSource.contains("connection.voice_key_mode.mismatch.title"))
+        // 标题必须点名当前键名，不能用“配成同一个”这种看不出配哪个键的说法。
+        #expect(panelSource.contains("localization.text(settings.voiceKeyMode.localizationKey)"))
+        #expect(panelSource.contains("model.setVoiceKeyMode(.function)"))
         #expect(panelSource.contains("mappingVoiceFnTapControl"))
         #expect(!panelSource.contains("mappingVoiceShortTapFocusControl"))
         #expect(panelSource.contains("mappingRestoreDefaultsButton"))
@@ -997,19 +1185,20 @@ struct SettingsPageRegressionTests {
         // 面板由状态门控，并且排在画布之后：页面加载时不存在这份内容。
         let canvas = try #require(pageSource.range(of: "hardwareCanvas()"))
         let gate = try #require(pageSource.range(
-            of: "if isMappingVoiceSettingsPresented {",
+            of: "isMappingVoiceSettingsPresented {",
             range: canvas.upperBound..<pageSource.endIndex
         ))
         #expect(pageSource[gate.upperBound...].contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
+            "mappingVoiceSettingsPanel()"
         ))
         // 旧的常驻页脚（含 ID）必须完全消失，否则内容会在没点语音键时就出现。
         #expect(!settingsSource.contains("mapping-footer"))
         #expect(!settingsSource.contains("private func mappingFooter"))
 
         // 三个遥控器画布都走同一个入口，不允许任一页面绕过面板直接展开。
+        // Siri 画布保留新旧私有组件的互斥初始化分支，因此源码里有四个入口、三个运行时画布。
         #expect(!settingsSource.contains("onVoiceSettings: { mappingVoiceSettingsRequest += 1 }"))
-        #expect(settingsSource.components(separatedBy: "onVoiceSettings: presentMappingVoiceSettings").count == 4)
+        #expect(settingsSource.components(separatedBy: "onVoiceSettings: presentMappingVoiceSettings").count == 5)
 
         let presentation = try #require(settingsSource.range(of: "private func presentMappingVoiceSettings()"))
         let presentationEnd = try #require(settingsSource.range(
@@ -1274,6 +1463,30 @@ struct SettingsPageRegressionTests {
         }
     }
 
+    /// 已配置动作的文字跟随系统主题色；未配置动作仍保持次要文字色。
+    @Test func configuredActionTextUsesAccentColor() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let canvas = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteMappingCanvas.swift"),
+            encoding: .utf8
+        )
+        let settings = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(canvas.contains("var actionConfigured: ((RemoteButton, ButtonTrigger) -> Bool)?"))
+        #expect(canvas.contains("actionConfigured?(button, trigger) == true"))
+        #expect(canvas.contains("? Color.accentColor"))
+        #expect(settings.contains("actionConfigured: { button, trigger in"))
+        #expect(settings.contains(
+            "mappingConfiguration(for: button, trigger: trigger).action != .disabled"
+        ))
+    }
+
     @Test func customMappingPromptsOnlyWhenAnEnabledPermissionIsMissing() {
         #expect(MappingPermissionPolicy.requiresPrompt(
             enabled: true,
@@ -1479,10 +1692,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
         #expect(source.contains("button_mapping.rapid_press_help"))
-        #expect(source.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
-        #expect(source.contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
-        ))
+        #expect(source.contains("hardwareMappingPage {"))
+        #expect(source.contains("mappingVoiceSettingsPanel()"))
         #expect(source.contains("ScrollView(.horizontal, showsIndicators: false)"))
         #expect(source.contains("siriRemoteScrollArrowControl"))
         #expect(RemoteMappingLayout.remoteSize.height == 510)
@@ -1490,12 +1701,29 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("connection.voice_fn_tap.hint_short"))
         #expect(source.contains("ButtonActionCategory.allCases"))
         #expect(source.contains("MappingActionFilter.visibleCases"))
-        // 「语音键」排在最前，「按键速度」排在最后；两者都不是动作候选的过滤器。
-        #expect(source.contains("[.all, .basicKeys, .systemAndMedia, .custom]"))
+        // 自定义按键紧接基础按键，按键速度排在最后。
+        #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
+        #expect(source.contains("MouseMoveDistanceEditor"))
+        #expect(source.contains("button_mapping.mouse_distance.label"))
+        #expect(source.contains("settings.mouseClickOnOKEnabled"))
+        #expect(source.contains("button_mapping.mouse_click_on_ok.label"))
+        #expect(source.contains("button_mapping.action_filter.mouse"))
         #expect(source.contains("cases.append(.combinations)"))
-        // 顺序：打开 App → 按住 → 按键速度。
-        #expect(source.contains("[.commonPhrases, .applications, .hold, .buttonSpeed]"))
-        #expect(source.contains("case .hold, .buttonSpeed:"))
+        #expect(source.contains("mappingActionFilter = .customShortcuts"))
+        #expect(source.contains("if category == .customShortcuts,"))
+        #expect(source.contains("Button(\"button_mapping.action_filter.custom_shortcuts\")"))
+        #expect(source.contains("source=basic_keys_header"))
+        #expect(source.contains("result=editor_presented"))
+        #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
+        // 顺序：打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
+        #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
+        #expect(source.contains("mappingTouchSettingsPanel"))
+        #expect(source.contains("button_mapping.action_filter.touch"))
         #expect(source.contains("mappingActionFilter == .hold"))
         #expect(source.contains("mapping-hold-tab"))
         // 点按键只打开动作编辑器，不能顺带把「按住」面板带出来。
@@ -1509,7 +1737,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("proxy.scrollTo(\"mapping-action-filter\", anchor: .top)"))
         #expect(source.contains("mappingActionFilterControl"))
         #expect(source.contains("customApplicationTargetPicker("))
-        // 聚焦方式与滚动区域已迁到独立的「APP 适配」页，按键编辑区只留只读状态与跳转。
+        // 聚焦方式与滚动区域已迁到独立的「聚焦与翻页」页面，按键编辑区只留只读状态与跳转。
         #expect(source.contains("applicationsPage"))
         #expect(source.contains("custom_application.go_configure"))
         #expect(source.contains("applicationBindingSection"))
@@ -1518,6 +1746,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("custom_application.remove_blocked"))
         #expect(source.contains("custom_application.remove_confirm_title"))
         #expect(source.contains("settings.section.applications"))
+        #expect(source.contains("settings.section.applications.sidebar"))
         #expect(!source.contains("applicationFocusEditor("))
         #expect(!source.contains("applicationFocusProfileID"))
         #expect(source.contains("custom_application.focus.scope_note"))
@@ -1540,6 +1769,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("mappingActionFilter == .buttonSpeed"))
         #expect(source.contains("mapping-hold-tab"))
         #expect(source.contains("mapping-button-speed-tab"))
+        #expect(source.contains("mapping-touch-settings"))
+        #expect(source.contains("mappingActionFilter != .touch"))
         #expect(source.contains("mappingActionFilter != .hold"))
         #expect(source.contains("mappingActionFilter != .buttonSpeed"))
         // 语音键不再是胶囊：它只在点击画布上的语音键卡片时出现。
@@ -1554,7 +1785,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("mappingFilterScrollRequest &+= 1"))
         #expect(source.contains("inputFocusActionControls("))
         #expect(source.contains("button_mapping.focus_input.app_adaptation_hint.prefix"))
-        // 提示语里的「App 适配页面」是可点跳转的按钮，不是死文字。
+        // 提示语里的「聚焦与翻页」页面入口是可点跳转的按钮，不是死文字。
         #expect(source.contains("focus-input-app-adaptation-link"))
         // 「目标 APP」选择器属于「打开 App」分类，切到其他胶囊后必须一起隐藏，
         // 不能只凭当前动作是「打开自定义 APP」就常驻。
@@ -1594,7 +1825,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(".pickerStyle(.segmented)"))
         #expect(source.contains(".tint(Color.accentColor)"))
         #expect(source.contains("requiresSiriRemoteMembership(for: profile)"))
-        #expect(source.contains("siri_remote.activation.open_membership"))
+        #expect(source.contains("remote.card.open_membership"))
         #expect(source.contains("selectedSection = .membership"))
         #expect(source.contains("membershipFeature.refreshIfNeeded()"))
         #expect(!source.contains("siri_remote.activation.disable"))
@@ -1604,7 +1835,8 @@ struct SettingsPageRegressionTests {
         #expect(!mappingCanvasSource.contains("size: 10"))
         #expect(!mappingCanvasSource.contains("size: 11"))
         #expect(!mappingCanvasSource.contains("minimumScaleFactor"))
-        #expect(source.range(of: "MappingRemotePhoto()")!.lowerBound < source.range(of: "connectionLines(metrics: metrics)")!.lowerBound)
+        #expect(source.contains("remoteModel: settings.selectedRemoteProfile?.model"))
+        #expect(source.range(of: "MappingRemotePhoto(model: remoteModel)")!.lowerBound < source.range(of: "connectionLines(metrics: metrics)")!.lowerBound)
 
         let voiceFnToggle = "Toggle(\"connection.voice_fn_tap.enabled\""
         #expect(source.components(separatedBy: voiceFnToggle).count == 2)
@@ -1642,15 +1874,36 @@ struct SettingsPageRegressionTests {
         #expect(canvas.contains("let cardHeight: CGFloat = 72"))
         #expect(settings.contains("mappingHoldEditorPanel(button)"))
         #expect(settings.contains("RemoteButtonHoldMode.selectableCases"))
-        #expect(settings.contains(".disabled(profileUnsupported || !blockers.isEmpty)"))
-        #expect(settings.contains("reconcileMappingHoldMode(afterChanging: button)"))
+        #expect(settings.contains(".disabled(profileUnsupported || !canWriteMappingHold(button) || !blockers.isEmpty)"))
+        #expect(settings.contains("reconcileMappingHoldMode(afterChanging: button, operationID: operationID)"))
         #expect(settings.contains("guard let mode = RemoteButtonHoldModeDefault.storedMode"))
         #expect(!settings.contains("resolvedMode == .repeatSingle, repeatSingle.unavailableReason != nil"))
         #expect(!settings.contains("mappingInteractionControl"))
         #expect(!settings.contains("holdSingle"))
         #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_OPEN_HOLD_EDITOR"))
         #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_HOLD_MODE"))
-        #expect(chinese.contains("\"button_mapping.hold.repeat_prefix\" = \"按住：重复 \""))
+        #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"))
+        #expect(chinese.contains("\"button_mapping.hold.repeat_prefix\" = \"按住时 重复单击动作 \""))
+        #expect(chinese.contains("相当于按住键盘上的 %@，直到松手。"))
+        #expect(chinese.contains("重复执行单击动作"))
+        #expect(chinese.contains("重复执行长按动作"))
+        #expect(settings.contains("blockers.map(holdBlockerText)"))
+        #expect(chinese.contains("长按已设置为「%@」。要启用“重复执行单击动作”"))
+        #expect(chinese.contains("或改选“重复执行长按动作”"))
+        #expect(settings.contains("snapshot.allowsKeyHold = button.allowsKeyHold"))
+        let panelStart = try #require(settings.range(of: "private func mappingHoldEditorPanel("))
+        let modesStart = try #require(settings.range(of: "private func availableHoldModes("))
+        let titleStart = try #require(settings.range(of: "private func mappingHoldOptionTitle("))
+        let columnStart = try #require(settings.range(of: "private func mappingHoldOptionColumn("))
+        let timingStart = try #require(settings.range(of: "private var mappingGestureTimingSection:"))
+        let panel = settings[panelStart.lowerBound..<modesStart.lowerBound]
+        #expect(!panel.contains("button_mapping.hold.current_setting"))
+        #expect(!panel.contains("button_mapping.hold.timing_help"))
+        let modes = settings[modesStart.lowerBound..<titleStart.lowerBound]
+        #expect(modes.contains("snapshot.allowsKeyHold"))
+        #expect(!modes.contains("blockers(for:"))
+        let column = settings[columnStart.lowerBound..<timingStart.lowerBound]
+        #expect(column.contains("button_mapping.hold.timing_help"))
         #expect(!settings.contains("button_mapping.hold.paused_tag"))
     }
 
@@ -1740,39 +1993,24 @@ struct SettingsPageRegressionTests {
         #expect(chinese.contains(#""remote.device.model.rc003" = "小米蓝牙遥控器 2 Pro";"#))
         #expect(english.contains(#""remote.device.model.rc001" = "Xiaomi Bluetooth Remote 2";"#))
         #expect(english.contains(#""remote.device.model.rc003" = "Xiaomi Bluetooth Remote 2 Pro";"#))
-        #expect(chinese.contains(#""remote.device.model.apple_siri_remote_a2854" = "苹果遥控器第 7 代";"#))
-        #expect(chinese.contains(#""remote.device.model.apple_siri_remote_a2540" = "苹果遥控器第 6 代";"#))
+        #expect(chinese.contains(#""remote.device.model.apple_siri_remote_a2854" = "苹果遥控器 Type-C";"#))
+        #expect(chinese.contains(#""remote.device.model.apple_siri_remote_a2540" = "苹果遥控器 Lightning";"#))
 
-        let cardStart = try #require(settingsSource.range(of: "private func remoteDeviceCard"))
-        let cardEnd = try #require(settingsSource.range(
-            of: "private func batterySymbol",
-            range: cardStart.upperBound..<settingsSource.endIndex
-        ))
-        let cardSource = settingsSource[cardStart.lowerBound..<cardEnd.lowerBound]
-        #expect(cardSource.contains("return HStack(alignment: .center, spacing: 10)"))
-        #expect(cardSource.contains("fillsWidth ? nil : 232"))
-        #expect(cardSource.contains("let modelName = remoteModelName(profile)"))
-        #expect(cardSource.contains("let systemName = remoteSystemName(profile)"))
-        #expect(cardSource.contains("Text(modelName)"))
-        #expect(cardSource.contains("Text(systemName)"))
-        #expect(cardSource.contains(".accessibilityLabel(Text(\"\\(modelName), \\(systemName)\"))"))
-        #expect(cardSource.contains("remoteBatteryLabel("))
-        #expect(cardSource.contains("let powerState = model.powerState(for: profile.id)"))
-        #expect(cardSource.contains("if showsBattery"))
-        #expect(cardSource.contains("Image(systemName: \"bolt.fill\")"))
-        #expect(!cardSource.contains("Label(power.text"))
-        #expect(!cardSource.contains("remote.device.power.rechargeable"))
-        for symbol in [
-            "battery.0percent",
-            "battery.25percent",
-            "battery.50percent",
-            "battery.75percent",
-            "battery.100percent",
-        ] {
-            #expect(settingsSource.contains(symbol))
+        let shared = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteDeviceCard.swift"), encoding: .utf8)
+        #expect(settingsSource.contains("return RemoteDeviceCard("))
+        #expect(settingsSource.contains("remoteDeviceCard(profile, history: true)"))
+        #expect(shared.contains("Text(modelName)"))
+        #expect(shared.contains("Text(systemName)"))
+        #expect(shared.contains("Image(systemName: \"bolt.fill\")"))
+        #expect(shared.contains("SettingsPageBehavior.mappingRemoteCardHeight"))
+        #expect(shared.contains("SettingsPageBehavior.mappingRemoteCardWidth"))
+        // The whole card must route to device selection; a background-only gesture
+        // leaves the text rows as dead zones. Text and battery carry their own gestures
+        // because macOS Text views consume the click before the background.
+        #expect(shared.components(separatedBy: ".onTapGesture(perform: onSelect)").count - 1 >= 6)
+        for symbol in ["battery.0percent", "battery.25percent", "battery.50percent", "battery.75percent", "battery.100percent"] {
+            #expect(shared.contains(symbol))
         }
-        #expect(settingsSource.contains("if level <= 10 { return .red }"))
-        #expect(settingsSource.contains("if level <= 25 { return .orange }"))
 
         let panelStart = try #require(settingsSource.range(of: "private var connectionDevicePanel"))
         let panelEnd = try #require(settingsSource.range(
@@ -1839,7 +2077,8 @@ struct SettingsPageRegressionTests {
         let selectorSource = source[selectorStart.lowerBound..<selectorEnd.lowerBound]
 
         #expect(selectorSource.contains("model.isRemoteConnected(profile.id)"))
-        #expect(selectorSource.contains("model.isRemoteConnected(profile.id) || profile.model.isAppleSiriRemote"))
+        #expect(selectorSource.contains("(!vertical && profile.model.usesPrivateAdapter)"))
+        #expect(selectorSource.contains("profile.model.isAppleSiriRemote") == false)
         #expect(selectorSource.contains("RemoteDeviceNamePolicy.sortedForCards("))
         #expect(selectorSource.contains("modelName: remoteModelName"))
         #expect(selectorSource.contains("systemName: { model.systemDeviceName(for: $0) }"))
@@ -1854,6 +2093,42 @@ struct SettingsPageRegressionTests {
         #expect(!selectorSource.contains("ForEach(settings.remoteDeviceProfiles)"))
         #expect(source.contains("Button(\"connection.action.reconnect\")"))
         #expect(source.contains("remote.device.system_name_unknown"))
+    }
+
+    /// 按键页空状态与已连接设备卡共用页头 HStack 的底边。
+    /// 空状态一旦比设备卡高或宽，遥控器连上的瞬间就会把分隔线和整页内容顶上去。
+    @Test func mappingEmptyRemoteStateMatchesRemoteCardSize() throws {
+        #expect(SettingsPageBehavior.mappingRemoteCardWidth == 232)
+        #expect(SettingsPageBehavior.mappingRemoteCardHeight == 72)
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+
+        let emptyStart = try #require(source.range(of: "private func remoteDeviceEmptyState"))
+        let emptyEnd = try #require(source.range(
+            of: "private func remoteDeviceCard",
+            range: emptyStart.upperBound..<source.endIndex
+        ))
+        let emptySource = source[emptyStart.lowerBound..<emptyEnd.lowerBound]
+        let horizontalStart = try #require(emptySource.range(of: "} else {"))
+        let horizontalSource = emptySource[horizontalStart.upperBound...]
+
+        #expect(emptySource.contains("if vertical"))
+        #expect(emptySource.contains("VStack(alignment: .leading, spacing: 8)"))
+        #expect(horizontalSource.contains("VStack(alignment: .leading, spacing: 4)"))
+        #expect(horizontalSource.contains("width: SettingsPageBehavior.mappingRemoteCardWidth"))
+        #expect(horizontalSource.contains("height: SettingsPageBehavior.mappingRemoteCardHeight"))
+        #expect(horizontalSource.contains(".lineLimit(2)"))
+        #expect(horizontalSource.contains(".fixedSize(horizontal: false, vertical: true)"))
+        #expect(horizontalSource.contains(".layoutPriority(1)"))
+        #expect(horizontalSource.contains("Button(\"connection.action.reconnect\")"))
+        #expect(source.contains("return RemoteDeviceCard("))
     }
 
     @Test func settingsPageKeepsVersionFeaturesTogetherAndLanguagesVisible() throws {
@@ -1888,6 +2163,18 @@ struct SettingsPageRegressionTests {
         let languageSection = settingsPage[languageSectionStart.lowerBound..<languageSectionEnd.lowerBound]
         #expect(languageSection.contains(".frame(width: 300)"))
         #expect(languageSection.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
+        let languageRowIcon = settingsPage[..<languageSectionStart.lowerBound].suffix(200)
+        #expect(languageRowIcon.contains("SettingsRowHeader(systemName: \"globe\""))
+        #expect(!languageRowIcon.contains(".foregroundStyle(.green)"))
+        let rowIconSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsRowIcon.swift"),
+            encoding: .utf8
+        )
+        #expect(rowIconSource.contains(".resizable()"))
+        #expect(rowIconSource.contains(".frame(width: 18, height: 18)"))
+        #expect(rowIconSource.contains(".frame(width: 34, height: 18)"))
+        #expect(rowIconSource.contains("HStack(alignment: .center"))
+        #expect(rowIconSource.contains("VStack(alignment: .leading, spacing: detailSpacing)"))
         #expect(!settingsPage.contains("help.glossary.open"))
         #expect(!settingsPage.contains("openGlossary"))
 
@@ -1899,6 +2186,27 @@ struct SettingsPageRegressionTests {
         #expect(appSource.contains("userDriverDelegate: self"))
         #expect(appSource.contains("standardUserDriverShouldShowVersionHistory(for item: SUAppcastItem) -> Bool"))
         #expect(appSource.contains("semantic_newer_but_sparkle_rejected"))
+    }
+
+    @Test func statisticsVoiceSessionRankingUsesAccentColorForDecorativeHighlight() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let panelStart = try #require(source.range(of: "private var statisticsVoiceSessionRankingPanel"))
+        let panelEnd = try #require(
+            source.range(
+                of: "private var transcriptHistoryPage",
+                range: panelStart.upperBound..<source.endIndex
+            )
+        )
+        let panel = source[panelStart.lowerBound..<panelEnd.lowerBound]
+        #expect(!panel.contains(".foregroundStyle(.orange)"))
+        #expect(panel.contains(".foregroundStyle(Color.accentColor)"))
     }
 
     @Test func settingsPageUsesAnInlineAppIconPickerWithoutUnavailablePlaceholders() throws {
@@ -2068,7 +2376,9 @@ struct SettingsPageRegressionTests {
         #expect(settings.contains("macroFeature.enrollmentView"))
         #expect(settings.contains("macroFeature.setEditorActive(false)"))
         #expect(settings.contains("if section != .macros"))
-        #expect(model.contains("!self.macroFeature.isEditorActive && !suppressConfiguredAction"))
+        #expect(model.contains("!self.macroFeature.isEditorActive &&"))
+        #expect(model.contains("!suppressConfiguredAction &&"))
+        #expect(model.contains("!holdConfiguredActionForPendingIdentity"))
         #expect(model.contains("if macroFeature.isEditorActive"))
         #expect(chinese.contains("输入框"))
         #expect(chinese.contains("MCP / TOML"))
@@ -2142,7 +2452,7 @@ struct SettingsPageRegressionTests {
         )
 
         #expect(source.contains(
-            "accountDisplayName: membershipFeature.accountDisplayName"
+            "accountDisplayName: sidebarAccountDisplayName ?? membershipFeature.accountDisplayName"
         ))
         #expect(integration.contains("@Published private(set) var accountDisplayName: String?"))
         #expect(integration.contains("adapter.$accountDisplayName"))
@@ -2237,6 +2547,7 @@ struct SettingsPageRegressionTests {
             "model.macroFeature.updateLocaleIdentifier(localization.locale.identifier)"
         ))
         #expect(source.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_OPEN_ACTION_EDITOR"))
+        #expect(source.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_ACTION_BUTTON"))
         #expect(source.contains(
             "model.membershipFeature.updateLocaleIdentifier(localization.locale.identifier)"
         ))
@@ -2324,10 +2635,18 @@ struct SettingsPageRegressionTests {
         #expect(historySource.contains("private var expandedDayKeys: Set<String> = []"))
         #expect(!historySource.contains("ForEach(recordingDayGroups)"))
         #expect(historySource.contains("recordingAssetsBySessionID"))
-        #expect(historySource.contains("statistics.transcripts.view_more_by_application"))
+        #expect(historySource.contains("statistics.transcripts.expand_applications"))
+        #expect(!historySource.contains("statistics.transcripts.view_more_by_application"))
+        #expect(!historySource.contains("hasEarlierEntries"))
         #expect(historySource.contains("static let recentWindow: TimeInterval"))
         #expect(historySource.contains("private func toggleDay(_ dayKey: String)"))
-        #expect(historySource.contains("dayGroupView(group)"))
+        #expect(historySource.contains("LazyVStack(alignment: .leading, spacing: 0)"))
+        #expect(historySource.contains(
+            "TranscriptHistoryPresentationPolicy.timelineItems("
+        ))
+        #expect(historySource.contains("ForEach(Array(items.enumerated()), id: \\.element.id)"))
+        #expect(historySource.contains("timelineEntryView(entry, isLast: isLast)"))
+        #expect(!historySource.contains("dayGroupView(group)"))
         #expect(!historySource.contains(".frame(width: 250, alignment: .topLeading)"))
         #expect(historySource.contains("private var deleteAllRow"))
         let agentAccessPosition = try #require(
@@ -2390,6 +2709,12 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("recordingPlaybackAssetID"))
         #expect(modelSource.contains("isRecordingPlaybackPlaying"))
         #expect(modelSource.contains("audioPlayerDidFinishPlaying"))
+        let refreshStart = try #require(modelSource.range(of: "func refreshTranscriptRecords()"))
+        let refreshEnd = try #require(modelSource.range(of: "func playRecording("))
+        let refreshBody = modelSource[refreshStart.lowerBound..<refreshEnd.lowerBound]
+        #expect(refreshBody.contains("self.transcriptRecords != records"))
+        #expect(refreshBody.contains("self.recordingAssets != assets"))
+        #expect(!refreshBody.contains("recordingToggleCancellable ="))
         #expect(!captureSource.contains("PrivateFeatureIntegration"))
         #expect(!captureSource.contains("API"))
     }
@@ -2428,7 +2753,7 @@ struct SettingsPageRegressionTests {
         let reference = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 10)))
         let today = try #require(calendar.date(byAdding: .day, value: offset, to: reference))
         let suite = "RemoteMicTests.Calendar.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.recordButtonPress(at: today, calendar: calendar)
@@ -2486,7 +2811,7 @@ struct SettingsPageRegressionTests {
                 byteCount: 0, sha256: "", format: "m4a")
         }
         let suite = "RemoteMicTests.CalendarCounts.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         let assets = [asset(sessionID: record.sessionID), asset(sessionID: UUID())]
@@ -2641,7 +2966,7 @@ struct SettingsPageRegressionTests {
         )
     }
 
-    @Test func mappingPageResetsEditorAndScrollsToTopWhenRemoteChanges() throws {
+    @Test func mappingPageResetsAllDeviceScopedStateAtStableParentLevel() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2651,10 +2976,19 @@ struct SettingsPageRegressionTests {
             encoding: .utf8
         )
         #expect(source.contains(".id(\"mapping-page-top\")"))
-        #expect(source.contains(".onChange(of: settings.selectedRemoteProfileID)"))
+        #expect(source.contains(".id(settings.selectedRemoteProfileID)"))
+        // 清理监听必须在型号页面之外，跨型号切换才不会被移除。
+        #expect(source.contains(".onChange(of: settings.selectedRemoteProfileID) { _ in"))
+        #expect(source.contains("guard !mappingInteractionBelongsToSelectedRemote else { return }"))
+        #expect(source.contains("resetMappingPageForRemoteChange()"))
+        #expect(source.contains("private func resetMappingPageForRemoteChange()"))
+        #expect(source.contains("mappingPageStateDeviceID = settings.selectedRemoteProfileID"))
         #expect(source.contains("mappingEditingTarget = nil"))
-        #expect(source.contains("proxy.scrollTo(\"mapping-page-top\", anchor: .top)"))
-        #expect(source.contains("Group {\n                    ScrollView(.vertical, showsIndicators: false)"))
+        #expect(source.contains("mappingActionFilter = .all"))
+        #expect(source.contains("selectedRemoteButton = .ok"))
+        #expect(source.contains("editingMappingProfileID = nil"))
+        #expect(source.contains("if mappingInteractionBelongsToSelectedRemote,"))
+        #expect(!source.contains("proxy.scrollTo(\"mapping-page-top\", anchor: .top)"))
     }
 
     @Test func macroLibraryNavigationKeepsSelectionAndClearsOnlySearch() throws {
@@ -2683,5 +3017,43 @@ struct SettingsPageRegressionTests {
         #expect(!source.contains("button_mapping.return_choose_macro"))
         #expect(source.contains("onBindToButton: {"))
         #expect(source.contains("mappingEditingTarget = nil"))
+    }
+
+    @MainActor @Test func screenshotDemoUpdateStaysNewerThanTheHostApp() {
+        let candidate = SettingsScreenshotRenderer.demoUpdateCandidate(
+            currentVersion: "2.0.2",
+            currentBuild: "320"
+        )
+        #expect(candidate.displayVersion == "2.0.3")
+        #expect(candidate.buildVersion == "321")
+        #expect(UpdateVersion.isNewer(candidate.displayVersion, than: "2.0.2"))
+    }
+
+    @MainActor @Test func screenshotDemoUpdateBumpsTheLastVersionComponentAndBuild() {
+        let twoPart = SettingsScreenshotRenderer.demoUpdateCandidate(
+            currentVersion: "2.0",
+            currentBuild: "5"
+        )
+        #expect(twoPart.displayVersion == "2.1")
+        #expect(twoPart.buildVersion == "6")
+
+        let fourPart = SettingsScreenshotRenderer.demoUpdateCandidate(
+            currentVersion: "2.0.1.4",
+            currentBuild: "999"
+        )
+        #expect(fourPart.displayVersion == "2.0.1.5")
+        #expect(fourPart.buildVersion == "1000")
+        #expect(UpdateVersion.isNewer(fourPart.displayVersion, than: "2.0.1.4"))
+    }
+
+    @MainActor @Test func screenshotDemoUpdateFallsBackWhenBundleMetadataIsMissing() {
+        let candidate = SettingsScreenshotRenderer.demoUpdateCandidate(
+            currentVersion: "",
+            currentBuild: ""
+        )
+        #expect(candidate.displayVersion == "999.0.0")
+        #expect(candidate.buildVersion == "999999999")
+        #expect(UpdateVersion.isNewer(candidate.displayVersion, than: "2.0.2"))
+        #expect(Int(candidate.buildVersion)! > 320)
     }
 }

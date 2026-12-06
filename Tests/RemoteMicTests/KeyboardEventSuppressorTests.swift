@@ -6,6 +6,89 @@ import Testing
 
 @Suite("Keyboard event suppressor")
 struct KeyboardEventSuppressorTests {
+    @Test func disabledTapFailsOpenWithoutRequestingImmediateReenable() throws {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+        let event = try nativeEvent(.keyboard(keyCode: 36), down: true)
+
+        #expect(!suppressor.handle(type: .tapDisabledByTimeout, event: event))
+        #expect(logs.contains { $0.contains("result=fail_open recovery=next_voice_session") })
+        #expect(!logs.contains { $0.contains("reenable_requested") })
+    }
+
+    @Test func systemDisableAllowsOneRetryPerVoiceSession() {
+        var recovery = SystemDisableRecovery()
+        var retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        recovery.noteDisabledBySystem()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(retried)
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        // A second system disable arms exactly one more retry.
+        recovery.noteDisabledBySystem()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(retried)
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+
+        recovery.noteDisabledBySystem()
+        recovery.reset()
+        retried = recovery.consumeVoiceSessionRetry()
+        #expect(!retried)
+    }
+
+    @Test func voiceSessionRetryRequiresARunningTap() {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+
+        #expect(!suppressor.reenableAfterSystemDisable())
+        #expect(logs.isEmpty)
+    }
+
+    @Test func busyLedgerNeverBlocksTheSessionTap() throws {
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        let event = try nativeEvent(.keyboard(keyCode: 36), down: true)
+
+        suppressor.withLockedStateForTesting {
+            #expect(!suppressor.handle(type: event.type, event: event))
+        }
+    }
+
+    @Test func capsLockPassesThroughWithoutConsumingArmedMediaKeys() throws {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+        suppressor.arm(nativeEvents: [.systemKey(type: 0)], edge: .down)
+        let capsLock = try #require(NSEvent.otherEvent(
+            with: .systemDefined, location: .zero, modifierFlags: .capsLock,
+            timestamp: 1, windowNumber: 0, context: nil,
+            subtype: 8, data1: (4 << 16) | (0xB << 8), data2: -1
+        )?.cgEvent)
+        let volumeDown = try nativeEvent(.systemKey(type: 0), down: true)
+        let completed = EventTapRunLoop.shared.performAndWait {
+            #expect(!suppressor.handle(type: capsLock.type, event: capsLock))
+            #expect(suppressor.handle(type: volumeDown.type, event: volumeDown))
+        }
+        #expect(completed)
+        #expect(logs.contains { $0.contains("HID FILTER suppressed event=sys0 edge=down") })
+        #expect(capsLock.type.rawValue == NSEvent.EventType.systemDefined.rawValue)
+    }
+
+    @Test func otherSystemMessagesDoNotConsumeArmedMediaKeys() throws {
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        suppressor.arm(nativeEvents: [.systemKey(type: 0)], edge: .down)
+        let other = try #require(NSEvent.otherEvent(
+            with: .systemDefined, location: .zero, modifierFlags: [],
+            timestamp: 1, windowNumber: 0, context: nil,
+            subtype: 7, data1: 0xA00, data2: -1
+        )?.cgEvent)
+        #expect(!suppressor.handle(type: other.type, event: other))
+        let volumeDown = try nativeEvent(.systemKey(type: 0), down: true)
+        #expect(suppressor.handle(type: volumeDown.type, event: volumeDown))
+    }
+
     @Test(arguments: [RemoteNativeEvent.systemKey(type: 0), .systemKey(type: 1), .systemKey(type: 16), .keyboard(keyCode: 115), .keyboard(keyCode: 36)])
     func delayedNativePairRemainsOwnedAfterRemoteRelease(_ native: RemoteNativeEvent) throws {
         var now: TimeInterval = 10
@@ -281,7 +364,7 @@ struct KeyboardEventSuppressorTests {
         _ button: RemoteButton, _ isSeized: Bool
     ) throws {
         let suite = "KeyboardEventSuppressorTests.earlyVolume.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -325,7 +408,7 @@ struct KeyboardEventSuppressorTests {
         _ button: RemoteButton, _ disconnectWhileHeld: Bool
     ) throws {
         let suite = "KeyboardEventSuppressorTests.sourceNeutralized.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -371,7 +454,7 @@ struct KeyboardEventSuppressorTests {
     @Test(arguments: [RemoteButton.volumeUp, .volumeDown, .tv])
     func sourceMappingDoesNotDisableNativeSuppression(_ button: RemoteButton) throws {
         let suite = "KeyboardEventSuppressorTests.sourceMappingFallback.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -404,7 +487,7 @@ struct KeyboardEventSuppressorTests {
     @Test(arguments: [RemoteButton.left, .right])
     func sourceIsolatedDefaultArrowsAreExecutedInsteadOfWaitingForNativePassthrough(_ button: RemoteButton) throws {
         let suite = "KeyboardEventSuppressorTests.defaultArrows.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -432,7 +515,7 @@ struct KeyboardEventSuppressorTests {
     @Test(arguments: [RemoteButton.left, .right, .up, .down])
     func monitoredDirectionalPressOwnsItsLeakedNativeEvent(_ button: RemoteButton) throws {
         let suite = "KeyboardEventSuppressorTests.directionalLeak.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -478,7 +561,7 @@ struct KeyboardEventSuppressorTests {
     /// 原生事件执行。此时若抢先登记，唯一一次移动会被吞掉，按键完全没有反应。
     @Test func monitoredPassthroughKeepsTheNativeArrowAsTheOnlyMove() throws {
         let suite = "KeyboardEventSuppressorTests.directionalPassthrough.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -510,15 +593,15 @@ struct KeyboardEventSuppressorTests {
         #expect(performed == 0)
     }
 
-    /// 反向边界：没有泄漏证据的构建（Apple Silicon 默认）不得为方向键开拦截窗口。
+    /// 反向边界：显式关闭兜底的测试/受控构建不得为方向键开拦截窗口。
     /// 窗口内按下的实体键盘方向键会被吞掉一次，极端情况下只吞掉 keyUp，
     /// 系统会认为该键仍然按下并继续连发。
     @Test(arguments: [RemoteButton.left, .right, .up, .down])
-    func directionalFallbackKeepsNonLeakingBuildsFreeOfSuppressionWindows(
+    func directionalFallbackCanBeExplicitlyDisabledForControlledBuilds(
         _ button: RemoteButton
     ) throws {
         let suite = "KeyboardEventSuppressorTests.directionalFallbackOff.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -564,7 +647,7 @@ struct KeyboardEventSuppressorTests {
     @Test(arguments: [RemoteButton.left, .right])
     func unneutralizedDirectionalKeepsItsArmingWithoutTheFallback(_ button: RemoteButton) throws {
         let suite = "KeyboardEventSuppressorTests.unneutralizedDirectional.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -599,6 +682,12 @@ struct KeyboardEventSuppressorTests {
         #expect(performed == 1)
     }
 
+    @Test func productionDirectionalFallbackCoversAppleSiliconLeakEvidence() {
+        // 2026-11-28 Apple Silicon 现场确认原生映射回读通过后方向键仍会到达前台
+        // App；方向键兜底不能只在 Intel 构建启用。
+        #expect(HIDRemoteMonitor.directionalNativeFallbackEnabled)
+    }
+
     @Test func directionalPrearmOnlyCoversSessionsWhereTheAppOwnsTheMove() {
         // 报告线程提前登记的范围：Intel 上映射回读一致、非独占时，原生方向键
         // 仍会先于主线程登记到达，必须提前拦。
@@ -615,7 +704,7 @@ struct KeyboardEventSuppressorTests {
         #expect(!HIDRemoteMonitor.prearmsNativeEvent(
             for: .left, seized: true, neutralized: true, directionalFallback: true
         ))
-        // Apple Silicon 等没有泄漏证据的构建不登记，避免开出吞掉键盘方向键的窗口。
+        // 显式关闭兜底的构建不登记，避免开出吞掉键盘方向键的窗口。
         #expect(!HIDRemoteMonitor.prearmsNativeEvent(
             for: .left, seized: false, neutralized: true, directionalFallback: false
         ))
@@ -635,6 +724,42 @@ struct KeyboardEventSuppressorTests {
         #expect(!HIDRemoteMonitor.prearmsNativeEvent(
             for: .home, seized: false, neutralized: true, directionalFallback: true
         ))
+    }
+
+    /// 设备匹配成功、但原生键映射校验没过时必须回报一次：上层靠它排重试。
+    /// 2026-11-13 的 Intel 现场只有一次 `reason=no_service`，之后设备永久不被接管，
+    /// 语音键的 F5→Fn 映射再也没写回去，原生 F5 直接进了系统。
+    @Test func nativeMappingVerificationFailureIsReportedOncePerAttempt() throws {
+        let suite = "KeyboardEventSuppressorTests.nativeMappingFailure.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        var serviceReady = false
+        var failures = 0
+        let monitor = HIDRemoteMonitor(
+            settings: settings, eventSuppressor: suppressor, ownsEventSuppressor: false,
+            runtimePermissions: { true }, actionPerformer: { _, _, _ in true },
+            frontmostBundleIdentifier: { PresetApplication.safari.bundleIdentifier },
+            diagnosticLogger: { _ in },
+            prepareNativeKeys: { serviceReady }
+        )
+        monitor.onNativeMappingVerificationFailed = { failures += 1 }
+
+        // 服务还没枚举出来：连接被拒，同时回报一次。
+        #expect(!monitor.connectSimulatedDevice(
+            fingerprint: "service-pending", profileID: settings.selectedRemoteProfileID
+        ))
+        #expect(failures == 1)
+
+        // 服务就绪后校验通过，不应再回报——否则会无谓重启整套 HID 监视。
+        serviceReady = true
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "service-ready", profileID: settings.selectedRemoteProfileID
+        ))
+        #expect(failures == 1)
+        monitor.disconnectSimulatedDevice()
     }
 
     @Test(arguments: [Int32(0), Int32(1)])
@@ -851,6 +976,64 @@ struct KeyboardEventSuppressorTests {
         #expect(suppressor.handle(type: down.type, event: down))
     }
 
+    @Test func functionKeyEdgesPassThroughAndAreObserved() throws {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+        let down = try functionEvent(flags: .maskSecondaryFn)
+        let up = try functionEvent(flags: [])
+
+        #expect(!suppressor.handle(type: .flagsChanged, event: down))
+        #expect(!suppressor.handle(type: .flagsChanged, event: up))
+        #expect(logs.contains {
+            $0.contains("VOICE KEY fn_observe source=session_tap") &&
+                $0.contains("synthetic=false") &&
+                $0.contains("pressed=true")
+        })
+        #expect(logs.contains {
+            $0.contains("VOICE KEY fn_observe source=session_tap") &&
+                $0.contains("pressed=false")
+        })
+    }
+
+    @Test func functionModifiedKeyDownIsObservedWithoutConsumingOrLoggingItsKeyCode() throws {
+        var logs: [String] = []
+        let suppressor = KeyboardEventSuppressor(logger: { logs.append($0) })
+        let letter = try #require(CGEvent(
+            keyboardEventSource: nil,
+            virtualKey: 17,
+            keyDown: true
+        ))
+        letter.flags = .maskSecondaryFn
+
+        #expect(!suppressor.handle(type: .keyDown, event: letter))
+        #expect(logs.contains {
+            $0.contains("VOICE KEY fn_combo_observe source=session_tap") &&
+                $0.contains("primary_kind=unclassified") &&
+                !$0.contains("keycode")
+        })
+
+        logs.removeAll()
+        let arrow = try #require(CGEvent(
+            keyboardEventSource: nil,
+            virtualKey: 126,
+            keyDown: true
+        ))
+        arrow.flags = .maskSecondaryFn
+        #expect(!suppressor.handle(type: .keyDown, event: arrow))
+        #expect(!logs.contains { $0.contains("fn_combo_observe") })
+    }
+
+    private func functionEvent(flags: CGEventFlags) throws -> CGEvent {
+        let event = try #require(CGEvent(
+            keyboardEventSource: nil,
+            virtualKey: 63,
+            keyDown: true
+        ))
+        event.type = .flagsChanged
+        event.flags = flags
+        return event
+    }
+
     private func nativeEvent(_ native: RemoteNativeEvent, down: Bool) throws -> CGEvent {
         switch native {
         case let .keyboard(keyCode):
@@ -951,5 +1134,79 @@ struct KeyboardEventSuppressorTests {
                 now: 12
             )
         )
+    }
+
+    // MARK: - 切换器会话的诊断量
+
+    @Test func switcherRepeatsAreCountedInsteadOfWrittenPerRepeat() {
+        // 方向键连发 100ms 一次，而且每次成功都会重置 15 秒会话超时，所以按住不放
+        // 就是一直写。这类重复动作没有逐条诊断价值，只应该累加到会话汇总里。
+        var policy = AppSwitcherDiagnosticPolicy()
+        for _ in 1...600 {
+            policy.recordRepeat(button: "left")
+        }
+        policy.recordRepeat(button: "right")
+        #expect(policy.repeatCount == 601)
+        // 「哪个方向」这个信息不能因为不逐条写就丢掉。
+        #expect(policy.repeatBreakdown == "left:600,right:1")
+        // 连发不产生任何状态行。
+        #expect(policy.stateLineCount == 0)
+        #expect(policy.statePollCount == 0)
+    }
+
+    @Test func switcherRepeatBreakdownIsStableWhenNothingRepeats() {
+        let policy = AppSwitcherDiagnosticPolicy()
+        #expect(policy.repeatCount == 0)
+        #expect(policy.repeatBreakdown == "none")
+    }
+
+    @Test func switcherStateIsWrittenOnlyWhenTheStableSignalChanges() {
+        var policy = AppSwitcherDiagnosticPolicy()
+        var written = 0
+        // 30 次轮询都报同一份状态：切换器可见、Dock 窗口数高于基线。
+        for _ in 1...30 {
+            if policy.recordStatePoll(signature: "visible|above") { written += 1 }
+        }
+        #expect(written == 1)
+        #expect(policy.statePollCount == 30)
+        #expect(policy.stateLineCount == 1)
+
+        // 真的变了才再写一行。
+        let changed = policy.recordStatePoll(signature: "hidden|at")
+        #expect(changed)
+        #expect(policy.stateLineCount == 2)
+    }
+
+    @Test func switcherStateLinesAreCappedPerSession() {
+        // 两个信号本身会在区间内来回跳（macOS 13 真机日志：19/22 次会话在 1 秒内
+        // 被误判成“已关闭”），所以只靠变化判定仍然可能每 tick 一行，必须有上限。
+        var policy = AppSwitcherDiagnosticPolicy()
+        var written = 0
+        for index in 1...200 {
+            let signature = index.isMultiple(of: 2) ? "visible|above" : "hidden|at"
+            if policy.recordStatePoll(signature: signature) { written += 1 }
+        }
+        #expect(written == AppSwitcherDiagnosticPolicy.maximumStateLines)
+        #expect(policy.statePollCount == 200)
+        #expect(policy.stateLineCount == AppSwitcherDiagnosticPolicy.maximumStateLines)
+    }
+
+    @Test func switcherEndedLineCarriesTheSessionTotals() throws {
+        // 连发与状态轮询都改成计数后，这些数字必须真的落到收尾那一行，
+        // 否则现场只剩一条「ended」，看不出会话里到底发生了什么。
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent(
+            "Sources/RemoteMic/HIDRemoteMonitor.swift"
+        ), encoding: .utf8)
+        #expect(source.contains("repeat_count=\\(appSwitcherDiagnostics.repeatCount)"))
+        #expect(source.contains("repeat_buttons=\\(appSwitcherDiagnostics.repeatBreakdown)"))
+        #expect(source.contains("state_polls=\\(appSwitcherDiagnostics.statePollCount)"))
+        #expect(source.contains("state_lines=\\(appSwitcherDiagnostics.stateLineCount)"))
+        // 逐条连发日志已经移除，别再被加回来。
+        #expect(!source.contains("phase=repeat success=true"))
+        // 状态轮询必须经过限流，不能直接写。
+        #expect(source.contains("appSwitcherDiagnostics.recordStatePoll("))
+        #expect(source.contains("appSwitcherDiagnostics = AppSwitcherDiagnosticPolicy()"))
     }
 }

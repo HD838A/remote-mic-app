@@ -41,11 +41,64 @@ final class SupplementalSettingsIntegrationTests: XCTestCase {
         ])
         XCTAssertEqual(pages, [SupplementalSettingsPage(id: "test-page", title: "Test", systemImage: "star")])
     }
+    func testBadgeMetadataIsParsedForSupplementalPages() {
+        let pages = SupplementalSettingsIntegration.validPages([
+            ["id": "recommendations", "title": "Picks", "systemImage": "sparkles", "badge": "1"],
+            ["id": "other", "title": "Other", "systemImage": "star"]
+        ])
+        XCTAssertEqual(pages.map(\.showsBadge), [true, false])
+    }
     func testPrivatePagesAreMountedWithoutMembershipVisibility() {
         let sections = SettingsPageBehavior.sidebarSections(privateFeatureVisible: false, macroFeatureVisible: false, buttonProfilesVisible: false, membershipVisible: false, supplementalPageIDs: ["test-page"])
         XCTAssertTrue(sections.contains(.supplemental("test-page")))
         XCTAssertFalse(sections.contains(.membership))
         XCTAssertEqual(SettingsSection.supplemental("test-page").supplementalID, "test-page")
+    }
+
+    func testGeneralSettingsRowsUseTheSameProviderContract() {
+        let integration = SupplementalSettingsIntegration(provider: GeneralRowProvider())
+        XCTAssertEqual(integration.generalSettingsRows(localeIdentifier: "en").map(\.id), ["recommendation-badge"])
+        XCTAssertNotNil(integration.generalSettingsView(rowID: "recommendation-badge", localeIdentifier: "en"))
+    }
+
+    func testOldProviderDoesNotAddGeneralSettingsRows() {
+        let integration = SupplementalSettingsIntegration(provider: NSObject())
+        XCTAssertTrue(integration.generalSettingsRows(localeIdentifier: "en").isEmpty)
+        XCTAssertNil(integration.generalSettingsView(rowID: "recommendation-badge", localeIdentifier: "en"))
+    }
+
+    func testFeedbackSettingsRowsUseTheSameProviderContract() {
+        let integration = SupplementalSettingsIntegration(provider: FeedbackRowProvider())
+        XCTAssertEqual(integration.feedbackSettingsRows(localeIdentifier: "en").map(\.id), ["usage-telemetry"])
+        XCTAssertNotNil(integration.feedbackSettingsView(rowID: "usage-telemetry", localeIdentifier: "en"))
+    }
+
+    func testOldProviderDoesNotAddFeedbackSettingsRows() {
+        let integration = SupplementalSettingsIntegration(provider: NSObject())
+        XCTAssertTrue(integration.feedbackSettingsRows(localeIdentifier: "en").isEmpty)
+        XCTAssertNil(integration.feedbackSettingsView(rowID: "usage-telemetry", localeIdentifier: "en"))
+    }
+}
+
+@MainActor
+private final class GeneralRowProvider: NSObject {
+    @objc func generalSettingsRows(forLocaleIdentifier localeIdentifier: String) -> NSArray {
+        [["id": "recommendation-badge"]] as NSArray
+    }
+
+    @objc func view(forGeneralSettingsRowID rowID: String, localeIdentifier: String) -> NSView {
+        NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 44))
+    }
+}
+
+@MainActor
+private final class FeedbackRowProvider: NSObject {
+    @objc func feedbackSettingsRows(forLocaleIdentifier localeIdentifier: String) -> NSArray {
+        [["id": "usage-telemetry"]] as NSArray
+    }
+
+    @objc func view(forFeedbackSettingsRowID rowID: String, localeIdentifier: String) -> NSView {
+        NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 44))
     }
 }
 

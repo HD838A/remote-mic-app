@@ -11,6 +11,7 @@ SOURCE_COMMIT="${1:-}"
 SOURCE_BRANCH="${2:-$(git -C "$ROOT" branch --show-current 2>/dev/null || true)}"
 PROOF_OUTPUT="${RELEASE_READY_PROOF_OUTPUT:-}"
 CONTROL_PLANE_DIFF_BIN="${RELEASE_CONTROL_PLANE_DIFF_BIN:-$ROOT/scripts/verify-release-control-plane-diff.sh}"
+PRODUCT_PROOF_RESOLVER="${RELEASE_PRODUCT_PROOF_RESOLVER:-$ROOT/scripts/resolve-release-product-proof.py}"
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   echo "Release source CI verification is restricted to HD838A/remote-mic-app" >&2
@@ -21,7 +22,7 @@ if [[ "$#" -gt 2 ]]; then
     echo "usage: $0 [source-commit] [main|hotfix/vX.Y.Z]" >&2
   exit 2
 fi
-for command_name in git jq "$GH_BIN"; do
+for command_name in git jq python3 "$GH_BIN"; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "Missing required command: $command_name" >&2
     exit 1
@@ -52,10 +53,7 @@ fi
 
 find_successful_source_run_id() {
   local commit="$1"
-  local event_filter='map(select(.event == "push"))[0].databaseId // empty'
-  if [[ "$SOURCE_BRANCH" != main ]]; then
-    event_filter='map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty'
-  fi
+  local event_filter='map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty'
   "$GH_BIN" run list \
     --repo "$REPOSITORY" \
     --workflow "$WORKFLOW_FILE" \
@@ -106,7 +104,7 @@ is_full_product_run() {
         ([.steps[] | select(.name == "Build release configuration" and .conclusion == "success")] | length) == 1
       )] | length) == 1;
     .workflowName == $workflow and
-    (($headBranch == "main" and .event == "push") or
+    (($headBranch == "main" and (.event == "push" or .event == "workflow_dispatch")) or
      ($headBranch != "main" and (.event == "push" or .event == "workflow_dispatch"))) and
     .status == "completed" and .conclusion == "success" and
     .headBranch == $headBranch and .headSha == $headSha and
@@ -195,12 +193,60 @@ is_docs_only_run() {
     ' >/dev/null
 }
 
+is_release_metadata_run() {
+  local run_json="$1"
+  local commit="$2"
+  printf '%s\n' "$run_json" | jq -e \
+    --arg workflow "$WORKFLOW_NAME" \
+    --arg headBranch "$SOURCE_BRANCH" \
+    --arg headSha "$commit" '
+      .workflowName == $workflow and
+      (($headBranch == "main" and .event == "push") or
+       ($headBranch != "main" and (.event == "push" or .event == "workflow_dispatch"))) and
+      .status == "completed" and
+      .conclusion == "success" and
+      .headBranch == $headBranch and
+      .headSha == $headSha and
+      (([.jobs[] | select(
+        .name == "Public Swift tests and dual-architecture build" and
+        .status == "completed" and .conclusion == "success" and
+        ([.steps[] | select(.name == "Run release metadata checks" and .conclusion == "success")] | length) == 1 and
+        ([.steps[] | select((.name == "Run Swift tests" or
+          .name == "Run project self-test" or
+          .name == "Build release configuration (Apple Silicon)" or
+          .name == "Build release configuration (Intel Ventura)") and .conclusion == "success")] | length) == 0
+      )] | length) == 1 or
+      (([.jobs[] | select(
+        (.name == "Swift tests and build (Apple Silicon)" or
+         .name == "Public Swift tests and build (Apple Silicon)") and
+        .status == "completed" and .conclusion == "success" and
+        ([.steps[] | select(.name == "Run release metadata checks" and .conclusion == "success")] | length) == 1 and
+        ([.steps[] | select((.name == "Run Swift tests" or
+          .name == "Run project self-test" or .name == "Build release configuration") and .conclusion == "success")] | length) == 0
+      )] | length) == 1 and
+      ([.jobs[] | select(
+        (.name == "Swift tests and build (Intel Ventura)" or
+         .name == "Public Swift tests and build (Intel Ventura)") and
+        .status == "completed" and .conclusion == "success" and
+        ([.steps[] | select(.name == "Run release metadata checks" and .conclusion == "success")] | length) == 1 and
+        ([.steps[] | select((.name == "Run Swift tests" or
+          .name == "Run project self-test" or .name == "Build release configuration") and .conclusion == "success")] | length) == 0
+      )] | length) == 1))
+    ' >/dev/null
+}
+
 is_docs_only_diff() {
   local base_commit="$1"
   local candidate_commit="$2"
   local classification
   classification="$("$CONTROL_PLANE_DIFF_BIN" --classify "$base_commit" "$candidate_commit")" || return 1
   printf '%s\n' "$classification" | grep -Fxq 'product_change=false'
+}
+
+is_release_metadata_only_diff() {
+  local base_commit="$1"
+  local candidate_commit="$2"
+  "$CONTROL_PLANE_DIFF_BIN" --require-release-metadata-only "$base_commit" "$candidate_commit"
 }
 
 RUN_ID="$(find_successful_source_run_id "$SOURCE_COMMIT")"
@@ -213,14 +259,34 @@ RUN_JSON="$(load_source_run_json "$RUN_ID")"
 PRODUCT_PROOF_COMMIT="$SOURCE_COMMIT"
 PRODUCT_CI_RUN_ID="$RUN_ID"
 PRODUCT_RUN_JSON="$RUN_JSON"
+PRODUCT_PROOF_KIND="source-main"
+PRODUCT_PULL_REQUEST=""
+PRODUCT_PROOF_BRANCH=""
 if ! is_full_product_run "$RUN_JSON" "$SOURCE_COMMIT"; then
+  if [[ "$SOURCE_BRANCH" == main ]]; then
+    if resolved_proof="$(GITHUB_REPOSITORY="$REPOSITORY" GH_BIN="$GH_BIN" \
+        python3 "$PRODUCT_PROOF_RESOLVER" "$SOURCE_COMMIT")"; then
+      PRODUCT_PROOF_COMMIT="$(jq -r '.productProofCommit' <<<"$resolved_proof")"
+      PRODUCT_CI_RUN_ID="$(jq -r '.productCiRunId' <<<"$resolved_proof")"
+      PRODUCT_PULL_REQUEST="$(jq -r '.pullRequest // empty' <<<"$resolved_proof")"
+      PRODUCT_PROOF_BRANCH="$(jq -r '.productProofBranch // empty' <<<"$resolved_proof")"
+      PRODUCT_PROOF_KIND="pull-request-exact-tree"
+      PRODUCT_RUN_JSON="$(load_source_run_json "$PRODUCT_CI_RUN_ID")"
+    fi
+  fi
+fi
+
+if [[ "$PRODUCT_PROOF_KIND" != "pull-request-exact-tree" ]] && \
+   ! is_full_product_run "$RUN_JSON" "$SOURCE_COMMIT"; then
   inherited_proof_kind=""
   if is_control_plane_run "$RUN_JSON" "$SOURCE_COMMIT"; then
     inherited_proof_kind="control-plane"
+  elif is_release_metadata_run "$RUN_JSON" "$SOURCE_COMMIT"; then
+    inherited_proof_kind="release-metadata"
   elif is_docs_only_run "$RUN_JSON" "$SOURCE_COMMIT"; then
     inherited_proof_kind="docs-only"
   else
-    echo "source-branch CI run $RUN_ID is neither a full product run, docs-only run, nor control-plane-only run" >&2
+    echo "source-branch CI run $RUN_ID is neither a full product run, docs-only run, control-plane-only run, nor release-metadata-only run" >&2
     exit 1
   fi
 
@@ -229,12 +295,27 @@ if ! is_full_product_run "$RUN_JSON" "$SOURCE_COMMIT"; then
   PRODUCT_RUN_JSON=""
   while IFS= read -r ancestor_commit; do
     ancestor_run_id="$(find_successful_source_run_id "$ancestor_commit")"
-    [[ "$ancestor_run_id" =~ ^[0-9]+$ ]] || continue
-    ancestor_run_json="$(load_source_run_json "$ancestor_run_id")"
-    if is_full_product_run "$ancestor_run_json" "$ancestor_commit"; then
-      PRODUCT_PROOF_COMMIT="$ancestor_commit"
-      PRODUCT_CI_RUN_ID="$ancestor_run_id"
-      PRODUCT_RUN_JSON="$ancestor_run_json"
+    if [[ "$ancestor_run_id" =~ ^[0-9]+$ ]]; then
+      ancestor_run_json="$(load_source_run_json "$ancestor_run_id")"
+      if is_full_product_run "$ancestor_run_json" "$ancestor_commit"; then
+        PRODUCT_PROOF_COMMIT="$ancestor_commit"
+        PRODUCT_CI_RUN_ID="$ancestor_run_id"
+        PRODUCT_RUN_JSON="$ancestor_run_json"
+        break
+      fi
+    fi
+
+    # A main merge that reused an exact-tree PR product proof has no full
+    # product steps in its own push run. Resolve that PR proof before walking
+    # further back so a metadata-only descendant can inherit it correctly.
+    if ancestor_proof="$(GITHUB_REPOSITORY="$REPOSITORY" GH_BIN="$GH_BIN" \
+        python3 "$PRODUCT_PROOF_RESOLVER" "$ancestor_commit" 2>/dev/null)"; then
+      PRODUCT_PROOF_COMMIT="$(jq -r '.productProofCommit' <<<"$ancestor_proof")"
+      PRODUCT_CI_RUN_ID="$(jq -r '.productCiRunId' <<<"$ancestor_proof")"
+      PRODUCT_PULL_REQUEST="$(jq -r '.pullRequest // empty' <<<"$ancestor_proof")"
+      PRODUCT_PROOF_BRANCH="$(jq -r '.productProofBranch // empty' <<<"$ancestor_proof")"
+      PRODUCT_PROOF_KIND="pull-request-exact-tree"
+      PRODUCT_RUN_JSON="$(load_source_run_json "$PRODUCT_CI_RUN_ID")"
       break
     fi
   done < <(git rev-list --first-parent --skip=1 --max-count=50 "$SOURCE_COMMIT")
@@ -249,13 +330,19 @@ if ! is_full_product_run "$RUN_JSON" "$SOURCE_COMMIT"; then
       echo "source changes after the inherited product proof are not control-plane-only" >&2
       exit 1
     fi
+  elif [[ "$inherited_proof_kind" == "release-metadata" ]]; then
+    if ! is_release_metadata_only_diff "$PRODUCT_PROOF_COMMIT" "$SOURCE_COMMIT"; then
+      echo "source changes after the inherited product proof are not release-metadata-only" >&2
+      exit 1
+    fi
   elif ! is_docs_only_diff "$PRODUCT_PROOF_COMMIT" "$SOURCE_COMMIT"; then
     echo "source changes after the inherited product proof are not docs-only" >&2
     exit 1
   fi
 fi
 
-if ! is_full_product_run "$PRODUCT_RUN_JSON" "$PRODUCT_PROOF_COMMIT"; then
+if [[ "$PRODUCT_PROOF_KIND" != "pull-request-exact-tree" ]] && \
+   ! is_full_product_run "$PRODUCT_RUN_JSON" "$PRODUCT_PROOF_COMMIT"; then
   echo "product CI run $PRODUCT_CI_RUN_ID is not an exact-SHA successful two-architecture push run" >&2
   exit 1
 fi
@@ -270,6 +357,9 @@ if [[ -n "$PROOF_OUTPUT" ]]; then
     --arg sourceCiRunUrl "$(printf '%s\n' "$RUN_JSON" | jq -r '.url')" \
     --arg sourceCiCompletedAt "$(printf '%s\n' "$RUN_JSON" | jq -r '.updatedAt')" \
     --arg productProofCommit "$PRODUCT_PROOF_COMMIT" \
+    --arg productProofBranch "$PRODUCT_PROOF_BRANCH" \
+    --arg proofKind "$PRODUCT_PROOF_KIND" \
+    --argjson pullRequest "${PRODUCT_PULL_REQUEST:-null}" \
     --argjson productCiRunId "$PRODUCT_CI_RUN_ID" \
     --arg productCiRunUrl "$(printf '%s\n' "$PRODUCT_RUN_JSON" | jq -r '.url')" \
     '{
@@ -282,8 +372,11 @@ if [[ -n "$PROOF_OUTPUT" ]]; then
       sourceCiRunUrl: $sourceCiRunUrl,
       sourceCiCompletedAt: $sourceCiCompletedAt,
       productProofCommit: $productProofCommit,
+      productProofBranch: $productProofBranch,
       productCiRunId: $productCiRunId,
-      productCiRunUrl: $productCiRunUrl
+      productCiRunUrl: $productCiRunUrl,
+      proofKind: $proofKind,
+      pullRequest: $pullRequest
     }' > "$PROOF_OUTPUT"
 fi
 
@@ -293,5 +386,6 @@ echo "SOURCE_COMMIT: $SOURCE_COMMIT"
 echo "SOURCE_CI_RUN_ID: $RUN_ID"
 echo "SOURCE_CI_RUN_URL: $(printf '%s\n' "$RUN_JSON" | jq -r '.url')"
 echo "PRODUCT_PROOF_COMMIT: $PRODUCT_PROOF_COMMIT"
+echo "PRODUCT_PROOF_KIND: $PRODUCT_PROOF_KIND"
 echo "PRODUCT_CI_RUN_ID: $PRODUCT_CI_RUN_ID"
 echo "PRODUCT_CI_RUN_URL: $(printf '%s\n' "$PRODUCT_RUN_JSON" | jq -r '.url')"

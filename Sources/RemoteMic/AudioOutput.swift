@@ -83,6 +83,20 @@ extension VirtualAudioDeviceDiagnosticKind {
     }
 }
 
+enum VoiceOutputDevicePolicy {
+    /// 只有 SayAll 内置驱动与 BlackHole 2ch 能承接遥控器语音；普通扬声器不满足语音工具收音。
+    static func hasCompatibleDevice(in devices: [AudioDeviceInfo]) -> Bool {
+        devices.contains { device in
+            switch VirtualAudioDeviceDiagnosticKind.classify(device) {
+            case .miRemoteV2ch, .blackHole2ch:
+                return true
+            case .unavailable, .other:
+                return false
+            }
+        }
+    }
+}
+
 enum VirtualAudioSelectionRecoverySource: String, Equatable {
     case currentSelection = "current_selection"
     case rememberedSelection = "remembered_selection"
@@ -667,9 +681,16 @@ enum VirtualAudioConnectionLifecyclePolicy {
         mobileVoiceActive: Bool,
         testToneActive: Bool,
         systemSuspended: Bool,
-        idleBridgeReleaseDue: Bool = false
+        idleBridgeReleaseDue: Bool = false,
+        onboardingPreparationActive: Bool = false
     ) -> Bool {
         if bluetoothVoiceActive || mobileVoiceActive || testToneActive {
+            return true
+        }
+        // Onboarding 音频页需要先证明所选虚拟设备可以配置。该页面没有活跃语音，
+        // 遥控器语音链路也可能尚未连接；仅在用户停留于本页时持有临时租约，
+        // 让 bridge 状态变化和空闲释放都不能把刚配置好的输出立即释放。
+        if onboardingPreparationActive && !systemSuspended {
             return true
         }
         return readyBluetoothBridgeCount > 0 && !systemSuspended && !idleBridgeReleaseDue
@@ -733,6 +754,73 @@ enum VirtualAudioHealthPolicy {
             engineRunning: engineRunning,
             playerPlaying: playerPlaying
         ) && boundToSelectedDevice
+    }
+}
+
+enum AudioConfigurationResult: Equatable {
+    case ready
+    case failed
+    case timedOut
+}
+
+/// Everything the bounded engine worker has to hand back to the serial audio
+/// queue. The engine and player are created inside that worker, because
+/// `AVAudioEngine()` itself reaches the HAL and can block.
+struct BuiltAudioGraph {
+    let engine: AVAudioEngine
+    let player: AVAudioPlayerNode
+    let device: AudioDeviceInfo
+}
+
+/// A build step failed for a reason that already knows its user-facing status
+/// and its diagnostic line. It is thrown from the bounded worker so the serial
+/// queue keeps a single place that writes `status`.
+struct AudioGraphConfigurationFailure: Error {
+    let status: LocalizedMessage
+    let log: String
+}
+
+/// Diagnostic snapshot of the bounded build worker: which device it resolved
+/// and which stage it reached last. Written by the worker, read by the serial
+/// queue when it reports a timeout.
+final class AudioGraphBuildTelemetry: @unchecked Sendable {
+    private let lock = NSLock()
+    private var deviceDescription: String?
+    private var lastStage: String?
+
+    func record(deviceDescription: String) {
+        lock.lock()
+        self.deviceDescription = deviceDescription
+        lock.unlock()
+    }
+
+    func record(stage: String) {
+        lock.lock()
+        lastStage = stage
+        lock.unlock()
+    }
+
+    var snapshot: (deviceDescription: String?, lastStage: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (deviceDescription, lastStage)
+    }
+}
+
+enum AudioConfigurationRetryPolicy {
+    static let maximumAttempts = 2
+    // Keep PCM through both engine start attempts and allow one second for
+    // graph setup and queue delivery. Exceeding this bound fails the session.
+    static let bluetoothStartupBufferSampleCount = Int(
+        (AudioEngineStartCoordinator.defaultTimeout * Double(maximumAttempts) + 1) *
+            1_000 * ATVVProtocol.realTimeSamplesPerMillisecond
+    )
+
+    static func shouldRetry(
+        result: AudioConfigurationResult,
+        afterAttempt attempt: Int
+    ) -> Bool {
+        result == .timedOut && attempt < maximumAttempts
     }
 }
 
@@ -838,6 +926,10 @@ final class VirtualAudioOutput {
     private let uptime: () -> TimeInterval
     private let engineQueue: DispatchQueue
     private let engineQueueKey = DispatchSpecificKey<Void>()
+    private let engineStartCoordinator: AudioEngineStartCoordinator
+    /// 建图入口：默认直接创建引擎和播放器。`AVAudioEngine()` 本身会触达 HAL，
+    /// 因此它必须跑在有界工作队列上；测试注入阻塞或抛错的实现来复现卡死。
+    private let audioGraphFactory: () throws -> (engine: AVAudioEngine, player: AVAudioPlayerNode)
     private var nextConfigurationOperationID: UInt64 = 0
     /// 用户设定的输出音量：百分比只用于日志，线性系数用于写缓冲。
     private var outputLevelPercent: Double = VirtualAudioOutputLevelPolicy.defaultPercent
@@ -878,11 +970,17 @@ final class VirtualAudioOutput {
         engineQueue: DispatchQueue = DispatchQueue(
             label: "RemoteMic.audioOutput.engine",
             qos: .userInitiated
-        )
+        ),
+        engineStartCoordinator: AudioEngineStartCoordinator = AudioEngineStartCoordinator(),
+        audioGraphFactory: @escaping () throws -> (engine: AVAudioEngine, player: AVAudioPlayerNode) = {
+            (engine: AVAudioEngine(), player: AVAudioPlayerNode())
+        }
     ) {
         self.logger = logger
         self.uptime = uptime
         self.engineQueue = engineQueue
+        self.engineStartCoordinator = engineStartCoordinator
+        self.audioGraphFactory = audioGraphFactory
         engineQueue.setSpecific(key: engineQueueKey, value: ())
     }
 
@@ -927,14 +1025,38 @@ final class VirtualAudioOutput {
                 "AUDIO CONFIGURE operation_id=\(operationID) phase=started result=pending queue=audio_output " +
                     "queue_wait_ms=\(max(0, Int((startedAt - requestedAt) * 1_000)))"
             )
-            let configured = self.configureOnEngineQueue(
-                deviceUID: deviceUID,
-                operationID: operationID
-            )
+            var result: AudioConfigurationResult = .failed
+            var attempts = 0
+            for attempt in 1...AudioConfigurationRetryPolicy.maximumAttempts {
+                attempts = attempt
+                result = self.configureOnEngineQueue(
+                    deviceUID: deviceUID,
+                    operationID: operationID,
+                    attempt: attempt
+                )
+                guard AudioConfigurationRetryPolicy.shouldRetry(
+                    result: result,
+                    afterAttempt: attempt
+                ) else { break }
+                self.logger(
+                    "AUDIO CONFIGURE retry operation_id=\(operationID) attempt=\(attempt + 1) " +
+                        "reason=prepare_timeout queue=audio_output"
+                )
+            }
+            let configured = result == .ready
+            let reason: String
+            switch result {
+            case .ready:
+                reason = "ready"
+            case .failed:
+                reason = "configure_failed"
+            case .timedOut:
+                reason = "configure_timeout"
+            }
             self.logger(
                 "AUDIO CONFIGURE operation_id=\(operationID) phase=completed " +
-                    "result=\(configured ? "ready" : "failed") reason=\(configured ? "ready" : "configure_failed") " +
-                    "status_key=\(self.status.key) queue=audio_output " +
+                    "result=\(configured ? "ready" : "failed") reason=\(reason) " +
+                    "status_key=\(self.status.key) attempts=\(attempts) queue=audio_output " +
                     "elapsed_ms=\(max(0, Int((self.uptime() - requestedAt) * 1_000)))"
             )
             completion(configured)
@@ -967,17 +1089,23 @@ final class VirtualAudioOutput {
     @discardableResult
     private func configureOnEngineQueue(
         deviceUID: String,
-        operationID: UInt64
-    ) -> Bool {
+        operationID: UInt64,
+        attempt: Int
+    ) -> AudioConfigurationResult {
         dispatchPrecondition(condition: .onQueue(engineQueue))
         let startedAtUptime = uptime()
+        let logger = self.logger
+        let uptime = self.uptime
         let elapsedMilliseconds = {
-            max(0, Int((self.uptime() - startedAtUptime) * 1_000))
+            max(0, Int((uptime() - startedAtUptime) * 1_000))
         }
+        let buildTelemetry = AudioGraphBuildTelemetry()
         let logStage = { (stage: String) in
-            self.logger(
-                "AUDIO CONFIGURE operation_id=\(operationID) phase=applying result=pending " +
-                    "stage=\(stage) queue=audio_output elapsed_ms=\(elapsedMilliseconds())"
+            buildTelemetry.record(stage: stage)
+            logger(
+                "AUDIO CONFIGURE operation_id=\(operationID) attempt=\(attempt) " +
+                    "phase=applying result=pending stage=\(stage) queue=audio_output " +
+                    "elapsed_ms=\(elapsedMilliseconds())"
             )
         }
         let previousState = diagnosticState()
@@ -989,138 +1117,217 @@ final class VirtualAudioOutput {
                 "AUDIO CONFIGURE skipped reason=no_selected_device queue=audio_output " +
                     "elapsed_ms=\(elapsedMilliseconds()) previous={\(previousState)}"
             )
-            return false
+            return .failed
         }
         logStage("enumerate_devices")
-        let availableDevices = CoreAudioDeviceCatalog.outputDevices()
-        guard let device = availableDevices.first(where: { $0.uid == deviceUID }) else {
-            status = LocalizedMessage("audio.output.selected_unavailable")
-            logger(
-                "AUDIO CONFIGURE failed reason=selected_device_unavailable " +
-                    "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
-                    "available={\(CoreAudioDeviceCatalog.outputDevicesDiagnostic(availableDevices))}"
-            )
-            return false
-        }
-        logger(
-            "AUDIO CONFIGURE begin queue=audio_output target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
-                "elapsed_ms=\(elapsedMilliseconds()) " +
-                "previous={\(previousState)}"
-        )
-
-        logStage("repair_audibility")
-        // 设备音量固定写成 100%：用户音量由 App 侧出口统一承担，这里只负责保证不被外部留在低位。
-        let targetVolumeScalar = VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
-        let audibilityRepair = CoreAudioDeviceCatalog.applyVirtualAudioDeviceLevel(
-            device,
-            targetVolumeScalar: targetVolumeScalar
-        )
-        if audibilityRepair.applicable {
-            logger(
-                "AUDIO AUDIBILITY repair " +
-                    "device_kind=\(VirtualAudioDeviceDiagnosticKind.classify(device).rawValue) " +
-                    "unmute_attempted=\(audibilityRepair.unmuteAttempted) " +
-                    "volume_adjustment_attempted=\(audibilityRepair.volumeAdjustmentAttempted) " +
-                    "write_failed=\(audibilityRepair.writeFailed) " +
-                    "user_volume_percent=\(Int(outputLevelPercentSnapshot.rounded())) " +
-                    "before={\(audibilityRepair.before.diagnostic(targetVolume: targetVolumeScalar))} " +
-                    "after={\(audibilityRepair.after.diagnostic(targetVolume: targetVolumeScalar))} " +
-                    "result=\(audibilityRepair.isReady ? "ready" : "not_applied")"
-            )
-        }
-        guard audibilityRepair.isReady else {
-            status = LocalizedMessage("audio.output.selected_unavailable")
-            logger(
-                "AUDIO CONFIGURE failed reason=virtual_device_level_not_applied " +
-                    "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
-                    "target_volume_scalar=\(targetVolumeScalar) " +
-                    "device_kind=\(VirtualAudioDeviceDiagnosticKind.classify(device).rawValue)"
-            )
-            return false
-        }
-
-        logStage("connect_mixer")
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: sourceFormat)
-
-        logStage("open_output_unit")
-        guard let outputUnit = engine.outputNode.audioUnit else {
-            status = LocalizedMessage("audio.output.core_audio_open_failed")
-            logger(
-                "AUDIO CONFIGURE failed reason=no_output_unit queue=audio_output " +
-                    "elapsed_ms=\(elapsedMilliseconds()) target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))}"
-            )
-            return false
-        }
-        var deviceID = device.id
-        logStage("select_device")
-        let result = AudioUnitSetProperty(
-            outputUnit,
-            kAudioOutputUnitProperty_CurrentDevice,
-            kAudioUnitScope_Global,
-            0,
-            &deviceID,
-            UInt32(MemoryLayout<AudioDeviceID>.size)
-        )
-        guard result == noErr else {
-            status = LocalizedMessage("audio.output.select_failed", arguments: [String(result)])
-            logger(
-                "AUDIO CONFIGURE failed reason=set_current_device " +
-                    "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
-                    "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
-                    AppLogger.errorFields(domain: "os_status", code: Int(result))
-            )
-            return false
-        }
-
-        do {
-            logStage("prepare_engine")
-            engine.prepare()
-            logStage("start_engine")
-            try engine.start()
-            logStage("start_player")
-            guard AudioPlayerNodeSafety.play(player) else {
-                player.stop()
-                engine.stop()
-                status = LocalizedMessage("audio.output.selected_unavailable")
-                logger(
-                    "AUDIO ERROR player_start_exception " +
+        // 枚举设备、修复音量、创建 AVAudioEngine、连线、绑定设备全都是同步 HAL 调用：
+        // Core Audio 卡住时其中任何一个都可能永不返回。这一整段必须和 prepare()/start()
+        // 一起跑在一次性工作队列上并被有界等待，否则共享的串行 engineQueue 会被永久占用，
+        // 后续配置请求只排队不执行，蓝牙语音会话也就永远等不到配置回调。
+        let buildOutcome = engineStartCoordinator.run(
+            operationID: operationID,
+            attempt: attempt
+        ) { token -> BuiltAudioGraph in
+            let availableDevices = CoreAudioDeviceCatalog.outputDevices()
+            guard let device = availableDevices.first(where: { $0.uid == deviceUID }) else {
+                throw AudioGraphConfigurationFailure(
+                    status: LocalizedMessage("audio.output.selected_unavailable"),
+                    log: "AUDIO CONFIGURE failed reason=selected_device_unavailable " +
                         "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
+                        "available={\(CoreAudioDeviceCatalog.outputDevicesDiagnostic(availableDevices))}"
+                )
+            }
+            buildTelemetry.record(deviceDescription: CoreAudioDeviceCatalog.deviceDiagnostic(device))
+            logger(
+                "AUDIO CONFIGURE begin queue=audio_output " +
+                    "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
+                    "elapsed_ms=\(elapsedMilliseconds()) " +
+                    "previous={\(previousState)}"
+            )
+
+            logStage("repair_audibility")
+            // 设备音量固定写成 100%：用户音量由 App 侧出口统一承担，这里只负责保证不被外部留在低位。
+            let targetVolumeScalar = VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
+            let audibilityRepair = CoreAudioDeviceCatalog.applyVirtualAudioDeviceLevel(
+                device,
+                targetVolumeScalar: targetVolumeScalar
+            )
+            if audibilityRepair.applicable {
+                logger(
+                    "AUDIO AUDIBILITY repair " +
+                        "device_kind=\(VirtualAudioDeviceDiagnosticKind.classify(device).rawValue) " +
+                        "unmute_attempted=\(audibilityRepair.unmuteAttempted) " +
+                        "volume_adjustment_attempted=\(audibilityRepair.volumeAdjustmentAttempted) " +
+                        "write_failed=\(audibilityRepair.writeFailed) " +
+                        "user_volume_percent=\(Int(self.outputLevelPercentSnapshot.rounded())) " +
+                        "before={\(audibilityRepair.before.diagnostic(targetVolume: targetVolumeScalar))} " +
+                        "after={\(audibilityRepair.after.diagnostic(targetVolume: targetVolumeScalar))} " +
+                        "result=\(audibilityRepair.isReady ? "ready" : "not_applied")"
+                )
+            }
+            guard audibilityRepair.isReady else {
+                throw AudioGraphConfigurationFailure(
+                    status: LocalizedMessage("audio.output.selected_unavailable"),
+                    log: "AUDIO CONFIGURE failed reason=virtual_device_level_not_applied " +
+                        "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
+                        "target_volume_scalar=\(targetVolumeScalar) " +
+                        "device_kind=\(VirtualAudioDeviceDiagnosticKind.classify(device).rawValue)"
+                )
+            }
+
+            logStage("connect_mixer")
+            let graph = try self.audioGraphFactory()
+            let engine = graph.engine
+            let player = graph.player
+            guard !token.isCancelled else {
+                engine.stop()
+                throw AudioEngineStartError.cancelled
+            }
+            logStage("engine_created")
+            logStage("player_created")
+            logStage("attach_player")
+            engine.attach(player)
+            logStage("attach_player_completed")
+            logStage("connect_mixer_call")
+            engine.connect(player, to: engine.mainMixerNode, format: self.sourceFormat)
+            logStage("connect_mixer_completed")
+
+            logStage("open_output_unit")
+            guard let outputUnit = engine.outputNode.audioUnit else {
+                engine.stop()
+                throw AudioGraphConfigurationFailure(
+                    status: LocalizedMessage("audio.output.core_audio_open_failed"),
+                    log: "AUDIO CONFIGURE failed reason=no_output_unit queue=audio_output " +
+                        "elapsed_ms=\(elapsedMilliseconds()) " +
                         "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))}"
                 )
-                return false
             }
-            self.engine = engine
-            self.player = player
-            updateOutputState { $0.selectedDevice = device }
-            logStage("verify_output")
-            refreshOutputStateOnEngineQueue()
-            guard isReadyForTestTone else {
-                status = LocalizedMessage("audio.output.selected_unavailable")
-                return false
-            }
-            observeConfigurationChanges(for: engine)
-            status = LocalizedMessage("audio.output.current_format", arguments: [device.name])
-            logger(
-                "AUDIO READY target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
-                    "elapsed_ms=\(elapsedMilliseconds()) " +
-                    "queue=audio_output state={\(diagnosticState())}"
+            logStage("open_output_unit_completed")
+            var deviceID = device.id
+            logStage("select_device")
+            let result = AudioUnitSetProperty(
+                outputUnit,
+                kAudioOutputUnitProperty_CurrentDevice,
+                kAudioUnitScope_Global,
+                0,
+                &deviceID,
+                UInt32(MemoryLayout<AudioDeviceID>.size)
             )
-            return true
-        } catch {
+            guard result == noErr else {
+                player.stop()
+                engine.stop()
+                throw AudioGraphConfigurationFailure(
+                    status: LocalizedMessage("audio.output.select_failed", arguments: [String(result)]),
+                    log: "AUDIO CONFIGURE failed reason=set_current_device " +
+                        "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
+                        "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
+                        AppLogger.errorFields(domain: "os_status", code: Int(result))
+                )
+            }
+            logStage("select_device_completed")
+
+            do {
+                logStage("prepare_engine")
+                engine.prepare()
+                logStage("prepare_engine_completed")
+                guard !token.isCancelled else { throw AudioEngineStartError.cancelled }
+                logStage("start_engine")
+                try engine.start()
+                logStage("start_engine_completed")
+            } catch {
+                player.stop()
+                engine.stop()
+                throw error
+            }
+            guard !token.isCancelled else {
+                player.stop()
+                engine.stop()
+                throw AudioEngineStartError.cancelled
+            }
+            return BuiltAudioGraph(engine: engine, player: player, device: device)
+        } cleanup: {
+            logger(
+                "AUDIO CONFIGURE cleanup operation_id=\(operationID) attempt=\(attempt) " +
+                    "phase=completed result=stopped reason=prepare_timeout queue=audio_output"
+            )
+        }
+
+        let buildSnapshot = buildTelemetry.snapshot
+        let buildTarget = buildSnapshot.deviceDescription ?? "unresolved"
+        let engine: AVAudioEngine
+        let player: AVAudioPlayerNode
+        let device: AudioDeviceInfo
+        switch buildOutcome {
+        case .timedOut:
+            status = LocalizedMessage("audio.output.selected_unavailable")
+            logger(
+                "AUDIO CONFIGURE timeout operation_id=\(operationID) attempt=\(attempt) " +
+                    "phase=timed_out result=failed reason=prepare_timeout completion=forced " +
+                    "last_stage=\(buildSnapshot.lastStage ?? "unknown") " +
+                    "pending_buffers=\(pendingVoiceBufferCountForDiagnostics) " +
+                    "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
+                    "target={\(buildTarget)}"
+            )
+            return .timedOut
+        case .failed(let error):
+            if let failure = error as? AudioGraphConfigurationFailure {
+                status = failure.status
+                logger(failure.log)
+                return .failed
+            }
             status = LocalizedMessage(
                 "audio.output.start_failed",
                 arguments: [error.localizedDescription]
             )
             logger(
                 "AUDIO ERROR start_failed " + AppLogger.errorFields(error) + " " +
-                    "queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
+                    "operation_id=\(operationID) attempt=\(attempt) queue=audio_output " +
+                    "elapsed_ms=\(elapsedMilliseconds()) " +
+                    "target={\(buildTarget)} state={\(diagnosticState())}"
+            )
+            return .failed
+        case .ready(let built):
+            engine = built.engine
+            player = built.player
+            device = built.device
+        }
+
+        logStage("start_player")
+        guard AudioPlayerNodeSafety.play(player) else {
+            player.stop()
+            engine.stop()
+            status = LocalizedMessage("audio.output.selected_unavailable")
+            logger(
+                "AUDIO ERROR player_start_exception " +
+                    "operation_id=\(operationID) attempt=\(attempt) queue=audio_output " +
+                    "elapsed_ms=\(elapsedMilliseconds()) " +
+                    "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))}"
+            )
+            return .failed
+        }
+        self.engine = engine
+        self.player = player
+        updateOutputState { $0.selectedDevice = device }
+        logStage("verify_output")
+        refreshOutputStateOnEngineQueue()
+        guard isReadyForTestTone else {
+            status = LocalizedMessage("audio.output.selected_unavailable")
+            logger(
+                "AUDIO CONFIGURE failed reason=verify_output operation_id=\(operationID) " +
+                    "attempt=\(attempt) queue=audio_output elapsed_ms=\(elapsedMilliseconds()) " +
                     "target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} state={\(diagnosticState())}"
             )
-            return false
+            return .failed
         }
+        observeConfigurationChanges(for: engine)
+        status = LocalizedMessage("audio.output.current_format", arguments: [device.name])
+        logger(
+            "AUDIO READY target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
+                "operation_id=\(operationID) attempt=\(attempt) " +
+                "elapsed_ms=\(elapsedMilliseconds()) " +
+                "queue=audio_output state={\(diagnosticState())}"
+        )
+        return .ready
     }
 
     var isReadyForTestTone: Bool {
@@ -1135,9 +1342,14 @@ final class VirtualAudioOutput {
     func playTestTone(completion: @escaping (Bool) -> Void) -> Bool {
         guard isReadyForTestTone else { return false }
         engineQueue.async { [weak self] in
+            // 测试音只用来验证通路，不并入语音会话的写点统计。
+            var toneStatistics = OutputWriteStatistics()
             guard let self,
                   let player = self.player,
-                  let buffer = self.makeBuffer(samples: TestToneGenerator.samples(sampleRate: self.sourceFormat.sampleRate))
+                  let buffer = self.makeBuffer(
+                      samples: TestToneGenerator.samples(sampleRate: self.sourceFormat.sampleRate),
+                      statistics: &toneStatistics
+                  )
             else {
                 DispatchQueue.main.async { completion(false) }
                 return
@@ -1160,7 +1372,20 @@ final class VirtualAudioOutput {
         flushPlayer()
     }
 
-    private func makeBuffer(samples: [Int16]) -> AVAudioPCMBuffer? {
+    /// 写点统计：直接回答「设备里到底收到了什么」。
+    ///
+    /// 之前整条链路的诊断都停在 `scheduledSamples` / `playedSamples`，那两个数只证明
+    /// 「有这么多帧被交给了播放器」，而 `makeBuffer` 在这里还会乘用户音量并硬限幅。
+    /// 用户把音量调到 100% 以上时，写进设备的内容可能已经被削平，日志里却看不出来。
+    struct OutputWriteStatistics: Equatable {
+        var writtenSamples = 0
+        var clippedSamples = 0
+    }
+
+    private func makeBuffer(
+        samples: [Int16],
+        statistics: inout OutputWriteStatistics
+    ) -> AVAudioPCMBuffer? {
         guard !samples.isEmpty,
               let buffer = AVAudioPCMBuffer(
                 pcmFormat: sourceFormat,
@@ -1170,10 +1395,19 @@ final class VirtualAudioOutput {
         else { return nil }
 
         // 唯一的用户音量作用点：所有遥控器链路都汇到这里；超出 ±1 直接限幅，避免削波溢出。
-        let scaled = VirtualAudioOutputLevelPolicy.scaled(samples, scale: currentOutputLevelScale)
-        for index in scaled.indices {
-            channel[index] = scaled[index]
+        // 直接写入缓冲区，避免每批再分配一个等长 [Float] 数组。
+        let scale = currentOutputLevelScale
+        for index in samples.indices {
+            let normalized = Float(samples[index]) / Float(Int16.max)
+            if VirtualAudioOutputLevelPolicy.isClipped(normalized, scale: scale) {
+                statistics.clippedSamples += 1
+            }
+            channel[index] = VirtualAudioOutputLevelPolicy.clampedSample(
+                normalized,
+                scale: scale
+            )
         }
+        statistics.writtenSamples += samples.count
         buffer.frameLength = AVAudioFrameCount(samples.count)
         return buffer
     }
@@ -1188,7 +1422,8 @@ final class VirtualAudioOutput {
             logRejectedWrite(reason: "playback_not_ready")
             return false
         }
-        guard let buffer = makeBuffer(samples: samples) else {
+        var writeStatistics = OutputWriteStatistics()
+        guard let buffer = makeBuffer(samples: samples, statistics: &writeStatistics) else {
             logRejectedWrite(reason: "buffer_creation_failed")
             return false
         }
@@ -1203,8 +1438,12 @@ final class VirtualAudioOutput {
         pendingVoiceSampleCount += sampleCount
         playbackCounters.scheduledBuffers += 1
         playbackCounters.scheduledSamples += sampleCount
+        playbackCounters.writtenSamples += writeStatistics.writtenSamples
+        playbackCounters.clippedSamples += writeStatistics.clippedSamples
         playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].scheduledBuffers += 1
         playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].scheduledSamples += sampleCount
+        playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].writtenSamples += writeStatistics.writtenSamples
+        playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].clippedSamples += writeStatistics.clippedSamples
         pendingByDeliveryGeneration[deliveryGeneration, default: .init()].buffers += 1
         pendingByDeliveryGeneration[deliveryGeneration, default: .init()].samples += sampleCount
         playbackLock.unlock()
@@ -1711,6 +1950,7 @@ final class VirtualAudioOutput {
             counters = playbackCounters
         }
         playbackLock.unlock()
+        let levelPercent = Int(outputLevelPercentSnapshot.rounded())
         return VirtualAudioOutputDiagnosticSnapshot(
             selectedDeviceKind: .classify(state.selectedDevice),
             actualDeviceKind: .classify(state.actualDevice),
@@ -1719,6 +1959,7 @@ final class VirtualAudioOutput {
             boundToSelectedDevice: boundToSelected,
             pendingBuffers: pendingBuffers,
             pendingSamples: pendingSamples,
+            outputLevelPercent: levelPercent,
             counters: counters
         )
     }

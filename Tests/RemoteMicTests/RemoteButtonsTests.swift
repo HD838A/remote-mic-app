@@ -21,6 +21,14 @@ struct RemoteButtonsTests {
         ) == nil)
     }
 
+    @Test func ioReturnCodesAreNamedInDiagnostics() {
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPermitted) == "not_permitted")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPrivileged) == "not_privileged")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnExclusiveAccess) == "exclusive_access")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnSuccess) == "success")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(-12345) == "unknown")
+    }
+
     @Test func karabinerInstallationDetectionIsBestEffortAndDoesNotRequireItToBeRunning() {
         #expect(HIDRemoteMonitor.isKarabinerElementsInstalled(
             applicationURL: URL(fileURLWithPath: "/custom/Karabiner-Elements.app"),
@@ -352,8 +360,9 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.volumeUp.category == .systemAndMedia)
         #expect(ButtonAction.previousCommandLeft.category == .systemAndMedia)
         #expect(ButtonAction.nextCommandRight.category == .systemAndMedia)
-        // 自定义快捷键就是"发一个自己录的按键组合"，和固定快捷键同属基础按键。
-        #expect(ButtonAction.customShortcut.category == .basicKeys)
+        // 自定义快捷键拥有紧接基础按键的独立分类。
+        #expect(ButtonAction.customShortcut.category == .customShortcuts)
+        #expect(Array(ButtonActionCategory.allCases.prefix(2)) == [.basicKeys, .customShortcuts])
         #expect(ButtonAction.focusInput.category == .custom)
         // 组合动作是独立分类，和「常用语」同级。
         #expect(ButtonAction.combinationAction.category == .combinations)
@@ -366,6 +375,27 @@ struct RemoteButtonsTests {
         ).filter { $0.category == .applications }
         #expect(applications.last == .openCustomApplication)
         #expect(Set(ButtonAction.allCases.map(\.category)) == Set(ButtonActionCategory.allCases))
+    }
+
+    @Test func mouseMoveActionsHaveTheirOwnCategoryAndRepeat() throws {
+        let actions: [ButtonAction] = [
+            .mouseMoveUp, .mouseMoveDown, .mouseMoveLeft, .mouseMoveRight,
+        ]
+        #expect(actions.allSatisfy { $0.category == .mouse })
+        #expect(ButtonActionCategory.allCases.last == .mouse)
+        #expect(actions.allSatisfy { $0.allowsRepeat })
+        #expect(actions.allSatisfy { $0.mouseMoveDirection != nil })
+        #expect(ButtonAction.arrowUp.mouseMoveDirection == nil)
+
+        let configured = ConfiguredButtonAction(
+            action: .mouseMoveRight,
+            shortcut: nil,
+            mouseMoveDistance: 33
+        )
+        let data = try JSONEncoder().encode(configured)
+        let decoded = try JSONDecoder().decode(ConfiguredButtonAction.self, from: data)
+        #expect(decoded == configured)
+        #expect(decoded.resolvedMouseMoveDistance == 33)
     }
 
     @Test func customShortcutsRepeatOnlyForUnmodifiedBackspaceAndDirections() {
@@ -535,6 +565,22 @@ struct RemoteButtonsTests {
         #expect(called)
     }
 
+    @Test func focusInputReportsFinalComposerResultThroughCompletion() {
+        var results: [Bool] = []
+        let handled = KeyboardInjector.send(
+            .focusInput,
+            frontmostComposerFocuser: { completion in
+                completion(false)
+                return true
+            },
+            accessibilityTrusted: { true },
+            completion: { results.append($0) }
+        )
+
+        #expect(handled)
+        #expect(results == [false])
+    }
+
     @Test func focusInputRequiresAccessibilityPermission() {
         var called = false
         let handled = KeyboardInjector.send(
@@ -564,7 +610,7 @@ struct RemoteButtonsTests {
         }
 
         let suiteName = "RemoteButtonsTests.scrollActions.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         AppSettings(defaults: defaults).setAction(.scrollUp, for: .up)
         AppSettings(defaults: defaults).setAction(.scrollDown, for: .down)
@@ -603,6 +649,23 @@ struct RemoteButtonsTests {
             scrollPoster: { scrolled.append($0) }
         ))
         #expect(scrolled.isEmpty)
+    }
+
+    @Test func pageActionsPassFullAndHalfSteps() {
+        var calls: [String] = []
+        let poster: (ScrollPageDirection, ScrollPageStep) -> ScrollPageOutcome = { direction, step in
+            calls.append("\(direction)-\(step.logName)")
+            return .scrolledByPixelWheel
+        }
+
+        for action in [ButtonAction.pageUp, .pageDown, .pageUpHalf, .pageDownHalf] {
+            #expect(KeyboardInjector.send(
+                action,
+                accessibilityTrusted: { true },
+                scrollPagePoster: poster
+            ))
+        }
+        #expect(calls == ["up-full", "down-full", "up-half", "down-half"])
     }
 
     @Test func scrollEventsAimAtTheFrontmostWindowAndFallBackToTheCursor() {
@@ -789,7 +852,7 @@ struct RemoteButtonsTests {
 
     @Test func rawHardwareRepeatStaysLatchedUntilAStableRelease() throws {
         let suiteName = "RemoteButtonsTests.rawHardwareRepeat.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let monitor = HIDRemoteMonitor(settings: AppSettings(defaults: defaults))
 
@@ -822,13 +885,110 @@ struct RemoteButtonsTests {
         ))
     }
 
+    @Test func mappingResetWhileVolumeKeyIsHeldDoesNotLeaveRepeatRunning() throws {
+        let suiteName = "RemoteButtonsTests.volumeResetRepeat.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setHoldMode(.repeatSingle, for: .volumeUp)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        var performedActions: [ButtonAction] = []
+        let scheduler = RemoteButtonsTestScheduler()
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        // 模拟按下音量键时设备档案切换导致的映射重载。修复前这里会清空
+        // activeUsages，松键不再被识别，repeatSingle 会永久运行。
+        monitor.onButtonPressed = { _, _, _ in
+            monitor.cancelMappingInteractions()
+            return (profileID, true)
+        }
+        #expect(monitor.connectSimulatedDevice(fingerprint: "volume-reset", profileID: profileID))
+        let press = Data([0x80, 0, 0, 0, 0, 0])
+        let release = Data(repeating: 0, count: press.count)
+
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        scheduler.advance(toMilliseconds: 500)
+        let actionsBeforeRelease = performedActions.count
+        #expect(actionsBeforeRelease >= 2)
+
+        monitor.handleSimulatedReport(reportID: 1, data: release)
+        scheduler.advance(toMilliseconds: 1_500)
+        #expect(performedActions.count == actionsBeforeRelease)
+    }
+
+    @Test func physicalPressWhoseReleaseNeverArrivesIsClearedByDeviceRemoval() throws {
+        // `cancelMappingInteractions` 保留物理边沿，等松键来收尾。松键永远不到达时
+        // （遥控器关机、蓝牙断开、电池拔出），保留的边沿必须由设备移除 / stop 的完整重置
+        // 清掉；否则 activeUsages 永久非空，重复计时器和下一次按下都会被这条陈旧状态影响。
+        let suiteName = "RemoteButtonsTests.noReleaseCleanup.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setHoldMode(.repeatSingle, for: .volumeUp)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        var performedActions: [ButtonAction] = []
+        var activeButtonSnapshots: [Set<RemoteButton>] = []
+        let scheduler = RemoteButtonsTestScheduler()
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onActiveButtons = { _, buttons in activeButtonSnapshots.append(buttons) }
+        monitor.onButtonPressed = { _, _, _ in
+            monitor.cancelMappingInteractions()
+            return (profileID, true)
+        }
+        #expect(monitor.connectSimulatedDevice(fingerprint: "no-release", profileID: profileID))
+        let press = Data([0x80, 0, 0, 0, 0, 0])
+
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        scheduler.advance(toMilliseconds: 500)
+        let actionsWhileHeld = performedActions.count
+        #expect(actionsWhileHeld >= 2)
+
+        // 松键没有到达，设备直接消失。
+        monitor.disconnectSimulatedDevice()
+        #expect(activeButtonSnapshots.last == [])
+        let actionsAfterRemoval = performedActions.count
+        scheduler.advance(toMilliseconds: 2_000)
+        #expect(performedActions.count == actionsAfterRemoval)
+
+        // 重新连接后按下仍要生效，证明陈旧边沿没有留下来。
+        #expect(monitor.connectSimulatedDevice(fingerprint: "no-release", profileID: profileID))
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        scheduler.advance(toMilliseconds: 2_400)
+        #expect(performedActions.count > actionsAfterRemoval)
+    }
+
     @Test func stableReleaseDiagnosticsSeparateDeviceBounceFromSwallowedPress() throws {
         final class Clock {
             var milliseconds: UInt64 = 0
         }
 
         let suiteName = "RemoteButtonsTests.stableReleaseTiming.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -889,7 +1049,7 @@ struct RemoteButtonsTests {
         }
 
         let suiteName = "RemoteButtonsTests.reportTimestamp.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -940,7 +1100,7 @@ struct RemoteButtonsTests {
 
     @Test func rapidPressOptInLetsNonRepeatableActionsFireOnEveryRawPress() throws {
         let suiteName = "RemoteButtonsTests.rapidPress.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let monitor = HIDRemoteMonitor(settings: AppSettings(defaults: defaults))
         let otherApp = PresetApplication.codex.bundleIdentifier
@@ -1002,7 +1162,7 @@ struct RemoteButtonsTests {
 
     @Test func rapidPressOptInDefaultsOffAndPersistsWithMappings() throws {
         let suiteName = "RemoteButtonsTests.rapidPressSettings.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         #expect(!settings.allowsRapidPress(for: .volumeDown))
@@ -1029,14 +1189,14 @@ struct RemoteButtonsTests {
 
     @Test func rapidPressOptInTravelsWithExportedConfigurationAndToleratesOlderFiles() throws {
         let sourceSuiteName = "RemoteButtonsTests.rapidPressExport.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuiteName))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuiteName))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuiteName) }
         let source = AppSettings(defaults: sourceDefaults)
         source.setAllowsRapidPress(true, for: .volumeDown)
         let exported = try source.exportedConfigurationData()
 
         let targetSuiteName = "RemoteButtonsTests.rapidPressImport.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuiteName))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuiteName))
         defer { targetDefaults.removePersistentDomain(forName: targetSuiteName) }
         let target = AppSettings(defaults: targetDefaults)
         try target.importConfiguration(from: exported)
@@ -1084,7 +1244,7 @@ struct RemoteButtonsTests {
         }
 
         let suiteName = "RemoteButtonsTests.frontmostRepeat.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let monitor = HIDRemoteMonitor(settings: AppSettings(defaults: defaults))
         #expect(monitor.shouldAcceptRawPress(
@@ -1554,6 +1714,163 @@ struct RemoteButtonsTests {
         #expect(posted[11].2.isEmpty)
     }
 
+    @Test func chromecastSwitcherConsumesTriggerNavigationAndOKBeforeTheirBindings() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let scheduler = RemoteButtonsTestScheduler()
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { posted.append(($0, $1, $2)); return true },
+            scheduler: { _, event in event(); return nil }
+        )
+        let switcher = ChromecastAppSwitcher(
+            session: session, scheduler: scheduler, logger: { _ in }, observeMouseDismiss: { _ in nil }
+        )
+
+        #expect(switcher.start(button: .input))
+        #expect(switcher.handle(.release, button: .input, isSwitcherBinding: true))
+        #expect(switcher.handle(.press, button: .input, isSwitcherBinding: true))
+        #expect(switcher.handle(.release, button: .input, isSwitcherBinding: true))
+        #expect(posted.map(\.0) == [55, 48, 48, 48, 48])
+        #expect(switcher.handle(.press, button: .left, isSwitcherBinding: false))
+        #expect(switcher.handle(.release, button: .left, isSwitcherBinding: false))
+        #expect(switcher.handle(.press, button: .right, isSwitcherBinding: false))
+        #expect(switcher.handle(.release, button: .right, isSwitcherBinding: false))
+        #expect(posted.count == 9)
+        #expect(posted[5].2.contains(.maskCommand))
+        #expect(posted[7].2.contains(.maskCommand))
+        #expect(switcher.handle(.press, button: .ok, isSwitcherBinding: false))
+        #expect(switcher.handle(.release, button: .ok, isSwitcherBinding: false))
+        #expect(posted.suffix(3).map(\.0) == [58, 55, 58])
+        #expect(!posted[10].1)
+        #expect(!switcher.handle(.press, button: .ok, isSwitcherBinding: false))
+    }
+
+    @Test func chromecastSwitcherTimeoutReleasesCommandAndConsumesLateRelease() {
+        var posted: [(CGKeyCode, Bool)] = []
+        let scheduler = RemoteButtonsTestScheduler()
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, down, _ in posted.append((code, down)); return true }
+        )
+        let switcher = ChromecastAppSwitcher(
+            session: session, scheduler: scheduler, logger: { _ in }, observeMouseDismiss: { _ in nil }
+        )
+
+        #expect(switcher.start(button: .input))
+        #expect(switcher.handle(.press, button: .input, isSwitcherBinding: true))
+        scheduler.advance(toMilliseconds: HIDRemoteTiming.appSwitcherTimeoutMilliseconds)
+        #expect(!session.isActive)
+        #expect(posted.suffix(3).map(\.0) == [53, 53, 55])
+        #expect(posted.last?.1 == false)
+        #expect(switcher.handle(.release, button: .input, isSwitcherBinding: true))
+    }
+
+    @Test func forcingModifierReleaseInvalidatesOldConfirmationTasks() {
+        var posted: [(CGKeyCode, Bool)] = []
+        var scheduled: [() -> Void] = []
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, down, _ in posted.append((code, down)); return true },
+            scheduler: { _, action in scheduled.append(action); return nil }
+        )
+
+        #expect(session.trigger())
+        #expect(session.confirm())
+        #expect(session.forceReleaseModifiersIfNeeded())
+        #expect(session.trigger())
+        let eventCount = posted.count
+        scheduled.first?()
+        #expect(posted.count == eventCount)
+        #expect(session.isActive)
+        #expect(session.cancel())
+    }
+
+    /// 切换器里松开 ⌘ 就是确认高亮 App；取消必须先在 ⌘ 仍按住时发 Escape。
+    @Test func appSwitcherSessionCancelSendsEscapeBeforeReleasingCommand() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            scheduler: { _, event in event(); return nil }
+        )
+
+        #expect(session.trigger())
+        #expect(session.moveSelection(left: false))
+        #expect(session.cancel())
+        #expect(!session.isActive)
+        #expect(!session.isWindowPickerActive)
+
+        // ⌘ down、Tab down/up、→ down/up、Esc down/up、⌘ up
+        #expect(posted.count == 8)
+        #expect(posted[5].0 == 53)
+        #expect(posted[5].1)
+        #expect(posted[5].2 == .maskCommand)
+        #expect(posted[6].0 == 53)
+        #expect(!posted[6].1)
+        #expect(posted[6].2 == .maskCommand)
+        #expect(posted[7].0 == KeyboardInjector.leftCommandKeyCode)
+        #expect(!posted[7].1)
+        #expect(posted[7].2.isEmpty)
+    }
+
+    /// 系统已自己关掉切换器（鼠标点了别处）时不能再补 Escape，否则它会落到被点击的 App 上。
+    @Test func appSwitcherSessionCancelWithoutDismissalOnlyReleasesCommand() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            scheduler: { _, event in event(); return nil }
+        )
+
+        #expect(session.trigger())
+        #expect(session.cancel(dismissSwitcher: false))
+        #expect(!session.isActive)
+        #expect(posted.count == 4)
+        #expect(!posted.contains { $0.0 == 53 })
+        #expect(posted.last?.0 == KeyboardInjector.leftCommandKeyCode)
+        #expect(posted.last?.1 == false)
+    }
+
+    /// 窗口层里系统自己关掉切换器时同样不能补 Escape。
+    @Test func appSwitcherSessionCancelInWindowPickerWithoutDismissalOnlyReleasesCommand() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            scheduler: { _, event in event(); return nil }
+        )
+
+        #expect(session.trigger())
+        #expect(session.moveWindowSelection(up: true))
+        posted.removeAll()
+        #expect(session.cancel(dismissSwitcher: false))
+        #expect(!session.isActive)
+        #expect(!session.isWindowPickerActive)
+        // 窗口层的 ⌘ 已在进入时释放，这里既不能补 Escape，也不应再重复投递 ⌘。
+        #expect(posted.isEmpty)
+    }
+
+    /// Escape 发送失败也不能把 ⌘ 留在按下状态，否则之后所有按键都会变成快捷键。
+    @Test func appSwitcherSessionCancelReleasesCommandWhenEscapeFails() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let session = KeyboardInjector.AppSwitcherSession(
+            keyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return code != 53
+            },
+            scheduler: { _, event in event(); return nil }
+        )
+
+        #expect(session.trigger())
+        #expect(!session.cancel())
+        #expect(!session.isActive)
+        #expect(posted.last?.0 == KeyboardInjector.leftCommandKeyCode)
+        #expect(posted.last?.1 == false)
+    }
+
     @Test func appSwitcherSessionForceReleasesModifiersWhenScheduledReleaseIsLost() {
         var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
         let session = KeyboardInjector.AppSwitcherSession(
@@ -1686,7 +2003,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherSingleWindowConfirmActivatesTheOnlyWindow() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherSingleWindow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1759,7 +2076,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherConfirmedWindowLayerCanBeClosedWithBack() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherBackEscape.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1811,7 +2128,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherEnsuresForegroundAfterMultiWindowConfirm() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherEnsureFront.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1879,7 +2196,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherIgnoresOKUntilWindowHighlighted() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherOKGate.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1932,7 +2249,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherUpArrowAlsoEntersWindowLayer() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherUpEnter.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1984,9 +2301,9 @@ struct RemoteButtonsTests {
         #expect(posted.count == countAfterEntry + 3)
     }
 
-    @Test func appSwitcherSwallowsOtherButtonsDuringSession() throws {
+    @Test func appSwitcherSessionEndsOnUnboundButtonsWithoutPerformingThem() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherSwallow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -1994,14 +2311,20 @@ struct RemoteButtonsTests {
         let profileID = try #require(settings.selectedRemoteProfileID)
         let scheduler = RemoteButtonsTestScheduler()
         var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var performedActions: [ButtonAction] = []
+        var diagnostics: [String] = []
         let monitor = HIDRemoteMonitor(
             settings: settings,
             profileID: profileID,
             ownsEventSuppressor: false,
             scheduler: scheduler,
             runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
             frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
-            diagnosticLogger: { _ in },
+            diagnosticLogger: { diagnostics.append($0) },
             appSwitcherKeyStatePoster: { code, isDown, flags in
                 posted.append((code, isDown, flags))
                 return true
@@ -2027,22 +2350,23 @@ struct RemoteButtonsTests {
         }
 
         press(.menu)
-        press(.down)
         let countAfterEntry = posted.count
-        // 会话期间音量、主页、TV 等按键全部吞掉。
+        // 未绑定「切换 App」的按键结束会话：Esc 后释放 ⌘，自身动作不执行。
         press(.volumeUp)
-        press(.home)
-        press(.tv)
-        press(.volumeDown)
-        #expect(posted.count == countAfterEntry)
-        // 会话仍然存活：返回键还是能退出（Esc）。
-        press(.back)
-        #expect(posted.contains { $0.0 == 53 })
+
+        #expect(posted.count == countAfterEntry + 3)
+        #expect(posted.suffix(3).map { $0.0 } == [
+            53, 53, KeyboardInjector.leftCommandKeyCode,
+        ])
+        #expect(posted.suffix(3).map { $0.1 } == [true, false, false])
+        #expect(performedActions.isEmpty)
+        #expect(diagnostics.contains { $0.contains("ended_by button=volume_up phase=session") })
+        #expect(diagnostics.contains { $0.contains("ended reason=unrelated_button_volume_up") })
     }
 
     @Test func appSwitcherBoundButtonActsAsTabDuringSession() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherTabBtn.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2092,7 +2416,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherKeepsSessionRegardlessOfAccessibilityState() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherHudWatch.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2148,7 +2472,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherFallsBackToTabCycleWhenArrowDoesNotMoveHighlight() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherCycle.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2205,7 +2529,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherKeepsArrowNavigationWhenHighlightMoves() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherArrowNav.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2256,7 +2580,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherRetriesOpeningWhenSwitcherDidNotAppear() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherOpenRetry.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2305,7 +2629,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherReopensSwitcherThatClosedByItself() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherReopen.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2359,7 +2683,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherKeepsSelectionWhenSwitcherClosesAfterNavigating() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherReopenGuard.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2417,7 +2741,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherHeldDirectionRepeatsSelection() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherRepeat.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2437,7 +2761,11 @@ struct RemoteButtonsTests {
             appSwitcherKeyStatePoster: { code, isDown, flags in
                 posted.append((code, isDown, flags))
                 return true
-            }
+            },
+            // 固定 HUD 状态与 Dock 窗口数：本用例只关心连发与收尾汇总，
+            // 不该让 500ms 轮询去查真实辅助功能树。
+            appSwitcherHudState: { .absent },
+            appSwitcherDockWindowCount: { 3 }
         )
         monitor.connectSimulatedDevice(
             fingerprint: "app-switcher-repeat", profileID: profileID
@@ -2465,13 +2793,24 @@ struct RemoteButtonsTests {
         monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
         scheduler.advance(toMilliseconds: HIDRemoteTiming.repeatStartMilliseconds + 500)
         #expect(posted.filter { $0.0 == 123 }.count == 6)
-        #expect(diagnostics.contains { $0.contains("phase=repeat") })
+        // 连发只累加计数：会话期间不再逐次写日志，否则按住不放会一直刷。
+        #expect(!diagnostics.contains { $0.contains("phase=repeat") })
+
+        // 超时收尾那一行必须带着本会话的连发次数与方向，否则「按住移动了多少次」
+        // 这条信息就丢了。上面推进了两次，各触发一次连发。
+        let sessionEnd = HIDRemoteTiming.repeatStartMilliseconds + 500
+            + HIDRemoteTiming.appSwitcherTimeoutMilliseconds + 600
+        scheduler.advance(toMilliseconds: sessionEnd)
+        let ended = try #require(diagnostics.last { $0.contains("HID APP SWITCHER ended") })
+        #expect(ended.contains("reason=timeout"))
+        #expect(ended.contains("repeat_count=2"))
+        #expect(ended.contains("repeat_buttons=left:2"))
     }
 
     @Test(arguments: [true, false])
     func appSwitcherRemoteControlsNavigateConfirmAndReportFinalFrontmostApp(isSeized: Bool) throws {
         let suiteName = "RemoteButtonsTests.appSwitcherControls.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2583,7 +2922,7 @@ struct RemoteButtonsTests {
 
     @Test func appSwitcherBackTimeoutAndFrontmostChangeReleaseCommand() throws {
         let suiteName = "RemoteButtonsTests.appSwitcherCancellation.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -2641,6 +2980,9 @@ struct RemoteButtonsTests {
         let back = runCancellation(pressBack: true)
         #expect(back.posted.last?.0 == KeyboardInjector.leftCommandKeyCode)
         #expect(back.posted.last?.1 == false)
+        // 取消必须在 Command 仍按住时先发 Escape：只松 Command 会被系统当成确认高亮 App。
+        let backTail = back.posted.suffix(3).map { $0.0 }
+        #expect(Array(backTail) == [53, 53, KeyboardInjector.leftCommandKeyCode])
         #expect(back.diagnostics.contains { $0.contains("ended reason=back") })
 
         let timeout = runCancellation(
@@ -2650,10 +2992,11 @@ struct RemoteButtonsTests {
         #expect(timeout.posted.last?.1 == false)
         #expect(timeout.diagnostics.contains { $0.contains("ended reason=timeout") })
 
-        // 用户在切换器外点了鼠标（切换器被系统关掉）：释放 ⌘ 结束会话。
+        // 用户在切换器外点了鼠标（切换器被系统关掉）：只释放 ⌘，不能补 Escape。
         let dismissed = runCancellation(dismissExternally: true)
         #expect(dismissed.posted.last?.0 == KeyboardInjector.leftCommandKeyCode)
         #expect(dismissed.posted.last?.1 == false)
+        #expect(!dismissed.posted.contains { $0.0 == 53 })
         #expect(dismissed.diagnostics.contains {
             $0.contains("ended reason=mouse_click")
         })
@@ -2671,6 +3014,221 @@ struct RemoteButtonsTests {
             advanceMilliseconds: HIDRemoteTiming.appSwitcherFrontmostPollMilliseconds * 4
         )
         #expect(!hudVisible.diagnostics.contains { $0.contains("ended reason=hud_dismissed") })
+    }
+
+    @Test func appSwitcherSessionUnboundKeyEndsSessionWithoutPerformingItsAction() throws {
+        let suiteName = "RemoteButtonsTests.appSwitcherUnboundExit.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.appSwitcher, for: .ok)
+        settings.setAction(.escape, for: .tv)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let scheduler = RemoteButtonsTestScheduler()
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var performedActions: [ButtonAction] = []
+        var diagnostics: [String] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            diagnosticLogger: { diagnostics.append($0) },
+            appSwitcherKeyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            appSwitcherDismissObserverInstaller: { _ in {} }
+        )
+        monitor.connectSimulatedDevice(fingerprint: UUID().uuidString, profileID: profileID)
+
+        func press(_ button: RemoteButton) {
+            monitor.handleSimulatedReport(
+                reportID: 1,
+                data: Data([UInt8(button.hidUsage), 0, 0, 0, 0, 0])
+            )
+            monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        }
+
+        press(.ok)
+        // 未绑定「切换 App」的按键只结束会话，不执行 TV 保存的 Escape。
+        press(.tv)
+
+        #expect(performedActions.isEmpty)
+        #expect(posted.map { $0.0 } == [
+            KeyboardInjector.leftCommandKeyCode, 48, 48, 53, 53,
+            KeyboardInjector.leftCommandKeyCode,
+        ])
+        #expect(posted.map { $0.1 } == [true, true, false, true, false, false])
+        #expect(posted[3].2 == .maskCommand)
+        #expect(posted[4].2 == .maskCommand)
+        #expect(posted[5].2.isEmpty)
+        #expect(diagnostics.contains { $0.contains("ended_by button=tv phase=session") })
+        #expect(diagnostics.contains { $0.contains("ended reason=unrelated_button_tv") })
+    }
+
+    @Test func appSwitcherSessionBindingsIgnoreDoubleAndLongTriggers() throws {
+        let suiteName = "RemoteButtonsTests.appSwitcherTriggers.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.appSwitcher, for: .menu)
+        settings.setAction(.escape, for: .menu, trigger: .doubleClick)
+        settings.setAction(.returnKey, for: .menu, trigger: .longPress)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let scheduler = RemoteButtonsTestScheduler()
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var performedActions: [ButtonAction] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            appSwitcherKeyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            appSwitcherDismissObserverInstaller: { _ in {} }
+        )
+        monitor.connectSimulatedDevice(fingerprint: UUID().uuidString, profileID: profileID)
+
+        func press(_ button: RemoteButton) {
+            monitor.handleSimulatedReport(
+                reportID: 1,
+                data: Data([UInt8(button.hidUsage), 0, 0, 0, 0, 0])
+            )
+            monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        }
+
+        press(.menu)
+        // 配置了双击后，单击动作要等双击窗口结束才提交，会话此时才真正打开。
+        scheduler.advance(toMilliseconds: HIDRemoteTiming.doubleClickMilliseconds)
+        press(.menu)
+
+        #expect(performedActions.isEmpty)
+        #expect(posted.map { $0.0 } == [
+            KeyboardInjector.leftCommandKeyCode, 48, 48, 48, 48,
+        ])
+        #expect(posted.map { $0.1 } == [true, true, false, true, false])
+        #expect(posted.allSatisfy { $0.2.contains(.maskCommand) })
+    }
+
+    @Test func appSwitcherSessionTVAdvancesOnlyWhenBoundToSwitcher() throws {
+        let suiteName = "RemoteButtonsTests.appSwitcherTV.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.appSwitcher, for: .ok)
+        settings.setAction(.appSwitcher, for: .tv)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let scheduler = RemoteButtonsTestScheduler()
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in true },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            appSwitcherKeyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            appSwitcherDismissObserverInstaller: { _ in {} }
+        )
+        monitor.connectSimulatedDevice(fingerprint: UUID().uuidString, profileID: profileID)
+
+        func press(_ button: RemoteButton) {
+            monitor.handleSimulatedReport(
+                reportID: 1,
+                data: Data([UInt8(button.hidUsage), 0, 0, 0, 0, 0])
+            )
+            monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        }
+
+        press(.ok)
+        press(.tv)
+
+        #expect(posted.map { $0.0 } == [
+            KeyboardInjector.leftCommandKeyCode, 48, 48, 48, 48,
+        ])
+        #expect(posted.map { $0.1 } == [true, true, false, true, false])
+        #expect(posted.allSatisfy { $0.2.contains(.maskCommand) })
+    }
+
+    @Test func appSwitcherSessionEndsOnDelayedActionFromBeforeSession() throws {
+        let suiteName = "RemoteButtonsTests.appSwitcherLateAction.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.appSwitcher, for: .menu)
+        settings.setAction(.showDesktop, for: .home)
+        settings.setAction(.escape, for: .home, trigger: .doubleClick)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let scheduler = RemoteButtonsTestScheduler()
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var performedActions: [ButtonAction] = []
+        var diagnostics: [String] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            ownsEventSuppressor: false,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performedActions.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            diagnosticLogger: { diagnostics.append($0) },
+            appSwitcherKeyStatePoster: { code, isDown, flags in
+                posted.append((code, isDown, flags))
+                return true
+            },
+            appSwitcherDismissObserverInstaller: { _ in {} }
+        )
+        monitor.connectSimulatedDevice(fingerprint: UUID().uuidString, profileID: profileID)
+
+        func press(_ button: RemoteButton) {
+            monitor.handleSimulatedReport(
+                reportID: 1,
+                data: Data([UInt8(button.hidUsage), 0, 0, 0, 0, 0])
+            )
+            monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        }
+
+        // home 配置了双击，单击要等双击窗口结束才提交；在此之前切换器会话已经打开。
+        press(.home)
+        press(.menu)
+        let countAfterEntry = posted.count
+        scheduler.advance(toMilliseconds: HIDRemoteTiming.doubleClickMilliseconds)
+
+        // 迟到动作只结束会话，不执行 home 的 showDesktop。
+        #expect(performedActions.isEmpty)
+        #expect(posted.count == countAfterEntry + 3)
+        #expect(posted.suffix(3).map { $0.0 } == [
+            53, 53, KeyboardInjector.leftCommandKeyCode,
+        ])
+        #expect(diagnostics.contains {
+            $0.contains("ended reason=unrelated_action_\(ButtonAction.showDesktop.rawValue)")
+        })
     }
 
     @Test func customShortcutPostsRecordedCombinationAndSingleKeyAndRequiresAccessibility() {
@@ -2889,6 +3447,34 @@ struct RemoteButtonsTests {
         #expect(!didPost)
     }
 
+    @Test func mouseMoveActionSendsConfiguredDistance() {
+        var moves: [(MouseMoveDirection, Int)] = []
+        let handled = KeyboardInjector.send(
+            .mouseMoveRight,
+            mouseMoveDistance: 37,
+            accessibilityTrusted: { true },
+            mouseMovePoster: { direction, distance in
+                moves.append((direction, distance))
+                return true
+            }
+        )
+        #expect(handled)
+        #expect(moves.count == 1)
+        #expect(moves.first?.0 == .right)
+        #expect(moves.first?.1 == 37)
+
+        var defaultDistance = 0
+        _ = KeyboardInjector.send(
+            .mouseMoveUp,
+            accessibilityTrusted: { true },
+            mouseMovePoster: { _, distance in
+                defaultDistance = distance
+                return true
+            }
+        )
+        #expect(defaultDistance == ConfiguredButtonAction.defaultMouseMoveDistance)
+    }
+
     @Test func unconfiguredCustomShortcutDoesNotReportPermissionFailure() {
         #expect(KeyboardInjector.send(
             .customShortcut,
@@ -2899,6 +3485,58 @@ struct RemoteButtonsTests {
     @Test func missingApplicationIsHandledWithoutPermissionFailure() {
         #expect(KeyboardInjector.send(.openCodex, applicationURL: { _ in nil }))
         #expect(KeyboardInjector.send(.openCustomApplication))
+    }
+
+    @Test func reportsFinalResultThroughCompletion() {
+        struct LaunchFailure: Error {}
+        let appURL = URL(fileURLWithPath: "/Applications/Codex.app")
+        var failedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in appURL },
+            applicationOpener: { _, _, completion in
+                completion(nil, LaunchFailure())
+            },
+            frontmostApplication: { nil },
+            completion: { failedResults.append($0) }
+        )
+        #expect(failedResults == [false])
+
+        var openedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in appURL },
+            applicationOpener: { _, _, completion in
+                completion(4_242, nil)
+            },
+            frontmostApplication: { nil },
+            completion: { openedResults.append($0) }
+        )
+        #expect(openedResults == [true])
+
+        var missingResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in nil },
+            completion: { missingResults.append($0) }
+        )
+        #expect(missingResults == [false])
+
+        var keyResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            keyPoster: { _, _ in true },
+            completion: { keyResults.append($0) }
+        )
+        #expect(keyResults == [true])
+
+        var deniedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            accessibilityTrusted: { false },
+            completion: { deniedResults.append($0) }
+        )
+        #expect(deniedResults == [false])
     }
 
     @Test func customApplicationLaunchUsesTheSelectedProfileAndFocusStrategy() {
@@ -3054,6 +3692,24 @@ struct RemoteButtonsTests {
         #expect(handled)
         #expect(attemptedApplication == .codex)
         #expect(!focusAttempted)
+    }
+
+    @Test func openingSayAllReopensItsWindowEvenWhenAlreadyFrontmost() {
+        let bundleURL = URL(fileURLWithPath: "/Applications/SayAll.app")
+        var opened: PresetApplication?
+        let handled = KeyboardInjector.send(
+            .openRemoteMic,
+            applicationURL: { _ in bundleURL },
+            applicationOpener: { url, application, completion in
+                #expect(url == bundleURL)
+                opened = application
+                completion(123, nil)
+            },
+            frontmostApplication: { (PresetApplication.remoteMic.bundleIdentifier, 123) }
+        )
+
+        #expect(handled)
+        #expect(opened == .remoteMic)
     }
 
     @Test func alreadyFrontmostPresetApplicationSkipsReactivationAndFocusesRunningInstance() {
@@ -3711,6 +4367,244 @@ struct RemoteButtonsTests {
         #expect(sessionGate.lowerBound < prearmCall.lowerBound)
     }
 
+    @Test func hidReportDeduplicationDropsOnlyTheSameReportWithinTheWindow() {
+        var cache = HIDReportDeduplicationCache()
+        let press = HIDReportDeduplicationKey(
+            devicePointer: 42,
+            reportID: 1,
+            data: Data([0x4A, 0, 0, 0, 0, 0])
+        )
+        let release = HIDReportDeduplicationKey(
+            devicePointer: 42,
+            reportID: 1,
+            data: Data(repeating: 0, count: 6)
+        )
+
+        let firstPress = cache.shouldDrop(key: press, timestampNanoseconds: 1_000_000_000)
+        #expect(!firstPress)
+        // manager 与 device 对同一份物理报告的到达时刻只差几毫秒。
+        let managerCopy = cache.shouldDrop(key: press, timestampNanoseconds: 1_010_000_000)
+        #expect(managerCopy)
+        // 同一按键的松开报告内容不同，不能被当成重复。
+        let releaseReport = cache.shouldDrop(key: release, timestampNanoseconds: 1_012_000_000)
+        #expect(!releaseReport)
+        // 超过去重窗口后，同一份报告必须重新处理。
+        let repeatedAfterWindow = cache.shouldDrop(key: press, timestampNanoseconds: 1_060_000_000)
+        #expect(!repeatedAfterWindow)
+    }
+
+    @Test func hidReportDeduplicationSeparatesDevicesAndReportIDs() {
+        var cache = HIDReportDeduplicationCache()
+        let first = HIDReportDeduplicationKey(
+            devicePointer: 1,
+            reportID: 1,
+            data: Data([0x4A, 0, 0, 0, 0, 0])
+        )
+        let secondDevice = HIDReportDeduplicationKey(
+            devicePointer: 2,
+            reportID: 1,
+            data: Data([0x4A, 0, 0, 0, 0, 0])
+        )
+        let secondReportID = HIDReportDeduplicationKey(
+            devicePointer: 1,
+            reportID: 2,
+            data: Data([0x4A, 0, 0, 0, 0, 0])
+        )
+
+        let firstDropped = cache.shouldDrop(key: first, timestampNanoseconds: 1_000_000_000)
+        let secondDeviceDropped = cache.shouldDrop(
+            key: secondDevice,
+            timestampNanoseconds: 1_005_000_000
+        )
+        let secondReportIDDropped = cache.shouldDrop(
+            key: secondReportID,
+            timestampNanoseconds: 1_010_000_000
+        )
+        #expect(!firstDropped)
+        #expect(!secondDeviceDropped)
+        #expect(!secondReportIDDropped)
+    }
+
+    @Test func hidReportDeduplicationBoundsRetainedEntries() {
+        var cache = HIDReportDeduplicationCache()
+        for index in 0 ..< 12 {
+            let key = HIDReportDeduplicationKey(
+                devicePointer: UInt(index),
+                reportID: 1,
+                data: Data([UInt8(index), 0, 0, 0, 0, 0])
+            )
+            let dropped = cache.shouldDrop(
+                key: key,
+                timestampNanoseconds: 1_000_000_000 + UInt64(index) * 1_000_000
+            )
+            #expect(!dropped)
+        }
+        #expect(cache.entries.count <= 8)
+    }
+
+    @Test func hidPathHealthUsesManagerFallbackWhenOwningDeviceCallbackIsSilent() {
+        var health = HIDReportPathHealth()
+        let firstWindowEvents = driveManagerOnlyWindow(&health, startingAt: 1_000_000_000)
+        #expect(firstWindowEvents.contains(.managerFallback))
+        let firstWindow = firstWindowEvents.compactMap { event -> HIDReportPathWindow? in
+            if case let .window(window) = event { return window }
+            return nil
+        }.first
+        #expect(firstWindow?.deviceReports == 0)
+        #expect((firstWindow?.managerReports ?? 0) > 0)
+        #expect((firstWindow?.fallbackReports ?? 0) > 0)
+        #expect(firstWindow?.deviceHealthy == false)
+        #expect(!firstWindowEvents.contains { event in
+            if case .recoveryCandidate = event { return true }
+            return false
+        })
+
+        let secondWindowEvents = driveManagerOnlyWindow(&health, startingAt: 11_000_000_000)
+        let candidates = secondWindowEvents.compactMap { event -> (Int, Int)? in
+            if case let .recoveryCandidate(attempt, managerReports) = event {
+                return (attempt, managerReports)
+            }
+            return nil
+        }
+        #expect(candidates.map { $0.0 } == [1])
+    }
+
+    @Test func hidPathHealthConfirmsDeviceDeliveryAndRecoversAfterManagerFallback() {
+        var health = HIDReportPathHealth()
+        let confirmed = health.record(
+            path: .device,
+            duplicate: false,
+            nowNanoseconds: 1_000_000_000,
+            recoveryEnabled: true
+        )
+        #expect(confirmed == [.deviceDeliveryConfirmed])
+
+        let recentManager = health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: 2_000_000_000,
+            recoveryEnabled: true
+        )
+        #expect(!recentManager.contains(.managerFallback))
+
+        let fallback = health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: 4_000_000_000,
+            recoveryEnabled: true
+        )
+        #expect(fallback.contains(.managerFallback))
+
+        let recovered = health.record(
+            path: .device,
+            duplicate: false,
+            nowNanoseconds: 4_500_000_000,
+            recoveryEnabled: true
+        )
+        #expect(recovered.contains(.deviceDeliveryRecovered))
+    }
+
+    @Test func hidPathHealthDoesNotCountDuplicateManagerReportsAsFallback() {
+        var health = HIDReportPathHealth()
+        _ = health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: 1_000_000_000,
+            recoveryEnabled: true
+        )
+        let duplicate = health.record(
+            path: .manager,
+            duplicate: true,
+            nowNanoseconds: 2_000_000_000,
+            recoveryEnabled: true
+        )
+        #expect(!duplicate.contains(.managerFallback))
+
+        let windowEvents = health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: 11_000_000_000,
+            recoveryEnabled: true
+        )
+        let window = windowEvents.compactMap { event -> HIDReportPathWindow? in
+            if case let .window(window) = event { return window }
+            return nil
+        }.first
+        #expect(window?.duplicateReports == 1)
+        #expect(window?.fallbackReports == 2)
+    }
+
+    @Test func hidPathHealthThrottlesAndBoundsDeviceCallbackRecovery() {
+        var health = HIDReportPathHealth()
+        var events = driveManagerOnlyWindow(&health, startingAt: 1_000_000_000)
+        events += driveManagerOnlyWindow(&health, startingAt: 11_000_000_000)
+
+        var start: UInt64 = 21_000_000_000
+        for _ in 0 ..< 6 {
+            events += driveManagerOnlyWindow(&health, startingAt: start)
+            start += 10_000_000_000
+        }
+        start = 81_000_000_000
+        for _ in 0 ..< 6 {
+            events += driveManagerOnlyWindow(&health, startingAt: start)
+            start += 10_000_000_000
+        }
+        start = 141_000_000_000
+        for _ in 0 ..< 6 {
+            events += driveManagerOnlyWindow(&health, startingAt: start)
+            start += 10_000_000_000
+        }
+
+        let attempts = events.compactMap { event -> Int? in
+            if case let .recoveryCandidate(attempt, _) = event { return attempt }
+            return nil
+        }
+        #expect(attempts == [1, 2, 3])
+        #expect(events.contains { event in
+            if case .recoveryExhausted = event { return true }
+            return false
+        })
+    }
+
+    @Test func hidMonitorNeverDropsManagerReportsSolelyBecauseDeviceCallbackExists() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"),
+            encoding: .utf8
+        )
+        #expect(!source.contains("path == .device || !hasDeviceCallback"))
+        #expect(!source.contains("static func shouldAcceptReport("))
+        #expect(source.contains("pathHealth.record("))
+    }
+
+    private func driveManagerOnlyWindow(
+        _ health: inout HIDReportPathHealth,
+        startingAt start: UInt64
+    ) -> [HIDReportPathHealthEvent] {
+        var events = health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: start,
+            recoveryEnabled: true
+        )
+        events += health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: start + 5_000_000_000,
+            recoveryEnabled: true
+        )
+        events += health.record(
+            path: .manager,
+            duplicate: false,
+            nowNanoseconds: start + 10_000_000_000,
+            recoveryEnabled: true
+        )
+        return events
+    }
+
     @Test func monitorStopEndsThePrearmSessionBeforeReleasingSharedResources() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"), encoding: .utf8)
@@ -3867,7 +4761,7 @@ struct RemoteButtonsTests {
 
     @Test func savedBindingsMergeWithDefaults() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let saved = try JSONEncoder().encode([RemoteButton.back.rawValue: ButtonAction.disabled])
@@ -3880,7 +4774,7 @@ struct RemoteButtonsTests {
 
     @Test func legacyBindingsMigrateIntoFirstPhysicalRemoteProfile() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let legacyIdentifier = UUID()
         defaults.set(legacyIdentifier.uuidString, forKey: "peripheralIdentifier")
@@ -3898,7 +4792,7 @@ struct RemoteButtonsTests {
 
     @Test func physicalRemoteProfilesPersistIndependentMappingsAndBindings() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let firstBluetoothID = UUID()
@@ -3942,12 +4836,13 @@ struct RemoteButtonsTests {
         ).action == .showDesktop)
     }
 
-    @Test func additionalBluetoothRemoteCopiesCurrentMappingsBeforeIndependentEditing() throws {
+    @Test func additionalBluetoothRemoteStartsWithIndependentMappings() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let firstProfileID = settings.registerBluetoothRemote(identifier: UUID())
+        settings.updateRemoteProfileModel(firstProfileID, model: .rc003)
         settings.selectRemoteProfile(firstProfileID)
         let shortcut = CustomKeyboardShortcut(
             keyCode: 40,
@@ -3959,17 +4854,23 @@ struct RemoteButtonsTests {
         settings.setAction(.showDesktop, for: .tv, trigger: .doubleClick)
 
         let secondProfileID = settings.registerBluetoothRemote(identifier: UUID())
+        settings.updateRemoteProfileModel(secondProfileID, model: .rc003)
 
         #expect(settings.configuredAction(
             for: .menu,
             trigger: .singleClick,
             profileID: secondProfileID
-        ).shortcut == shortcut)
+        ).action == AppSettings.defaultBindings[.menu])
+        #expect(settings.configuredAction(
+            for: .menu,
+            trigger: .singleClick,
+            profileID: secondProfileID
+        ).shortcut == nil)
         #expect(settings.configuredAction(
             for: .tv,
             trigger: .doubleClick,
             profileID: secondProfileID
-        ).action == .showDesktop)
+        ).action == .disabled)
 
         settings.selectRemoteProfile(secondProfileID)
         settings.setAction(.openCodex, for: .menu)
@@ -3980,15 +4881,48 @@ struct RemoteButtonsTests {
         ).action == .customShortcut)
     }
 
+    @Test func anotherModelDoesNotInheritTheSelectedRemotesMappings() throws {
+        let suiteName = "RemoteMicTests.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        let rc003ProfileID = settings.registerBluetoothRemote(identifier: UUID())
+        settings.updateRemoteProfileModel(rc003ProfileID, model: .rc003)
+        settings.selectRemoteProfile(rc003ProfileID)
+        settings.setAction(.openCodex, for: .menu)
+        settings.setAction(.showDesktop, for: .tv, trigger: .doubleClick)
+
+        let rc001ProfileID = settings.registerBluetoothRemote(identifier: UUID())
+        #expect(settings.configuredAction(
+            for: .menu,
+            trigger: .singleClick,
+            profileID: rc001ProfileID
+        ).action == AppSettings.defaultBindings[.menu])
+        settings.updateRemoteProfileModel(rc001ProfileID, model: .rc001)
+
+        #expect(settings.configuredAction(
+            for: .menu,
+            trigger: .singleClick,
+            profileID: rc001ProfileID
+        ).action == AppSettings.defaultBindings[.menu])
+        #expect(settings.configuredAction(
+            for: .tv,
+            trigger: .doubleClick,
+            profileID: rc001ProfileID
+        ).action == .disabled)
+    }
+
     @Test func HIDRemotesAreAutomaticallyAssignedAndKeepIndependentProfiles() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.setAction(.openCodex, for: .menu)
 
         let firstProfileID = settings.registerHIDRemote(fingerprint: "hid-one")
+        settings.updateRemoteProfileModel(firstProfileID, model: .rc003)
         let secondProfileID = settings.registerHIDRemote(fingerprint: "hid-two")
+        settings.updateRemoteProfileModel(secondProfileID, model: .rc003)
 
         #expect(firstProfileID != secondProfileID)
         #expect(settings.profileID(forHIDFingerprint: "hid-one") == firstProfileID)
@@ -3997,7 +4931,7 @@ struct RemoteButtonsTests {
             for: .menu,
             trigger: .singleClick,
             profileID: secondProfileID
-        ).action == .openCodex)
+        ).action == AppSettings.defaultBindings[.menu])
 
         settings.selectRemoteProfile(secondProfileID)
         settings.setAction(.showDesktop, for: .menu)
@@ -4015,13 +4949,15 @@ struct RemoteButtonsTests {
             encoding: .utf8
         )
         #expect(source.contains("settings.registerHIDRemote(fingerprint: fingerprint)"))
-        #expect(source.contains("!self.macroFeature.isEditorActive && !suppressConfiguredAction"))
+        #expect(source.contains("!self.macroFeature.isEditorActive &&"))
+        #expect(source.contains("!suppressConfiguredAction &&"))
+        #expect(source.contains("!holdConfiguredActionForPendingIdentity"))
         #expect(!source.contains("pendingHIDBindingProfileID"))
     }
 
     @Test func unavailableContinuousRecordingExperimentDoesNotReplacePowerShortcut() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         let shortcut = CustomKeyboardShortcut(
@@ -4041,7 +4977,7 @@ struct RemoteButtonsTests {
 
     @Test func unavailableContinuousRecordingExperimentRestoresStalePowerBinding() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(true, forKey: "experimentalContinuousRecordingEnabled")
         defaults.set(
@@ -4075,7 +5011,7 @@ struct RemoteButtonsTests {
 
     @Test func importedContinuousRecordingExperimentIsDisabledAndRestoresBackup() throws {
         let sourceSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuiteName))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuiteName))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuiteName) }
         let source = AppSettings(defaults: sourceDefaults)
         let shortcut = CustomKeyboardShortcut(
@@ -4101,7 +5037,7 @@ struct RemoteButtonsTests {
         let exported = try JSONSerialization.data(withJSONObject: configuration)
 
         let targetSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuiteName))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuiteName))
         defer { targetDefaults.removePersistentDomain(forName: targetSuiteName) }
         let target = AppSettings(defaults: targetDefaults)
         try target.importConfiguration(from: exported)
@@ -4123,7 +5059,7 @@ struct RemoteButtonsTests {
 
     @Test func voiceFnTapModeExportsAndLegacyImportDisablesIt() throws {
         let sourceSuite = "RemoteMicTests.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuite))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuite))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         let source = AppSettings(defaults: sourceDefaults)
         source.voiceFnTapModeEnabled = true
@@ -4134,7 +5070,7 @@ struct RemoteButtonsTests {
         #expect(object["voiceFnTapModeEnabled"] as? Bool == true)
 
         let targetSuite = "RemoteMicTests.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuite))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuite))
         defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
         let target = AppSettings(defaults: targetDefaults)
         try target.importConfiguration(from: exported)
@@ -4172,7 +5108,7 @@ struct RemoteButtonsTests {
 
     @Test func trustedPhoneIdentitiesPersistDeduplicateAndClear() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
@@ -4191,7 +5127,7 @@ struct RemoteButtonsTests {
 
     @Test func updateAndLaunchPreferencesPersistAndImportCompatibly() throws {
         let sourceSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuiteName))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuiteName))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuiteName) }
         let sourceSettings = AppSettings(defaults: sourceDefaults)
         #expect(sourceSettings.openMainWindowAtLaunch)
@@ -4206,7 +5142,7 @@ struct RemoteButtonsTests {
 
         let exportedData = try sourceSettings.exportedConfigurationData()
         let targetSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuiteName))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuiteName))
         defer { targetDefaults.removePersistentDomain(forName: targetSuiteName) }
         let targetSettings = AppSettings(defaults: targetDefaults)
         try targetSettings.importConfiguration(from: exportedData)
@@ -4233,7 +5169,7 @@ struct RemoteButtonsTests {
 
     @Test func localUsageStatisticsSeparatesTodayWeekAndTotalAndPersists() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         var calendar = Calendar(identifier: .gregorian)
@@ -4312,7 +5248,7 @@ struct RemoteButtonsTests {
 
     @Test func legacyUsageTotalsRemainAvailableWithoutInventingDailyHistory() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(NSNumber(value: UInt64(42)), forKey: "usage.totalButtonPressCount")
         defaults.set(180.0, forKey: "usage.totalVoiceDuration")
@@ -4326,7 +5262,7 @@ struct RemoteButtonsTests {
 
     @Test func localVoiceSessionRankingKeepsTheLongestTenAndPersists() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let baseDate = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -4352,7 +5288,7 @@ struct RemoteButtonsTests {
 
     @Test func localUsageMetadataPersistsSourcesControlsHoursAndVoiceSessions() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         var calendar = Calendar(identifier: .gregorian)
@@ -4436,7 +5372,7 @@ struct RemoteButtonsTests {
 
     @Test func legacyUsageJSONLoadsWithoutFabricatingNewMetadata() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let recordID = UUID()
         let endedAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
@@ -4479,7 +5415,7 @@ struct RemoteButtonsTests {
 
     @Test func weeklyUsageSeriesOnlyIncludesDatedHistory() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(NSNumber(value: UInt64(42)), forKey: "usage.totalButtonPressCount")
         defaults.set(180.0, forKey: "usage.totalVoiceDuration")
@@ -4551,7 +5487,7 @@ struct RemoteButtonsTests {
 
     @Test func completedUpdateDetectionCoversBuildIncreaseAndExistingInstallMigration() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
 
@@ -4569,7 +5505,7 @@ struct RemoteButtonsTests {
         ))
 
         let migrationSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let migrationDefaults = try #require(UserDefaults(suiteName: migrationSuiteName))
+        let migrationDefaults = try #require(TestUserDefaults(suiteName: migrationSuiteName))
         defer { migrationDefaults.removePersistentDomain(forName: migrationSuiteName) }
         #expect(AppSettings(defaults: migrationDefaults).recordLaunchAndDetectCompletedUpdate(
             currentBuild: "39",
@@ -4680,7 +5616,7 @@ struct RemoteButtonsTests {
 
     @Test func customShortcutsPersistAndResetWithBindings() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let shortcut = CustomKeyboardShortcut(
             keyCode: 8,
@@ -4703,7 +5639,7 @@ struct RemoteButtonsTests {
 
     @Test func customShortcutsSurviveSwitchingToOtherActionsAndBack() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let shortcut = CustomKeyboardShortcut(
             keyCode: 36,
@@ -4735,7 +5671,7 @@ struct RemoteButtonsTests {
 
     @Test func inactiveShortcutAndCustomApplicationConfigurationsSurviveSwitchesRestartAndImport() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let shortcut = CustomKeyboardShortcut(
             keyCode: 36,
@@ -4812,7 +5748,7 @@ struct RemoteButtonsTests {
         }
 
         let importedSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let importedDefaults = try #require(UserDefaults(suiteName: importedSuiteName))
+        let importedDefaults = try #require(TestUserDefaults(suiteName: importedSuiteName))
         defer { importedDefaults.removePersistentDomain(forName: importedSuiteName) }
         let imported = AppSettings(defaults: importedDefaults)
         try imported.importConfiguration(from: restored.exportedConfigurationData())
@@ -4844,7 +5780,7 @@ struct RemoteButtonsTests {
 
     @Test func customApplicationProfilesPersistPerRemoteAndRoundTripConfiguration() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let target = AccessibilityFocusTarget(
             role: "AXTextArea",
@@ -4884,7 +5820,7 @@ struct RemoteButtonsTests {
         ).applicationProfileID == profile.id)
 
         let importedSuiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let importedDefaults = try #require(UserDefaults(suiteName: importedSuiteName))
+        let importedDefaults = try #require(TestUserDefaults(suiteName: importedSuiteName))
         defer { importedDefaults.removePersistentDomain(forName: importedSuiteName) }
         let imported = AppSettings(defaults: importedDefaults)
         try imported.importConfiguration(from: restored.exportedConfigurationData())
@@ -4925,7 +5861,7 @@ struct RemoteButtonsTests {
 
     @Test func secondaryTriggerActionsPersistAndResetWithoutChangingSingleClick() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let shortcut = CustomKeyboardShortcut(
             keyCode: 9,
@@ -4961,7 +5897,7 @@ struct RemoteButtonsTests {
 
     @Test func migratesLegacyExclusiveToggleToCustomMappingToggle() throws {
         let suiteName = "RemoteMicTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         defaults.set(true, forKey: "exclusiveHID")
@@ -4981,7 +5917,7 @@ struct RemoteButtonsTests {
         ]
         for (button, shortcut, profileOverride) in cases where !sayAllFrontmost || button == .back {
             let suite = "RemoteButtonsTests.finalRepeat.\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: suite))
+            let defaults = try #require(TestUserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let settings = AppSettings(defaults: defaults)
             settings.customMappingEnabled = true
@@ -5034,7 +5970,7 @@ struct RemoteButtonsTests {
         let inherited = variant & 2 != 0
         let command = variant & 4 != 0
         let suite = "RemoteButtonsTests.rapidProfile.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5095,7 +6031,7 @@ struct RemoteButtonsTests {
     @Test(arguments: RemoteButton.xiaomiCases.filter { $0.nativeEvent != nil }, [true, false])
     func profileShortcutSuppressesNativeEvent(button: RemoteButton, seized: Bool) throws {
         let suiteName = "RemoteButtonsTests.profileNative.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5166,7 +6102,7 @@ struct RemoteButtonsTests {
     @Test(arguments: [RemoteButton.left, .right], [true, false])
     func profileSingleClickOwnsMonitoredArrow(button: RemoteButton, unified: Bool) throws {
         let suiteName = "RemoteButtonsTests.profileArrow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5251,7 +6187,7 @@ struct RemoteButtonsTests {
     @Test(arguments: [RemoteButton.left, .right], [true, false])
     func discoveredProfileSingleClickRepeatsFinalAction(button: RemoteButton, unified: Bool) throws {
         let suiteName = "RemoteButtonsTests.discoveryArrow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5318,7 +6254,7 @@ struct RemoteButtonsTests {
     @Test(arguments: [RemoteButton.left, .right])
     func unrelatedProfileBindingKeepsMonitoredArrowNative(button: RemoteButton) throws {
         let suiteName = "RemoteButtonsTests.unboundArrow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5355,7 +6291,7 @@ struct RemoteButtonsTests {
     @Test(arguments: [RemoteButton.left, .right], [ButtonAction.customShortcut, .disabled])
     func explicitArrowShortcutOrDisabledNeverInherits(button: RemoteButton, action: ButtonAction) throws {
         let suiteName = "RemoteButtonsTests.explicitArrow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5392,7 +6328,7 @@ struct RemoteButtonsTests {
 
     @Test func disabledMappingBackIgnoresStoredMappingsOverridesAndOtherButtons() throws {
         let suiteName = "RemoteButtonsTests.backOnly.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = false
@@ -5465,7 +6401,7 @@ struct RemoteButtonsTests {
 
     @Test func seizedTVConfiguredActionSuppressesNativePunctuationEvent() throws {
         let suiteName = "RemoteButtonsTests.tvSeizedSuppression.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -5582,6 +6518,131 @@ struct RemoteButtonsTests {
         #expect(RemotePowerState.externalPower.logValue == "external_power")
         #expect(RemotePowerState.charging.logValue == "charging")
         #expect(RemotePowerState.unknown.logValue == "unknown")
+    }
+
+    @Test(arguments: [ButtonAction.returnKey, .combinationAction])
+    func actionFailureKeepsMonitorAliveAndNextPressAccepted(_ action: ButtonAction) throws {
+        let suiteName = "RemoteButtonsTests.actionFailure.\(action.rawValue).\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(action, for: .ok)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let suppressor = KeyboardEventSuppressor()
+        suppressor.setPrearmActiveForTesting(true)
+        var attempts = 0
+        var diagnostics: [String] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            eventSuppressor: suppressor,
+            ownsEventSuppressor: true,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in
+                attempts += 1
+                return attempts > 1
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            diagnosticLogger: { diagnostics.append($0) }
+        )
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "action-failure-\(action.rawValue)",
+            profileID: profileID
+        ))
+        let press = Data([UInt8(RemoteButton.ok.hidUsage), 0, 0, 0, 0, 0])
+        let release = Data(repeating: 0, count: press.count)
+
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        monitor.handleSimulatedReport(reportID: 1, data: release)
+
+        #expect(attempts == 1)
+        #expect(suppressor.acceptsPrearm)
+        #expect(!monitor.status.key.contains("accessibility_expired"))
+        #expect(diagnostics.contains {
+            $0.contains("HID ACTION failed") && $0.contains("monitor_retained=true")
+        })
+
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        monitor.handleSimulatedReport(reportID: 1, data: release)
+        #expect(attempts == 2)
+    }
+
+    @Test func backOnlyFailureDoesNotReleasePermissionsOrStopTheMonitor() throws {
+        let suiteName = "RemoteButtonsTests.backOnlyFailure.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        let suppressor = KeyboardEventSuppressor()
+        suppressor.setPrearmActiveForTesting(true)
+        var diagnostics: [String] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            eventSuppressor: suppressor,
+            ownsEventSuppressor: true,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in false },
+            diagnosticLogger: { diagnostics.append($0) }
+        )
+
+        monitor.handleSimulatedBackOnlyReport(
+            reportID: 1,
+            data: Data([UInt8(RemoteButton.back.hidUsage), 0, 0, 0, 0, 0])
+        )
+
+        #expect(suppressor.acceptsPrearm)
+        #expect(!monitor.status.key.contains("system_expired"))
+        #expect(diagnostics.contains {
+            $0.contains("HID ACTION failed") &&
+                $0.contains("path=back_only") &&
+                $0.contains("monitor_retained=true")
+        })
+    }
+
+    @Test func repeatFailureCancelsRepeatWithoutStoppingTheMonitor() throws {
+        let suiteName = "RemoteButtonsTests.repeatFailure.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.scrollUp, for: .up)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        let scheduler = RemoteButtonsTestScheduler()
+        let suppressor = KeyboardEventSuppressor()
+        suppressor.setPrearmActiveForTesting(true)
+        var attempts = 0
+        var diagnostics: [String] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profileID,
+            eventSuppressor: suppressor,
+            ownsEventSuppressor: true,
+            scheduler: scheduler,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in
+                attempts += 1
+                return attempts == 1
+            },
+            frontmostBundleIdentifier: { PresetApplication.codex.bundleIdentifier },
+            diagnosticLogger: { diagnostics.append($0) }
+        )
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "repeat-failure",
+            profileID: profileID
+        ))
+        monitor.handleSimulatedReport(
+            reportID: 1,
+            data: Data([UInt8(RemoteButton.up.hidUsage), 0, 0, 0, 0, 0])
+        )
+        scheduler.advance(toMilliseconds: HIDRemoteTiming.repeatStartMilliseconds)
+
+        #expect(attempts == 2)
+        #expect(suppressor.acceptsPrearm)
+        #expect(!monitor.status.key.contains("accessibility_expired"))
+        #expect(diagnostics.contains {
+            $0.contains("HID ACTION failed") &&
+                $0.contains("monitor_retained=true")
+        })
     }
 }
 

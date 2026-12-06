@@ -23,7 +23,7 @@ struct SettingsSection: RawRepresentable, Hashable, CaseIterable, Identifiable {
     static let buttonProfiles = SettingsSection(rawValue: "buttonProfiles")
     static let membership = SettingsSection(rawValue: "membership")
     static let mapping = SettingsSection(rawValue: "mapping")
-    /// 「APP 适配」：输入框聚焦与翻页滚动按 APP 单独配置，和按键页的按键绑定互不影响。
+    /// 「聚焦与翻页」：输入框聚焦与翻页滚动按 App 单独配置，和按键页的按键绑定互不影响。
     static let applications = SettingsSection(rawValue: "applications")
     static let statistics = SettingsSection(rawValue: "statistics")
     static let transcripts = SettingsSection(rawValue: "transcripts")
@@ -141,6 +141,11 @@ enum RemoteBatteryPresentationPolicy {
 enum SettingsPageBehavior {
     static let sidebarTopDragHeight: CGFloat = 5
 
+    /// 按键页设备区的固定卡片尺寸。三行设备卡的自然高度为 `72`，
+    /// 未连接空状态必须使用同一宽高，切换连接状态时页头才不会被撑高或压矮。
+    static let mappingRemoteCardWidth: CGFloat = 232
+    static let mappingRemoteCardHeight: CGFloat = 72
+
     /// 侧边栏宽度按内容量出来：文字到左边界和到右边界都保持 `sidebarRowInset`，
     /// 不再用固定宽度把多余空白全部堆在文字右侧。
     static let sidebarRowInset: CGFloat = 15
@@ -231,7 +236,7 @@ enum SettingsPageBehavior {
         membershipVisible: Bool,
         supplementalPageIDs: [String] = []
     ) -> [SettingsSection] {
-        // 补充页插在固定入口之后；「按键 / APP 适配」属于最前面的固定入口。
+        // 补充页插在固定入口之后；「按键 / 聚焦与翻页」属于最前面的固定入口。
         let sections = Array(sidebarSectionOrder.prefix(5)) + supplementalPageIDs.map(SettingsSection.supplemental) + Array(sidebarSectionOrder.dropFirst(5))
         return sections.filter {
             switch $0 {
@@ -301,6 +306,10 @@ enum SettingsPageBehavior {
                 : .request
         }
     }
+
+    static let bluetoothPrivacyAction = SettingsPermissionAction.openSystemSettings(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+    )
 
     static func perform(
         _ action: SettingsPermissionAction,
@@ -429,20 +438,23 @@ private enum CustomApplicationLearningState: Equatable {
 
 private struct ConfigurationStatus {
     let message: LocalizedMessage
-    let tint: Color
-    let systemImage: String
+    let tier: NoticeTier
 }
 
-private enum MappingActionFilter: String, CaseIterable, Identifiable {
+enum MappingActionFilter: String, CaseIterable, Identifiable {
     case all
     /// 按住和按键速度不是动作分类：它们各自渲染一整块设置面板，
     /// 因此不参与 `includes(_:)` 的候选过滤。
     case basicKeys
+    case customShortcuts
     case systemAndMedia
     case custom
     case combinations
     case commonPhrases
     case applications
+    /// Apple Remote 的触摸面设置，替换鼠标动作分类。
+    case touch
+    case mouse
     case hold
     case buttonSpeed
 
@@ -452,7 +464,9 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     init(category: ButtonActionCategory) {
         switch category {
         case .basicKeys: self = .basicKeys
+        case .customShortcuts: self = .customShortcuts
         case .systemAndMedia: self = .systemAndMedia
+        case .mouse: self = .mouse
         case .custom: self = .custom
         case .combinations: self = .combinations
         case .commonPhrases: self = .commonPhrases
@@ -462,12 +476,17 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
 
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
-    static func visibleCases(macroFeatureVisible: Bool) -> [Self] {
-        var cases: [Self] = [.all, .basicKeys, .systemAndMedia, .custom]
+    static func visibleCases(
+        macroFeatureVisible: Bool,
+        touchSurfaceVisible: Bool = false
+    ) -> [Self] {
+        var cases: [Self] = [.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]
         if macroFeatureVisible {
             cases.append(.combinations)
         }
-        cases.append(contentsOf: [.commonPhrases, .applications, .hold, .buttonSpeed])
+        cases.append(contentsOf: [.commonPhrases, .applications])
+        cases.append(touchSurfaceVisible ? .touch : .mouse)
+        cases.append(contentsOf: [.hold, .buttonSpeed])
         return cases
     }
 
@@ -477,7 +496,10 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "button_mapping.action_filter.all"
         case .basicKeys: return "button_mapping.action_filter.basic_keys"
+        case .customShortcuts: return "button_mapping.action_filter.custom_shortcuts"
         case .systemAndMedia: return "button_mapping.action_filter.system_and_media"
+        case .touch: return "button_mapping.action_filter.touch"
+        case .mouse: return "button_mapping.action_filter.mouse"
         case .custom: return "button_mapping.action_filter.custom"
         case .combinations: return "button_mapping.action_filter.combinations"
         case .commonPhrases: return "button_mapping.action_filter.common_phrases"
@@ -491,13 +513,17 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all:
             return true
-        case .hold, .buttonSpeed:
+        case .touch, .hold, .buttonSpeed:
             // 这几块是整块设置面板，不是动作候选的过滤器。
             return false
         case .basicKeys:
             return category == .basicKeys
+        case .customShortcuts:
+            return category == .customShortcuts
         case .systemAndMedia:
             return category == .systemAndMedia
+        case .mouse:
+            return category == .mouse
         case .custom:
             return category == .custom
         case .combinations:
@@ -506,6 +532,123 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
             return category == .commonPhrases
         case .applications:
             return category == .applications
+        }
+    }
+}
+
+private struct MouseMoveDistanceEditor: View {
+    @EnvironmentObject private var localization: LocalizationStore
+    let distance: Int
+    let onSave: (Int) -> Void
+
+    @State private var draft: String
+    @State private var errorKey: String?
+    @FocusState private var focused: Bool
+
+    init(distance: Int, onSave: @escaping (Int) -> Void) {
+        self.distance = distance
+        self.onSave = onSave
+        _draft = State(initialValue: String(distance))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(localization.text("button_mapping.mouse_distance.label"))
+                    .font(.system(size: 12))
+                TextField("", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .frame(width: 64)
+                    .focused($focused)
+                    .onSubmit(save)
+                    .accessibilityLabel(localization.text("button_mapping.mouse_distance.label"))
+                Text(localization.text("button_mapping.mouse_distance.unit"))
+                    .font(.system(size: 12))
+            }
+            if let errorKey {
+                Text(localization.text(errorKey))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red)
+            } else {
+                Text(localization.text("button_mapping.mouse_distance.hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text(localization.text("button_mapping.mouse_distance.acceleration_hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: focused) { isFocused in
+            if !isFocused { save() }
+        }
+        .onChange(of: distance) { value in
+            guard !focused else { return }
+            draft = String(value)
+            errorKey = nil
+        }
+    }
+
+    private func save() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed),
+              ConfiguredButtonAction.mouseMoveDistanceRange.contains(value)
+        else {
+            errorKey = "button_mapping.mouse_distance.error"
+            return
+        }
+        errorKey = nil
+        if value != distance {
+            onSave(value)
+        } else {
+            draft = String(distance)
+        }
+    }
+}
+
+private struct MouseHoldGuidance: View {
+    @EnvironmentObject private var localization: LocalizationStore
+    let onSet: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "hand.tap")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 20, height: 20)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localization.text("button_mapping.mouse_hold_guidance.title"))
+                    .font(.system(size: 12, weight: .semibold))
+                Text(localization.text("button_mapping.mouse_hold_guidance.detail"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 6) {
+                Button(localization.text("button_mapping.mouse_hold_guidance.set")) {
+                    onSet()
+                }
+                .compatibilityButtonStyle(.prominent)
+                .controlSize(.small)
+                .frame(minWidth: 96)
+                Button(localization.text("button_mapping.mouse_hold_guidance.keep")) {
+                    onKeep()
+                }
+                .compatibilityButtonStyle(.standard)
+                .controlSize(.small)
+                .frame(minWidth: 96)
+            }
+        }
+        .padding(12)
+        .background(
+            Color.accentColor.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.accentColor.opacity(0.14), lineWidth: 1)
         }
     }
 }
@@ -595,14 +738,9 @@ struct SettingsView: View {
     @ObservedObject private var privateFeature: PrivateFeatureIntegration
     @State private var preservesMappingContextOnNavigation = false
     @State private var editingMappingProfileID: UUID?
-    /// 选中方案只是**浏览**：方案行右侧的「编辑」才是进入可写态的开关。
-    @State private var isEditingMappingProfile = false
-    /// 点「编辑」但会员未开通时，把唯一的会员入口（私有模块那个「会员功能，点击开通」）
-    /// 挂在方案行下方，而不是在仓库里另画一个开通按钮。
-    @State private var showsProfileMembershipNotice = false
-    @State private var isSavingMappingProfile = false
-    @State private var savingMappingProfileName = ""
-    @State private var savingMappingProfileSwitches = true
+    @State private var mappingActionSave = ButtonMappingSaveState()
+    @State private var mappingHoldSave = ButtonMappingSaveState()
+    @State private var mappingProfileCreation: ButtonMappingProfileCreation?
     @State private var savingMappingProfileError: String?
     @State private var mappingMacroSearch = ""
     @State private var mappingVoiceSettingsRequest = 0
@@ -633,6 +771,7 @@ struct SettingsView: View {
     private let sidebarAccountDisplayName: String?
 
     @State private var supplementalSettings = SupplementalSettingsIntegration()
+    @State private var supplementalPagesRevision = 0
     @State private var selectedSection: SettingsSection
     /// 「按键」页组合动作搜索框的焦点。⌘F 由宿主广播，这里只响应，
     /// 不改 `selectedSection` 或任何既有页面状态。
@@ -642,6 +781,9 @@ struct SettingsView: View {
     @State private var selectedChromecastControlID = "select"
     @State private var selectedStatisticsDate: Date?
     @State private var mappingEditingTarget: ShortcutEditingTarget?
+    /// 当前动作编辑状态属于哪台遥控器。跨型号切换会替换整个页面子树，
+    /// 这个设备标识让旧编辑区在清理完成前也不会显示到新遥控器页面上。
+    @State private var mappingPageStateDeviceID: UUID?
     @State private var mappingHoldEditingButton: RemoteButton?
     /// Clicking the same hold entry twice must still bring the editor into view, so the
     /// scroll is driven by a request token instead of the selection identity.
@@ -650,8 +792,13 @@ struct SettingsView: View {
     @State private var mappingContentIsScrolled = false
     @State private var mappingEditorScrollRequest = 0
     @State private var mappingActionFilter: MappingActionFilter = .all
+    @State private var shortcutEditorNavigationID = UUID()
     /// 点胶囊后请求把内容区滚到视口顶部。
     @State private var mappingFilterScrollRequest = 0
+    /// 鼠标动作的按住引导请求把内容区滚到「按住」面板。
+    @State private var mappingHoldScrollRequest = 0
+    /// 用户选择「保持单次」后，同一按键/触发器的引导不再反复出现。
+    @State private var dismissedMouseHoldGuidance: Set<String> = []
     @State private var gestureTimingDraft = RemoteButtonGestureTiming()
     @State private var gestureTimingDraftModel: XiaomiRemoteModel?
     @State private var gestureTimingSaveConfirmed = false
@@ -661,7 +808,7 @@ struct SettingsView: View {
     @State private var applicationShortcutCaptureProfileID: UUID?
     /// 「App 输入框和滚动」里正在配置哪个 App。它只决定编辑对象，不写按键绑定：
     /// 聚焦与翻页滚动按 App 生效，App 在前台即可使用，和「打开 App」动作无关。
-    /// 「APP 适配」页当前展开的 APP；与按键页的编辑对象完全分开。
+    /// 「聚焦与翻页」页面当前展开的 App；与按键页的编辑对象完全分开。
     @State private var applicationDetailProfileID: UUID?
     /// 正在确认移除的 APP 档案；非空时弹确认框。
     @State private var applicationPendingRemoval: CustomApplicationProfile?
@@ -675,12 +822,16 @@ struct SettingsView: View {
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
     @State private var configurationStatus: ConfigurationStatus?
+    @State private var isConfigurationDropTargeted = false
     @State private var isClearTrustedPhonesConfirmationPresented = false
     @State private var isWebRemoteSessionPresented = false
+    @State private var isCommunityHelpPresented = false
     @State private var isAppStoreLinkCopied = false
     @State private var isMappingPermissionAlertPresented = false
     @State private var isWaitingForMappingPermissions = false
     @State private var expandedShareSection: SettingsSection?
+    @State private var showsPreviouslyConnectedDevices = true
+    @State private var isNewDeviceRowHovered = false
     @State private var versionTapRevealCounter = VersionTapRevealCounter()
 
     init(
@@ -701,9 +852,12 @@ struct SettingsView: View {
         initialMappingHoldEditingButton: RemoteButton? = nil,
         initialMappingEditingTrigger: ButtonTrigger = .singleClick,
         initialMappingProfileID: UUID? = nil,
+        initialMappingSaveScenario: String? = nil,
         initialShortcutPickerShowsKeyboard: Bool = false,
+        initialMappingActionFilter: String? = nil,
         initialMappingScrollsToGestureTiming: Bool = false,
         initialMappingVoiceSettingsPresented: Bool = false,
+        initialConfigurationDropTargeted: Bool = false,
         supplementalSettings: SupplementalSettingsIntegration? = nil,
         sidebarAccountDisplayName: String? = nil,
         minimumContentSize: CGSize = CGSize(width: 980, height: 732)
@@ -716,6 +870,30 @@ struct SettingsView: View {
         macroFeature = model.macroFeature
         membershipFeature = model.membershipFeature
         _editingMappingProfileID = State(initialValue: initialMappingProfileID)
+        if let initialMappingSaveScenario {
+            var initialState = ButtonMappingSaveState()
+            let outcome: ButtonMappingWriteRecovery.Outcome? = switch initialMappingSaveScenario {
+            case "success", "hold_cleared", "hold_clear_failed": .saved
+            case "failure": .failed
+            case "unknown": .unknown
+            default: nil
+            }
+            if let outcome {
+                initialState.record(outcome, retry: .action(.init(action: .commandPaste, shortcut: nil)),
+                    target: .init(profileID: initialMappingProfileID, deviceID: model.settings.selectedRemoteProfileID,
+                        button: initialMappingEditingButton ?? .ok, trigger: initialMappingEditingTrigger))
+                initialState.holdClearedByActionChange = initialMappingSaveScenario == "hold_cleared"
+                initialState.holdClearFailedByActionChange = initialMappingSaveScenario == "hold_clear_failed"
+                _mappingActionSave = State(initialValue: initialState)
+            }
+            if initialMappingSaveScenario == "create" || initialMappingSaveScenario == "copy" {
+                let sourceName = model.macroFeature.mappingProfiles(device: model.settings.selectedRemoteProfileID)
+                    .first { $0.id == initialMappingProfileID }?.name ?? "Base keys"
+                _mappingProfileCreation = State(initialValue: .init(sourceProfileID: initialMappingProfileID,
+                    deviceID: model.settings.selectedRemoteProfileID, sourceName: sourceName,
+                    name: initialMappingProfileID == nil ? "New Key Profile" : "Key Profile Copy"))
+            }
+        }
         loginItemService = model.loginItemService
         self.updateInformation = updateInformation
         self.hardwareAnnouncements = hardwareAnnouncements
@@ -726,6 +904,9 @@ struct SettingsView: View {
         self.syncEntryPointVisibility = syncEntryPointVisibility
         self.appIconCatalog = appIconCatalog ?? .live()
         self.minimumContentSize = minimumContentSize
+        _mappingActionFilter = State(
+            initialValue: initialMappingActionFilter.flatMap(MappingActionFilter.init(rawValue:)) ?? .all
+        )
         self.initialShortcutPickerShowsKeyboard = initialShortcutPickerShowsKeyboard
         self.initialMappingScrollsToGestureTiming = initialMappingScrollsToGestureTiming
         self.sidebarAccountDisplayName = sidebarAccountDisplayName
@@ -746,19 +927,53 @@ struct SettingsView: View {
                 ShortcutEditingTarget(button: $0, trigger: initialMappingEditingTrigger)
             } : nil
         )
+        _mappingPageStateDeviceID = State(initialValue: model.settings.selectedRemoteProfileID)
         _mappingHoldEditingButton = State(initialValue: initialMappingHoldEditingButton)
         _isMappingVoiceSettingsPresented = State(initialValue: initialMappingVoiceSettingsPresented)
+        _isConfigurationDropTargeted = State(initialValue: initialConfigurationDropTargeted)
+    }
+
+    private var hideAllActionFeedback: Binding<Bool> {
+        Binding(
+            get: { !settings.showActionFeedback },
+            set: { isOff in
+                settings.showActionFeedback = !isOff
+                if isOff {
+                    Task { @MainActor in
+                        ActionFeedbackCenter.shared.dismiss()
+                    }
+                }
+            }
+        )
+    }
+
+    private var hideActionSuccessFeedback: Binding<Bool> {
+        Binding(
+            get: { !settings.showActionSuccessFeedback },
+            set: { settings.showActionSuccessFeedback = !$0 }
+        )
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: sidebarWidth)
-            Color(nsColor: .separatorColor)
-                .frame(width: 1)
-                .frame(maxHeight: .infinity)
-                .ignoresSafeArea(.container, edges: .top)
-            selectedPage
+        ZStack {
+            HStack(spacing: 0) {
+                sidebar
+                    .frame(width: sidebarWidth)
+                Color(nsColor: .separatorColor)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
+                    .ignoresSafeArea(.container, edges: .top)
+                selectedPage
+            }
+            .accessibilityHidden(isCommunityHelpPresented)
+
+            if isCommunityHelpPresented {
+                CommunityHelpOverlay(
+                    localization: localization,
+                    source: .settings,
+                    onClose: { isCommunityHelpPresented = false }
+                )
+            }
         }
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
         .environment(\.locale, localization.locale)
@@ -766,13 +981,22 @@ struct SettingsView: View {
             guard url == URL(string: "sayall://membership") else { return .systemAction }
             guard membershipFeature.isFeatureVisible else { return .discarded }
             selectedSection = .membership
-            membershipFeature.refreshIfNeeded()
             return .handled
         })
         .frame(
             minWidth: minimumContentSize.width,
             minHeight: minimumContentSize.height
         )
+        .overlay {
+            if isConfigurationDropTargeted {
+                ConfigurationFileDropOverlay(localization: localization)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: isConfigurationDropTargeted)
+        .onDrop(of: [UTType.fileURL], isTargeted: $isConfigurationDropTargeted) { providers in
+            handleConfigurationFileDrop(providers)
+        }
         .onAppear {
             // onChange 不对初始值触发，首次出现时也要把当前页签与可见页签上报给 AppKit 菜单。
             settingsNavigation.update(section: selectedSection, visible: visibleSections)
@@ -784,14 +1008,19 @@ struct SettingsView: View {
             refreshPermissionStates()
             loginItemService.refresh()
             macroFeature.setEditorActive(false)
-            membershipFeature.refreshIfNeeded()
             routePendingButtonProfileImportIfNeeded()
+            if ButtonProfileMacroRefreshPolicy.shouldRefresh(section: selectedSection) {
+                macroFeature.reloadButtonProfileMacroLibrary()
+            }
         }
         .onReceive(settingsNavigation.$requestedSection) { section in
             guard let section else { return }
             // 复用既有方法，保留「标记更新已读」等副作用；不绕过 selectedSection 的写入路径。
             selectSidebarSection(section)
             settingsNavigation.consumeRequestedSection()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sayAllSupplementalSettingsPagesDidChange)) { _ in
+            supplementalPagesRevision &+= 1
         }
         .onChange(of: visibleSections) { sections in
             settingsNavigation.update(section: selectedSection, visible: sections)
@@ -814,6 +1043,17 @@ struct SettingsView: View {
             if section != .macros, section != .buttonProfiles {
                 macroFeature.setEditorActive(false)
             }
+            if ButtonProfileMacroRefreshPolicy.shouldRefresh(section: section) {
+                // 组合动作改名后，键位方案页要显示新名字。跨进程写入收不到组件内部的通知，
+                // 进入页面时主动重读一次宏库。
+                macroFeature.reloadButtonProfileMacroLibrary()
+            }
+        }
+        // 监听器必须挂在会跨型号页面替换保留的父层。按键页按型号在小米、Siri 和
+        // Chromecast 页面之间切换，挂在页内的 onChange 在跨型号切换时会被移除。
+        .onChange(of: settings.selectedRemoteProfileID) { _ in
+            guard !mappingInteractionBelongsToSelectedRemote else { return }
+            resetMappingPageForRemoteChange()
         }
         .onDisappear {
             model.setMappingPageVisible(false)
@@ -825,7 +1065,6 @@ struct SettingsView: View {
             refreshPermissionStates()
             loginItemService.refresh()
             resumeCustomMappingIfPermissionsGranted()
-            membershipFeature.refreshIfNeeded()
         }
         .onReceive(privateFeature.$isFeatureVisible.removeDuplicates()) { isVisible in
             if !isVisible, selectedSection == .privateFeature {
@@ -894,7 +1133,6 @@ struct SettingsView: View {
             membershipRequiredView: membershipFeature.membershipRequiredView(remoteAuthorizationDenied: true) {
                 isWebRemoteSessionPresented = false
                 selectedSection = .membership
-                membershipFeature.refreshIfNeeded()
             },
             onDiagnostic: { AppLogger.shared.write($0) }
         )
@@ -906,10 +1144,7 @@ struct SettingsView: View {
             SettingsPageBehavior.sidebarTextWidth(
                 sidebarTitleString(section),
                 size: SettingsPageBehavior.sidebarRowFontSize
-            ) + (SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? 12 : 0)
+            ) + (showsSidebarBadge(for: section) ? 12 : 0)
         }
         return SettingsPageBehavior.sidebarWidth(
             headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
@@ -925,13 +1160,16 @@ struct SettingsView: View {
     private func sidebarTitleString(_ section: SettingsSection) -> String {
         if section == .statistics {
             return SettingsPageBehavior.sidebarAccountTitle(
-                accountDisplayName: membershipFeature.accountDisplayName ?? sidebarAccountDisplayName,
+                accountDisplayName: sidebarAccountDisplayName ?? membershipFeature.accountDisplayName,
                 loginTitle: localization.text("settings.section.login")
             )
         }
         if section == .privateFeature || section == .macros || section == .buttonProfiles
             || section == .membership || section.supplementalID != nil {
             return sectionTitle(section)
+        }
+        if section == .applications {
+            return localization.text("settings.section.applications.sidebar")
         }
         return localization.text(section.titleKey)
     }
@@ -986,7 +1224,28 @@ struct SettingsView: View {
     }
 
     private var supplementalPages: [SupplementalSettingsPage] {
-        supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+        _ = supplementalPagesRevision
+        return supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalGeneralSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.generalSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalFeedbackSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.feedbackSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private func showsSupplementalBadge(for section: SettingsSection) -> Bool {
+        guard let id = section.supplementalID else { return false }
+        return supplementalPages.first { $0.id == id }?.showsBadge ?? false
+    }
+
+    private func showsSidebarBadge(for section: SettingsSection) -> Bool {
+        SettingsPageBehavior.showsUpdateBadge(for: section, hasUnseenUpdate: updateInformation.hasUnseenUpdate)
+            || showsSupplementalBadge(for: section)
     }
 
     private var visibleSections: [SettingsSection] {
@@ -1001,16 +1260,15 @@ struct SettingsView: View {
 
     private func sidebarButton(_ section: SettingsSection) -> some View {
         let isSelected = (selectedSection == .commonPhrases ? .mapping : selectedSection) == section
+        let showsBadge = showsSidebarBadge(for: section)
+        let showsSupplementalBadge = showsSupplementalBadge(for: section)
         return Button {
             selectSidebarSection(section)
         } label: {
             SettingsSidebarRow(
                 title: sidebarTitle(section),
                 systemImage: sectionSystemImage(section),
-                showsUpdateBadge: SettingsPageBehavior.showsUpdateBadge(
-                    for: section,
-                    hasUnseenUpdate: updateInformation.hasUnseenUpdate
-                )
+                showsUpdateBadge: showsBadge
             )
             .background {
                 RoundedRectangle(cornerRadius: 7)
@@ -1024,23 +1282,25 @@ struct SettingsView: View {
         .padding(.horizontal, 6)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
-            SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? Text("settings.update_badge.accessibility_value") : Text("")
+            showsBadge
+                ? Text(showsSupplementalBadge ? "settings.supplemental_badge.accessibility_value" : "settings.update_badge.accessibility_value")
+                : Text("")
         )
     }
 
     private func sidebarTitle(_ section: SettingsSection) -> Text {
         if section == .statistics {
             return Text(SettingsPageBehavior.sidebarAccountTitle(
-                accountDisplayName: membershipFeature.accountDisplayName ?? sidebarAccountDisplayName,
+                accountDisplayName: sidebarAccountDisplayName ?? membershipFeature.accountDisplayName,
                 loginTitle: localization.text("settings.section.login")
             ))
         }
         if section == .privateFeature || section == .macros || section == .buttonProfiles
             || section == .membership || section.supplementalID != nil {
             return Text(sectionTitle(section))
+        }
+        if section == .applications {
+            return Text(localization.text("settings.section.applications.sidebar"))
         }
         return Text(section.title)
     }
@@ -1079,15 +1339,20 @@ struct SettingsView: View {
                         onEditBinding: { device, profile, button, trigger in
                             preservesMappingContextOnNavigation = true
                             if let device { settings.selectRemoteProfile(device) }
-                            // 从组合动作页点进来的同样是「编辑这份方案」的意图：走同一个解锁入口，
-                            // 会员没通过时停在只读预览，不会借这条路绕过限制。
+                            // 从组合动作页点进来只选择方案对象；写权限仍由
+                            // direct-edit 的会员与只读判定决定，不绕过限制。
                             if let profile {
-                                openMappingProfileForEditing(profile)
+                                selectMappingProfile(profile)
                             } else {
                                 selectMappingProfile(nil)
                             }
-                            // 只打开动作编辑器；按住是独立分类，不随跳转展开。
+                            // 跳转明确选择的是新设备；父层设备监听不得把这次编辑目标清掉。
+                            mappingPageStateDeviceID = settings.selectedRemoteProfileID
+                            mappingEditingTarget = nil
                             mappingHoldEditingButton = nil
+                            isMappingVoiceSettingsPresented = false
+                            shortcutCaptureTarget = nil
+                            applicationShortcutCaptureProfileID = nil
                             mappingActionFilter = mappingFilterForConfiguredAction(
                                 button: button,
                                 trigger: trigger
@@ -1120,14 +1385,18 @@ struct SettingsView: View {
                             settings: settings,
                             holdSummaryProvider: { profileID, buttonRaw in
                                 guard let button = RemoteButton(rawValue: buttonRaw) else { return "" }
-                                return mappingHoldSummary(for: button, profileID: profileID)
+                                return profileHoldSummary(for: button, profileID: profileID)
+                            },
+                            holdModeProvider: { profileID, buttonRaw in
+                                guard let button = RemoteButton(rawValue: buttonRaw) else { return nil }
+                                return profileHoldMode(for: button, profileID: profileID)
                             },
                             onChooseApplication: { completion in
                                 chooseApplicationForProfile(completion)
                             },
                             onEditKeys: { profile in
                                 preservesMappingContextOnNavigation = true
-                                openMappingProfileForEditing(profile)
+                                selectMappingProfile(profile)
                                 selectedSection = .mapping
                             },
                             onChooseCustomApplication: { completion in
@@ -1138,7 +1407,6 @@ struct SettingsView: View {
                             chromecastReservedControlIDs: buttonProfilesChromecastReservedControls,
                             membershipNotice: membershipFeature.membershipRequiredView(forButtonProfiles: true) {
                                 selectedSection = .membership
-                                membershipFeature.refreshIfNeeded()
                             }
                         )
                     }
@@ -1155,6 +1423,7 @@ struct SettingsView: View {
         case .membership:
             if membershipFeature.isFeatureVisible {
                 membershipFeature.settingsView()
+                    .onAppear { membershipFeature.refreshIfNeeded() }
             } else {
                 aboutPage
             }
@@ -1181,14 +1450,12 @@ struct SettingsView: View {
                 membershipFeature.commonPhrasesSettingsView(
                     onOpenMembership: {
                         selectedSection = .membership
-                        membershipFeature.refreshIfNeeded()
                     },
                     onReturn: { selectedSection = .mapping }
                 )
             } else {
                 membershipFeature.membershipRequiredView {
                     selectedSection = .membership
-                    membershipFeature.refreshIfNeeded()
                 }
             }
         case .transcripts:
@@ -1242,23 +1509,83 @@ struct SettingsView: View {
             }
             CompatibilityGlassContainer(spacing: 14) {
                 HStack(alignment: .top, spacing: 14) {
-                    connectionDevicePanel
-                        .frame(width: 230)
+                    VStack(spacing: 14) {
+                        connectionDevicePanel
+                        devicesPanel
+#if SAYALL_SIRI_REMOTE_ENABLED
+                        if showsAppleRemoteComponentInstallation {
+                            appleRemoteComponentInstallation
+                        }
+#endif
+                    }
+                        .frame(width: SettingsPageBehavior.mappingRemoteCardWidth + 32, alignment: .top)
                     VStack(spacing: 14) {
                         phoneConnectionsPanel
                         audioSettingsPanel
-                        audioCompatibilityPanel
-                        // Chromecast 连接卡片已按产品要求移除：启用开关默认常开，
-                        // 语音键模式在语音键设置面板内，状态见侧边栏「连接」的设备列表。
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
         }
         .onAppear {
+            model.refreshRemoteDiscovery()
             model.refreshVoiceKeyCompatibilityWarning()
         }
     }
+
+#if SAYALL_SIRI_REMOTE_ENABLED
+    /// Upgrade users can have the App without the optional PKG component.
+    /// This module only installs the component; it does not touch remote cards.
+    private var showsAppleRemoteComponentInstallation: Bool {
+        !model.isSiriRemoteHelperInstalled
+    }
+
+    private var appleRemoteComponentInstallation: some View {
+        let showsRetry = settings.siriRemoteNeedsUserAction
+            || model.siriRemoteAudioStatus.hasPrefix("unavailable:authorization_helper_upgrade")
+        let isInstalling = settings.siriRemoteEnabled && model.siriRemoteAudioStatus == "preparing_hci"
+        return GlassPanel {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("connection.siri_remote_component.title")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("connection.siri_remote_component.detail")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if showsRetry {
+                    Text("connection.siri_remote_component.retry_detail")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if isInstalling {
+                    HStack(spacing: 7) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("connection.siri_remote_component.installing")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Button {
+                        model.installSiriRemoteComponent()
+                    } label: {
+                        Text(
+                            showsRetry
+                                ? "connection.siri_remote_component.retry"
+                                : "connection.siri_remote_component.install"
+                        )
+                    }
+                    .compatibilityButtonStyle(.standard)
+                    .controlSize(.small)
+                    .disabled(model.isStreaming || model.activePhysicalVoiceControlSource == .siriRemote)
+                    .accessibilityIdentifier("apple-remote-component-install")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+#endif
 
     private func voiceKeyCompatibilityWarningPanel(
         _ warning: VoiceKeyCompatibilityWarning
@@ -1329,7 +1656,6 @@ struct SettingsView: View {
     private var connectionMembershipRequiredView: some View {
         membershipFeature.membershipRequiredView {
             selectedSection = .membership
-            membershipFeature.refreshIfNeeded()
         }
     }
 
@@ -1341,41 +1667,38 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 34)
-
-                        VStack(alignment: .leading, spacing: 3) {
+                        SettingsRowHeader(systemName: "iphone", spacing: 12, detailSpacing: 3, title: {
                             Text("connection.phone.ios_title")
                                 .font(.subheadline.weight(.semibold))
-                            Text("connection.phone.ios_help")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        }, detail: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("connection.phone.ios_help")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
 
-                            HStack(spacing: 8) {
-                                Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
-                                    Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
-                                }
-                                .compatibilityButtonStyle(.standard)
+                                HStack(spacing: 8) {
+                                    Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
+                                        Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
+                                    }
+                                    .compatibilityButtonStyle(.standard)
 
-                                Button {
-                                    copyIOSAppStoreLink()
-                                } label: {
-                                    Label(
-                                        localization.text(
-                                            isAppStoreLinkCopied
-                                                ? "common.status.copied"
-                                                : "common.action.copy_link"
-                                        ),
-                                        systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
-                                    )
+                                    Button {
+                                        copyIOSAppStoreLink()
+                                    } label: {
+                                        Label(
+                                            localization.text(
+                                                isAppStoreLinkCopied
+                                                    ? "common.status.copied"
+                                                    : "common.action.copy_link"
+                                            ),
+                                            systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
+                                        )
+                                    }
+                                    .compatibilityButtonStyle(.standard)
                                 }
-                                .compatibilityButtonStyle(.standard)
                             }
-                        }
-
+                        })
                         Spacer(minLength: 8)
 
                         Text(localization.text(
@@ -1417,20 +1740,15 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "applewatch")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "applewatch", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.watch.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.watch.help")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-
+                    })
                     Spacer(minLength: 8)
 
                     Text(localization.text(
@@ -1466,19 +1784,14 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "globe", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.web.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.web.help_short")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-
+                    })
                     Spacer(minLength: 8)
                     Text(webRemoteStatusText)
                         .font(.caption)
@@ -1525,42 +1838,167 @@ struct SettingsView: View {
     private var connectionDevicePanel: some View {
         GlassPanel {
             VStack(spacing: 16) {
+                if settings.remoteDeviceProfiles.contains(where: { model.isRemoteConnected($0.id) }) {
                 remoteDeviceSelector(vertical: true)
 
                 connectionRemotePhoto
 
-                VStack(alignment: .leading, spacing: 9) {
-                    connectionStatusLine(
-                        symbol: "antenna.radiowaves.left.and.right",
-                        text: model.connectionStatus.text(using: localization),
-                        tint: connectionTint
-                    )
-                    connectionStatusLine(
-                        symbol: "waveform",
-                        text: localization.text(
-                            model.isStreaming
-                                ? "connection.status.voice_streaming"
-                                : "connection.status.voice_ready"
-                        ),
-                        tint: model.isStreaming ? .orange : .blue
-                    )
-                    connectionStatusLine(
-                        symbol: "mic.fill",
-                        text: model.voiceShortcutStatus.text(using: localization),
-                        tint: .blue
-                    )
+                if let profile = settings.selectedRemoteProfile,
+                   model.isRemoteConnected(profile.id) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        connectionStatusLine(
+                            symbol: "antenna.radiowaves.left.and.right",
+                            text: model.connectionStatusText(using: localization),
+                            tint: connectionTint
+                        )
+                        connectionStatusLine(
+                            symbol: "waveform",
+                            text: localization.text(
+                                model.isStreaming
+                                    ? "connection.status.voice_streaming"
+                                    : "connection.status.voice_ready"
+                            ),
+                            tint: model.isStreaming ? .orange : .blue
+                        )
+                        connectionStatusLine(
+                            symbol: "mic.fill",
+                            text: model.voiceShortcutStatus.text(using: localization),
+                            tint: .blue
+                        )
+                    }
                 }
+
+                } else {
+                    Image(systemName: "appletvremote.gen4.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("connection.history.empty")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("connection.history.keep_configuration")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    if previouslyConnectedProfiles.isEmpty {
+                        Text(model.connectionStatusText(using: localization))
+                            .font(.system(size: 12))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(model.remoteDiscoveryIsActive ? "connection.history.cancel" : "connection.history.find") {
+                            if model.remoteDiscoveryIsActive { model.cancelRemoteDiscovery() }
+                            else { model.findRemoteDevices() }
+                        }
+                        .compatibilityButtonStyle(.standard)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var previouslyConnectedProfiles: [RemoteDeviceProfile] {
+        RemoteDeviceNamePolicy.sortedForCards(
+            settings.remoteDeviceProfiles.filter { profile in
+                profile.bluetoothIdentifier != nil || profile.hidFingerprint != nil || profile.model.usesPrivateAdapter
+            }, modelName: remoteModelName, systemName: { model.systemDeviceName(for: $0) }
+        )
+    }
+
+    private var devicesPanel: some View {
+        let profiles = previouslyConnectedProfiles.filter { !model.isRemoteConnected($0.id) }
+        return GlassPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("connection.devices.title")
+                    .font(.system(size: 13, weight: .semibold))
 
                 Button {
-                    model.reconnect()
+                    AppLogger.shared.write(
+                        "CONNECTION NEW DEVICE phase=requested action=restart_onboarding source=connection_page"
+                    )
+                    settings.restartOnboarding()
                 } label: {
-                    Text("connection.action.reconnect")
-                        .foregroundStyle(.white)
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                Color.accentColor.opacity(0.12),
+                                in: Circle()
+                            )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("connection.devices.new.title")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("connection.devices.new.detail")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        isNewDeviceRowHovered ? Color.primary.opacity(0.045) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
                 }
-                    .compatibilityButtonStyle(.prominent)
-                    .compatibilityRoundedButtonBorderShape(radius: 10)
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
+                .onHover { isNewDeviceRowHovered = $0 }
+                .accessibilityIdentifier("connection-connect-new-device")
+                .accessibilityLabel(Text("connection.devices.new.title"))
+                .accessibilityHint(Text("connection.devices.new.detail"))
 
+                Divider()
+
+                if profiles.isEmpty {
+                    Text("connection.history.title")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    if previouslyConnectedProfiles.isEmpty {
+                        Text("connection.devices.history.empty")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("connection.history.all_connected")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Button { showsPreviouslyConnectedDevices.toggle() } label: {
+                        HStack {
+                            Text("connection.history.title")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 4)
+                            Image(systemName: showsPreviouslyConnectedDevices ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 12))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(
+                        localization.text(
+                            showsPreviouslyConnectedDevices
+                                ? "connection.history.expanded"
+                                : "connection.history.collapsed"
+                        )
+                    )
+                    if showsPreviouslyConnectedDevices {
+                        ForEach(profiles) { profile in
+                            remoteDeviceCard(profile, history: true)
+                        }
+                    }
+                }
+
+                if let block = model.bluetoothConnectionBlock {
+                    Text(block.text(using: localization)).font(.system(size: 12)).foregroundStyle(.orange)
+                    Button("connection.history.open_bluetooth") { model.openBluetoothPrivacySettings() }
+                        .compatibilityButtonStyle(.standard)
+                }
             }
         }
     }
@@ -1638,6 +2076,24 @@ struct SettingsView: View {
                     .disabled(model.macMicrophoneState.isActive)
                 }
 
+                if !model.hasCompatibleVoiceOutputDevice {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Label {
+                            Text("audio.compatibility.missing_notice")
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(.orange)
+                        Spacer(minLength: 8)
+                        Button("audio.compatibility.open_install_guide") {
+                            model.openDoubaoDriverInstructions(using: localization)
+                        }
+                        .compatibilityButtonStyle(.standard)
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 5) {
                     OutputVolumeSlider(settings: settings, model: model)
 
@@ -1675,7 +2131,7 @@ struct SettingsView: View {
 
     private var macMicrophoneControls: some View {
         VStack(alignment: .leading, spacing: 9) {
-            // 先说清楚当前用哪个麦克风，再谈备用麦克风，避免把「Mac 麦克风」误读成当前输入。
+            // 先说清楚当前用哪个麦克风，再谈备用麦克风，避免把「所选麦克风」误读成当前输入。
             HStack(spacing: 6) {
                 Text("audio.mac_microphone.current")
                 Text("audio.mac_microphone.current.remote")
@@ -1685,19 +2141,24 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 Text("audio.mac_microphone.fallback").frame(width: 92, alignment: .leading)
                 Group {
-                    if model.macMicrophoneDevices.count > 1 ||
-                        !model.macMicrophoneDevices.contains(where: { $0.uid == settings.macMicrophoneInputUID }) {
-                        Picker("audio.mac_microphone.input", selection: $settings.macMicrophoneInputUID) {
-                            Text("audio.mac_microphone.choose").tag("")
+                    Picker("audio.mac_microphone.input", selection: Binding(
+                        get: {
+                            model.macMicrophoneDevices.contains { $0.uid == settings.macMicrophoneInputUID }
+                                ? settings.macMicrophoneInputUID
+                                : (model.macMicrophoneDevices.first?.uid ?? "")
+                        },
+                        set: { model.selectMacMicrophoneInput($0) }
+                    )) {
+                        if model.macMicrophoneDevices.isEmpty {
+                            Text("audio.mac_microphone.none").tag("")
+                        } else {
                             ForEach(model.macMicrophoneDevices, id: \.uid) { device in
                                 Text(device.name).tag(device.uid)
                             }
                         }
-                        .labelsHidden()
-                        .disabled(model.macMicrophoneState.isActive)
-                    } else {
-                        Text(model.macMicrophoneDevices.first?.name ?? "")
                     }
+                    .labelsHidden()
+                    .disabled(model.macMicrophoneDevices.isEmpty || model.macMicrophoneEnabled)
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -1715,35 +2176,38 @@ struct SettingsView: View {
                         .foregroundStyle(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
                 }
                 .fixedSize()
-                Button {
-                    endMacMicrophoneShortcutCapture()
-                    model.toggleMacMicrophone(from: .connectionPage)
-                } label: {
-                    Text(LocalizedStringKey(model.macMicrophoneButtonKey))
-                }
-                .compatibilityButtonStyle(.standard)
-                .accessibilityHint(Text("audio.mac_microphone.help"))
-                .onHover { isHoveringMacMicrophoneButton = $0 }
-                .overlay(alignment: .bottom) {
-                    if isHoveringMacMicrophoneButton {
-                        Text("audio.mac_microphone.help")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.primary)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 1)
-                            )
-                            .fixedSize()
-                            .offset(y: -34)
-                            .allowsHitTesting(false)
-                            .zIndex(1)
+                if model.macMicrophoneSelectedDeviceIsReady {
+                    Button {
+                        endMacMicrophoneShortcutCapture()
+                        model.toggleMacMicrophone(from: .connectionPage)
+                    } label: {
+                        Text(model.macMicrophoneButtonTitle(using: localization))
+                            .foregroundStyle(model.macMicrophoneEnabled ? Color.red : Color.primary)
                     }
+                    .compatibilityButtonStyle(.standard)
+                    .accessibilityHint(Text("audio.mac_microphone.help"))
+                    .onHover { isHoveringMacMicrophoneButton = $0 }
+                    .overlay(alignment: .bottom) {
+                        if isHoveringMacMicrophoneButton {
+                            Text("audio.mac_microphone.help")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.primary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 1)
+                                )
+                                .fixedSize()
+                                .offset(y: -34)
+                                .allowsHitTesting(false)
+                                .zIndex(1)
+                        }
+                    }
+                    .disabled(model.macMicrophoneState == .stopping)
+                    .fixedSize()
                 }
-                .disabled(model.macMicrophoneState == .stopping)
-                .fixedSize()
             }
             Text("audio.mac_microphone.fallback_help")
                 .font(.system(size: 12))
@@ -1765,55 +2229,12 @@ struct SettingsView: View {
                 }.compatibilityButtonStyle(.standard)
             }
             HStack(spacing: 14) {
-                Text("audio.mac_microphone.shortcut")
-                    .font(.system(size: 12))
-                    .frame(width: 92, alignment: .leading)
-                Button {
-                    shortcutCaptureFeedback = nil
-                    isCapturingMacMicrophoneShortcut.toggle()
-                    model.suspendMacMicrophoneShortcutCapture(isCapturingMacMicrophoneShortcut)
-                } label: {
-                    Text(isCapturingMacMicrophoneShortcut
-                        ? localization.text("common.action.cancel")
-                        : settings.macMicrophoneShortcut?.displayName(using: localization)
-                            ?? localization.text("audio.mac_microphone.shortcut_set"))
-                }
-                .compatibilityButtonStyle(.standard)
-                .disabled(model.macMicrophoneState.isActive)
-                if settings.macMicrophoneShortcut != nil {
-                    Button("common.action.clear") {
-                        endMacMicrophoneShortcutCapture()
-                        model.setMacMicrophoneShortcut(nil)
-                    }
-                    .compatibilityButtonStyle(.standard)
-                    .disabled(model.macMicrophoneState.isActive)
-                }
-            }
-            HStack(spacing: 14) {
                 Text("audio.mac_microphone.voice_key").font(.system(size: 12))
                     .frame(width: 92, alignment: .leading)
                 Text(LocalizedStringKey(settings.voiceKeyMode.localizationKey)).font(.system(size: 12))
                 Text(model.macMicrophoneVoiceGesture == .hold
                     ? "audio.mac_microphone.voice_hold" : "audio.mac_microphone.voice_toggle")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            if isCapturingMacMicrophoneShortcut {
-                Text("audio.mac_microphone.shortcut_prompt").font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                ShortcutCaptureView(onCapture: { shortcut in
-                    endMacMicrophoneShortcutCapture()
-                    model.setMacMicrophoneShortcut(shortcut)
-                }, onFailure: { failure in
-                    endMacMicrophoneShortcutCapture()
-                    shortcutCaptureFeedback = ShortcutCaptureFeedback(contextID: "mac-microphone", result: .failed(failure))
-                    AppLogger.shared.write("MAC MICROPHONE SHORTCUT phase=failed reason=\(failure)")
-                }).frame(height: 1)
-            }
-            shortcutCaptureFeedbackView(contextID: "mac-microphone")
-            if !model.macMicrophoneShortcutAvailable {
-                Text("audio.mac_microphone.shortcut_unavailable")
-                    .font(.system(size: 12)).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1824,113 +2245,162 @@ struct SettingsView: View {
         model.suspendMacMicrophoneShortcutCapture(false)
     }
 
-    private var audioCompatibilityPanel: some View {
-        GlassPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("audio.compatibility.section_title")
-                            .font(.headline)
-                        Text("audio.compatibility.microphone_label")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 16)
-                    Text(model.doubaoAudioStatus.text(using: localization))
-                        .font(.caption)
-                        .foregroundStyle(model.hasDoubaoAudioDevice ? .green : .orange)
-                        .multilineTextAlignment(.trailing)
-                }
-
-                HStack(spacing: 10) {
-                    Button(LocalizedMessage(
-                        "audio.compatibility.select_microphone", arguments: [
-                            DoubaoAudioDevicePolicy.device(in: model.audioDevices)?.name ?? DoubaoAudioDevicePolicy.deviceName
-                        ]
-                    ).text(using: localization)) { model.selectDoubaoAudioDevice() }
-                        .compatibilityButtonStyle(.prominent)
-                        .disabled(!model.hasDoubaoAudioDevice)
-                    Button("audio.compatibility.open_install_guide") {
-                        model.openDoubaoDriverInstructions(using: localization)
-                    }
-                    .compatibilityButtonStyle(.standard)
-                }
-
-                Text("audio.compatibility.help_plain")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
+    private var siriRemoteMappingPage: some View {
+        hardwareMappingPage {
+            siriRemoteMappingCanvas
         }
     }
 
-    #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
-    private var siriRemoteMappingPage: some View {
-        hardwareMappingPage(includeSiriScrollArrow: true) {
-            SiriRemoteMappingCanvas(
-                selectedControlID: $selectedSiriRemoteControlID,
-                activeControlIDs: model.activeAppleRemoteControlIDs,
-                voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
-                labels: SiriRemoteMappingCanvas.Labels(
-                    voiceTitle: localization.text("siri_remote.mapping.voice.title"),
-                    voiceFixed: localization.text("siri_remote.mapping.voice.fixed"),
-                    voiceDetail: localization.text("siri_remote.mapping.voice.detail"),
-                    missingPhoto: localization.text("siri_remote.mapping.photo.missing")
-                ),
-                buttonTitle: { controlID in
-                    siriRemoteButton(for: controlID)?.displayName(using: localization)
-                        ?? controlID
-                },
-                triggerTitle: { triggerID in
-                    ButtonTrigger(rawValue: triggerID)?.displayName(using: localization)
-                        ?? triggerID
-                },
-                actionSummary: { controlID, triggerID in
-                    guard let button = siriRemoteButton(for: controlID),
-                          let trigger = ButtonTrigger(rawValue: triggerID)
-                    else { return localization.text("action.disabled") }
-                    return mappingActionSummary(for: button, trigger: trigger)
-                },
-                holdSummary: { controlID in
-                    guard let button = siriRemoteButton(for: controlID) else {
-                        return localization.text("button_mapping.hold.entry")
-                    }
-                    return mappingHoldSummary(for: button)
-                },
-                reservedControlIDs: profileScopeReservedSiriControlIDs,
-                onEdit: { controlID, triggerID in
-                    guard let button = siriRemoteButton(for: controlID),
-                          let trigger = ButtonTrigger(rawValue: triggerID)
-                    else { return }
-                    selectedSiriRemoteControlID = controlID
-                    selectedRemoteButton = button
-                    mappingActionFilter = mappingFilterForConfiguredAction(
-                        button: button,
-                        trigger: trigger
-                    )
-                    // 重复点同一颗键时 mappingEditingTarget 不变，光靠 onChange 不会再滚，
-                    // 所以每次都单独发一次滚动请求。
-                    mappingFilterScrollRequest &+= 1
-                    // 点按键只打开它的动作编辑器；按住是独立分类，不能连带展开。
-                    mappingHoldEditingButton = nil
-                    mappingEditingTarget = ShortcutEditingTarget(
-                        button: button,
-                        trigger: trigger
-                    )
-                },
-                onEditHold: { controlID in
-                    guard let button = siriRemoteButton(for: controlID) else { return }
-                    selectedSiriRemoteControlID = controlID
-                    selectedRemoteButton = button
-                    mappingEditingTarget = nil
-                    shortcutCaptureTarget = nil
-                    applicationShortcutCaptureProfileID = nil
-                    mappingHoldEditingButton = button
-                    requestMappingEditorScroll(focusHold: true)
-                },
-                onVoiceSettings: presentMappingVoiceSettings
-            )
+    #if SAYALL_SIRI_PROFILE_ACTION_STYLE
+    /// 与宿主共享画布同一套来源/主题色语义；旧私有组件没有这些闭包时走下面的兼容分支。
+    private var siriRemoteMappingCanvas: some View {
+        SiriRemoteMappingCanvas(
+            selectedControlID: $selectedSiriRemoteControlID,
+            activeControlIDs: model.activeAppleRemoteControlIDs,
+            voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
+            labels: siriRemoteMappingLabels,
+            buttonTitle: siriRemoteCanvasButtonTitle,
+            triggerTitle: siriRemoteCanvasTriggerTitle,
+            actionSummary: siriRemoteCanvasActionSummary,
+            holdSummary: siriRemoteCanvasHoldSummary,
+            actionConfigured: siriRemoteCanvasActionConfigured,
+            actionSource: siriRemoteCanvasActionSource,
+            reservedControlIDs: profileScopeReservedSiriControlIDs,
+            onEdit: editSiriRemoteControl,
+            onEditHold: editSiriRemoteHold,
+            onVoiceSettings: presentMappingVoiceSettings
+        )
+    }
+    #else
+    private var siriRemoteMappingCanvas: some View {
+        SiriRemoteMappingCanvas(
+            selectedControlID: $selectedSiriRemoteControlID,
+            activeControlIDs: model.activeAppleRemoteControlIDs,
+            voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
+            labels: siriRemoteMappingLabels,
+            buttonTitle: siriRemoteCanvasButtonTitle,
+            triggerTitle: siriRemoteCanvasTriggerTitle,
+            actionSummary: siriRemoteCanvasActionSummary,
+            holdSummary: siriRemoteCanvasHoldSummary,
+            reservedControlIDs: profileScopeReservedSiriControlIDs,
+            onEdit: editSiriRemoteControl,
+            onEditHold: editSiriRemoteHold,
+            onVoiceSettings: presentMappingVoiceSettings
+        )
+    }
+    #endif
+
+    private var siriRemoteMappingLabels: SiriRemoteMappingCanvas.Labels {
+        #if SAYALL_SIRI_PROFILE_ACTION_STYLE
+        return SiriRemoteMappingCanvas.Labels(
+            voiceTitle: localization.text("siri_remote.mapping.voice.title"),
+            voiceFixed: localization.text("siri_remote.mapping.voice.fixed"),
+            voiceDetail: localization.text("siri_remote.mapping.voice.detail"),
+            missingPhoto: localization.text("siri_remote.mapping.photo.missing"),
+            inherited: localization.text("button_mapping.binding.inherited"),
+            unavailable: localization.text("button_mapping.binding.unavailable_short")
+        )
+        #else
+        return SiriRemoteMappingCanvas.Labels(
+            voiceTitle: localization.text("siri_remote.mapping.voice.title"),
+            voiceFixed: localization.text("siri_remote.mapping.voice.fixed"),
+            voiceDetail: localization.text("siri_remote.mapping.voice.detail"),
+            missingPhoto: localization.text("siri_remote.mapping.photo.missing")
+        )
+        #endif
+    }
+
+    private var siriRemoteCanvasButtonTitle: (String) -> String {
+        { controlID in
+            siriRemoteButton(for: controlID)?.displayName(using: localization)
+                ?? controlID
         }
+    }
+
+    private var siriRemoteCanvasTriggerTitle: (String) -> String {
+        { triggerID in
+            ButtonTrigger(rawValue: triggerID)?.displayName(using: localization)
+                ?? triggerID
+        }
+    }
+
+    private var siriRemoteCanvasActionSummary: (String, String) -> String {
+        { controlID, triggerID in
+            guard let button = siriRemoteButton(for: controlID),
+                  let trigger = ButtonTrigger(rawValue: triggerID)
+            else { return localization.text("action.disabled") }
+            return mappingActionSummary(for: button, trigger: trigger)
+        }
+    }
+
+    private var siriRemoteCanvasHoldSummary: (String) -> String {
+        { controlID in
+            guard let button = siriRemoteButton(for: controlID) else {
+                return localization.text("button_mapping.hold.entry")
+            }
+            return mappingHoldSummary(for: button)
+        }
+    }
+
+    #if SAYALL_SIRI_PROFILE_ACTION_STYLE
+    private var siriRemoteCanvasActionConfigured: (String, String) -> Bool {
+        { controlID, triggerID in
+            guard let button = siriRemoteButton(for: controlID),
+                  let trigger = ButtonTrigger(rawValue: triggerID)
+            else { return false }
+            return mappingActionIsConfigured(for: button, trigger: trigger)
+        }
+    }
+
+    private var siriRemoteCanvasActionSource:
+        (String, String) -> SiriRemoteMappingCanvas.ActionSource {
+        { controlID, triggerID in
+            guard let button = siriRemoteButton(for: controlID),
+                  let trigger = ButtonTrigger(rawValue: triggerID)
+            else { return .base }
+            switch mappingActionSource(for: button, trigger: trigger) {
+            case .base: return .base
+            case .inherited: return .inherited
+            case .explicit: return .explicit
+            case .unavailable: return .unavailable
+            }
+        }
+    }
+    #endif
+
+    private func editSiriRemoteControl(_ controlID: String, _ triggerID: String) {
+        guard let button = siriRemoteButton(for: controlID),
+              let trigger = ButtonTrigger(rawValue: triggerID)
+        else { return }
+        selectedSiriRemoteControlID = controlID
+        selectedRemoteButton = button
+        mappingPageStateDeviceID = settings.selectedRemoteProfileID
+        mappingActionFilter = mappingFilterForConfiguredAction(
+            button: button,
+            trigger: trigger
+        )
+        // 重复点同一颗键时 mappingEditingTarget 不变，光靠 onChange 不会再滚，
+        // 所以每次都单独发一次滚动请求。
+        mappingFilterScrollRequest &+= 1
+        // 点按键只打开它的动作编辑器；按住是独立分类，不能连带展开。
+        mappingHoldEditingButton = nil
+        mappingEditingTarget = ShortcutEditingTarget(
+            button: button,
+            trigger: trigger
+        )
+    }
+
+    private func editSiriRemoteHold(_ controlID: String) {
+        guard let button = siriRemoteButton(for: controlID) else { return }
+        selectedSiriRemoteControlID = controlID
+        selectedRemoteButton = button
+        mappingPageStateDeviceID = settings.selectedRemoteProfileID
+        mappingEditingTarget = nil
+        shortcutCaptureTarget = nil
+        applicationShortcutCaptureProfileID = nil
+        mappingHoldEditingButton = button
+        requestMappingEditorScroll(focusHold: true)
     }
 
     private func siriRemoteButton(for controlID: String) -> RemoteButton? {
@@ -2007,6 +2477,7 @@ struct SettingsView: View {
                     else { return }
                     selectedChromecastControlID = controlID
                     selectedRemoteButton = button
+                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
                     mappingActionFilter = mappingFilterForConfiguredAction(
                         button: button,
                         trigger: trigger
@@ -2025,6 +2496,7 @@ struct SettingsView: View {
                     guard let button = chromecastButton(for: controlID) else { return }
                     selectedChromecastControlID = controlID
                     selectedRemoteButton = button
+                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
                     mappingEditingTarget = nil
                     shortcutCaptureTarget = nil
                     applicationShortcutCaptureProfileID = nil
@@ -2067,7 +2539,8 @@ struct SettingsView: View {
         guard action != .disabled else { return .all }
         let filter = MappingActionFilter(category: action.category)
         return MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         ).contains(filter) ? filter : .all
     }
 
@@ -2076,12 +2549,51 @@ struct SettingsView: View {
         mappingEditorScrollRequest &+= 1
     }
 
+    private func requestMouseHoldGuidanceScroll() {
+        mappingEditorScrollTarget = "mapping-mouse-hold-guidance"
+        mappingEditorScrollRequest &+= 1
+    }
+
     /// 语音键卡片：只展开语音键自己的设置面板。
     ///
     /// 语音键没有可配置的单击/双击/长按动作，所以它不打开普通按键的编辑器；反之，打开普通按键
     /// 或按住编辑器时也会收起本面板（见 `hardwareMappingPage` 的 onChange），保证点击之后页面上
     /// 只有这一份与语音键有关的设置。再点一次语音键卡片收起。
+    /// 旧遥控器的编辑状态在新页面出现前不得参与布局或滚动。
+    private var mappingInteractionBelongsToSelectedRemote: Bool {
+        mappingPageStateDeviceID == settings.selectedRemoteProfileID
+    }
+
+    /// 切换到另一台遥控器后，按键页必须从干净状态开始：旧编辑目标、胶囊筛选、
+    /// 方案选择、语音面板和快捷键捕获都属于上一台设备，不能带到新页面。
+    /// 设备切换后固定在页面顶部；每个遥控器独立滚动位置留待后续单独实现。
+    private func resetMappingPageForRemoteChange() {
+        model.cancelButtonGestureLearning(reason: "remote_changed")
+        loadGestureTimingDraft()
+        mappingPageStateDeviceID = settings.selectedRemoteProfileID
+        mappingEditingTarget = nil
+        mappingHoldEditingButton = nil
+        isMappingVoiceSettingsPresented = false
+        shortcutCaptureTarget = nil
+        applicationShortcutCaptureProfileID = nil
+        mappingActionFilter = .all
+        mappingMacroSearch = ""
+        mappingActionSave = .init()
+        mappingHoldSave = .init()
+        mappingProfileCreation = nil
+        shortcutCaptureFeedback = nil
+        gestureTimingSaveConfirmed = false
+        mappingContentIsScrolled = false
+        mappingEditorScrollTarget = "mapping-action-editor"
+        selectedRemoteButton = .ok
+        selectedSiriRemoteControlID = "select"
+        selectedChromecastControlID = "select"
+        // 方案属于具体设备；切换后回到基础映射，避免旧方案胶囊或作用域提示串到新设备。
+        editingMappingProfileID = nil
+    }
+
     private func presentMappingVoiceSettings() {
+        mappingPageStateDeviceID = settings.selectedRemoteProfileID
         mappingEditingTarget = nil
         mappingHoldEditingButton = nil
         shortcutCaptureTarget = nil
@@ -2094,37 +2606,97 @@ struct SettingsView: View {
         mappingVoiceSettingsRequest &+= 1
     }
 
-    private func mappingConfiguration(for button: RemoteButton, trigger: ButtonTrigger) -> ConfiguredButtonAction {
-        if let profile = editingMappingProfileID {
-            return (macroFeature.profileBinding(device: settings.selectedRemoteProfileID, profile: profile,
-                button: button, trigger: trigger)
-                ?? settings.configuredBaseAction(for: button, trigger: trigger))
-                .normalizedForExecution
+    private func mappingDisplayConfiguration(for button: RemoteButton, trigger: ButtonTrigger) -> MappingDisplayValue<MappingBindingDisplay> {
+        guard let profile = editingMappingProfileID else {
+            return .explicit(.init(configured: settings.configuredBaseAction(for: button, trigger: trigger),
+                compact: "", detailed: "", isEditable: true))
         }
-        return settings.configuredBaseAction(for: button, trigger: trigger).normalizedForExecution
+        guard macroFeature.supportsProfileButton(button.rawValue) else {
+            return .explicit(.init(configured: settings.configuredBaseAction(for: button, trigger: trigger),
+                compact: "", detailed: "", isEditable: false))
+        }
+        return macroFeature.displayProfileBinding(device: settings.selectedRemoteProfileID,
+            profile: profile, button: button, trigger: trigger)
     }
 
-    private func saveMappingBinding(_ configured: ConfiguredButtonAction, button: RemoteButton, trigger: ButtonTrigger) {
-        // 只读预览下任何写入都必须被挡住：编辑器已经整体禁用，这里再兜一层，
-        // 防止快捷键录制、恢复默认之类的旁路把数据写进别人的方案。
-        guard !isMappingProfilePreviewOnly else { return }
+    private func mappingConfiguration(for button: RemoteButton, trigger: ButtonTrigger) -> ConfiguredButtonAction {
+        switch mappingDisplayConfiguration(for: button, trigger: trigger) {
+        case let .explicit(value): return value.configured ?? .disabled
+        case .inherited, .unavailable:
+            // 失效引用在运行时回退基础映射，编辑器和按住判断必须使用同一个实际动作。
+            return settings.configuredBaseAction(for: button, trigger: trigger).normalizedForExecution
+        }
+    }
+
+    /// 按指定方案解析动作。方案总览可能正在查看 A 方案，而按键页正在编辑 B 方案；
+    /// 任何方案作用域的摘要都必须显式传入要解析的方案。
+    private func mappingConfiguration(
+        for button: RemoteButton,
+        trigger: ButtonTrigger,
+        profileID: UUID?
+    ) -> ConfiguredButtonAction {
+        guard let profileID, macroFeature.supportsProfileButton(button.rawValue) else {
+            return settings.configuredBaseAction(for: button, trigger: trigger).normalizedForExecution
+        }
+        switch macroFeature.displayProfileBinding(
+            device: settings.selectedRemoteProfileID,
+            profile: profileID,
+            button: button,
+            trigger: trigger
+        ) {
+        case let .explicit(value):
+            return (value.configured ?? .disabled).normalizedForExecution
+        case .inherited, .unavailable:
+            return settings.configuredBaseAction(for: button, trigger: trigger).normalizedForExecution
+        }
+    }
+
+    private func canWriteMappingBinding(button: RemoteButton, trigger: ButtonTrigger) -> Bool {
+        guard !isMappingProfilePreviewOnly else { return false }
+        switch mappingDisplayConfiguration(for: button, trigger: trigger) {
+        case let .explicit(value): return value.isEditable
+        case .inherited: return true
+        // A stale reference must be replaceable without clearing it first. The
+        // write goes through the same profile API as any other explicit value.
+        case .unavailable: return true
+        }
+    }
+
+    private func saveMappingBinding(_ configured: ConfiguredButtonAction?, button: RemoteButton, trigger: ButtonTrigger) {
+        guard canWriteMappingBinding(button: button, trigger: trigger) else { return }
+        let previousAction = mappingConfiguration(for: button, trigger: trigger)
+        let previousHold = mappingHoldMode(for: button)
+        mappingHoldSave = .init()
+        let profile = editingMappingProfileID
+        let device = settings.selectedRemoteProfileID
         let operationID = UUID().uuidString
-        if configured.action == .combinationAction {
-            AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=select_combination phase=started result=requested")
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) scope=\(profile == nil ? "base" : "profile") button=\(button.rawValue) trigger=\(trigger.rawValue) action=write phase=requested result=requested")
+        let outcome = ButtonMappingWriteRecovery.perform {
+            if let profile {
+                return macroFeature.writeProfileBinding(configured, profile: profile, button: button, trigger: trigger,
+                    displayName: configured.map { $0.action == .disabled ? localization.text("button_mapping.action.no_action") : actionSummary($0) })
+            }
+            guard let configured else { return false }
+            return settings.writeBaseBinding(configured, for: button, trigger: trigger, profileID: device)
+        } reload: {
+            profile == nil ? settings.reloadBaseMapping() : macroFeature.reloadMappingProfiles()
+        } matches: {
+            if let profile {
+                return macroFeature.profileBindingMatches(configured, profile: profile, button: button, trigger: trigger)
+            }
+            return settings.configuredBaseAction(for: button, trigger: trigger) == configured
         }
-        if let profile = editingMappingProfileID {
-            macroFeature.setProfileBinding(configured, profile: profile, button: button, trigger: trigger,
-                displayName: configured.action == .customShortcut
-                    ? configured.shortcut?.visualDisplayName(using: localization) ?? configured.action.displayName(using: localization)
-                    : configured.action.displayName(using: localization))
-        } else {
-            settings.setBaseBinding(configured, for: button, trigger: trigger, profileID: settings.selectedRemoteProfileID)
+        mappingActionSave.record(outcome, retry: .action(configured), target: .init(profileID: profile, deviceID: device, button: button, trigger: trigger))
+        if outcome == .saved {
+            reconcileHoldAfterActionChange(
+                button: button,
+                trigger: trigger,
+                previousAction: previousAction,
+                previousHold: previousHold,
+                operationID: operationID
+            )
         }
-        if configured.action == .combinationAction {
-            let matches = mappingConfiguration(for: button, trigger: trigger) == configured
-            AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=select_combination phase=completed result=\(matches ? "stored" : "not_stored") scope=\(editingMappingProfileID == nil ? "base" : "profile")")
-        }
-        reconcileMappingHoldMode(afterChanging: button)
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=write phase=completed result=\(String(describing: outcome)) reason=\(outcome == .saved ? "storage_confirmed" : outcome == .unknown ? "reload_failed" : "storage_failed")")
     }
 
     private func setMappingAction(_ action: ButtonAction, for button: RemoteButton, trigger: ButtonTrigger) {
@@ -2176,6 +2748,34 @@ struct SettingsView: View {
             .joined(separator: localization.text("common.list.separator"))
     }
 
+    /// 当前方案里已存在原始绑定、但引用目标无法解析的按键手势。
+    /// 只有原始绑定存在时才允许批量清理；整份方案读取失败或组件不可用不能被误报成“失效覆盖”。
+    private var unavailableProfileBindings: [(button: RemoteButton, trigger: ButtonTrigger)] {
+        #if canImport(SayAllButtonProfiles) && SAYALL_UNIFIED_BUTTON_CONFIGURATION
+        guard let profile = editingMappingProfileID else { return [] }
+        return RemoteButton.allCases
+            .filter { macroFeature.supportsProfileButton($0.rawValue) }
+            .flatMap { button in
+                ButtonTrigger.allCases.compactMap { trigger in
+                    guard macroFeature.rawProfileBinding(
+                        device: settings.selectedRemoteProfileID,
+                        profile: profile,
+                        button: button,
+                        trigger: trigger
+                    ) != nil,
+                        case .unavailable = mappingDisplayConfiguration(
+                            for: button,
+                            trigger: trigger
+                        )
+                    else { return nil }
+                    return (button, trigger)
+                }
+            }
+        #else
+        return []
+        #endif
+    }
+
     #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
     private var profileScopeReservedSiriControlIDs: Set<String> {
         guard editingMappingProfileID != nil else { return [] }
@@ -2196,15 +2796,15 @@ struct SettingsView: View {
     }
     #endif
 
-    private var mappingSaveAsProfileSheet: some View {
+    private func mappingSaveAsProfileSheet(_ creation: ButtonMappingProfileCreation) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(localization.text("button_mapping.save_as_profile"))
+            Text(creation.sourceProfileID == nil ? localization.text("button_mapping.profile.create") : localization.text("button_mapping.profile.copy"))
                 .font(.system(size: 15, weight: .semibold))
             VStack(alignment: .leading, spacing: 6) {
                 Text(localization.text("button_mapping.save_as_profile.name"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                TextField(localization.text("button_mapping.save_as_profile.name"), text: $savingMappingProfileName)
+                TextField(localization.text("button_mapping.save_as_profile.name"), text: Binding(get: { mappingProfileCreation?.name ?? creation.name }, set: { mappingProfileCreation?.name = $0 }))
                     .textFieldStyle(.roundedBorder)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -2233,28 +2833,22 @@ struct SettingsView: View {
                     }
                 }
             }
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .foregroundStyle(.secondary)
-            Toggle(localization.text("button_mapping.save_as_profile.switch"),
-                   isOn: $savingMappingProfileSwitches)
-                .toggleStyle(.switch)
-            if let savingMappingProfileError {
-                Text(savingMappingProfileError)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(localization.text("button_mapping.profile.source") + " " + creation.sourceName)
+                .font(.system(size: 12))
+                .lineLimit(2)
             HStack {
                 Spacer()
                 Button(localization.text("common.action.cancel")) {
-                    isSavingMappingProfile = false
+                    mappingProfileCreation = nil
                 }
                 .keyboardShortcut(.cancelAction)
-                Button(localization.text("common.action.save")) {
-                    saveMappingAsProfile()
+                Button(localization.text(creation.sourceProfileID == nil ? "button_mapping.profile.create" : "button_mapping.profile.copy")) {
+                    saveMappingAsProfile(creation)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(savingMappingProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled((mappingProfileCreation?.name ?? creation.name).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -2262,68 +2856,88 @@ struct SettingsView: View {
         .frame(width: 420)
     }
 
+    private var mappingCreateTitle: String {
+        localization.text(editingMappingProfileID == nil ? "button_mapping.profile.create" : "button_mapping.profile.copy")
+    }
+
+    private var mappingMembershipHint: String {
+        localization.text(editingMappingProfileID == nil
+            ? "button_mapping.profile.membership.create_hint"
+            : "button_mapping.profile.membership.copy_hint")
+    }
+
     private func beginSavingMappingProfile() {
-        let existingCount = macroFeature.mappingProfiles(device: settings.selectedRemoteProfileID).count
-        savingMappingProfileName = localization.text("button_mapping.save_as_profile.default_name")
-            + " \(existingCount + 1)"
-        savingMappingProfileSwitches = true
+        guard canEditMappingProfiles else { return }
+        let profiles = macroFeature.mappingProfiles(device: settings.selectedRemoteProfileID)
+        let sourceName = profiles.first { $0.id == editingMappingProfileID }?.name
+            ?? localization.text("button_mapping.base_profile")
+        mappingProfileCreation = .init(sourceProfileID: editingMappingProfileID,
+            deviceID: settings.selectedRemoteProfileID, sourceName: sourceName,
+            name: editingMappingProfileID == nil
+                ? "\(localization.text("button_mapping.save_as_profile.default_name")) \(profiles.count + 1)"
+                : sourceName + localization.text("button_mapping.profile.copy_suffix"))
         savingMappingProfileError = nil
-        isSavingMappingProfile = true
     }
 
-    /// 基础作用域下没有“差异”可言，保存即把 10 个按键的当前动作与按住抄成一份方案。
-    private func saveMappingAsProfile() {
-        let name = savingMappingProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty,
-              let profileID = macroFeature.createMappingProfile(named: name) else {
-            savingMappingProfileError = localization.text("button_mapping.save_as_profile.failed")
+    @MainActor private func saveMappingAsProfile(_ creation: ButtonMappingProfileCreation) {
+        guard let current = mappingProfileCreation, current.id == creation.id, canEditMappingProfiles,
+              creation.deviceID == settings.selectedRemoteProfileID,
+              creation.sourceProfileID == editingMappingProfileID else {
+            mappingProfileCreation = nil
             return
         }
-        var written = 0
-        for button in RemoteButton.allCases where macroFeature.supportsProfileButton(button.rawValue) {
-            for trigger in ButtonTrigger.allCases {
-                let configured = settings.configuredBaseAction(for: button, trigger: trigger)
-                guard configured.action != .disabled else { continue }
-                macroFeature.setProfileBinding(
-                    configured,
-                    profile: profileID,
-                    button: button,
-                    trigger: trigger,
-                    displayName: configured.action.displayName(using: localization)
-                )
-                written += 1
+        let name = current.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var bindings: [UnifiedButtonBinding] = []
+        var holdModes: [String: String] = [:]
+        var displayNames: [String: String] = [:]
+        if creation.sourceProfileID == nil {
+            let snapshot = settings.mappingProfileSnapshot(deviceID: creation.deviceID) {
+                macroFeature.supportsProfileButton($0)
             }
-            if let mode = settings.interactionSettings.mode(for: button) {
-                macroFeature.setProfileHoldMode(mode, profile: profileID, button: button)
+            bindings = snapshot.bindings
+            holdModes = snapshot.holdModes
+            for binding in bindings {
+                displayNames["\(binding.button.rawValue).\(binding.trigger.rawValue)"] =
+                    binding.configured.action == .disabled
+                        ? localization.text("button_mapping.action.no_action")
+                        : actionSummary(binding.configured)
             }
         }
-        guard written > 0 else {
-            macroFeature.deleteMappingProfile(profileID)
-            savingMappingProfileError = localization.text("button_mapping.save_as_profile.empty")
-            return
+        let operationID = UUID().uuidString
+        let operation = creation.sourceProfileID == nil ? "create" : "copy"
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) scope=\(creation.sourceProfileID == nil ? "base" : "profile") action=\(operation) phase=requested result=requested")
+        let created = macroFeature.createMappingProfile(named: name, copying: creation.sourceProfileID,
+            bindings: bindings, holdModes: holdModes, displayNames: displayNames)
+        mappingProfileCreation = nil
+        var recovered = true
+        if let created {
+            selectMappingProfile(created)
+            NoticeCenter.shared.show(Notice(
+                tier: .tip,
+                title: localization.text("button_mapping.profile.created"),
+                text: localization.text("button_mapping.profile.created.detail"),
+                position: .bottom,
+                dismissible: false
+            ))
+        } else {
+            if macroFeature.supportsMappingProfileAutosave {
+                recovered = macroFeature.reloadMappingProfiles()
+            }
+            savingMappingProfileError = localization.text(recovered ? "button_mapping.save_as_profile.failed" : "button_mapping.save.unknown")
+            NoticeCenter.shared.show(Notice(tier: .error, title: savingMappingProfileError ?? ""))
         }
-        if savingMappingProfileSwitches {
-            editingMappingProfileID = profileID
-            // 刚建出来的方案同样先给只读预览：写权限只由「编辑」这一步放行。
-            isEditingMappingProfile = false
-        }
-        isSavingMappingProfile = false
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=\(operation) phase=completed result=\(created == nil ? "failed" : "stored") reason=\(created != nil ? "storage_confirmed" : recovered ? "storage_failed" : "reload_failed")")
     }
 
-    /// 方案行（固定带）：上面一行是方案胶囊 + 右侧唯一的动作入口（保存 / 编辑 / 完成）；
-    /// 会员没开通时，全 App 唯一的会员入口紧贴在它下面，位置关系与按键方案页保持一致。
+    /// Profile capsules stay fixed above the mapping canvas. Create/copy stays in the same
+    /// row for both the autosave and older private-component paths.
     private var mappingProfileToolbar: some View {
         VStack(spacing: 0) {
             mappingProfileSelector
                 .padding(.horizontal, 22)
                 .padding(.top, 8)
                 .padding(.bottom, 5)
-            if showsProfileMembershipNotice {
-                membershipFeature.membershipRequiredView(forButtonProfiles: true) {
-                    selectedSection = .membership
-                    membershipFeature.refreshIfNeeded()
-                }
-            }
         }
         .background(Color(nsColor: .controlBackgroundColor))
         // 内容滚到工具行下面后，只在下边缘投影，明确「上面这条是固定的」。
@@ -2345,17 +2959,18 @@ struct SettingsView: View {
         }
         // 不抬高层级时阴影会被后绘制的滚动内容盖住。
         .zIndex(1)
-        .onChange(of: membershipFeature.buttonProfilesAccessDecision) { _ in
-            reconcileMappingProfileMembership()
+        .onReceive(settings.objectWillChange) { _ in
+            DispatchQueue.main.async { invalidateChangedMappingHoldRetry() }
         }
+        .onReceive(macroFeature.objectWillChange) { _ in
+            DispatchQueue.main.async { invalidateChangedMappingHoldRetry() }
+        }
+        .onChange(of: macroFeature.mappingImportGeneration) { _ in clearMappingSaveFeedback() }
+        .onChange(of: membershipFeature.buttonProfilesAccessDecision) { _ in clearMappingSaveFeedback() }
+        .onChange(of: macroFeature.canUseMappingProfiles) { _ in clearMappingSaveFeedback() }
     }
 
-    /// 键位方案编辑是会员功能，判定沿用按键方案页那一套（同一个私有模块、同一份凭据）。
-    ///
-    /// 两把锁都要过：先看方案组件自己的访问判定（方案列表就是按它过滤的，本地测试构建还会
-    /// 用测试开关把它放开），再看宿主会员模块（它决定有没有「点击开通」可点）。
-    /// 只看会员模块会漏掉测试构建里「列表看得见、编辑被拦」的死按钮；只看组件那份则会漏掉
-    /// 会员刚过期、组件还没收到新判定的那一小段时间。
+    /// Both providers must permit writes while membership changes propagate.
     private var canEditMappingProfiles: Bool {
         guard macroFeature.canUseMappingProfiles else { return false }
         // 会员模块整个不在的构建里没有可点开通的入口，不拦。
@@ -2368,72 +2983,32 @@ struct SettingsView: View {
         }
     }
 
-    /// 只有「选中了一份可编辑的方案」才谈得上解锁；私有的「默认」方案继承基础映射并拒绝写入。
-    private var selectedMappingProfileIsEditable: Bool {
-        guard let profile = editingMappingProfileID else { return false }
-        return macroFeature.isMappingProfileEditable(profile)
-    }
-
-    /// 可写：选中了可编辑方案，且用户点过「编辑」（会员通过后才允许点上）。
-    private var isMappingProfileUnlocked: Bool {
-        selectedMappingProfileIsEditable && isEditingMappingProfile
-    }
-
-    /// 只读预览：选中了方案但没解锁。编辑器整体禁用，写入路径再兜一层 guard。
     private var isMappingProfilePreviewOnly: Bool {
-        editingMappingProfileID != nil && !isMappingProfileUnlocked
+        guard let profile = editingMappingProfileID else { return false }
+        return !macroFeature.supportsMappingProfileAutosave || !canEditMappingProfiles
+            || !macroFeature.isMappingProfileEditable(profile)
     }
 
-    /// 切换方案一律回到只读预览：「刚解锁过」不能被带到另一份方案上。
-    private func selectMappingProfile(_ profile: UUID?) {
-        editingMappingProfileID = profile
-        isEditingMappingProfile = false
-        showsProfileMembershipNotice = false
-        shortcutCaptureTarget = nil
+    /// 只有明确的 Plus 门禁才换成会员入口；组件不可用等其它只读原因仍保留原按钮禁用态。
+    private var showsMappingProfileMembershipCTA: Bool {
+        membershipFeature.isFeatureVisible
+            && membershipFeature.buttonProfilesAccessDecision == .requiresPlus
+            && !canEditMappingProfiles
     }
 
-    /// 从别的页面带过来的「编辑按键」意图：选中方案后立刻尝试解锁，行为与按下「编辑」一致。
-    private func openMappingProfileForEditing(_ profile: UUID) {
-        selectMappingProfile(profile)
-        beginEditingMappingProfile()
-    }
-
-    /// 「编辑」入口：会员通过就解锁；没通过只把唯一的会员入口摆出来，不跳页、不写任何数据。
-    private func beginEditingMappingProfile() {
-        guard selectedMappingProfileIsEditable else { return }
-        guard canEditMappingProfiles else {
-            isEditingMappingProfile = false
-            showsProfileMembershipNotice = true
-            AppLogger.shared.write("BUTTON PROFILE edit phase=blocked reason=membership")
-            return
-        }
-        showsProfileMembershipNotice = false
-        isEditingMappingProfile = true
-    }
-
-    private func endEditingMappingProfile() {
-        isEditingMappingProfile = false
+    private func clearMappingSaveFeedback() {
+        mappingActionSave = .init()
+        mappingHoldSave = .init()
         shortcutCaptureTarget = nil
         applicationShortcutCaptureProfileID = nil
     }
 
-    /// 会员状态会随登录、续费、离线变化，编辑态必须跟着走：
-    /// 刚开通就顺势解锁用户刚点的那个「编辑」；掉权限就退回只读，并把原因重新摆出来。
-    private func reconcileMappingProfileMembership() {
-        if canEditMappingProfiles {
-            guard showsProfileMembershipNotice else { return }
-            showsProfileMembershipNotice = false
-            if selectedMappingProfileIsEditable {
-                isEditingMappingProfile = true
-            }
-        } else {
-            guard isEditingMappingProfile || showsProfileMembershipNotice else { return }
-            endEditingMappingProfile()
-            showsProfileMembershipNotice = selectedMappingProfileIsEditable
-        }
+    private func selectMappingProfile(_ profile: UUID?) {
+        editingMappingProfileID = profile
+        clearMappingSaveFeedback()
     }
 
-    /// 方案切换与「保存为键位方案」共处一行。
+    /// Profile selection and create/copy share one toolbar.
     ///
     /// 方案数量不固定，因此只有方案一侧横向滚动；右侧动作入口留在滚动区域之外、固定在行右端，
     /// 不会随方案数量左右漂移，也不再是小号按钮挤在方案后面。
@@ -2465,37 +3040,28 @@ struct SettingsView: View {
                 .padding(.vertical, 2)
             }
 
-            // 右端只放一个动作：基础映射下是「保存为键位方案」，选中方案后是「编辑 / 完成」。
-            if editingMappingProfileID == nil {
-                if macroFeature.isFeatureVisible {
-                    mappingSaveAsProfileButton
-                }
-            } else if isMappingProfileUnlocked {
-                mappingProfileRowButton(
-                    localization.text("button_mapping.profile.edit_done"),
-                    help: localization.text("button_mapping.profile.edit_done.help")
-                ) {
-                    endEditingMappingProfile()
-                }
-            } else if selectedMappingProfileIsEditable {
-                mappingProfileRowButton(
-                    localization.text("button_mapping.profile.edit"),
-                    help: canEditMappingProfiles
-                        ? localization.text("button_mapping.profile.edit.help")
-                        : localization.text("button_mapping.profile.edit.help_locked")
-                ) {
-                    beginEditingMappingProfile()
+            if macroFeature.isButtonProfilesVisible {
+                if showsMappingProfileMembershipCTA {
+                    mappingProfileMembershipCTA
+                } else {
+                    mappingSaveAsProfileButton.disabled(!canEditMappingProfiles)
                 }
             }
         }
-        .sheet(isPresented: $isSavingMappingProfile) { mappingSaveAsProfileSheet }
+        .sheet(item: $mappingProfileCreation) { creation in mappingSaveAsProfileSheet(creation) }
         .onAppear { macroFeature.prepareMappingDevice(settings.selectedRemoteProfileID) }
         .onChange(of: macroFeature.mappingProfiles(device: settings.selectedRemoteProfileID).map(\.id)) { ids in
             if let profile = editingMappingProfileID, !ids.contains(profile) {
                 selectMappingProfile(nil)
             }
         }
+        .onChange(of: mappingEditingTarget?.id) { _ in
+            mappingActionSave = .init()
+        }
+        .onChange(of: mappingEditingTarget?.button) { _ in clearMappingHoldFeedbackForChangedButton() }
+        .onChange(of: mappingHoldEditingButton) { _ in clearMappingHoldFeedbackForChangedButton() }
         .onChange(of: settings.selectedRemoteProfileID) { _ in
+            clearMappingSaveFeedback()
             macroFeature.prepareMappingDevice(settings.selectedRemoteProfileID)
             if let profile = editingMappingProfileID,
                !macroFeature.mappingProfiles(device: settings.selectedRemoteProfileID).contains(where: { $0.id == profile }) {
@@ -2504,15 +3070,9 @@ struct SettingsView: View {
         }
     }
 
-    /// 私有「默认」方案继承基础映射且拒绝写入，因此它本身就是基础映射，不该再单独出现一项「基础映射」。
-    ///
-    /// 组件若无法区分可编辑性，会把全部方案都报成不可编辑；这时保留原来的「基础映射 + 全部方案」，
-    /// 宁可多一项，也不隐藏用户已有的方案。
+    /// Default identity is independent of membership and editability.
     private func baseMappingProfile(in profiles: [ButtonMappingProfile]) -> ButtonMappingProfile? {
-        guard let candidate = profiles.first(where: { !macroFeature.isMappingProfileEditable($0.id) }),
-              profiles.count == 1 || profiles.contains(where: { macroFeature.isMappingProfileEditable($0.id) })
-        else { return nil }
-        return candidate
+        profiles.first(where: \.isDefault)
     }
 
     /// 基础映射与所有键位方案共用同一尺寸的胶囊：选中只改变配色，不改变大小与描边宽度。
@@ -2550,7 +3110,7 @@ struct SettingsView: View {
 
     /// 方案行右端的动作入口，与方案胶囊同高同字号，靠稍重的描边区分为动作而非状态。
     ///
-    /// 保存、编辑、完成共用这一份样式：切换方案时右侧只换文字，尺寸与描边不变。
+    /// Create and copy use the same metrics as the profile capsules.
     private func mappingProfileRowButton(
         _ title: String,
         help: String,
@@ -2575,28 +3135,48 @@ struct SettingsView: View {
         .help(help)
     }
 
-    /// 「保存为键位方案」：只在基础映射作用域下出现。
+    /// Copy the currently selected configuration into a new profile.
     private var mappingSaveAsProfileButton: some View {
         mappingProfileRowButton(
-            localization.text("button_mapping.save_as_profile"),
+            mappingCreateTitle,
             help: localization.text("button_mapping.save_as_profile.note")
         ) {
             beginSavingMappingProfile()
         }
     }
 
-    @ViewBuilder
-    private func mappingInheritanceControl(button: RemoteButton, trigger: ButtonTrigger) -> some View {
-            if let profile = editingMappingProfileID {
-                Button(localization.text("button_mapping.inherit_base")) {
-                    macroFeature.setProfileBinding(nil, profile: profile, button: button, trigger: trigger)
-                }.buttonStyle(.bordered)
-                if macroFeature.profileBinding(device: settings.selectedRemoteProfileID, profile: profile,
-                    button: button, trigger: trigger) == nil {
-                    Text(localization.text("button_mapping.inherited") + "：" + mappingActionSummary(for: button, trigger: trigger))
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
+    /// 非会员页头入口：保留短按钮，旁边的一行说明告诉用户开通后能做什么。
+    private var mappingProfileMembershipCTA: some View {
+        HStack(spacing: 8) {
+            Text(mappingMembershipHint)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Button {
+                AppLogger.shared.write(
+                    "MEMBERSHIP ENTRY source=mapping_profile_toolbar state=\(editingMappingProfileID == nil ? "create" : "copy") phase=requested result=requested"
+                )
+                selectedSection = .membership
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(localization.text("button_mapping.profile.membership.open"))
+                        .font(.system(size: 12, weight: .semibold))
                 }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.accentColor, in: Capsule(style: .continuous))
+                .contentShape(Capsule(style: .continuous))
             }
+            .buttonStyle(.plain)
+            .help(mappingMembershipHint)
+            .accessibilityLabel(Text(localization.text("button_mapping.profile.membership.open")))
+            .accessibilityIdentifier("mapping-profile-membership")
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func mappingMacroChoices(button: RemoteButton, trigger: ButtonTrigger,
@@ -2663,14 +3243,25 @@ struct SettingsView: View {
             }
             if configured.action == .combinationAction,
                !macroFeature.libraryActions.contains(where: { $0.id == configured.macroID }) {
-                Text(localization.text("button_mapping.macro_unavailable")).font(.system(size: 13)).foregroundStyle(.orange)
+                // 提示条把「管理组合动作」收进动作位，避免和下面那个常驻按钮重复。
+                NoticeInline(
+                    tier: .warning,
+                    title: localization.text("button_mapping.macro_unavailable"),
+                    text: localization.text("button_mapping.macro_unavailable.detail"),
+                    action: NoticeAction(title: localization.text("button_mapping.manage_macros")) {
+                        mappingActionFilter = .combinations
+                        mappingMacroSearch = ""
+                        selectedSection = .macros
+                    }
+                )
+            } else {
+                Button(localization.text("button_mapping.manage_macros")) {
+                    mappingActionFilter = .combinations
+                    mappingMacroSearch = ""
+                    selectedSection = .macros
+                }
+                    .buttonStyle(.bordered)
             }
-            Button(localization.text("button_mapping.manage_macros")) {
-                mappingActionFilter = .combinations
-                mappingMacroSearch = ""
-                selectedSection = .macros
-            }
-                .buttonStyle(.bordered)
         }
     }
 
@@ -2691,11 +3282,17 @@ struct SettingsView: View {
                 selectedButton: $selectedRemoteButton,
                 activeButtons: model.activeRemoteButtons,
                 voiceActive: model.isStreaming,
+                remoteModel: settings.selectedRemoteProfile?.model,
                 actionSummary: { button, trigger in mappingActionSummary(for: button, trigger: trigger) },
                 holdSummary: { button in mappingHoldSummary(for: button) },
                 actionDetail: { button, trigger in mappingActionDetail(for: button, trigger: trigger) },
+                actionSource: { button, trigger in mappingActionSource(for: button, trigger: trigger) },
+                actionConfigured: { button, trigger in
+                    mappingActionIsConfigured(for: button, trigger: trigger)
+                },
                 onEdit: { button, trigger in
                     selectedRemoteButton = button
+                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
                     mappingActionFilter = mappingFilterForConfiguredAction(
                         button: button,
                         trigger: trigger
@@ -2712,6 +3309,7 @@ struct SettingsView: View {
                 },
                 onEditHold: { button in
                     selectedRemoteButton = button
+                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
                     mappingEditingTarget = nil
                     shortcutCaptureTarget = nil
                     applicationShortcutCaptureProfileID = nil
@@ -2728,7 +3326,6 @@ struct SettingsView: View {
     }
 
     private func hardwareMappingPage<HardwareCanvas: View>(
-        includeSiriScrollArrow: Bool = false,
         @ViewBuilder hardwareCanvas: @escaping () -> HardwareCanvas
     ) -> some View {
         VStack(spacing: 0) {
@@ -2752,7 +3349,7 @@ struct SettingsView: View {
             // 上下留白都在滚动区域之外，滚动时不会塌掉。
             // 画布第一张卡片自带约 6.5pt 内部留白，所以静止时下侧会比纯 padding 多这一段：
             // 上 8pt、下 5pt 是让「静止」和「滚动中」两种状态都尽量接近 10pt 的取值。
-            mappingProfileToolbar
+            if macroFeature.isButtonProfilesVisible { mappingProfileToolbar }
 
             ScrollViewReader { proxy in
                 Group {
@@ -2767,24 +3364,18 @@ struct SettingsView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    if isMappingProfilePreviewOnly {
-                                        // 选中方案只是浏览：说清「为什么现在改不了」，别让禁用看起来像故障。
-                                        Text(localization.text(selectedMappingProfileIsEditable
-                                                ? "button_mapping.profile.preview_hint"
-                                                : "button_mapping.profile.inherited_hint"))
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(.secondary)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
+
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             configurationImportBanner
                             corruptedSettingsBanner
+                            mappingProfileUnavailableBanner
 
                             hardwareCanvas()
 
-                            if let target = mappingEditingTarget {
+                            if mappingInteractionBelongsToSelectedRemote,
+                               let target = mappingEditingTarget {
                                 // 分类胶囊和语音键、按键速度两块全局面板都不属于某一颗按键，
                                 // 因此放在编辑面板外面：胶囊在上，全局面板在面板之后。
                                 VStack(alignment: .leading, spacing: 16) {
@@ -2792,10 +3383,15 @@ struct SettingsView: View {
                                         .id("mapping-action-filter")
                                     // 选中「按住」或「按键速度」时整块不显示动作编辑面板：
                                     // 否则会同时出现两层边框和两个「主键键」标题。
-                                    if mappingActionFilter != .hold,
+                                    if mappingActionFilter != .touch,
+                                       mappingActionFilter != .hold,
                                        mappingActionFilter != .buttonSpeed {
                                         mappingEditorPanel(target)
                                             .id("mapping-action-editor")
+                                    }
+                                    if mappingActionFilter == .touch {
+                                        mappingTouchSettingsPanel
+                                            .id("mapping-touch-settings")
                                     }
                                     if mappingActionFilter == .all || mappingActionFilter == .hold {
                                         mappingHoldEditorPanel(target.button)
@@ -2806,16 +3402,17 @@ struct SettingsView: View {
                                             .id("mapping-button-speed-tab")
                                     }
                                 }
-                            } else if let button = mappingHoldEditingButton {
+                            } else if mappingInteractionBelongsToSelectedRemote,
+                                      let button = mappingHoldEditingButton {
                                 mappingHoldEditorPanel(button)
                                     .id("mapping-hold-editor")
-                                    .disabled(isMappingProfilePreviewOnly)
                             }
 
                             // 语音键的设置只在点击语音键之后出现，而且是页面上唯一的编辑面板：
                             // 选普通按键会收起它，点它会收起普通按键的编辑器。
-                            if isMappingVoiceSettingsPresented {
-                                mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)
+                            if mappingInteractionBelongsToSelectedRemote,
+                               isMappingVoiceSettingsPresented {
+                                mappingVoiceSettingsPanel()
                                     .id("mapping-voice-settings")
                             }
 
@@ -2844,19 +3441,6 @@ struct SettingsView: View {
                     .id(settings.selectedRemoteProfileID)
                     .compatibilityScrollEdgeEffect()
                 }
-                .onChange(of: settings.selectedRemoteProfileID) { _ in
-                    model.cancelButtonGestureLearning(reason: "remote_changed")
-                    loadGestureTimingDraft()
-                    // 编辑器属于上一只遥控器；切换设备后不得把旧编辑区带到新页面。
-                    mappingEditingTarget = nil
-                    mappingHoldEditingButton = nil
-                    isMappingVoiceSettingsPresented = false
-                    shortcutCaptureTarget = nil
-                    applicationShortcutCaptureProfileID = nil
-                    DispatchQueue.main.async {
-                        proxy.scrollTo("mapping-page-top", anchor: .top)
-                    }
-                }
                 .onChange(of: settings.selectedRemoteProfile?.model) { _ in
                     model.cancelButtonGestureLearning(reason: "remote_model_changed")
                     loadGestureTimingDraft()
@@ -2868,21 +3452,23 @@ struct SettingsView: View {
                             proxy.scrollTo("mapping-gesture-timing", anchor: .top)
                         }
                     }
-                    guard mappingEditingTarget != nil
-                        || mappingHoldEditingButton != nil
-                        || isMappingVoiceSettingsPresented
-                    else { return }
-                    // The hold editor has its own anchor; scrolling to the action editor
-                    // would land on the page top when only the hold editor is open.
-                    let anchor = isMappingVoiceSettingsPresented
+                    // 只恢复属于当前遥控器的编辑区。跨型号切换时旧状态可能还没被父层清理，
+                    // 设备标识会先把它挡在布局和滚动之外，避免“先到顶部再滚下去”。
+                    guard mappingInteractionBelongsToSelectedRemote else { return }
+                    let wantsVoice = isMappingVoiceSettingsPresented
+                    let wantsAction = mappingEditingTarget != nil
+                    let wantsHold = mappingHoldEditingButton != nil
+                    guard wantsVoice || wantsAction || wantsHold else { return }
+                    let anchor = wantsVoice
                         ? "mapping-voice-settings"
-                        : (mappingEditingTarget == nil ? "mapping-hold-editor" : "mapping-action-filter")
+                        : (wantsAction ? "mapping-action-filter" : "mapping-hold-editor")
                     DispatchQueue.main.async {
                         proxy.scrollTo(anchor, anchor: .top)
                     }
                 }
                 .onChange(of: mappingEditingTarget?.id) { targetID in
-                    guard targetID != nil else { return }
+                    mappingActionSave = .init()
+                    guard targetID != nil, mappingInteractionBelongsToSelectedRemote else { return }
                     isMappingVoiceSettingsPresented = false
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
@@ -2892,7 +3478,8 @@ struct SettingsView: View {
                     }
                 }
                 .onChange(of: mappingHoldEditingButton?.rawValue) { buttonID in
-                    guard buttonID != nil else { return }
+                    clearMappingHoldFeedbackForChangedButton()
+                    guard buttonID != nil, mappingInteractionBelongsToSelectedRemote else { return }
                     isMappingVoiceSettingsPresented = false
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
@@ -2915,7 +3502,17 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .onChange(of: mappingHoldScrollRequest) { _ in
+                    // 鼠标按住引导先切到按住胶囊；面板要等下一轮布局才存在。
+                    guard mappingInteractionBelongsToSelectedRemote else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            proxy.scrollTo("mapping-hold-tab", anchor: .top)
+                        }
+                    }
+                }
                 .onChange(of: mappingVoiceSettingsRequest) { _ in
+                    guard mappingInteractionBelongsToSelectedRemote else { return }
                     // 面板是这一刻才插进视图树的，锚点要等下一轮布局完成才可滚动。
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
@@ -3025,6 +3622,45 @@ struct SettingsView: View {
         }
     }
 
+    /// 方案覆盖引用的快捷键/动作已不存在时，页面必须明确指出并给出批量恢复入口。
+    /// 执行路径已经回退基础映射，这里不能继续用笼统的「配置不可用」让用户以为整颗键失效。
+    @ViewBuilder
+    private var mappingProfileUnavailableBanner: some View {
+        let bindings = unavailableProfileBindings
+        if !bindings.isEmpty {
+            GlassPanel {
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(String(
+                            format: localization.text("button_mapping.profile_unavailable.title"),
+                            bindings.count
+                        ))
+                        .font(.system(size: 13, weight: .semibold))
+                        Text(localization.text("button_mapping.profile_unavailable.detail"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isMappingProfilePreviewOnly {
+                        Button {
+                            clearUnavailableProfileBindings(bindings)
+                        } label: {
+                            Text(localization.text("button_mapping.profile_unavailable.clear"))
+                                .font(.system(size: 12))
+                        }
+                        .compatibilityButtonStyle(.standard)
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
     private var mappingHeaderToggle: some View {
         Toggle("button_mapping.toggle.enabled", isOn: Binding(
             get: { settings.customMappingEnabled },
@@ -3033,6 +3669,191 @@ struct SettingsView: View {
         .font(.system(size: 13, weight: .medium))
         .toggleStyle(.switch)
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func mappingSaveStatus(button: RemoteButton, trigger: ButtonTrigger?, holdOnly: Bool = false) -> some View {
+        let canWrite = holdOnly ? canWriteMappingHold(button) : trigger.map { canWriteMappingBinding(button: button, trigger: $0) } == true
+        let displayTriggers = trigger.map { [$0] } ?? ButtonTrigger.allCases
+        let incompatible = displayTriggers.contains { value in
+            if case let .explicit(binding) = mappingDisplayConfiguration(for: button, trigger: value) { return !binding.isEditable }
+            return false
+        }
+        let unavailable = displayTriggers.contains { value in
+            if case .unavailable = mappingDisplayConfiguration(for: button, trigger: value) { return true }
+            return false
+        }
+        let holdTarget = ButtonMappingSaveTarget(
+            profileID: editingMappingProfileID,
+            deviceID: settings.selectedRemoteProfileID,
+            button: button,
+            trigger: nil
+        )
+        let actionTarget = ButtonMappingSaveTarget(
+            profileID: editingMappingProfileID,
+            deviceID: settings.selectedRemoteProfileID,
+            button: button,
+            trigger: trigger
+        )
+        let state = holdOnly
+            ? (mappingHoldSave.target == holdTarget ? mappingHoldSave : ButtonMappingSaveState())
+            : (mappingActionSave.target == actionTarget ? mappingActionSave : ButtonMappingSaveState())
+        let membershipCanUnlock = !canEditMappingProfiles &&
+            (!incompatible || !macroFeature.supportsMappingProfileAutosave)
+        HStack(spacing: 6) {
+            if state.outcome == .unknown {
+                Text(localization.text("button_mapping.save.unknown")).foregroundStyle(.red)
+                    .help(localization.text("button_mapping.save.unknown"))
+            } else if unavailable {
+                // 具体原因和基础回退由下方状态行说明；标题只保留短状态，避免再次变成
+                // 一个无法定位失败的笼统「配置不可用」。
+                Text(localization.text("button_mapping.binding.unavailable_short"))
+                    .foregroundStyle(.orange)
+            } else if !canWrite {
+                if editingMappingProfileID != nil && membershipCanUnlock {
+                    Text(localization.text("button_mapping.save.read_only"))
+                    Button(localization.text("button_mapping.save.membership")) {
+                        selectedSection = .membership
+                    }.buttonStyle(.link)
+                } else if incompatible {
+                    Text(localization.text("button_mapping.save.unsupported"))
+                } else {
+                    Text(localization.text("button_mapping.save.read_only"))
+                }
+            } else if state.holdClearFailedByActionChange {
+                Text(localization.text("button_mapping.hold.clear_failed_by_action"))
+                    .foregroundStyle(.red)
+            } else if state.holdClearedByActionChange {
+                Text(localization.text("button_mapping.hold.cleared_by_action"))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(Color(hex: NoticePalette.inlineAccent(.tip, dark: colorScheme == .dark)))
+                    )
+            } else {
+                let key = state.outcome == .unknown ? "button_mapping.save.unknown"
+                    : state.outcome == .failed ? (holdOnly ? "button_mapping.save.hold_failed" : "button_mapping.save.failed")
+                    : state.outcome == .saved ? "button_mapping.save.success" : "button_mapping.save.automatic"
+                Text(localization.text(key))
+                    .foregroundStyle(state.outcome == .saved ? Color.white : state.outcome == nil ? Color.secondary : Color.red)
+                    .padding(.horizontal, state.outcome == .saved ? 8 : 0)
+                    .padding(.vertical, state.outcome == .saved ? 4 : 0)
+                    .background {
+                        if state.outcome == .saved {
+                            Capsule().fill(Color(hex: NoticePalette.inlineAccent(.tip, dark: colorScheme == .dark)))
+                        }
+                    }
+                    .help(localization.text(key))
+                if let retry = state.retry {
+                    Button(localization.text("button_mapping.save.retry")) {
+                        guard state.target == (holdOnly ? holdTarget : actionTarget) else { return }
+                        invalidateChangedMappingHoldRetry()
+                        if case .hold = retry, mappingHoldSave.retry == nil { return }
+                        state.performRetry(target: holdOnly ? holdTarget : actionTarget) { value in
+                            if let trigger { saveMappingBinding(value, button: button, trigger: trigger) }
+                        } writeHold: { mode in
+                            setMappingHoldMode(mode, for: button)
+                        }
+                    }.buttonStyle(.link)
+                }
+            }
+            if state.holdClearFailedByActionChange {
+                Button(localization.text("button_mapping.save.retry")) {
+                    if setMappingHoldMode(.once, for: button) == .saved {
+                        mappingActionSave.record(.saved, retry: .action(nil), target: actionTarget)
+                        mappingActionSave.holdClearedByActionChange = true
+                    }
+                }
+                .buttonStyle(.link)
+            }
+        }
+        .font(.system(size: 12))
+        .lineLimit(1)
+        .accessibilityElement(children: .contain)
+        .task(id: state.receipt) {
+            guard state.outcome == .saved else { return }
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            guard !Task.isCancelled else { return }
+            if holdOnly { mappingHoldSave.clearSuccess(state.receipt) }
+            else { mappingActionSave.clearSuccess(state.receipt) }
+        }
+    }
+
+    private func canWriteMappingHold(_ button: RemoteButton) -> Bool {
+        guard !isMappingProfilePreviewOnly else { return false }
+        if editingMappingProfileID != nil {
+            // A hold choice in a profile is stored alongside the profile's actions. Every
+            // trigger of this button must be rewritable, otherwise the choice would apply
+            // to a mix of inherited and overridden actions. Clearing back to the unset
+            // marker is still allowed (`canClearMappingHold`).
+            return ButtonTrigger.allCases.allSatisfy { canWriteMappingBinding(button: button, trigger: $0) }
+        }
+        return true
+    }
+
+    /// Clearing a hold is a safe write even when one of the stored actions cannot be
+    /// rewritten (for example an unknown host payload). It must not leave the whole
+    /// panel permanently locked.
+    private func canClearMappingHold(_ button: RemoteButton) -> Bool {
+        !isMappingProfilePreviewOnly
+    }
+
+    /// 定位圈开关属于鼠标分类的全局视觉设置，不随当前按键的可写状态变灰。
+    @ViewBuilder
+    private func mouseCursorIndicatorSetting(
+        for button: RemoteButton,
+        trigger: ButtonTrigger
+    ) -> some View {
+        if mappingActionFilter == .mouse ||
+            (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_cursor_indicator.label",
+                hintKey: "button_mapping.mouse_cursor_indicator.hint",
+                isOn: Binding(
+                    get: { settings.mouseCursorIndicatorEnabled },
+                    set: { model.setMouseCursorIndicatorEnabled($0) }
+                )
+            )
+        }
+    }
+
+    /// 鼠标分类的全局辅助开关不随当前按键的可写状态变灰；
+    /// 它影响所有鼠标移动，不能混在某个动作的禁用状态里。
+    @ViewBuilder
+    private func mouseClickOnOKSetting(for button: RemoteButton, trigger: ButtonTrigger) -> some View {
+        if mappingActionFilter == .mouse ||
+            (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_click_on_ok.label",
+                hintKey: "button_mapping.mouse_click_on_ok.hint",
+                isOn: Binding(
+                    get: { settings.mouseClickOnOKEnabled },
+                    set: { settings.mouseClickOnOKEnabled = $0 }
+                )
+            )
+        }
+    }
+
+    /// 开关紧跟标签，不让一行说明把控件推到面板最右侧。
+    private func mouseToggleRow(
+        labelKey: String,
+        hintKey: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(isOn: isOn) {
+                Text(localization.text(labelKey))
+                    .font(.system(size: 13))
+            }
+            .toggleStyle(.switch)
+            .accessibilityHint(localization.text(hintKey))
+            .help(localization.text(hintKey))
+            Text(localization.text(hintKey))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func mappingEditorPanel(_ target: ShortcutEditingTarget) -> some View {
@@ -3056,26 +3877,26 @@ struct SettingsView: View {
                         .padding(.vertical, 4)
                         .background(Color.accentColor.opacity(0.12), in: Capsule())
                     Spacer()
-                    Toggle(
-                        "button_mapping.action.disable_switch",
-                        isOn: Binding(
+                    mappingSaveStatus(button: target.button, trigger: target.trigger)
+                    Toggle(isOn: Binding(
                             get: {
-                                mappingConfiguration(
-                                    for: target.button,
-                                    trigger: target.trigger
-                                ).action == .disabled
+                                if case let .explicit(value) = mappingDisplayConfiguration(for: target.button, trigger: target.trigger) {
+                                    return value.configured?.action == .disabled
+                                }
+                                return false
                             },
                             set: { disabled in
-                                setMappingAction(
-                                    disabled ? .disabled : .escape,
-                                    for: target.button,
-                                    trigger: target.trigger
-                                )
+                                var value = mappingConfiguration(for: target.button, trigger: target.trigger)
+                                value.action = disabled ? .disabled : .escape
+                                saveMappingBinding(!disabled && editingMappingProfileID != nil ? nil : value,
+                                    button: target.button, trigger: target.trigger)
                                 shortcutCaptureTarget = nil
                                 applicationShortcutCaptureProfileID = nil
                             }
                         )
-                    )
+                    ) {
+                        Text(localization.text("button_mapping.action.disable_switch"))
+                    }
                     .font(.system(size: 15, weight: .semibold))
                     .toggleStyle(.switch)
                     .controlSize(.large)
@@ -3084,7 +3905,7 @@ struct SettingsView: View {
                     .padding(.vertical, 6)
                     .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
                     .disabled(
-                        isMappingProfilePreviewOnly ||
+                        !canWriteMappingBinding(button: target.button, trigger: target.trigger) ||
                             (target.button == .power &&
                                 target.trigger == .singleClick &&
                                 settings.experimentalContinuousRecordingEnabled)
@@ -3092,15 +3913,20 @@ struct SettingsView: View {
                 }
 
                 // 只读预览下只禁用会写入的部分；编辑区由下一次按键或手势选择替换。
+                mappingProfileBindingControl(button: target.button, trigger: target.trigger)
+                VStack(alignment: .leading, spacing: 10) {
+                    mouseCursorIndicatorSetting(for: target.button, trigger: target.trigger)
+                    mouseClickOnOKSetting(for: target.button, trigger: target.trigger)
+                }
                 mappingTriggerEditor(target.button, trigger: target.trigger)
-                    .disabled(isMappingProfilePreviewOnly)
+                    .disabled(!canWriteMappingBinding(button: target.button, trigger: target.trigger))
             }
         }
     }
 
     /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
     /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
-    private func mappingVoiceSettingsPanel(includeSiriScrollArrow: Bool = false) -> some View {
+    private func mappingVoiceSettingsPanel() -> some View {
         // 能力一律取自「链路自报优先、型号默认兜底」的判定结果（见 RemoteVoiceCapabilities）。
         let capabilities = model.selectedRemoteVoiceCapabilities
         let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
@@ -3126,14 +3952,6 @@ struct SettingsView: View {
                     Divider()
                     mappingVoiceFnTapControl
                 }
-                // 触摸面（滑动箭头/光标）只有具备触摸面的遥控器才显示，页面请求之外再加一道能力门禁。
-                if TouchSurfaceControlApplicability.isApplicable(
-                    capabilities: capabilities,
-                    pageRequestsControl: includeSiriScrollArrow
-                ) {
-                    Divider()
-                    siriRemoteScrollArrowControl
-                }
                 HStack {
                     Spacer(minLength: 0)
                     mappingRestoreDefaultsButton
@@ -3142,19 +3960,71 @@ struct SettingsView: View {
         }
     }
 
-    private var siriRemoteScrollArrowControl: some View {
-        Toggle(isOn: $settings.siriRemoteScrollArrowReversed) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(localization.text("siri_remote.scroll_arrow.reverse.title"))
-                    .font(.system(size: 13, weight: .medium))
-                Text(localization.text("siri_remote.scroll_arrow.reverse.detail"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// 触摸面设置从语音键面板移到独立的「触摸」分类。
+    private var mappingTouchSettingsPanel: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(localization.text("button_mapping.action_filter.touch"))
+                    .font(.system(size: 13, weight: .semibold))
+                Divider()
+                HStack(alignment: .top, spacing: 28) {
+                    siriRemoteScrollArrowControl
+                    siriRemoteCursorFeedbackControl
+                }
             }
         }
-        .toggleStyle(.switch)
-        .help(localization.text("siri_remote.scroll_arrow.reverse.help"))
+    }
+
+    private var siriRemoteScrollArrowControl: some View {
+        siriRemoteTouchToggle(
+            icon: "arrow.up.arrow.down",
+            titleKey: "siri_remote.scroll_arrow.reverse.title",
+            detailKey: "siri_remote.scroll_arrow.reverse.detail",
+            helpKey: "siri_remote.scroll_arrow.reverse.help",
+            isOn: $settings.siriRemoteScrollArrowReversed
+        )
+    }
+
+    private var siriRemoteCursorFeedbackControl: some View {
+        siriRemoteTouchToggle(
+            icon: "computermouse",
+            titleKey: "siri_remote.cursor_feedback.visible.title",
+            detailKey: "siri_remote.cursor_feedback.visible.detail",
+            helpKey: "siri_remote.cursor_feedback.visible.help",
+            isOn: Binding(
+                get: { settings.siriRemoteCursorFeedbackVisible },
+                set: { model.setSiriRemoteCursorFeedbackVisible($0) }
+            )
+        )
+    }
+
+    private func siriRemoteTouchToggle(
+        icon: String,
+        titleKey: String,
+        detailKey: String,
+        helpKey: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: isOn) {
+                Label {
+                    Text(localization.text(titleKey))
+                        .font(.system(size: 13, weight: .medium))
+                } icon: {
+                    Image(systemName: icon)
+                        .frame(width: 18, height: 18)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .toggleStyle(.switch)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(localization.text(helpKey))
+            Text(localization.text(detailKey))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var mappingVoiceKeyModeControl: some View {
@@ -3180,10 +4050,23 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
             if settings.voiceKeyMode != .function {
-                Text(localization.text("connection.voice_key_mode.unverified_detail"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // 非 Fn 触发键要求目标工具配成同一个键，而 SayAll 读不到对方的设置。
+                // 这段原来只是一行灰色小字，容易被当成说明跳过；改成有标题和动作的
+                // 内联提示，标题直接报出当前键名，避免“配成同一个”这种看不出配哪个键的说法。
+                NoticeInline(
+                    tier: .warning,
+                    title: LocalizedMessage(
+                        "connection.voice_key_mode.mismatch.title",
+                        arguments: [localization.text(settings.voiceKeyMode.localizationKey)]
+                    ).text(using: localization),
+                    text: localization.text("connection.voice_key_mode.unverified_detail"),
+                    action: NoticeAction(
+                        title: localization.text("connection.voice_key_mode.mismatch.action")
+                    ) {
+                        model.setVoiceKeyMode(.function)
+                    }
+                )
+                .padding(.top, 4)
             }
         }
         .help(localization.text("connection.voice_key_mode.help"))
@@ -3228,12 +4111,10 @@ struct SettingsView: View {
         let visibleProfiles = RemoteDeviceNamePolicy.cardsWithoutRepeatedSerial(
             RemoteDeviceNamePolicy.sortedForCards(
                 settings.remoteDeviceProfiles.filter { profile in
-                    #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
-                    // Keep the activation entry available while the Apple adapter is stopped.
-                    model.isRemoteConnected(profile.id) || profile.model.isAppleSiriRemote
-                    #else
+                    // 私有遥控器离线时仍保留在按键页选择器中：画布不依赖蓝牙连接，
+                    // 用户从连接页选中 Chromecast 后必须能在顶部继续看到并切换回它。
                     model.isRemoteConnected(profile.id)
-                    #endif
+                        || (!vertical && profile.model.usesPrivateAdapter)
                 },
                 modelName: remoteModelName,
                 systemName: { model.systemDeviceName(for: $0) }
@@ -3247,7 +4128,7 @@ struct SettingsView: View {
         } else if vertical {
             VStack(spacing: 8) {
                 ForEach(visibleProfiles) { profile in
-                    remoteDeviceCard(profile, fillsWidth: true)
+                    remoteDeviceCard(profile)
                 }
             }
         } else {
@@ -3300,253 +4181,133 @@ struct SettingsView: View {
         }
     }
 
+    /// 按键页的空状态必须和已连接设备卡保持同一宽高。
+    ///
+    /// 页头 HStack 按最高子视图底边对齐：纵向空状态比设备卡高约 16pt，遥控器连上后
+    /// 它会塌成卡片高度，把分隔线和整页内容一起往上顶。横向空状态因此使用和三行设备卡
+    /// 相同的固定尺寸并靠右排列；连接页的纵向说明没有这条页头对齐约束，继续保留原布局。
     private func remoteDeviceEmptyState(vertical: Bool) -> some View {
-        VStack(alignment: vertical ? .leading : .center, spacing: 8) {
-            Image(systemName: "appletvremote.gen4.fill")
-                .font(.system(size: vertical ? 24 : 18, weight: .semibold))
-                .foregroundStyle(.secondary)
+        Group {
+            if vertical {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "appletvremote.gen4.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.secondary)
 
-            Text(model.connectionStatus.text(using: localization))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(vertical ? .leading : .center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !vertical {
-                Button("connection.action.reconnect") {
-                    model.reconnect()
+                    Text(model.connectionStatusText(using: localization))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .compatibilityButtonStyle(.standard)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 10)
+                .background(
+                    Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.secondary.opacity(0.18))
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "appletvremote.gen4.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary)
+
+                        Text(model.connectionStatusText(using: localization))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .layoutPriority(1)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    Button("connection.action.reconnect") {
+                        model.reconnect()
+                    }
+                    .compatibilityButtonStyle(.standard)
+                    .controlSize(.regular)
+                    .font(.system(size: 12))
+                    .fixedSize()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(
+                    width: SettingsPageBehavior.mappingRemoteCardWidth,
+                    height: SettingsPageBehavior.mappingRemoteCardHeight,
+                    alignment: .leading
+                )
+                .background(
+                    Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.secondary.opacity(0.18))
+                }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: vertical ? .leading : .center)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
-        .background(
-            Color.primary.opacity(0.045),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.secondary.opacity(0.18))
         }
     }
 
     private func remoteDeviceCard(
         _ profile: RemoteDeviceProfile,
-        fillsWidth: Bool = false
+        history: Bool = false
     ) -> some View {
-        let selected = settings.selectedRemoteProfileID == profile.id
         let connected = model.isRemoteConnected(profile.id)
-        let batteryLevel = model.batteryLevel(for: profile.id)
-        let powerState = model.powerState(for: profile.id)
-        let modelName = remoteModelName(profile)
-        let systemName = remoteSystemName(profile)
-        let showsBattery = RemoteBatteryPresentationPolicy.shouldShowBattery(
-            model: profile.model,
-            level: batteryLevel,
-            powerState: powerState
+        let status = model.remoteCardStatus(for: profile, history: history)
+        let recovering = status == .connecting
+        let appleNeedsEnable = profile.model.isAppleSiriRemote && model.siriRemoteActivationNeeded
+        let canRecoverVoice = !appleNeedsEnable && model.remoteCardCanRecoverAudio(
+            for: profile,
+            status: status,
+            history: history
         )
-        let siriRemoteMembershipRequired = requiresSiriRemoteMembership(for: profile)
-        return HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Button {
-                    model.noteManualRemoteProfileSelection()
-                    model.selectRemoteProfile(profile.id)
-                } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(modelName)
-                            .help(modelName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .lineLimit(1)
-                        Text(systemName)
-                            .help(systemName)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .buttonStyle(.plain)
-                // 卡片行放得下时不再滚动，窗口的初始键盘焦点会落到这张标题按钮上，
-                // 画出一个只框住标题的焦点环，看起来像选中态渲染坏了。
-                // 卡片本身是点击选择的，这里不画焦点环；卡片里的其它按钮不受影响。
-                .modifier(CompatibilityFocusEffectDisabledModifier())
-                .accessibilityLabel(Text("\(modelName), \(systemName)"))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                HStack(spacing: 7) {
-                    remoteConnectionLabel(connected: connected)
-                    if showsBattery {
-                        remoteBatteryLabel(level: batteryLevel, powerState: powerState)
-                    }
-                    #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
-                    if profile.model.isAppleSiriRemote {
-                        // 会员入口与启用/停用都排在这一行里，卡片不额外开一列。
-                        siriRemoteCardActions(
-                            profile,
-                            showsVoiceMembershipHint: siriRemoteMembershipRequired
-                        )
-                        .fixedSize()
-                    }
-                    #endif
-                }
-                .font(.system(size: 12))
-                .lineLimit(1)
+        let level = connected ? model.batteryLevel(for: profile.id) : nil
+        let power = connected ? model.powerState(for: profile.id) : nil
+        return RemoteDeviceCard(
+            modelName: remoteModelName(profile), systemName: remoteSystemName(profile),
+            status: status,
+            statusDetail: localization.text("remote.card.detail.\(status.rawValue)"),
+            statusDisplayOverride: model.remoteCardStatusDisplayOverride(for: profile.id),
+            settlesTransientStatus: !history && !SettingsVisualRenderingPolicy.isScreenshotHarness,
+            selected: !history && settings.selectedRemoteProfileID == profile.id,
+            batteryLevel: level, powerState: power,
+            showsBattery: connected && (level != nil || power == .charging || power == .externalPower)
+                && RemoteBatteryPresentationPolicy.shouldShowBattery(model: profile.model, level: level, powerState: power),
+            enableTitle: appleNeedsEnable ? localization.text("siri_remote.activation.enable") : nil,
+            membershipTitle: requiresSiriRemoteMembership(for: profile) ? localization.text("remote.card.open_membership") : nil,
+            voiceRecoveryTitle: canRecoverVoice ? localization.text("remote.card.recover_voice") : nil,
+            voiceRecoveryHelp: canRecoverVoice ? localization.text("remote.card.recover_voice.help") : nil,
+            connectionTitle: history ? localization.text(recovering ? "connection.history.cancel" : "connection.history.connect") : nil,
+            actionsDisabled: model.isStreaming || model.activePhysicalVoiceControlSource == .siriRemote,
+            voiceRecoveryDisabled: model.isStreaming
+                || model.activePhysicalVoiceControlSource == .siriRemote
+                || model.isRemoteVoiceRecoveryInFlight,
+            connectionDisabled: !recovering && !model.canConnectRemoteProfile(profile.id),
+            onSelect: {
+                model.noteManualRemoteProfileSelection()
+                model.selectRemoteProfile(profile.id)
+            },
+            onEnable: { model.activateSiriRemoteFromCard() },
+            onMembership: {
+                selectedSection = .membership
+            },
+            onRecoverVoice: { model.recoverRemoteVoiceAudio() },
+            onConnect: {
+                if recovering { model.cancelRemoteConnection(profile.id) }
+                else { model.connectRemoteProfile(profile.id) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(width: fillsWidth ? nil : 232, alignment: .leading)
-        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-        .background {
-            // The background handles padding; foreground buttons keep their own actions.
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.045))
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .onTapGesture {
-                    model.noteManualRemoteProfileSelection()
-                    model.selectRemoteProfile(profile.id)
-                }
-                .accessibilityHidden(true)
-        }
-        .overlay {
-            // 卡片行在放不下时会横向滚动，卡片贴着滚动容器的左边缘；
-            // `.stroke` 有一半在形状外，会被裁成半条边，改用画在内侧的 `strokeBorder`。
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(selected ? Color.accentColor.opacity(0.65) : Color.secondary.opacity(0.18))
-                .allowsHitTesting(false)
-        }
+        )
     }
 
-    /// 苹果遥控器只有**语音**需要会员；这里只决定是否给出「开通会员」提示，
-    /// 不再用来隐藏启用/停用，因为连接、按键与触摸都不看会员。
     private func requiresSiriRemoteMembership(for profile: RemoteDeviceProfile) -> Bool {
-        guard profile.model.isAppleSiriRemote else { return false }
-        switch membershipFeature.buttonProfilesAccessDecision {
-        case .allowed, .temporarilyOffline, .authorized:
-            return false
-        case .requiresPlus, .unavailable:
-            return true
-        }
-    }
-
-    #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
-    /// 第三行内联的紧凑操作：语音会员入口 + 启用/重试/准备中。
-    ///
-    /// 卡片正文固定三行（型号、系统名称、连接状态与电量），所以这些操作不再单独占一列，
-    /// 而是紧跟在连接状态与电量后面同一行显示。
-    private func siriRemoteCardActions(
-        _ profile: RemoteDeviceProfile,
-        showsVoiceMembershipHint: Bool = false
-    ) -> some View {
-        HStack(spacing: 8) {
-            if showsVoiceMembershipHint {
-                Button(localization.text("siri_remote.activation.open_membership")) {
-                    model.selectRemoteProfile(profile.id)
-                    selectedSection = .membership
-                    membershipFeature.refreshIfNeeded()
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Color.accentColor)
-                .help(localization.text("siri_remote.mapping.voice.detail"))
-            }
-            if !settings.siriRemoteEnabled {
-                Button(localization.text("siri_remote.activation.enable")) {
-                    model.selectRemoteProfile(profile.id)
-                    model.setSiriRemoteEnabled(true)
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Color.accentColor)
-                .disabled(model.isStreaming || model.activePhysicalVoiceControlSource == .siriRemote)
-            } else if model.siriRemoteAudioStatus.hasPrefix("unavailable:") {
-                Button(localization.text("siri_remote.activation.retry")) {
-                    model.selectRemoteProfile(profile.id)
-                    model.prepareSiriRemoteFromUserAction()
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Color.accentColor)
-                .disabled(model.isStreaming || model.activePhysicalVoiceControlSource == .siriRemote)
-            } else if model.siriRemoteAudioStatus != "ready" {
-                Button(localization.text("siri_remote.activation.preparing")) {}
-                    .buttonStyle(.borderless)
-                    .disabled(true)
-            }
-        }
-        .lineLimit(1)
-    }
-    #endif
-
-    private func remoteConnectionLabel(connected: Bool) -> some View {
-        Label(
-            localization.text(connected ? "common.status.connected" : "remote.device.disconnected"),
-            systemImage: "circle.fill"
-        )
-        .foregroundStyle(connected ? Color.green : Color.secondary)
-    }
-
-    private func remoteBatteryLabel(
-        level: Int?,
-        powerState: RemotePowerState?
-    ) -> some View {
-        HStack(spacing: 4) {
-            ZStack(alignment: .bottomTrailing) {
-                Image(systemName: batterySymbol(for: level))
-                    .font(.system(size: 13, weight: .medium))
-                if powerState == .charging || powerState == .externalPower {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(Color.green)
-                        .padding(2)
-                        .background(Color(nsColor: .windowBackgroundColor), in: Circle())
-                        .offset(x: 3, y: 3)
-                }
-            }
-            .frame(width: 20)
-
-            Text(level.map { "\($0)%" } ?? "—")
-        }
-        .foregroundStyle(batteryColor(for: level))
-        .help(remoteBatteryHelp(level: level, powerState: powerState))
-    }
-
-    private func batterySymbol(for level: Int?) -> String {
-        guard let level else { return "battery.0percent" }
-        switch level {
-        case 76...: return "battery.100percent"
-        case 51...: return "battery.75percent"
-        case 26...: return "battery.50percent"
-        case 11...: return "battery.25percent"
-        default: return "battery.0percent"
-        }
-    }
-
-    private func batteryColor(for level: Int?) -> Color {
-        guard let level else { return .secondary }
-        if level <= 10 { return .red }
-        if level <= 25 { return .orange }
-        return .secondary
-    }
-
-    private func remoteBatteryHelp(
-        level: Int?,
-        powerState: RemotePowerState?
-    ) -> String {
-        switch powerState {
-        case .charging:
-            return localization.text("remote.device.power.charging")
-        case .externalPower:
-            return localization.text("remote.device.power.external")
-        case .onBattery:
-            return level == nil
-                ? localization.text("remote.device.battery_unavailable")
-                : localization.text("remote.device.power.battery")
-        case .unknown:
-            return localization.text("remote.device.power.unknown")
-        case nil:
-            return level == nil
-                ? localization.text("remote.device.battery_unavailable")
-                : localization.text("remote.device.power.battery")
-        }
+        profile.model.isAppleSiriRemote && !membershipFeature.canUseSiriRemoteVoice
     }
 
     private func remoteModelName(_ profile: RemoteDeviceProfile) -> String {
@@ -3556,6 +4317,152 @@ struct SettingsView: View {
     private func remoteSystemName(_ profile: RemoteDeviceProfile) -> String {
         model.systemDeviceName(for: profile)
             ?? localization.text("remote.device.system_name_unknown")
+    }
+
+    @ViewBuilder
+    private func mappingProfileBindingControl(button: RemoteButton, trigger: ButtonTrigger) -> some View {
+        if editingMappingProfileID != nil, macroFeature.supportsProfileButton(button.rawValue) {
+            switch mappingDisplayConfiguration(for: button, trigger: trigger) {
+            case .inherited:
+                HStack(spacing: 5) {
+                    Image(systemName: "link")
+                    Text(localization.text("button_mapping.binding.inherited") + "：" +
+                        baseMappingActionSummary(for: button, trigger: trigger))
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            case let .explicit(value):
+                HStack(spacing: 8) {
+                    Text(explicitProfileBindingLabel(value))
+                    if !isMappingProfilePreviewOnly {
+                        Button(localization.text("button_mapping.binding.clear_override")) {
+                            clearMappingOverride(button: button, trigger: trigger)
+                        }
+                        .buttonStyle(.link)
+                    }
+                }
+                .font(.system(size: 12))
+            case .unavailable:
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(String(
+                        format: localization.text("button_mapping.binding.unavailable_detail"),
+                        baseMappingActionSummary(for: button, trigger: trigger)
+                    ))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    if !isMappingProfilePreviewOnly {
+                        Button(localization.text("button_mapping.binding.clear_override")) {
+                            clearMappingOverride(button: button, trigger: trigger)
+                        }
+                        .buttonStyle(.link)
+                    }
+                }
+                .font(.system(size: 12))
+            }
+        }
+    }
+
+    private func explicitProfileBindingLabel(_ value: MappingBindingDisplay) -> String {
+        if value.configured?.action == .disabled {
+            // 方案里的 disabled 表示“本方案不设置动作”，不是禁用按键。
+            return localization.text("button_mapping.action.profile_not_set")
+        }
+        guard value.isEditable, let configured = value.configured else {
+            return localization.text("button_mapping.save.read_only")
+        }
+        return String(
+            format: localization.text("button_mapping.source.profile"),
+            profileActionSummary(configured)
+        )
+    }
+
+    private func clearMappingOverride(button: RemoteButton, trigger: ButtonTrigger) {
+        guard let profile = editingMappingProfileID, !isMappingProfilePreviewOnly else { return }
+        let previousAction = mappingConfiguration(for: button, trigger: trigger)
+        let previousHold = mappingHoldMode(for: button)
+        let operationID = UUID().uuidString
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) scope=profile button=\(button.rawValue) trigger=\(trigger.rawValue) action=clear_override phase=requested result=requested")
+        let outcome = ButtonMappingWriteRecovery.perform {
+            macroFeature.writeProfileBinding(nil, profile: profile, button: button, trigger: trigger,
+                displayName: nil)
+        } reload: {
+            macroFeature.reloadMappingProfiles()
+        } matches: {
+            macroFeature.profileBindingMatches(nil, profile: profile, button: button, trigger: trigger)
+        }
+        if outcome == .saved {
+            clearMappingSaveFeedback()
+            mappingActionSave.record(.saved, retry: .action(previousAction),
+                target: .init(profileID: profile, deviceID: settings.selectedRemoteProfileID,
+                    button: button, trigger: trigger))
+            reconcileHoldAfterActionChange(
+                button: button,
+                trigger: trigger,
+                previousAction: previousAction,
+                previousHold: previousHold,
+                operationID: operationID
+            )
+        } else {
+            let title = localization.text(outcome == .unknown
+                ? "button_mapping.save.unknown" : "button_mapping.save.failed")
+            NoticeCenter.shared.show(Notice(tier: .error, title: title))
+        }
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=clear_override phase=completed result=\(String(describing: outcome)) reason=\(outcome == .saved ? "storage_confirmed" : outcome == .unknown ? "reload_failed" : "storage_failed")")
+    }
+
+    /// 一次清除当前方案里所有引用失效的覆盖。单键失败不回滚已成功项，页面按剩余数量继续提示。
+    private func clearUnavailableProfileBindings(
+        _ bindings: [(button: RemoteButton, trigger: ButtonTrigger)]
+    ) {
+        guard let profile = editingMappingProfileID, !isMappingProfilePreviewOnly else { return }
+        let operationID = UUID().uuidString
+        AppLogger.shared.write(
+            "BUTTON PROFILE REPAIR operation_id=\(operationID) scope=profile " +
+                "action=clear_unavailable phase=requested result=requested count=\(bindings.count)"
+        )
+        var cleared = 0
+        for item in bindings {
+            if macroFeature.writeProfileBinding(
+                nil,
+                profile: profile,
+                button: item.button,
+                trigger: item.trigger,
+                displayName: nil
+            ) {
+                cleared += 1
+            }
+        }
+        let reloaded = macroFeature.reloadMappingProfiles()
+        guard reloaded else {
+            NoticeCenter.shared.show(Notice(
+                tier: .error,
+                title: String(
+                    format: localization.text("button_mapping.profile_unavailable.reload_failed"),
+                    cleared
+                )
+            ))
+            AppLogger.shared.write(
+                "BUTTON PROFILE REPAIR operation_id=\(operationID) scope=profile " +
+                    "action=clear_unavailable phase=completed result=unknown " +
+                    "reason=reload_failed cleared=\(cleared)"
+            )
+            return
+        }
+        let remaining = unavailableProfileBindings.count
+        let titleKey = remaining == 0
+            ? "button_mapping.profile_unavailable.cleared"
+            : "button_mapping.profile_unavailable.clear_failed"
+        NoticeCenter.shared.show(Notice(
+            tier: remaining == 0 ? .tip : .error,
+            title: String(format: localization.text(titleKey), cleared)
+        ))
+        AppLogger.shared.write(
+            "BUTTON PROFILE REPAIR operation_id=\(operationID) scope=profile " +
+                "action=clear_unavailable phase=completed result=" +
+                "\(remaining == 0 ? "cleared" : "partial") cleared=\(cleared) remaining=\(remaining)"
+        )
     }
 
     private func mappingTriggerEditor(
@@ -3573,7 +4480,6 @@ struct SettingsView: View {
             trigger == .singleClick &&
             settings.experimentalContinuousRecordingEnabled
         return VStack(alignment: .leading, spacing: 16) {
-            mappingInheritanceControl(button: button, trigger: trigger)
 
             ForEach(ButtonActionCategory.allCases.filter(mappingActionFilter.includes)) { category in
                 if category == .combinations {
@@ -3603,14 +4509,17 @@ struct SettingsView: View {
                                     return
                                 }
                                 setMappingAction(action, for: button, trigger: trigger)
+                                if action.isMouseMove {
+                                    requestMouseHoldGuidanceScroll()
+                                }
                                 shortcutCaptureTarget = nil
                             }
                         )
                     }
-                    // 录制区跟着「自定义快捷键」留在「基础按键」组内：
-                    // 选中后紧接着就能按键，不必滚到页面底部再找入口。
-                    if category == .basicKeys,
-                       (configured.action == .customShortcut ||
+                    // 独立筛选直接展开编辑区；「全部」只展开当前已配置或正在录入的快捷键。
+                    if category == .customShortcuts,
+                       (mappingActionFilter == .customShortcuts ||
+                           configured.action == .customShortcut ||
                            shortcutCaptureTarget == ShortcutEditingTarget(
                                button: button, trigger: trigger)) {
                         inlineShortcutEditor(
@@ -3618,7 +4527,36 @@ struct SettingsView: View {
                             trigger: trigger,
                             configured: configured
                         )
+                        .disabled(isManagedPowerAction)
                     }
+                }
+            }
+
+            // 鼠标移动的每次距离属于当前绑定，放在动作网格下方就地编辑。
+            if configured.action.isMouseMove,
+               mappingActionFilter == .all || mappingActionFilter == .mouse {
+                MouseMoveDistanceEditor(
+                    distance: configured.resolvedMouseMoveDistance,
+                    onSave: { distance in
+                        var updated = configured
+                        updated.mouseMoveDistance = distance
+                        saveMappingBinding(updated, button: button, trigger: trigger)
+                    }
+                )
+                if let suggestedHoldMode = mouseHoldGuidanceMode(
+                    for: button, trigger: trigger, configured: configured
+                ) {
+                    MouseHoldGuidance(
+                        onSet: {
+                            applyMouseHoldGuidance(suggestedHoldMode, for: button)
+                        },
+                        onKeep: {
+                            dismissedMouseHoldGuidance.insert(
+                                mouseHoldGuidanceKey(button: button, trigger: trigger)
+                            )
+                        }
+                    )
+                    .id("mapping-mouse-hold-guidance")
                 }
             }
 
@@ -3654,10 +4592,24 @@ struct SettingsView: View {
         }
     }
 
+    /// Apple Remote 的触摸面用「触摸」分类代替「鼠标」动作分类。
+    private var showsTouchSurfaceTab: Bool {
+        #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
+        guard settings.selectedRemoteProfile?.model.isAppleSiriRemote == true else { return false }
+        return TouchSurfaceControlApplicability.isApplicable(
+            capabilities: model.selectedRemoteVoiceCapabilities,
+            pageRequestsControl: true
+        )
+        #else
+        return false
+        #endif
+    }
+
     /// 胶囊筛选行：始终单行，放不下时左右滚动。
     private var mappingActionFilterControl: some View {
         let filters = MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         )
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -3706,11 +4658,48 @@ struct SettingsView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// 鼠标动作默认只执行一次；用户选择后，在同一张卡片里给出按住连续移动的
+    /// 可操作提示。只在建议模式可写、无冲突且用户没有选择“保持单次”时显示。
+    private func mouseHoldGuidanceMode(
+        for button: RemoteButton,
+        trigger: ButtonTrigger,
+        configured: ConfiguredButtonAction
+    ) -> RemoteButtonHoldMode? {
+        guard configured.action.isMouseMove else { return nil }
+        guard trigger == .singleClick || trigger == .longPress else { return nil }
+        guard editingMappingProfileID == nil || macroFeature.supportsProfileHoldModes else { return nil }
+        guard canWriteMappingHold(button) else { return nil }
+        let suggested: RemoteButtonHoldMode = trigger == .longPress ? .repeatLong : .repeatSingle
+        guard mappingHoldMode(for: button) != suggested else { return nil }
+        guard !dismissedMouseHoldGuidance.contains(
+            mouseHoldGuidanceKey(button: button, trigger: trigger)
+        ) else { return nil }
+        guard mappingHoldSnapshot(for: button).blockers(for: suggested).isEmpty else { return nil }
+        return suggested
+    }
+
+    private func mouseHoldGuidanceKey(button: RemoteButton, trigger: ButtonTrigger) -> String {
+        let profile = editingMappingProfileID?.uuidString ?? "base"
+        let device = settings.selectedRemoteProfileID?.uuidString ?? "none"
+        return "\(profile):\(device):\(button.rawValue):\(trigger.rawValue)"
+    }
+
+    private func applyMouseHoldGuidance(
+        _ mode: RemoteButtonHoldMode,
+        for button: RemoteButton
+    ) {
+        _ = setMappingHoldMode(mode, for: button)
+        // 即使写入失败也把用户带到按住面板，让冲突原因和可恢复选项可见。
+        mappingActionFilter = .hold
+        mappingHoldScrollRequest &+= 1
+    }
+
     private func mappingHoldMode(for button: RemoteButton) -> RemoteButtonHoldMode {
-        if let profile = editingMappingProfileID,
-           let rawValue = macroFeature.profileHoldMode(profile: profile, button: button),
-           let mode = RemoteButtonHoldMode(rawValue: rawValue) {
-            return mode
+        if let profile = editingMappingProfileID, macroFeature.supportsProfileButton(button.rawValue) {
+            switch macroFeature.displayProfileHoldMode(profile: profile, button: button) {
+            case let .explicit(mode): return mode
+            case .unavailable, .inherited: break
+            }
         }
         return settings.interactionSettings.mode(for: button) ?? .once
     }
@@ -3721,59 +4710,197 @@ struct SettingsView: View {
 
     /// 方案页与按键页共用的唯一实现：按住只说一次，避免两边各拼一套文案。
     private func mappingHoldSummary(for button: RemoteButton, profileID: UUID?) -> String {
-        let mode: RemoteButtonHoldMode? = if let profileID,
-            let raw = macroFeature.profileHoldMode(profile: profileID, button: button) {
-            RemoteButtonHoldMode(rawValue: raw)
-        } else {
-            settings.interactionSettings.mode(for: button)
-        }
+        let mode: RemoteButtonHoldMode?
+        if let profileID, macroFeature.supportsProfileButton(button.rawValue) {
+            switch macroFeature.displayProfileHoldMode(profile: profileID, button: button) {
+            case let .explicit(value): mode = value
+            case .unavailable, .inherited: mode = settings.interactionSettings.mode(for: button)
+            }
+        } else { mode = settings.interactionSettings.mode(for: button) }
         guard let mode, mode != .once else {
             return localization.text("button_mapping.hold.entry")
         }
-        let trigger: ButtonTrigger = mode == .repeatLong ? .longPress : .singleClick
-        return localization.text("button_mapping.hold.repeat_prefix") +
-            mappingHoldActionSummary(for: button, trigger: trigger)
+        let trigger: ButtonTrigger = (mode == .repeatLong || mode == .longHold)
+            ? .longPress
+            : .singleClick
+        let prefixKey: String = switch mode {
+        case .singleHold: "button_mapping.hold.single_hold.prefix"
+        case .longHold: "button_mapping.hold.long_hold.prefix"
+        case .repeatLong: "button_mapping.hold.repeat_long.prefix"
+        case .repeatSingle, .once: "button_mapping.hold.repeat_prefix"
+        }
+        return localization.text(prefixKey) +
+            mappingHoldActionSummary(for: button, trigger: trigger, profileID: profileID)
+    }
+
+    /// 方案页正在查看的方案可能与按键页正在编辑的方案不同。
+    /// 按住标签的模式和动作都必须按传入的方案解析。
+    private func profileHoldPresentation(
+        for button: RemoteButton,
+        profileID: UUID
+    ) -> ProfileHoldPresentation? {
+        ProfileHoldPresentationResolver.resolve(
+            button: button,
+            profileID: profileID,
+            profileMode: { profile, button in
+                macroFeature.displayProfileHoldMode(profile: profile, button: button)
+            },
+            baseMode: { button in
+                settings.interactionSettings.mode(for: button)
+            },
+            profileAction: { profile, button, trigger in
+                mappingConfiguration(for: button, trigger: trigger, profileID: profile)
+            },
+            baseAction: { button, trigger in
+                settings.configuredBaseAction(for: button, trigger: trigger).normalizedForExecution
+            }
+        )
+    }
+
+    private func profileHoldSummary(for button: RemoteButton, profileID: UUID) -> String {
+        guard let presentation = profileHoldPresentation(for: button, profileID: profileID) else {
+            return ""
+        }
+        return presentation.summary(
+            actionSummary: { configured in
+                if configured.action == .disabled {
+                    return localization.text("button_mapping.action.profile_not_set")
+                }
+                return holdActionSummary(configured)
+            },
+            text: { localization.text($0) }
+        )
+    }
+
+    private func profileHoldMode(for button: RemoteButton, profileID: UUID) -> String? {
+        profileHoldPresentation(for: button, profileID: profileID)?.rawMode
     }
 
     /// 按住提示里的动作摘要：方向类动作统一用符号，不再随宽度在「方向左 / ←」之间摇摆。
     private func mappingHoldActionSummary(for button: RemoteButton, trigger: ButtonTrigger) -> String {
-        let configured = mappingConfiguration(for: button, trigger: trigger)
+        mappingHoldActionSummary(
+            for: button,
+            trigger: trigger,
+            profileID: editingMappingProfileID
+        )
+    }
+
+    private func mappingHoldActionSummary(
+        for button: RemoteButton,
+        trigger: ButtonTrigger,
+        profileID: UUID?
+    ) -> String {
+        holdActionSummary(mappingConfiguration(for: button, trigger: trigger, profileID: profileID))
+    }
+
+    private func holdActionSummary(_ configured: ConfiguredButtonAction) -> String {
         switch configured.action {
         case .arrowUp: return "↑"
         case .arrowDown: return "↓"
         case .arrowLeft: return "←"
         case .arrowRight: return "→"
-        default: return mappingActionSummary(for: button, trigger: trigger)
+        default: return actionSummary(configured)
         }
     }
 
-    private func setMappingHoldMode(_ mode: RemoteButtonHoldMode, for button: RemoteButton) {
+    @discardableResult
+    private func setMappingHoldMode(_ mode: RemoteButtonHoldMode, for button: RemoteButton, parentOperationID: String? = nil) -> ButtonMappingWriteRecovery.Outcome {
+        guard !mode.isHoldDown || button.allowsKeyHold else { return .failed }
+        guard canWriteMappingHold(button) || (mode == .once && canClearMappingHold(button)) else {
+            return .failed
+        }
+        let profile = editingMappingProfileID
+        let device = settings.selectedRemoteProfileID
+        mappingHoldSave = .init()
+        let operationID = UUID().uuidString
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) parent_operation_id=\(parentOperationID ?? "none") scope=\(profile == nil ? "base" : "profile") button=\(button.rawValue) trigger=none action=hold mode=\(mode.rawValue) phase=requested result=requested")
+        let outcome = ButtonMappingWriteRecovery.perform {
+            if let profile {
+                settings.onInteractionModeChanged?(device)
+                return macroFeature.writeProfileHoldMode(mode, profile: profile, button: button)
+            }
+            return settings.writeHoldMode(mode, for: button, profileID: device)
+        } reload: {
+            profile == nil ? settings.reloadBaseHoldModes() : macroFeature.reloadMappingProfiles()
+        } matches: {
+            if let profile { return macroFeature.profileHoldModeMatches(mode, profile: profile, button: button) }
+            return settings.interactionSettings.modes[button.rawValue] == mode.rawValue
+        }
+        mappingHoldSave.record(outcome, retry: .hold(mode), target: .init(profileID: profile, deviceID: device, button: button, trigger: nil))
+        mappingHoldSave.holdActions = ButtonTrigger.allCases.map { mappingConfiguration(for: button, trigger: $0) }
+        mappingHoldSave.holdMode = mappingHoldMode(for: button)
+        AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) scope=\(profile == nil ? "base" : "profile") button=\(button.rawValue) action=hold mode=\(mode.rawValue) phase=completed result=\(String(describing: outcome)) reason=\(outcome == .saved ? "storage_confirmed" : outcome == .unknown ? "reload_failed" : "storage_failed")")
+        return outcome
+    }
+
+    private func clearMappingHoldFeedbackForChangedButton() {
+        let button = mappingEditingTarget?.button ?? mappingHoldEditingButton
+        if mappingHoldSave.target?.button != button { mappingHoldSave = .init() }
+    }
+
+    private func invalidateChangedMappingHoldRetry() {
+        guard mappingHoldSave.retry != nil, let target = mappingHoldSave.target else { return }
+        guard target.profileID == editingMappingProfileID, target.deviceID == settings.selectedRemoteProfileID,
+              mappingHoldSave.holdActions == ButtonTrigger.allCases.map({ mappingConfiguration(for: target.button, trigger: $0) }),
+              mappingHoldSave.holdMode == mappingHoldMode(for: target.button)
+        else { mappingHoldSave = .init(); return }
+    }
+
+    /// When a single or long action changes, the hold behavior that used that action must not
+    /// survive as an invisible stale setting. Clear the dependent hold even when the new action
+    /// would still be technically compatible; an absent hold gets the existing first-edit
+    /// default behavior.
+    private func reconcileHoldAfterActionChange(
+        button: RemoteButton,
+        trigger: ButtonTrigger,
+        previousAction: ConfiguredButtonAction,
+        previousHold: RemoteButtonHoldMode,
+        operationID: String
+    ) {
+        guard trigger == .singleClick || trigger == .longPress else { return }
+        guard mappingConfiguration(for: button, trigger: trigger) != previousAction else { return }
+
+        let snapshot = mappingHoldSnapshot(for: button)
+        if snapshot.shouldClearHold(afterChanging: trigger, previousHold: previousHold) {
+            let outcome = setMappingHoldMode(.once, for: button, parentOperationID: operationID)
+            mappingActionSave.holdClearedByActionChange = outcome == .saved
+            mappingActionSave.holdClearFailedByActionChange = outcome != .saved
+            AppLogger.shared.write("BUTTON CONFIGURATION operation_id=\(operationID) action=hold_reconcile trigger=\(trigger.rawValue) previous=\(previousHold.rawValue) phase=completed result=\(String(describing: outcome))")
+            return
+        }
+
+        // No explicit hold was set. Preserve the existing first-edit default behavior, but
+        // never resurrect a hold that the user previously cleared.
+        if previousHold == .once {
+            reconcileMappingHoldMode(afterChanging: button, operationID: operationID)
+        }
+    }
+
+    private func reconcileMappingHoldMode(afterChanging button: RemoteButton, operationID: String) {
+        let baseMode = settings.interactionSettings.modes[button.rawValue]
+            .flatMap(RemoteButtonHoldMode.init(rawValue:))
+        // "Inherited from the base buttons" is already a stored choice. Treating it as
+        // absent would let the first-edit default resurrect a hold the user cleared.
+        let storedMode: RemoteButtonHoldMode?
         if let profile = editingMappingProfileID {
-            settings.onInteractionModeChanged?(settings.selectedRemoteProfileID)
-            macroFeature.setProfileHoldMode(mode, profile: profile, button: button)
+            switch macroFeature.displayProfileHoldMode(profile: profile, button: button) {
+            case let .explicit(mode): storedMode = mode
+            case .inherited: storedMode = baseMode
+            case .unavailable: return
+            }
         } else {
-            settings.setHoldMode(mode, for: button)
-        }
-    }
-
-    private func reconcileMappingHoldMode(afterChanging button: RemoteButton) {
-        let explicitMode: RemoteButtonHoldMode? = if let profile = editingMappingProfileID {
-            macroFeature.profileHoldMode(profile: profile, button: button)
-                .flatMap(RemoteButtonHoldMode.init(rawValue:))
-        } else {
-            settings.interactionSettings.modes[button.rawValue]
-                .flatMap(RemoteButtonHoldMode.init(rawValue:))
+            storedMode = baseMode
         }
         let snapshot = mappingHoldSnapshot(for: button)
         // The action just changed. If the saved hold choice can no longer run, drop it back to
         // "unset" so the button always has a truthful state and the user can choose again.
-        if let explicitMode, !snapshot.blockers(for: explicitMode).isEmpty {
-            setMappingHoldMode(.once, for: button)
+        if let storedMode, !snapshot.blockers(for: storedMode).isEmpty {
+            _ = setMappingHoldMode(.once, for: button, parentOperationID: operationID)
             return
         }
-        guard let mode = RemoteButtonHoldModeDefault.storedMode(explicit: explicitMode, snapshot: snapshot)
+        guard let mode = RemoteButtonHoldModeDefault.storedMode(explicit: storedMode, snapshot: snapshot)
         else { return }
-        setMappingHoldMode(mode, for: button)
+        _ = setMappingHoldMode(mode, for: button, parentOperationID: operationID)
     }
 
     private func mappingHoldSnapshot(for button: RemoteButton) -> RemoteButtonInteractionSnapshot {
@@ -3783,10 +4910,9 @@ struct SettingsView: View {
             single: mappingConfiguration(for: button, trigger: .singleClick),
             double: mappingConfiguration(for: button, trigger: .doubleClick),
             long: mappingConfiguration(for: button, trigger: .longPress))
-        // The editor mirrors runtime: a choice the actions cannot run is simply unset.
-        if let mode = snapshot.mode, !snapshot.blockers(for: mode).isEmpty {
-            snapshot.mode = .once
-        }
+        snapshot.allowsKeyHold = button.allowsKeyHold
+        snapshot.holdableSingle = snapshot.single
+        snapshot.holdableLong = snapshot.long
         return snapshot
     }
 
@@ -3796,11 +4922,18 @@ struct SettingsView: View {
             return localization.text("button_mapping.hold.blocker.timing_invalid")
         case .profileOwned:
             return localization.text("button_mapping.hold.blocker.profile_owned")
+        case .buttonNotHoldable:
+            return localization.text("button_mapping.hold_button_unavailable")
         case .actionUnset:
             return localization.text("button_mapping.hold.blocker.action_unset")
         case let .actionNotRepeatable(configured):
             return String(
                 format: localization.text("button_mapping.hold.blocker.action_not_repeatable"),
+                actionSummary(configured)
+            )
+        case let .actionNotHoldable(configured):
+            return String(
+                format: localization.text("button_mapping.hold.blocker.action_not_holdable"),
                 actionSummary(configured)
             )
         case let .longPressConfigured(configured):
@@ -3833,27 +4966,24 @@ struct SettingsView: View {
                         .padding(.vertical, 4)
                         .background(Color.accentColor.opacity(0.12), in: Capsule())
                     Spacer()
-                    if snapshot.mode != .once {
-                        Button("button_mapping.hold.clear") {
-                            setMappingHoldMode(.once, for: button)
-                        }
-                        .compatibilityButtonStyle(.standard)
-                        .disabled(profileUnsupported)
+                    mappingSaveStatus(button: button, trigger: nil, holdOnly: true)
+                    Button("button_mapping.hold.clear") {
+                        setMappingHoldMode(.once, for: button)
                     }
+                    .compatibilityButtonStyle(.standard)
+                    .disabled(profileUnsupported || snapshot.mode == .once || !canClearMappingHold(button))
+                    .help(localization.text("button_mapping.hold.clear.help"))
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("button_mapping.hold.target")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("button_mapping.hold.description")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
+                Text("button_mapping.hold.target")
+                    .font(.system(size: 13, weight: .semibold))
 
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(RemoteButtonHoldMode.selectableCases) { mode in
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    ForEach(availableHoldModes(snapshot: snapshot)) { mode in
                         mappingHoldOptionColumn(mode, button: button, snapshot: snapshot,
                                                 profileUnsupported: profileUnsupported)
                     }
@@ -3865,7 +4995,27 @@ struct SettingsView: View {
                         .font(.system(size: 12))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let reason = snapshot.unavailableReason {
+                if editingMappingProfileID != nil, macroFeature.supportsProfileHoldModes,
+                   !macroFeature.supportsDirectionalProfileHoldModes {
+                    Text("button_mapping.hold.profile_repeat_only")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let mode = snapshot.mode {
+                    let blockers = snapshot.blockers(for: mode)
+                    if !blockers.isEmpty {
+                        Text(blockers.map(holdBlockerText).joined(separator: " "))
+                            .foregroundStyle(Color.accentColor)
+                            .font(.system(size: 12))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let reason = snapshot.unavailableReason {
+                        Text(localization.text(reason))
+                            .foregroundStyle(Color.accentColor)
+                            .font(.system(size: 12))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if let reason = snapshot.unavailableReason {
                     Text(localization.text(reason))
                         .foregroundStyle(Color.accentColor)
                         .font(.system(size: 12))
@@ -3875,6 +5025,7 @@ struct SettingsView: View {
                 if snapshot.single.action != .disabled, !snapshot.single.action.allowsRepeat {
                     Divider().padding(.top, 2)
                     mappingRapidPressControl(button: button)
+                        .disabled(!canWriteMappingHold(button))
                 } else if snapshot.single.action != .disabled {
                     Divider().padding(.top, 2)
                     Text("button_mapping.single_click.help")
@@ -3885,8 +5036,51 @@ struct SettingsView: View {
         }
     }
 
-    /// One hold target. The card keeps a single height across both columns and its reason
-    /// sits directly underneath, so the pair always lines up.
+    /// 左右物理键显示四项；动作不可用时由卡片说明原因并禁用。
+    /// 方案组件只持久化重复模式，方向键按住仍属于基础映射，不能在这里伪装成可选。
+    private func availableHoldModes(
+        snapshot: RemoteButtonInteractionSnapshot
+    ) -> [RemoteButtonHoldMode] {
+        let modes = editingMappingProfileID == nil
+            ? RemoteButtonHoldMode.selectableCases
+            : macroFeature.supportedProfileHoldModes
+        return modes.filter { $0 != .once && (!$0.isHoldDown || snapshot.allowsKeyHold) }
+    }
+
+    private func mappingHoldOptionTitle(_ mode: RemoteButtonHoldMode, button: RemoteButton) -> String {
+        let trigger: ButtonTrigger = mode == .repeatLong || mode == .longHold ? .longPress : .singleClick
+        return localization.text(mode.localizationKey) + " " +
+            mappingHoldActionSummary(for: button, trigger: trigger)
+    }
+
+    private func mappingHoldOptionDescription(_ mode: RemoteButtonHoldMode, button: RemoteButton) -> String {
+        switch mode {
+        case .repeatSingle:
+            if mappingConfiguration(for: button, trigger: .singleClick).isMouseMove {
+                return localization.text("button_mapping.hold.repeat_single.mouse_move_description")
+            }
+            return localization.text("button_mapping.hold.repeat_single.description")
+        case .repeatLong:
+            if mappingConfiguration(for: button, trigger: .longPress).isMouseMove {
+                return localization.text("button_mapping.hold.repeat_long.mouse_move_description")
+            }
+            return localization.text("button_mapping.hold.repeat_long.description")
+        case .singleHold:
+            return String(
+                format: localization.text("button_mapping.hold.single_hold.description"),
+                mappingHoldActionSummary(for: button, trigger: .singleClick)
+            )
+        case .longHold:
+            let action = mappingHoldActionSummary(for: button, trigger: .longPress)
+            return String(
+                format: localization.text("button_mapping.hold.long_hold.description"),
+                action, action
+            )
+        case .once:
+            return ""
+        }
+    }
+
     private func mappingHoldOptionColumn(
         _ mode: RemoteButtonHoldMode,
         button: RemoteButton,
@@ -3895,31 +5089,48 @@ struct SettingsView: View {
     ) -> some View {
         let blockers = snapshot.blockers(for: mode)
         let selected = snapshot.mode == mode
-        let subtitle = mode == .repeatSingle
-            ? localization.text("button_mapping.hold.repeat_single.action_prefix") +
-                mappingActionSummary(for: button, trigger: .singleClick)
-            : localization.text("button_mapping.hold.repeat_long.action_prefix") +
-                mappingActionSummary(for: button, trigger: .longPress)
-        return VStack(alignment: .leading, spacing: 5) {
+        let canClearLongAction = mode == .repeatSingle && blockers == [.longPressConfigured(snapshot.long)]
+        return ZStack(alignment: .bottomLeading) {
             Button {
                 setMappingHoldMode(mode, for: button)
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .top, spacing: 6) {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                        Text(localization.text(mode.localizationKey))
+                        Text(mappingHoldOptionTitle(mode, button: button))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(subtitle)
-                        .font(.system(size: 12))
+                    .font(.system(size: 13))
+                    Text(mappingHoldOptionDescription(mode, button: button))
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if mode.isHoldDown {
+                        Text(localization.text(mode == .singleHold
+                             ? "button_mapping.hold.single_action"
+                             : "button_mapping.hold.long_action"))
+                            .foregroundStyle(.secondary)
+                    }
+                    if mode == .repeatLong || mode == .longHold {
+                        Text("button_mapping.hold.timing_help")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if mode == .singleHold, snapshot.recognizesDouble {
+                        Text("button_mapping.hold.wait_double")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(Array(blockers.enumerated()), id: \.offset) { _, blocker in
+                        Text(holdBlockerText(blocker))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .font(.system(size: 13))
-                .padding(8)
-                .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62, alignment: .topLeading)
+                .font(.system(size: 12))
+                .padding(10)
+                .padding(.bottom, canClearLongAction ? 22 : 0)
+                .frame(maxWidth: .infinity, minHeight: 108, maxHeight: .infinity, alignment: .topLeading)
                 .background(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04),
                             in: RoundedRectangle(cornerRadius: 8))
                 .overlay {
@@ -3928,30 +5139,21 @@ struct SettingsView: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(profileUnsupported || !blockers.isEmpty)
+            .disabled(profileUnsupported || !canWriteMappingHold(button) || !blockers.isEmpty)
             .accessibilityAddTraits(selected ? .isSelected : [])
 
-            if !blockers.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(blockers.enumerated()), id: \.offset) { _, blocker in
-                        Text(holdBlockerText(blocker))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.accentColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if mode == .repeatSingle, blockers == [.longPressConfigured(snapshot.long)] {
-                        Button("button_mapping.hold.clear_long_to_enable") {
-                            setMappingAction(.disabled, for: button, trigger: .longPress)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                    }
+            if canClearLongAction {
+                Button("button_mapping.hold.clear_long_to_enable") {
+                    setMappingAction(.disabled, for: button, trigger: .longPress)
                 }
-                .padding(.leading, 2)
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .disabled(profileUnsupported)
+                .padding(10)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var mappingGestureTimingSection: some View {
@@ -3976,6 +5178,59 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("button_mapping.timing_title")
+                        .font(.system(size: 16, weight: .semibold))
+                    HStack(alignment: .top, spacing: 18) {
+                        gestureTimingSlider(
+                            titleKey: "button_mapping.timing_double",
+                            value: Binding(
+                                get: { gestureTimingDraft.doubleClickMilliseconds },
+                                set: {
+                                    gestureTimingDraft.doubleClickMilliseconds = $0
+                                    gestureTimingSaveConfirmed = false
+                                }
+                            ),
+                            range: 50...500
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        gestureTimingSlider(
+                            titleKey: "button_mapping.timing_long",
+                            value: Binding(
+                                get: { gestureTimingDraft.longPressMilliseconds },
+                                set: {
+                                    gestureTimingDraft.longPressMilliseconds = $0
+                                    gestureTimingSaveConfirmed = false
+                                }
+                            ),
+                            range: 300...1000
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack(spacing: 12) {
+                        Text(gestureTimingSaveConfirmed
+                            ? localization.text("button_mapping.timing_saved")
+                            : localization.text("button_mapping.timing_save_hint"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(gestureTimingSaveConfirmed ? Color.green : Color.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("common.action.save") {
+                            guard let selectedModel, selectedModel != .unknown else { return }
+                            settings.setButtonGestureTiming(gestureTimingDraft, for: selectedModel)
+                            gestureTimingSaveConfirmed = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!availability.canSaveTiming || !gestureTimingDraft.isValid ||
+                            (gestureTimingDraft == persistedTiming &&
+                                (model.buttonGestureLearningResult == nil || gestureTimingSaveConfirmed)))
+                    }
+                    .padding(10)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
+                }
+
+                // 不用 Divider 分隔：下面那块自带描边和底色的卡片已经说明了边界，
+                // 中间再横一条线就是「灰条 / 线 / 灰卡片」三道边挤在 12pt 里。
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("button_mapping.learning.title")
@@ -4051,59 +5306,6 @@ struct SettingsView: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: 12)
                         .stroke(Color.secondary.opacity(0.16), lineWidth: 1)
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("button_mapping.timing_title")
-                        .font(.system(size: 16, weight: .semibold))
-                    HStack(alignment: .top, spacing: 18) {
-                        gestureTimingSlider(
-                            titleKey: "button_mapping.timing_double",
-                            value: Binding(
-                                get: { gestureTimingDraft.doubleClickMilliseconds },
-                                set: {
-                                    gestureTimingDraft.doubleClickMilliseconds = $0
-                                    gestureTimingSaveConfirmed = false
-                                }
-                            ),
-                            range: 50...500
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        gestureTimingSlider(
-                            titleKey: "button_mapping.timing_long",
-                            value: Binding(
-                                get: { gestureTimingDraft.longPressMilliseconds },
-                                set: {
-                                    gestureTimingDraft.longPressMilliseconds = $0
-                                    gestureTimingSaveConfirmed = false
-                                }
-                            ),
-                            range: 300...1000
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    HStack(spacing: 12) {
-                        Text(gestureTimingSaveConfirmed
-                            ? localization.text("button_mapping.timing_saved")
-                            : localization.text("button_mapping.timing_save_hint"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(gestureTimingSaveConfirmed ? Color.green : Color.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button("common.action.save") {
-                            guard let selectedModel, selectedModel != .unknown else { return }
-                            settings.setButtonGestureTiming(gestureTimingDraft, for: selectedModel)
-                            gestureTimingSaveConfirmed = true
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!availability.canSaveTiming || !gestureTimingDraft.isValid ||
-                            (gestureTimingDraft == persistedTiming &&
-                                (model.buttonGestureLearningResult == nil || gestureTimingSaveConfirmed)))
-                    }
-                    .padding(10)
-                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
                 }
             }
         }
@@ -4239,8 +5441,27 @@ struct SettingsView: View {
         onSelect: @escaping (ButtonAction) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(localization.text(category.localizationKey))
-                .font(.system(size: 14, weight: .semibold))
+            HStack {
+                Text(localization.text(category.localizationKey))
+                    .font(.system(size: 14, weight: .semibold))
+                if category == .basicKeys {
+                    Spacer(minLength: 8)
+                    Button("button_mapping.action_filter.custom_shortcuts") {
+                        applicationShortcutCaptureProfileID = nil
+                        shortcutCaptureTarget = nil
+                        shortcutEditorNavigationID = UUID()
+                        mappingActionFilter = .customShortcuts
+                        mappingFilterScrollRequest &+= 1
+                        AppLogger.shared.write(
+                            "BUTTON MAPPING operation_id=\(shortcutEditorNavigationID.uuidString) " +
+                                "phase=requested action=open_custom_shortcuts source=basic_keys_header"
+                        )
+                    }
+                    .compatibilityButtonStyle(.standard)
+                    .font(.system(size: 12))
+                    .disabled(isManagedPowerAction)
+                }
+            }
 
             mappingActionGrid(
                 actions: actions,
@@ -4334,7 +5555,7 @@ struct SettingsView: View {
         }
     }
 
-    /// 「输入框」分类只有一个动作：提示语放在它右侧，指向真正配置学习入口的「APP 适配」页。
+    /// 「输入框」分类只有一个动作：提示语放在它右侧，指向真正配置学习入口的「聚焦与翻页」页面。
     private func inputFocusActionControls(
         selectedAction: ButtonAction,
         isManagedPowerAction: Bool,
@@ -4400,7 +5621,6 @@ struct SettingsView: View {
             if !membershipFeature.canUseCommonPhrases {
                 membershipFeature.membershipRequiredView {
                     selectedSection = .membership
-                    membershipFeature.refreshIfNeeded()
                 }
                 .frame(minWidth: 170)
                 .accessibilityIdentifier("common-phrases-membership")
@@ -4411,7 +5631,6 @@ struct SettingsView: View {
                     selectedSection = .commonPhrases
                 } else {
                     selectedSection = .membership
-                    membershipFeature.refreshIfNeeded()
                 }
             } label: {
                 mappingActionLabel(
@@ -4577,6 +5796,12 @@ struct SettingsView: View {
         }
         .padding(12)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+        .task(id: shortcutEditorNavigationID) {
+            AppLogger.shared.write(
+                "BUTTON MAPPING operation_id=\(shortcutEditorNavigationID.uuidString) " +
+                    "phase=completed action=open_custom_shortcuts result=editor_presented"
+            )
+        }
     }
 
     /// 「打开 App」动作组里只负责挑目标 App；输入框聚焦与滚动区域不是打开 App 的一部分，
@@ -4702,7 +5927,7 @@ struct SettingsView: View {
             applicationShortcutCaptureProfileID = nil
         } label: {
             HStack(spacing: 9) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: profile.applicationPath))
+                Image(nsImage: applicationIcon(for: profile))
                     .resizable()
                     .frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
@@ -4731,6 +5956,17 @@ struct SettingsView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// 导入的档案可能没有 applicationPath，旧路径也可能在当前 Mac 上不存在。
+    /// 此时按 bundle identifier 找本机安装的 App，再取它的图标。
+    private func applicationIcon(for profile: CustomApplicationProfile) -> NSImage {
+        let path = ApplicationIconResolver.iconPath(
+            for: profile,
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            resolveBundle: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        )
+        return NSWorkspace.shared.icon(forFile: path)
     }
 
     private var applicationEmptyPanel: some View {
@@ -5006,7 +6242,7 @@ struct SettingsView: View {
                         mappingHoldEditingButton = nil
                         mappingActionFilter = .all
                         if let mappingProfile = binding.profile {
-                            openMappingProfileForEditing(mappingProfile.id)
+                            selectMappingProfile(mappingProfile.id)
                         } else {
                             selectMappingProfile(nil)
                         }
@@ -5718,39 +6954,127 @@ struct SettingsView: View {
 
     private func mappingActionSummary(for button: RemoteButton, trigger: ButtonTrigger,
                                       configuredAction: ConfiguredButtonAction? = nil) -> String {
-        // 方案作用域优先用私有组件的统一文案，和键位方案页逐字一致；
-        // 方案没覆盖这个按键、或旧私有组件没有这套 API 时返回 nil，回落到基础映射。
-        if configuredAction == nil,
-           let profile = editingMappingProfileID,
-           let text = macroFeature.profileBindingText(
-               device: settings.selectedRemoteProfileID,
-               profile: profile,
-               button: button,
-               trigger: trigger
-           ) {
-            return text.compact
+        if configuredAction == nil, editingMappingProfileID != nil {
+            switch mappingDisplayConfiguration(for: button, trigger: trigger) {
+            case let .explicit(value):
+                if let configured = value.configured {
+                    if configured.action == .disabled {
+                        // 方案里的 disabled 是“未设置动作”，不是禁用按键。
+                        return localization.text("button_mapping.action.profile_not_set")
+                    }
+                    // 卡片宽度固定：显式动作只显示动作名，来源在编辑区头部
+                    // 用「本方案 · <动作>」完整呈现，避免长动作名被前缀挤掉。
+                    return profileActionSummary(configured)
+                }
+                return value.compact
+            case .unavailable:
+                // 失效引用在执行路径回退基础映射；卡片显示实际会执行的动作，
+                // 由右上角警告图标和悬停详情说明来源，而不是让整格看起来不可用。
+                return baseMappingActionSummary(for: button, trigger: trigger)
+            case .inherited:
+                // 窄卡片不拼接「默认 ·」文字前缀：英文会把动作名挤成
+                // 「Default · No…」。来源由卡片上的链接图标和悬停帮助表达。
+                return baseMappingActionSummary(for: button, trigger: trigger)
+            }
         }
-        return actionSummary(configuredAction ?? mappingConfiguration(for: button, trigger: trigger))
+        let configured = configuredAction ?? mappingConfiguration(for: button, trigger: trigger)
+        if configured.action == .disabled {
+            let explicit = settings.hasExplicitBaseBinding(for: button, trigger: trigger,
+                profileID: settings.selectedRemoteProfileID)
+            return localization.text(explicit ? "button_mapping.action.no_action" : "button_mapping.action.not_set")
+        }
+        return actionSummary(configured)
+    }
+
+    private func profileActionSummary(_ configured: ConfiguredButtonAction) -> String {
+        if configured.action == .combinationAction {
+            return profileCombinationActionTitle(configured: configured)
+        }
+        return actionSummary(configured)
+    }
+
+    private func baseMappingActionSummary(for button: RemoteButton, trigger: ButtonTrigger) -> String {
+        let configured = settings.configuredBaseAction(for: button, trigger: trigger,
+            profileID: settings.selectedRemoteProfileID)
+        if configured.action == .disabled {
+            let explicit = settings.hasExplicitBaseBinding(for: button, trigger: trigger,
+                profileID: settings.selectedRemoteProfileID)
+            return localization.text(explicit ? "button_mapping.action.no_action" : "button_mapping.action.not_set")
+        }
+        return actionSummary(configured)
+    }
+
+    /// 方案作用域的组合动作名，取自宏库当前内容而不是方案组件自己的快照。
+    private func profileCombinationActionTitle(configured: ConfiguredButtonAction) -> String {
+        ProfileMacroTitle.resolve(
+            macroID: configured.macroID,
+            library: macroFeature.libraryActions,
+            unavailable: localization.text("button_mapping.macro_unavailable")
+        )
+    }
+
+    /// 失效引用显示的虽然是可执行的基础动作，但来源仍是警告态，不能和显式配置同样使用主题色。
+    private func mappingActionIsConfigured(for button: RemoteButton, trigger: ButtonTrigger) -> Bool {
+        if case .unavailable = mappingDisplayConfiguration(for: button, trigger: trigger) {
+            return false
+        }
+        return mappingConfiguration(for: button, trigger: trigger).action != .disabled
     }
 
     /// 悬停用的完整形态，和 `mappingActionSummary` 同一来源。
+    private func mappingActionSource(for button: RemoteButton,
+                                     trigger: ButtonTrigger) -> RemoteMappingActionSource {
+        guard editingMappingProfileID != nil else { return .base }
+        switch mappingDisplayConfiguration(for: button, trigger: trigger) {
+        case .inherited:
+            return .inherited
+        case .unavailable:
+            return .unavailable
+        case let .explicit(value):
+            return value.configured == nil ? .base : .explicit
+        }
+    }
+
     private func mappingActionDetail(for button: RemoteButton, trigger: ButtonTrigger) -> String {
-        guard let profile = editingMappingProfileID,
-              let text = macroFeature.profileBindingText(
-                  device: settings.selectedRemoteProfileID,
-                  profile: profile,
-                  button: button,
-                  trigger: trigger
-              )
-        else { return "" }
-        return text.detailed
+        let display = mappingDisplayConfiguration(for: button, trigger: trigger)
+        if editingMappingProfileID != nil {
+            switch display {
+            case .inherited:
+                return localization.text("button_mapping.binding.inherited") + "：" +
+                    baseMappingActionSummary(for: button, trigger: trigger)
+            case let .explicit(value):
+                guard let configured = value.configured else { return value.detailed }
+                if configured.action == .disabled {
+                    return localization.text("button_mapping.action.profile_not_set")
+                }
+                let summary = profileActionSummary(configured)
+                let source = String(
+                    format: localization.text("button_mapping.source.profile"),
+                    summary
+                )
+                return value.detailed.isEmpty || value.detailed == summary
+                    ? source : source + " · " + value.detailed
+            case .unavailable:
+                return String(
+                    format: localization.text("button_mapping.binding.unavailable_detail"),
+                    baseMappingActionSummary(for: button, trigger: trigger)
+                )
+            }
+        }
+        if case let .explicit(value) = display {
+            if let configured = value.configured, configured.action == .combinationAction {
+                return profileCombinationActionTitle(configured: configured)
+            }
+            return value.detailed
+        }
+        return ""
     }
 
     /// The user-visible name of one configured action. An unrecorded custom shortcut must not
     /// read as if it already performed something.
     private func actionSummary(_ configured: ConfiguredButtonAction) -> String {
         guard configured.action != .disabled else {
-            return localization.text("button_mapping.action.not_set")
+            return localization.text("button_mapping.action.no_action")
         }
         if configured.action == .combinationAction {
             return macroFeature.libraryActions.first { $0.id == configured.macroID }?.name
@@ -5771,29 +7095,41 @@ struct SettingsView: View {
         return configured.action.displayName(using: localization)
     }
 
+    private var supportsProfileMouseActions: Bool {
+        #if SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE
+        true
+        #else
+        false
+        #endif
+    }
+
     private var buttonProfileHostActionSections: [ButtonProfileHostActionSection] {
         let availableActions = ButtonAction.pickerActions(
             installedBundleIdentifiers: PresetApplication.installedBundleIdentifiers,
             current: .disabled,
             experimentalContinuousRecordingEnabled: settings.experimentalContinuousRecordingEnabled
         ).filter {
-            $0 != .disabled && $0 != .customShortcut && $0 != .openCustomApplication && $0 != .combinationAction
+            $0 != .disabled && $0 != .customShortcut && $0 != .openCustomApplication &&
+                $0 != .combinationAction && (!$0.isMouseMove || supportsProfileMouseActions)
         }
         return ButtonActionCategory.allCases.compactMap { category in
             let actions: [ButtonProfileHostAction] = availableActions
                 .filter { $0.category == category }
                 .compactMap { action in
-                guard let payload = try? JSONEncoder().encode(ConfiguredButtonAction(
+                let configured = ConfiguredButtonAction(
                     action: action,
-                    shortcut: nil
-                )) else { return nil }
+                    shortcut: nil,
+                    mouseMoveDistance: action.isMouseMove ? ConfiguredButtonAction.defaultMouseMoveDistance : nil
+                )
+                guard let payload = try? JSONEncoder().encode(configured) else { return nil }
                 return ButtonProfileHostAction(
                     id: "host.action.\(action.rawValue)",
                     title: action.displayName(using: localization),
                     detail: nil,
                     systemImage: buttonProfileSystemImage(for: action),
                     payload: payload,
-                    isAvailable: true
+                    isAvailable: true,
+                    mouseMoveDistance: configured.mouseMoveDistance
                 )
                 }
             guard !actions.isEmpty else { return nil }
@@ -6032,7 +7368,10 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .top)
         }
-        .onAppear { model.refreshTranscriptRecords() }
+        .onAppear {
+            model.refreshTranscriptRecords()
+            model.refreshRecordingAssets()
+        }
     }
 
     private var statisticsVoiceSessionRankingPanel: some View {
@@ -6043,7 +7382,7 @@ struct SettingsView: View {
                     systemImage: "waveform"
                 )
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.accentColor)
 
                 if settings.voiceSessionRanking.isEmpty {
                     Text("statistics.voice_ranking.empty")
@@ -6057,7 +7396,7 @@ struct SettingsView: View {
                         } label: {
                             HStack(spacing: 7) {
                                 Text("\(index + 1)")
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.accentColor)
                                     .frame(width: 18, alignment: .leading)
                                 Text(chartDurationText(
                                     seconds: UsageStatisticsPresentation.wholeSeconds(record.duration)
@@ -6167,7 +7506,11 @@ struct SettingsView: View {
                 title: localization.text("permission.bluetooth.title"),
                 detail: localization.text("permission.bluetooth.description"),
                 state: bluetoothPermissionState,
-                actionTitle: localization.text("permission.bluetooth.open_settings")
+                actionTitle: localization.text("permission.bluetooth.open_connection"),
+                secondaryActionTitle: localization.text("permission.bluetooth.open_privacy"),
+                secondaryAction: {
+                    performPermissionAction(SettingsPageBehavior.bluetoothPrivacyAction) {}
+                }
             ) {
                 performPermissionAction(bluetoothAction) {}
             }
@@ -6203,7 +7546,7 @@ struct SettingsView: View {
             if settings.isOnboardingComplete,
                !inputMonitoringGranted || !accessibilityGranted {
                 Divider().padding(.leading, 48)
-                Label("permissions.upgrade_identity_help", systemImage: "arrow.triangle.2.circlepath")
+                Text("permissions.upgrade_identity_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -6223,20 +7566,19 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 34)
-                VStack(alignment: .leading, spacing: 2) {
+                SettingsRowHeader(systemName: "doc.text", spacing: 12, title: {
                     Text("diagnostics.logs.title")
                         .font(.subheadline.weight(.semibold))
-                    Text("diagnostics.logs.last_entry")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text(model.diagnosticUploadStatus.text(using: localization))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                }, detail: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("diagnostics.logs.last_entry")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text(model.diagnosticUploadStatus.text(using: localization))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                })
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
                     Button("diagnostics.logs.send") { model.sendDiagnosticLogs() }
@@ -6259,18 +7601,15 @@ struct SettingsView: View {
         )
 
         return HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "app.badge")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "app.badge", title: {
                 Text("about.preferences.app_icon")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.preferences.app_icon_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
             Spacer(minLength: 16)
             HStack(spacing: 8) {
                 ForEach(appIconCatalog.options) { option in
@@ -6425,19 +7764,16 @@ struct SettingsView: View {
                         Group {
                             VStack(spacing: 0) {
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.up.arrow.down")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.up.arrow.down", title: {
                                     Text("about.configuration.title")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(LocalizedStringKey(macroFeature.isFeatureVisible
                                         ? "about.configuration.backup_description"
                                         : "about.configuration.export_description"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 16)
                                 Button("about.configuration.export", action: exportConfiguration)
                                     .compatibilityButtonStyle(.standard)
@@ -6454,13 +7790,10 @@ struct SettingsView: View {
 
                             if let configurationStatus {
                                 Divider()
-                                Label(
-                                    configurationStatus.message.text(using: localization),
-                                    systemImage: configurationStatus.systemImage
+                                NoticeInline(
+                                    tier: configurationStatus.tier,
+                                    title: configurationStatus.message.text(using: localization)
                                 )
-                                .font(.caption)
-                                .foregroundStyle(configurationStatus.tint)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 8)
                             }
 
@@ -6472,18 +7805,15 @@ struct SettingsView: View {
 
                             HStack(spacing: 24) {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "menubar.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "menubar.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_status_bar_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_status_bar_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("", isOn: Binding(
                                         get: { settings.showStatusBarIcon },
@@ -6494,18 +7824,15 @@ struct SettingsView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 HStack(spacing: 10) {
-                                    Image(systemName: "dock.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "dock.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_dock_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_dock_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("about.preferences.show_dock_icon", isOn: Binding(
                                         get: { settings.showDockIcon },
@@ -6521,18 +7848,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "keyboard")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "keyboard", detailSpacing: 2, title: {
                                     Text("settings.general.physical_shortcuts")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("settings.general.physical_shortcuts_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer()
                                 Toggle("settings.general.physical_shortcuts", isOn: $settings.physicalShortcutEventsEnabled)
                                     .labelsHidden()
@@ -6543,18 +7867,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "power")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 3) {
+                                SettingsRowHeader(systemName: "power", detailSpacing: 3, title: {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("settings.general.launch_behavior_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 12)
                                 HStack(spacing: 10) {
                                     VStack(alignment: .trailing, spacing: 4) {
@@ -6604,20 +7925,64 @@ struct SettingsView: View {
                                     .padding(.bottom, 8)
                             }
 
+                            if !supplementalGeneralSettingsRows.isEmpty {
+                                Divider()
+                                ForEach(supplementalGeneralSettingsRows) { row in
+                                    if let rowView = supplementalSettings.generalSettingsView(
+                                        rowID: row.id,
+                                        localeIdentifier: localization.locale.identifier
+                                    ) {
+                                        rowView
+                                    }
+                                }
+                            }
+
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "globe")
-                                    .font(.title3)
-                                    .foregroundStyle(.green)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "bell", title: {
+                                    Text(localization.text(
+                                        "settings.general.action_feedback.title"
+                                    ))
+                                    .font(.subheadline.weight(.semibold))
+                                }, detail: {
+                                    Text(localization.text(
+                                        "settings.general.action_feedback.help"
+                                    ))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                })
+                                Spacer(minLength: 12)
+                                Toggle(isOn: hideAllActionFeedback) {
+                                    Text(localization.text(
+                                        "settings.general.hide_all_action_feedback"
+                                    ))
+                                    .font(.system(size: 12))
+                                }
+                                .toggleStyle(.switch)
+                                Toggle(isOn: hideActionSuccessFeedback) {
+                                    Text(localization.text(
+                                        "settings.general.hide_action_success_feedback"
+                                    ))
+                                    .font(.system(size: 12))
+                                }
+                                .toggleStyle(.switch)
+                                .disabled(!settings.showActionFeedback)
+                            }
+                            .padding(.vertical, 8)
+
+                            Divider()
+
+                            HStack(spacing: 14) {
+                                SettingsRowHeader(systemName: "globe", title: {
                                     Text("about.preferences.language")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.language_description")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Picker("about.preferences.language", selection: Binding(
                                     get: { localization.language },
@@ -6637,18 +8002,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.counterclockwise.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.counterclockwise.circle", title: {
                                     Text("about.preferences.restart_onboarding")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.restart_onboarding_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
                                     settings.restartOnboarding()
@@ -6656,6 +8018,31 @@ struct SettingsView: View {
                                 .compatibilityButtonStyle(.standard)
                             }
                             .padding(.vertical, 8)
+
+                            Button {
+                                CommunityHelpLog.write("requested", source: .settings)
+                                isCommunityHelpPresented = true
+                            } label: {
+                                SettingsRowHeader(
+                                    systemName: "qrcode",
+                                    detailSpacing: 0,
+                                    title: {
+                                        Text(verbatim: localization.text("community.help.entry"))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    },
+                                    detail: {
+                                        EmptyView()
+                                    }
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .focusable(false)
+                            .padding(.vertical, 6)
+                            .accessibilityIdentifier("settings.community_help")
                             }
                         }
                     }
@@ -6672,14 +8059,6 @@ struct SettingsView: View {
 
                     inlineDiagnosticsSection
 
-                    if model.isRC003VoiceExtensionTestEnabled {
-                        Text("测试长时间语音功能")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 8)
-                    }
-
                     settingsSupportSection
                 }
             }
@@ -6695,18 +8074,31 @@ struct SettingsView: View {
     }
 
     private var settingsSupportSection: some View {
+        VStack(spacing: 0) {
+            ForEach(supplementalFeedbackSettingsRows) { row in
+                if let rowView = supplementalSettings.feedbackSettingsView(
+                    rowID: row.id,
+                    localeIdentifier: localization.locale.identifier
+                ) {
+                    rowView
+                    Divider()
+                }
+            }
+            feedbackRow
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var feedbackRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "bubble.left.and.bubble.right", spacing: 12, title: {
                 Text("about.support.feedback")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.support.feedback_description")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
+            })
             Spacer(minLength: 16)
             Link(destination: localization.localizedWebsiteURL) {
                 Label("about.support.website", systemImage: "globe")
@@ -6722,7 +8114,6 @@ struct SettingsView: View {
             .compatibilityButtonStyle(.standard)
         }
         .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder
@@ -6730,18 +8121,15 @@ struct SettingsView: View {
         ForEach(hardwareAnnouncements.announcements) { announcement in
             GlassPanel {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 5) {
+                    SettingsRowHeader(systemName: "sparkles", detailSpacing: 5, title: {
                         Text(announcement.title(for: localization.locale))
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text(announcement.message(for: localization.locale))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
+                    })
                     Spacer(minLength: 12)
                     Link(destination: announcement.downloadURL) {
                         Label("about.hardware.download", systemImage: "arrow.down.circle")
@@ -6759,17 +8147,14 @@ struct SettingsView: View {
         return ProfilePanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "square.and.arrow.up", detailSpacing: 3, title: {
                         Text("share.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("share.description")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                    }
+                    })
                     Spacer(minLength: 20)
                     Button {
                         expandedShareSection = isExpanded ? nil : section
@@ -7121,17 +8506,68 @@ struct SettingsView: View {
             AppLogger.shared.write("CONFIGURATION EXPORT operation_id=\(operationID) phase=completed result=file_saved")
             configurationStatus = ConfigurationStatus(
                 message: LocalizedMessage("configuration.export.success"),
-                tint: .green,
-                systemImage: "checkmark.circle.fill"
+                tier: .tip
             )
         } catch {
             AppLogger.shared.write("CONFIGURATION EXPORT operation_id=\(operationID) phase=failed stage=\(phase) result=no_file_saved")
             configurationStatus = ConfigurationStatus(
                 message: LocalizedMessage("configuration.export.write_failed"),
-                tint: .red,
-                systemImage: "exclamationmark.triangle.fill"
+                tier: .error
             )
         }
+    }
+
+    private func handleConfigurationFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        isConfigurationDropTargeted = false
+        guard !providers.isEmpty else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_unsupported"),
+                reason: "no_file"
+            )
+            return true
+        }
+        guard providers.count == 1, let provider = providers.first else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_multiple"),
+                reason: "multiple_files"
+            )
+            return true
+        }
+        Task { @MainActor in
+            guard let url = await ConfigurationFileDropLoader.fileURL(from: provider) else {
+                showConfigurationDropFailure(
+                    message: LocalizedMessage("configuration.import.drop_unsupported"),
+                    reason: "file_url_unavailable"
+                )
+                return
+            }
+            routeDroppedConfigurationFile(url)
+        }
+        return true
+    }
+
+    private func routeDroppedConfigurationFile(_ url: URL) {
+        guard ConfigurationFileDropPolicy.accepts(url) else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_unsupported"),
+                reason: "unsupported_type"
+            )
+            return
+        }
+        let request = buttonProfileImportRequests.enqueue(url: url, source: "settings_drop")
+        AppLogger.shared.write(
+            "CONFIGURATION DROP phase=requested source=settings_drop result=queued " +
+                "extension=\(url.pathExtension.lowercased()) " +
+                "operation_id=button_profile_import_\(request.operationID)"
+        )
+    }
+
+    private func showConfigurationDropFailure(message: LocalizedMessage, reason: String) {
+        selectedSection = .about
+        configurationStatus = ConfigurationStatus(message: message, tier: .error)
+        AppLogger.shared.write(
+            "CONFIGURATION DROP phase=failed source=settings_drop result=no_write reason=\(reason)"
+        )
     }
 
     private func importConfiguration() {
@@ -7141,13 +8577,13 @@ struct SettingsView: View {
             prompt: localization.text("configuration.import.prompt"),
             includesPortableConfiguration: true
         ) else { return }
-        importConfiguration(from: url)
+        importConfiguration(from: url, source: "settings_panel")
     }
 
-    private func importConfiguration(from url: URL) {
+    private func importConfiguration(from url: URL, source: String) {
         configurationImportSequence += 1
         let operationID = configurationImportSequence
-        AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=requested source=settings_or_finder")
+        AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=requested source=\(source)")
         do {
             let data = try MacConfigurationBackup.read(url)
             let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -7178,36 +8614,31 @@ struct SettingsView: View {
             if settings.configurationImportNotice != nil {
                 configurationStatus = ConfigurationStatus(
                     message: LocalizedMessage("configuration.import.partial"),
-                    tint: .orange,
-                    systemImage: "exclamationmark.triangle.fill"
+                    tier: .warning
                 )
             } else {
                 configurationStatus = ConfigurationStatus(
                     message: LocalizedMessage("configuration.import.success"),
-                    tint: .green,
-                    systemImage: "checkmark.circle.fill"
+                    tier: .tip
                 )
             }
         } catch AppConfigurationError.unsupportedVersion {
             AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=failed result=no_write reason=unsupported_format_or_platform")
             configurationStatus = ConfigurationStatus(
                 message: LocalizedMessage("configuration.import.unsupported_version"),
-                tint: .red,
-                systemImage: "exclamationmark.triangle.fill"
+                tier: .error
             )
         } catch AppConfigurationError.unsafeVoiceKeyChange {
             AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=failed result=no_write reason=voice_busy")
             configurationStatus = ConfigurationStatus(
                 message: LocalizedMessage("configuration.import.voice_key_busy"),
-                tint: .red,
-                systemImage: "exclamationmark.triangle.fill"
+                tier: .error
             )
         } catch {
             AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=failed result=not_completed reason=invalid_or_storage_failure")
             configurationStatus = ConfigurationStatus(
                 message: LocalizedMessage("configuration.import.invalid_file"),
-                tint: .red,
-                systemImage: "exclamationmark.triangle.fill"
+                tier: .error
             )
         }
     }
@@ -7227,8 +8658,11 @@ struct SettingsView: View {
             selectedSection = .about
             buttonProfileImportRequests.clear()
             configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.invalid_file"),
-                tint: .red, systemImage: "exclamationmark.triangle.fill")
-            AppLogger.shared.write("CONFIGURATION IMPORT phase=failed result=no_write reason=unreadable_or_unknown_type")
+                tier: .error)
+            AppLogger.shared.write(
+                "CONFIGURATION IMPORT phase=failed source=\(request.source) " +
+                    "result=no_write reason=unreadable_or_unknown_type"
+            )
         }
     }
 
@@ -7238,19 +8672,30 @@ struct SettingsView: View {
             let destination = try ConfigurationImportDestination.detect(MacConfigurationBackup.read(request.url))
             buttonProfileImportRequests.clear()
             if destination == .settings {
-                importConfiguration(from: request.url)
+                importConfiguration(from: request.url, source: request.source)
             } else if macroFeature.requestButtonProfileImport(from: request.url) {
-                AppLogger.shared.write("BUTTON_PROFILE_IMPORT phase=started result=accepted source=finder_file operation_id=button_profile_import_\(request.operationID)")
+                AppLogger.shared.write(
+                    "BUTTON_PROFILE_IMPORT phase=started result=accepted " +
+                        "source=\(request.source) " +
+                        "operation_id=button_profile_import_\(request.operationID)"
+                )
             } else {
                 configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.feature_unavailable"),
-                    tint: .red, systemImage: "exclamationmark.triangle.fill")
-                AppLogger.shared.write("BUTTON_PROFILE_IMPORT phase=completed result=rejected source=finder_file reason=feature_unavailable operation_id=button_profile_import_\(request.operationID)")
+                    tier: .error)
+                AppLogger.shared.write(
+                    "BUTTON_PROFILE_IMPORT phase=completed result=rejected " +
+                        "source=\(request.source) reason=feature_unavailable " +
+                        "operation_id=button_profile_import_\(request.operationID)"
+                )
             }
         } catch {
             buttonProfileImportRequests.clear()
             configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.invalid_file"),
-                tint: .red, systemImage: "exclamationmark.triangle.fill")
-            AppLogger.shared.write("CONFIGURATION IMPORT phase=failed result=no_write reason=unreadable_or_unknown_type")
+                tier: .error)
+            AppLogger.shared.write(
+                "CONFIGURATION IMPORT phase=failed source=\(request.source) " +
+                    "result=no_write reason=unreadable_or_unknown_type"
+            )
         }
     }
 
@@ -7260,22 +8705,20 @@ struct SettingsView: View {
         detail: String,
         state: PermissionVisualState,
         actionTitle: String,
+        secondaryActionTitle: String? = nil,
+        secondaryAction: (() -> Void)? = nil,
         action: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-
-            VStack(alignment: .leading, spacing: 3) {
+            SettingsRowHeader(systemName: symbol, spacing: 12, detailSpacing: 3, title: {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
 
             Spacer(minLength: 16)
             HStack(spacing: 7) {
@@ -7287,9 +8730,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(width: 78, alignment: .leading)
-            Button(actionTitle, action: action)
-                .compatibilityButtonStyle(.standard)
-                .frame(width: 126)
+            HStack(spacing: 7) {
+                Button(actionTitle, action: action)
+                    .compatibilityButtonStyle(.standard)
+                    .frame(minWidth: 126)
+                if let secondaryActionTitle, let secondaryAction {
+                    Button(secondaryActionTitle, action: secondaryAction)
+                        .compatibilityButtonStyle(.standard)
+                        .frame(minWidth: 126)
+                }
+            }
         }
         .padding(.vertical, 8)
     }
@@ -7561,7 +9011,7 @@ private struct ShortcutCaptureView: NSViewRepresentable {
     }
 }
 
-private enum CompatibilityButtonStyle {
+enum CompatibilityButtonStyle {
     case standard
     case prominent
 }
@@ -7595,7 +9045,7 @@ private struct CompatibilityGlassContainer<Content: View>: View {
     }
 }
 
-private struct CompatibilityButtonStyleModifier: ViewModifier {
+struct CompatibilityButtonStyleModifier: ViewModifier {
     let style: CompatibilityButtonStyle
 
     @ViewBuilder
@@ -7629,7 +9079,7 @@ private struct CompatibilityScrollEdgeEffectModifier: ViewModifier {
     }
 }
 
-private struct CompatibilityFocusEffectDisabledModifier: ViewModifier {
+struct CompatibilityFocusEffectDisabledModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(macOS 14.0, *) {
@@ -7679,11 +9129,13 @@ private struct CompatibilityTintedGlassModifier<GlassShape: Shape>: ViewModifier
     }
 }
 
-private extension View {
+extension View {
     func compatibilityButtonStyle(_ style: CompatibilityButtonStyle) -> some View {
         modifier(CompatibilityButtonStyleModifier(style: style))
     }
+}
 
+private extension View {
     func compatibilityScrollEdgeEffect() -> some View {
         modifier(CompatibilityScrollEdgeEffectModifier())
     }

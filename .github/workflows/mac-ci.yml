@@ -15,6 +15,7 @@ concurrency:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 jobs:
   classify_changes:
@@ -26,6 +27,7 @@ jobs:
       product_change: ${{ steps.changes.outputs.product_change }}
       tooling_only: ${{ steps.changes.outputs.tooling_only }}
       repository_only: ${{ steps.changes.outputs.repository_only }}
+      release_metadata_only: ${{ steps.changes.outputs.release_metadata_only }}
       release_checks: ${{ steps.changes.outputs.release_checks }}
     steps:
       - name: Check out repository
@@ -65,7 +67,7 @@ jobs:
   public_test:
     name: Public Swift tests and dual-architecture build
     needs: classify_changes
-    runs-on: ${{ (needs.classify_changes.outputs.product_change == 'true' || needs.classify_changes.outputs.release_checks == 'true') && 'xcode-27' || 'ubuntu-latest' }}
+    runs-on: ${{ (needs.classify_changes.outputs.product_change == 'true' || (needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true')) && 'xcode-27' || 'ubuntu-latest' }}
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
@@ -92,8 +94,25 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve reusable exact-tree product proof
+        id: reusable_proof
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if proof="$(python3 scripts/resolve-release-product-proof.py "$GITHUB_SHA")"; then
+            printf '%s\n' "$proof" > "$RUNNER_TEMP/reusable-release-product-proof.json"
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "Reusing full-product proof:"
+            printf '%s\n' "$proof"
+          else
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            echo "No exact-tree reusable PR proof; full product verification is required."
+          fi
+
       - name: Ensure macOS CI tools
-        if: needs.classify_changes.outputs.product_change == 'true' || needs.classify_changes.outputs.release_checks == 'true'
+        if: (needs.classify_changes.outputs.product_change == 'true' || (needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true')) && steps.reusable_proof.outputs.reuse != 'true'
         run: command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
 
       - name: Check patch formatting
@@ -105,7 +124,7 @@ jobs:
           fi
 
       - name: Run documentation checks
-        if: needs.classify_changes.outputs.docs_only == 'true'
+        if: needs.classify_changes.outputs.docs_only == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: |
           # 删除的文件不会存在于工作区：用 --diff-filter=d 排除它们，否则任何删除
           # .md 或 Screenshots 的文档 PR 都会在这一步必然失败。
@@ -114,12 +133,34 @@ jobs:
           done
           echo "Documentation-only change passed."
 
+      - name: Run release metadata checks
+        if: needs.classify_changes.outputs.release_metadata_only == 'true' && steps.reusable_proof.outputs.reuse != 'true'
+        env:
+          RELEASE_METADATA_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: ./scripts/verify-release-metadata.sh
+
+      - name: Run release metadata checks for release bundles
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
+        env:
+          RELEASE_METADATA_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$RELEASE_METADATA_BASE" && "$RELEASE_METADATA_BASE" != "0000000000000000000000000000000000000000" ]]; then
+            if git diff --quiet "$RELEASE_METADATA_BASE"...HEAD -- \
+              Resources/Info.plist \
+              Resources/zh-Hans.lproj/ReleaseHistory.md \
+              Resources/en.lproj/ReleaseHistory.md; then
+              echo "No release metadata changed; skipping bundle metadata validation."
+              exit 0
+            fi
+          fi
+          ./scripts/verify-release-metadata.sh
+
       - name: Run tooling checks
-        if: needs.classify_changes.outputs.tooling_only == 'true'
+        if: needs.classify_changes.outputs.tooling_only == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: echo "Manual developer tooling only; product and release checks are not applicable."
 
       - name: Run repository checks
-        if: needs.classify_changes.outputs.repository_only == 'true'
+        if: needs.classify_changes.outputs.repository_only == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         env:
           GOVERNANCE_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           GOVERNANCE_PR_BODY: ${{ github.event_name == 'pull_request' && github.event.pull_request.body || '' }}
@@ -129,57 +170,57 @@ jobs:
           echo "Repository-only change passed; product and release checks are not applicable."
 
       - name: Enforce repository boundaries
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/check-repository-boundaries.sh
 
       # Runs against the source tree, so a localization the signed-package
       # verifier rejects fails here instead of after a full build.
       - name: Verify localizations
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/verify-localizations.sh
 
       - name: Show toolchain
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: swift --version
 
       - name: Verify release configuration
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/verify-release-dependency-pins.sh tokens
 
       - name: Run release control-plane fixture
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: |
           command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep
           ./scripts/test-macos-release-flow.sh
 
       - name: Verify private Draft asset staging
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/test-prepare-private-draft-assets.sh
 
       - name: Verify release baseline gate
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/test-verify-release-baseline.sh
 
       - name: Verify release asset source check
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/test-verify-release-asset-source.sh
 
       - name: Verify release notes rendering
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: ./scripts/test-render-private-draft-notes.sh
 
       - name: Run Swift tests
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: swift test --disable-keychain --skip BuildSigningTests
 
       - name: Run core first-voice journey gate
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: |
           swift test --disable-keychain --filter VoiceInputDestinationCoordinatorTests
           swift test --disable-keychain --filter CoreVoiceInputJourneyTests
 
       - name: Run release build-signing tests
-        if: needs.classify_changes.outputs.release_checks == 'true'
+        if: needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true' && steps.reusable_proof.outputs.reuse != 'true'
         env:
           PRODUCT_CHANGE: ${{ needs.classify_changes.outputs.product_change }}
         # The complete shell fixture already passed before Swift compilation.
@@ -193,30 +234,51 @@ jobs:
           fi
 
       - name: Run project self-test
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         run: SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh
 
       - name: Build release configuration (Apple Silicon)
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         env:
           RELEASE_VARIANT: apple-silicon
         run: swift build --disable-keychain -c release --triple arm64-apple-macosx14.0
 
       - name: Build release configuration (Intel Ventura)
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         env:
           RELEASE_VARIANT: intel
         run: swift build --disable-keychain -c release --triple x86_64-apple-macosx13.0
 
       - name: Build the default public App
-        if: needs.classify_changes.outputs.product_change == 'true'
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
         env:
           RELEASE_VARIANT: apple-silicon
           REMOTE_MIC_BUILD_SCRATCH_PATH: ${{ github.workspace }}/.build
+          SAYALL_LOCAL_APP_TARGET: ${{ runner.temp }}/sayall-public/SayAll.app
+          SAYALL_LOCAL_DEFER_LAUNCH: "1"
         run: |
-          env -u SAYALL_PRIVATE_PLATFORM_MODE ./scripts/build-app.sh
-          ./scripts/verify-app.sh dist/SayAll.app
-          test "$(plutil -extract SayAllPrivateArtifactsIncluded raw -o - dist/SayAll.app/Contents/Info.plist)" = false
+          env -u SAYALL_PRIVATE_PLATFORM_MODE ./scripts/package-local-test-app.sh
+          ./scripts/verify-app.sh "$SAYALL_LOCAL_APP_TARGET"
+          test "$(plutil -extract SayAllPrivateArtifactsIncluded raw -o - "$SAYALL_LOCAL_APP_TARGET/Contents/Info.plist")" = false
+          test "$(plutil -extract SayAllBuildChannel raw -o - "$SAYALL_LOCAL_APP_TARGET/Contents/Info.plist")" = public
+
+      - name: Launch the packaged public App
+        if: needs.classify_changes.outputs.product_change == 'true' && steps.reusable_proof.outputs.reuse != 'true'
+        env:
+          PUBLIC_APP: ${{ runner.temp }}/sayall-public/SayAll.app
+        run: |
+          open -n "$PUBLIC_APP"
+          app_pid=""
+          for _ in {1..20}; do
+            app_pid="$(pgrep -fx "$PUBLIC_APP/Contents/MacOS/RemoteMic" || true)"
+            [[ -z "$app_pid" ]] || break
+            sleep 0.5
+          done
+          test -n "$app_pid"
+          trap 'kill -TERM "$app_pid" 2>/dev/null || true' EXIT
+          sleep 2
+          kill -0 "$app_pid"
+          echo 'PUBLIC APP STARTUP result=passed'
 
   test:
     name: Swift tests and build (${{ matrix.label }})

@@ -6,7 +6,7 @@ import Testing
 struct CompleteConfigurationBackupTests {
     private func settings() throws -> (AppSettings, UserDefaults, String) {
         let name = "SayAll.CompleteBackup.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
+        let defaults = try #require(TestUserDefaults(suiteName: name))
         return (AppSettings(defaults: defaults), defaults, name)
     }
 
@@ -30,6 +30,8 @@ struct CompleteConfigurationBackupTests {
         source.localTranscriptHistoryEnabled = false
         source.localOriginalAudioRecordingEnabled = true
         source.siriRemoteScrollArrowReversed = true
+        source.siriRemoteCursorFeedbackVisible = false
+        source.mouseCursorIndicatorEnabled = false
         source.physicalShortcutEventsEnabled = true
         source.chromecastSystemReservedExceptions = ["left", "right"]
         let data = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
@@ -53,6 +55,8 @@ struct CompleteConfigurationBackupTests {
         #expect(!destination.localTranscriptHistoryEnabled)
         #expect(destination.localOriginalAudioRecordingEnabled)
         #expect(destination.siriRemoteScrollArrowReversed)
+        #expect(!destination.siriRemoteCursorFeedbackVisible)
+        #expect(!destination.mouseCursorIndicatorEnabled)
         #expect(destination.physicalShortcutEventsEnabled)
         #expect(destination.chromecastSystemReservedExceptions == ["left", "right"])
         destination.selectRemoteProfile(first)
@@ -99,6 +103,23 @@ struct CompleteConfigurationBackupTests {
         #expect(try ConfigurationImportDestination.detect(document(MacConfigurationBackup.format, "personalBackup")) == .settings)
         #expect(throws: (any Error).self) { try ConfigurationImportDestination.detect(document("unknown", "buttonProfile")) }
         #expect(throws: (any Error).self) { try ConfigurationImportDestination.detect(Data("broken".utf8)) }
+
+        var legacy: [String: Any] = [
+            "formatVersion": 1, "gainDB": 7, "selectedAudioDeviceUID": "synthetic",
+            "customMappingEnabled": true, "buttonBindings": [String: Any](),
+            "buttonShortcuts": [String: Any](), "secondaryButtonBindings": [String: Any](),
+            "applicationLanguage": "system", "showDockIcon": true,
+        ]
+        #expect(try ConfigurationImportDestination.detect(JSONSerialization.data(withJSONObject: legacy)) == .settings)
+        legacy["formatVersion"] = 3
+        #expect(throws: (any Error).self) {
+            try ConfigurationImportDestination.detect(JSONSerialization.data(withJSONObject: legacy))
+        }
+        legacy["formatVersion"] = 1
+        legacy.removeValue(forKey: "buttonBindings")
+        #expect(throws: (any Error).self) {
+            try ConfigurationImportDestination.detect(JSONSerialization.data(withJSONObject: legacy))
+        }
     }
 
     @Test func regularPortableHostImportPersistsNewMappingsInsteadOfOldDeviceSnapshot() throws {

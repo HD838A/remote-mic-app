@@ -2,6 +2,27 @@ import Foundation
 import IOKit.hid
 import IOKit.hidsystem
 
+/// Only a normal app launch may write the shared HID voice mapping.
+/// `RemoteMicApp.main` authorizes after it acquires the instance lock, or after
+/// it determines the lock is unavailable. Test and screenshot hosts construct
+/// the mapper without going through `RemoteMicApp.main`; they stay unauthorized.
+enum HardwareMappingWriteAuthorization {
+    private static let stateLock = NSLock()
+    private static var authorized = false
+
+    static var isAuthorized: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return authorized
+    }
+
+    static func authorize() {
+        stateLock.lock()
+        authorized = true
+        stateLock.unlock()
+    }
+}
+
 struct HIDUsageMapping: Equatable, Codable {
     static let sourceKey = "HIDKeyboardModifierMappingSrc"
     static let destinationKey = "HIDKeyboardModifierMappingDst"
@@ -89,9 +110,24 @@ enum RemoteVoiceFunctionMappingPolicy {
     }
 }
 
+/// Result of a read-only check of the voice key mapping on every matched
+/// service.
+struct VoiceMappingVerification: Equatable {
+    let expectedNeutralized: Bool
+    let serviceCount: Int
+    let verifiedCount: Int
+
+    var mismatchedCount: Int { max(0, serviceCount - verifiedCount) }
+    var hasServices: Bool { serviceCount > 0 }
+    var isHealthy: Bool { hasServices && mismatchedCount == 0 }
+}
+
 struct RemoteVoiceMappingService {
     let registryID: UInt64?
     let locationID: UInt32?
+    /// 诊断用标记：系统为同一台遥控器额外枚举出的重复服务在产品名上带虚拟前缀。
+    /// 只记录"是否带前缀"这一位布尔，不记录名称本身（设备身份不入日志）。
+    let hasVirtualNamePrefix: Bool?
     private let retainedOwner: AnyObject?
     let readMappings: () -> [HIDUsageMapping]
     let setMappings: ([HIDUsageMapping]) -> Bool
@@ -99,12 +135,14 @@ struct RemoteVoiceMappingService {
     init(
         registryID: UInt64?,
         locationID: UInt32? = nil,
+        hasVirtualNamePrefix: Bool? = nil,
         retainedOwner: AnyObject? = nil,
         readMappings: @escaping () -> [HIDUsageMapping],
         setMappings: @escaping ([HIDUsageMapping]) -> Bool
     ) {
         self.registryID = registryID
         self.locationID = locationID
+        self.hasVirtualNamePrefix = hasVirtualNamePrefix
         self.retainedOwner = retainedOwner
         self.readMappings = readMappings
         self.setMappings = setMappings
@@ -125,6 +163,7 @@ final class RemoteVoiceFunctionMapper {
 
     private let serviceProvider: ServiceProvider
     private let diagnosticLogger: (String) -> Void
+    private let canWrite: () -> Bool
     private(set) var mappingOperationID: UInt64 = 0
     private(set) var voiceMappingReadbackMatched: Bool?
     private var preservesPowerKeyMapping = false
@@ -139,13 +178,22 @@ final class RemoteVoiceFunctionMapper {
         matchedServiceCount > 0
     }
 
-    init(serviceProvider: @escaping ServiceProvider = RemoteVoiceFunctionMapper.systemServices) {
+    init(
+        canWrite: @escaping () -> Bool = { HardwareMappingWriteAuthorization.isAuthorized },
+        serviceProvider: @escaping ServiceProvider = RemoteVoiceFunctionMapper.systemServices
+    ) {
+        self.canWrite = canWrite
         self.serviceProvider = serviceProvider
         diagnosticLogger = AppLogger.shared.write
     }
 
-    init(diagnosticLogger: @escaping (String) -> Void, serviceProvider: @escaping ServiceProvider) {
+    init(
+        diagnosticLogger: @escaping (String) -> Void,
+        canWrite: @escaping () -> Bool,
+        serviceProvider: @escaping ServiceProvider
+    ) {
         self.diagnosticLogger = diagnosticLogger
+        self.canWrite = canWrite
         self.serviceProvider = serviceProvider
     }
 
@@ -155,6 +203,12 @@ final class RemoteVoiceFunctionMapper {
         neutralizeVoiceKey: Bool = false,
         preservePowerKeyMapping: Bool = false
     ) -> Bool {
+        guard canWrite() else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=completed result=skipped reason=write_not_authorized"
+            )
+            return false
+        }
         mappingOperationID &+= 1
         voiceMappingReadbackMatched = nil
         preservesPowerKeyMapping = preservePowerKeyMapping
@@ -211,17 +265,31 @@ final class RemoteVoiceFunctionMapper {
                 )
                 newlyStoredRegistryIDs.insert(registryID)
             }
+            let voiceMapping: HIDUsageMapping = neutralizeVoiceKey
+                ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
+                : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey
             let desired = RemoteVoiceFunctionMappingPolicy.applying(
                 to: current,
-                voiceMapping: neutralizeVoiceKey
-                    ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
-                    : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey,
+                voiceMapping: voiceMapping,
                 powerMapping: preservePowerKeyMapping ? nil : (suppressPowerKey
                     ? RemoteVoiceFunctionMappingPolicy.suppressedRemotePowerKey
                     : originalMappings[registryID]?.power),
                 preservePowerKeyMapping: preservePowerKeyMapping
             )
+            // The voice entry is written alone before the merged table. The merged
+            // table also carries the ordinary-key entries, and one of them is a
+            // punctuation key (TV). macOS 15 and later drop a whole table that has a
+            // letter or punctuation source unless the writer passes the Input
+            // Monitoring check, while the stored property still reads back. The
+            // single voice entry has no such source, so the delivery layer keeps the
+            // voice mapping when the merged write is dropped.
+            let voiceOnlyWriteAccepted = service.setMappings([voiceMapping])
             guard service.setMappings(desired) else {
+                // The voice-only write replaced the stored table. Put the previous
+                // table back so that a failed service is left unchanged.
+                if voiceOnlyWriteAccepted {
+                    _ = service.setMappings(current)
+                }
                 if neutralizeVoiceKey {
                     rollback(
                         services: services,
@@ -277,7 +345,34 @@ final class RemoteVoiceFunctionMapper {
         return isApplied
     }
 
+    /// Read-only check. It never writes or changes mapper state.
+    func verify(expectedNeutralized: Bool) -> VoiceMappingVerification {
+        let expected = expectedNeutralized
+            ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
+            : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey
+        let source = RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source
+        let services = serviceProvider()
+        let verifiedCount = services.reduce(into: 0) { count, service in
+            let current = service.readMappings()
+            if current.filter({ $0.source == source }) == [expected] {
+                count += 1
+            }
+        }
+        return VoiceMappingVerification(
+            expectedNeutralized: expectedNeutralized,
+            serviceCount: services.count,
+            verifiedCount: verifiedCount
+        )
+    }
+
     func restore() {
+        guard canWrite() else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=completed result=skipped reason=write_not_authorized " +
+                    "source=restore"
+            )
+            return
+        }
         guard !originalMappings.isEmpty else {
             resetAppliedState()
             return
@@ -355,6 +450,7 @@ final class RemoteVoiceFunctionMapper {
             RemoteVoiceMappingService(
                 registryID: registryID(service),
                 locationID: locationID(service),
+                hasVirtualNamePrefix: hasVirtualNamePrefix(service),
                 retainedOwner: client,
                 readMappings: { readMappings(service) },
                 setMappings: { mappings in
@@ -366,6 +462,15 @@ final class RemoteVoiceFunctionMapper {
                 }
             )
         }
+    }
+
+    /// 只回报"产品名带虚拟前缀"这一位，用于区分同一台遥控器的真实服务与系统复制的重复服务。
+    private static func hasVirtualNamePrefix(_ service: IOHIDServiceClient) -> Bool {
+        guard let name = IOHIDServiceClientCopyProperty(
+            service,
+            kIOHIDProductKey as CFString
+        ) as? String else { return false }
+        return name.hasPrefix("V-")
     }
 
     private static func isTarget(_ service: IOHIDServiceClient, vendorID: Int, productIDs: Set<Int>) -> Bool {

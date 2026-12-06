@@ -58,6 +58,67 @@ struct VoiceKeyModeTests {
         #expect(posted[1].2.isEmpty)
     }
 
+    @Test func functionVoiceKeySubmissionLogsBothEdgesAndFlags() {
+        var logs: [String] = []
+        let poster: KeyboardInjector.KeyStatePoster = { _, _, _ in true }
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .function,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .function,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+
+        #expect(logs.count == 2)
+        #expect(logs[0].contains("VOICE KEY fn_submit mode=fn edge=down"))
+        #expect(logs[0].contains("result=submitted"))
+        #expect(logs[0].contains("source=software synthetic=true"))
+        #expect(logs[0].contains("event_flags=8388608"))
+        #expect(logs[1].contains("VOICE KEY fn_submit mode=fn edge=up"))
+        #expect(logs[1].contains("event_flags=0"))
+    }
+
+    @Test func functionVoiceKeyRejectionNamesThePermissionBoundary() {
+        var logs: [String] = []
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(!KeyboardInjector.setVoiceKeyPressed(
+            .function,
+            isPressed: true,
+            accessibilityTrusted: { false },
+            keyStatePoster: { _, _, _ in true },
+            logger: logger
+        ))
+
+        #expect(logs.count == 1)
+        #expect(logs[0].contains("edge=down result=rejected"))
+        #expect(logs[0].contains("reason=accessibility_denied"))
+    }
+
+    @Test func nonFunctionVoiceKeyDoesNotWriteFunctionDiagnostics() {
+        var logs: [String] = []
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .leftOption,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            keyStatePoster: { _, _, _ in true },
+            logger: logger
+        ))
+
+        #expect(logs.isEmpty)
+    }
+
     @Test func rightOptionVoiceKeyInjectionPreservesModifierSideAndReleasesCleanly() {
         var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
         let poster: KeyboardInjector.KeyStatePoster = { code, isDown, flags in
@@ -612,7 +673,7 @@ struct VoiceKeyModeTests {
 
     @Test func configurationDefaultsLegacyAndRoundTripsCommandMode() throws {
         let sourceSuite = "RemoteMicTests.voice-key-source.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuite))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuite))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         let source = AppSettings(defaults: sourceDefaults)
         #expect(source.voiceKeyMode == .function)
@@ -624,7 +685,7 @@ struct VoiceKeyModeTests {
         #expect(object["voiceKeyMode"] as? String == VoiceKeyMode.rightCommand.rawValue)
 
         let targetSuite = "RemoteMicTests.voice-key-target.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuite))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuite))
         defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
         let target = AppSettings(defaults: targetDefaults)
         try target.importConfiguration(from: exported)
@@ -639,7 +700,7 @@ struct VoiceKeyModeTests {
 
     @Test func configurationImportRejectsUnsafeVoiceKeyChangesBeforeMutation() throws {
         let sourceSuite = "RemoteMicTests.voice-key-preflight-source.\(UUID().uuidString)"
-        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuite))
+        let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuite))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         let source = AppSettings(defaults: sourceDefaults)
         source.gainDB = 12
@@ -647,7 +708,7 @@ struct VoiceKeyModeTests {
         let data = try source.exportedConfigurationData()
 
         let targetSuite = "RemoteMicTests.voice-key-preflight-target.\(UUID().uuidString)"
-        let targetDefaults = try #require(UserDefaults(suiteName: targetSuite))
+        let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuite))
         defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
         let target = AppSettings(defaults: targetDefaults)
         target.gainDB = 3

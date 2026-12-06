@@ -6,6 +6,90 @@ import Testing
 
 @Suite("Build signing")
 struct BuildSigningTests {
+    @Test(arguments: ["published", "local", "mismatch", "invalid_local"])
+    func localPackageChecksTheSelectedPrivateCommit(mode: String) throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("scripts/package-local-test-app.sh"), encoding: .utf8)
+        let start = try #require(source.range(of: "platform_version="))
+        let end = try #require(source.range(of: "\n    ;;\n  *)", range: start.upperBound..<source.endIndex))
+        let preflight = source[start.lowerBound..<end.lowerBound]
+        let harness = """
+        set -euo pipefail
+        ROOT=/fixture/host
+        SAYALL_PRIVATE_SOURCE_ROOT=/fixture/private
+        SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH=/fixture/artifacts
+        SAYALL_LOCAL_PRIVATE_SOURCE_COMMIT='\(mode == "local" || mode == "invalid_local" ? "candidate" : "")'
+        jq() {
+          if [[ "$2" == '.sourceCommit' ]]; then
+            print '\(mode == "local" ? "candidate" : mode == "mismatch" ? "other" : "published")'
+          else
+            print '2.9.0'
+          fi
+        }
+        git() { print published; }
+        python3() {
+          [[ "$*" == *'--channel local --local-commit candidate' ]] || return 17
+          print checked_local
+          return \(mode == "invalid_local" ? 1 : 0)
+        }
+        \(preflight)
+        print accepted
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-c", harness]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect((process.terminationStatus == 0) == (mode == "published" || mode == "local"))
+        #expect(output.contains("accepted") == (process.terminationStatus == 0))
+        #expect(output.contains("checked_local") == (mode == "local" || mode == "invalid_local"))
+    }
+
+    @Test(arguments: ["public", "default", "private_input", "required_missing", "public_private", "invalid"])
+    func localPackageSelectsPublicOrRequiredBeforeBuilding(mode: String) throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("scripts/package-local-test-app.sh"), encoding: .utf8)
+        let start = try #require(source.range(of: "private_inputs=false"))
+        let end = try #require(source.range(of: "zmodload zsh/system"))
+        let preflight = source[start.lowerBound..<end.lowerBound]
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-c", "set -euo pipefail\n" + preflight + "\nprint selected=$local_mode"]
+        var environment = ProcessInfo.processInfo.environment.filter {
+            !$0.key.hasPrefix("SAYALL_") && $0.key != "CODE_SIGN_IDENTITY"
+        }
+        switch mode {
+        case "public", "public_private": environment["SAYALL_PRIVATE_PLATFORM_MODE"] = "public"
+        case "required_missing": environment["SAYALL_PRIVATE_PLATFORM_MODE"] = "required"
+        case "invalid": environment["SAYALL_PRIVATE_PLATFORM_MODE"] = "auto"
+        default: break
+        }
+        if mode == "private_input" || mode == "public_private" {
+            environment["SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH"] = "/fixture/artifacts"
+        }
+        process.environment = environment
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        let isPublic = mode == "public" || mode == "default"
+        #expect((process.terminationStatus == 0) == isPublic)
+        #expect(output.contains("selected=public") == isPublic)
+        if mode == "private_input" || mode == "required_missing" {
+            #expect(output.contains("Set the private platform source root"))
+        }
+        if mode == "public_private" {
+            #expect(output.contains("Public local builds exclude private inputs"))
+        }
+    }
+
     @Test func membershipServiceEnvironmentStaysBehindOptionalAdapter() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -422,6 +506,38 @@ struct BuildSigningTests {
         #expect(verifySource.contains("Protected release App must declare SayAllBuildChannel=release"))
     }
 
+    @Test func privateDraftDefaultsToBothArchitecturesAndPublishesInstallerOnly() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let notarizeSource = try String(
+            contentsOf: root.appendingPathComponent("scripts/notarize-release.sh"),
+            encoding: .utf8
+        )
+        let prepareSource = try String(
+            contentsOf: root.appendingPathComponent("scripts/prepare-private-draft-assets.sh"),
+            encoding: .utf8
+        )
+        let releasingSource = try String(
+            contentsOf: root.appendingPathComponent("RELEASING.md"),
+            encoding: .utf8
+        )
+
+        #expect(notarizeSource.contains("--private-draft"))
+        #expect(notarizeSource.contains("--include-intel"))
+        #expect(notarizeSource.contains("run_variants=(apple-silicon intel)"))
+        #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION"))
+        #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_DMG"))
+        #expect(notarizeSource.contains("PRIVATE DRAFT: skipped DMG build"))
+        #expect(notarizeSource.contains("PRIVATE DRAFT: skipped uninstaller notarization and stapling"))
+        #expect(notarizeSource.contains("Sparkle update generation requires both Apple Silicon and Intel variants"))
+        #expect(prepareSource.contains("not publish DMGs"))
+        #expect(prepareSource.contains("-Installer.pkg"))
+        #expect(releasingSource.contains("--private-draft"))
+        #expect(releasingSource.contains("默认同时构建 Apple Silicon 与 Intel"))
+    }
+
     @Test func productionReleaseAIIsOptInAndVerifiedWhenRequired() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -719,7 +835,12 @@ struct BuildSigningTests {
         #expect(publicationWorkflow.contains("ref: ${{ github.sha }}"))
         #expect(publicationWorkflow.contains("TRIGGER_REPOSITORY"))
         #expect(publicationWorkflow.contains("github.ref_name == 'main'"))
-        #expect(!publicationWorkflow.contains("secrets."))
+        let publicationWithoutFeedToken = publicationWorkflow.replacingOccurrences(
+            of: "secrets.SAYALL_FEED_SYNC_TOKEN", with: "feed_sync_credential"
+        )
+        #expect(!publicationWithoutFeedToken.contains("secrets."))
+        #expect(publicationWorkflow.contains("sync-update-feeds.mjs --preflight"))
+        #expect(publicationWorkflow.contains("Synchronize and verify all original update feed URLs"))
         #expect(!publicationWorkflow.contains("environment: mac-release"))
         #expect(stableWorkflow.contains("promote-preview-release.sh"))
         #expect(stableWorkflow.contains("environment: mac-stable-release"))
@@ -1318,6 +1439,29 @@ struct BuildSigningTests {
                 )
             }
         }
+    }
+
+    @Test func uninstallerCleanupFixturePasses() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = [
+            root.appendingPathComponent("scripts/test-uninstaller-cleanup.sh").path,
+        ]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(
+            decoding: pipe.fileHandleForReading.readDataToEndOfFile(),
+            as: UTF8.self
+        )
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "\(output)")
+        #expect(output.contains("UNINSTALLER CLEANUP TEST PASS"))
     }
 
     /// Extracts the shipped `restart_audio_service` function from a script and

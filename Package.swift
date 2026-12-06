@@ -208,6 +208,31 @@ let profilesAuthorizedAccessAvailable = artifactSupportsAuthorizedAccess(module:
             .appendingPathComponent("Sources/SayAllButtonProfiles/ButtonProfilesAccessDecision.swift")
         return (try? String(contentsOf: source, encoding: .utf8))?.contains("case authorized") == true
     }
+let profileAutosaveAvailable = [buttonProfilesPackagePath,
+    privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+        URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+    } : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/SayAllButtonProfilesFeature.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("public func displayProfiles()") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("func displayProfiles()") == true
+    }
+} ?? false)
+/// 方案组件提供“宿主解析有效按住模式”的入口后，方案总览才能显示继承的基础按住。
+let profileResolvedHoldAvailable = [buttonProfilesPackagePath,
+    privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+        URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+    } : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/RemoteMicButtonProfilesView.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("holdModeProvider") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("holdModeProvider") == true
+    }
+} ?? false)
 let buttonProfilesTestAccessEnabled = ProcessInfo.processInfo.environment[
     "SAYALL_TEST_BUTTON_PROFILES_FREE"
 ] == "1"
@@ -246,8 +271,57 @@ let siriPermissionMonitorAvailable = [
 if siriPermissionMonitorAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_SIRI_PERMISSION_MONITOR"))
 }
+// Optional API probe: older Siri Remote components keep their original initializer and
+// render the legacy canvas. New components expose the enum, both closures, and both labels.
+func siriSourceDefinesProfileActionStyle(_ path: String) -> Bool {
+    let url = URL(fileURLWithPath: path)
+        .appendingPathComponent("Sources/SayAllSiriRemote/SiriRemoteMappingPage.swift")
+    guard let content = try? String(contentsOf: url, encoding: .utf8) else { return false }
+    return content.contains("public enum ActionSource: Equatable")
+        && content.contains("actionConfigured:")
+        && content.contains("actionSource:")
+        && content.contains("inherited:")
+        && content.contains("unavailable:")
+}
+
+func siriArtifactDefinesProfileActionStyle(_ path: String) -> Bool {
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let url = URL(fileURLWithPath: path).appendingPathComponent(
+            "Artifacts/SayAllSiriRemote.xcframework/macos-arm64_x86_64/SayAllSiriRemote.framework/Modules/SayAllSiriRemote.swiftmodule/\(architecture)-apple-macos.swiftinterface"
+        )
+        guard let content = try? String(contentsOf: url, encoding: .utf8) else {
+            return false
+        }
+        return content.contains("enum ActionSource :")
+            && content.contains("actionConfigured:")
+            && content.contains("actionSource:")
+            && content.contains("inherited:")
+            && content.contains("unavailable:")
+    }
+}
+
+let siriProfileActionStyleAvailable: Bool
+if privateArtifactsAvailable, let path = privateArtifactPackagePath {
+    // Artifacts win over a simultaneously supplied source path; only the module that
+    // SwiftPM actually links may decide whether the host takes the new initializer.
+    siriProfileActionStyleAvailable = siriArtifactDefinesProfileActionStyle(path)
+} else {
+    let sourcePaths = [
+        siriRemotePackagePath,
+        privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+            URL(fileURLWithPath: $0).appendingPathComponent("packages/audio-input-kit/siri-remote").path
+        } : nil,
+    ].compactMap { $0 }
+    siriProfileActionStyleAvailable = sourcePaths.contains(where: siriSourceDefinesProfileActionStyle)
+}
+if siriProfileActionStyleAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_SIRI_PROFILE_ACTION_STYLE"))
+}
 if membershipAuthorizedAccessAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MEMBERSHIP_AUTHORIZED_ACCESS"))
+}
+if profileAutosaveAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_AUTOSAVE"))
 }
 if profilesAuthorizedAccessAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_PROFILES_AUTHORIZED_ACCESS"))
@@ -292,6 +366,36 @@ let buttonHoldModesAvailable = [buttonProfilesPackagePath, privateSwiftPMEnabled
     }
 } ?? false)
 if buttonHoldModesAvailable { remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_HOLD_MODES")) }
+/// 方案组件从该版本起持久化方向键按住（singleHold/longHold）。
+let directionalProfileHoldAvailable = [buttonProfilesPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/SayAllButtonProfilesFeature.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("supportsDirectionalHoldModes") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("supportsDirectionalHoldModes") == true
+    }
+} ?? false)
+if directionalProfileHoldAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_DIRECTIONAL_HOLD"))
+}
+/// 键位方案组件提供「只重读宏库」的入口后，宿主才能在跨进程写入后刷新组合动作名。
+let buttonProfileMacroReloadAvailable = [buttonProfilesPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/SayAllButtonProfilesFeature.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("public func reloadMacroLibrary()") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("func reloadMacroLibrary()") == true
+    }
+} ?? false)
+if buttonProfileMacroReloadAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MACRO_RELOAD"))
+}
 /// 契约边界用版本号表达（docs/release/packaging-governance.md §4），不探测私有源码特征。
 /// 只有走 artifact 时才需要判断版本；本地指向私有源码即视为最新。
 let privatePlatformManifestVersion: (Int, Int, Int)? = {
@@ -315,6 +419,39 @@ let bindingTextAvailable = privateSwiftPMEnabled
     || (privateArtifactsAvailable
         && (privatePlatformManifestVersion.map { $0 >= bindingTextSince } ?? false))
 if bindingTextAvailable { remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_BINDING_TEXT")) }
+/// 私有按键方案页从该 API 起支持鼠标距离编辑；旧构件继续隐藏该分类。
+let profileMouseDistanceAvailable = [buttonProfilesPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/RemoteMicButtonProfiles.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+    }
+} ?? false)
+if profileMouseDistanceAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE"))
+}
+/// Portable Transfer 从该字段起承载鼠标距离；旧构件继续拒绝导出。
+let portableMouseDistanceAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllMacroCore/PortableTransfer.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllMacroCore.xcframework/macos-arm64_x86_64/SayAllMacroCore.framework/Modules/SayAllMacroCore.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+    }
+} ?? false)
+if portableMouseDistanceAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_PORTABLE_MOUSE_DISTANCE"))
+}
+if profileResolvedHoldAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_RESOLVED_HOLD"))
+}
 /// 截图/测试用的同步加载入口从这个版本起提供。
 let screenshotProfileSeedSince: (Int, Int, Int) = (2, 6, 3)
 let screenshotProfileSeedAvailable = privateSwiftPMEnabled
@@ -328,8 +465,18 @@ var remoteMicLinkerSettings: [LinkerSetting] = []
 if privateArtifactsAvailable { remoteMicLinkerSettings.append(.unsafeFlags(["-Xlinker", "-ObjC"])) }
 
 var remoteMicTestSwiftSettings: [SwiftSetting] = []
+if profileAutosaveAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_AUTOSAVE")) }
 if buttonHoldModesAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_HOLD_MODES")) }
+if directionalProfileHoldAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_DIRECTIONAL_HOLD"))
+}
 if bindingTextAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_BINDING_TEXT")) }
+if profileMouseDistanceAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE"))
+}
+if portableMouseDistanceAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_PORTABLE_MOUSE_DISTANCE"))
+}
 if screenshotProfileSeedAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_SCREENSHOT_PROFILE_SEED")) }
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))
@@ -621,7 +768,8 @@ let package = Package(
             name: "RemoteMicTests",
             dependencies: remoteMicTestDependencies + ["SayAllMCPKit", "AppleRemoteHCIProtocol"],
             path: "Tests/RemoteMicTests",
-            exclude: macRemoteEnabled ? [] : ["WatchBluetoothVoiceJourneyTests.swift"],
+            // This suite exercises internal source-only BLE hooks. Distribution binaries do not export them.
+            exclude: macRemoteEnabled && !privateArtifactsAvailable ? [] : ["WatchBluetoothVoiceJourneyTests.swift"],
             swiftSettings: remoteMicTestSwiftSettings
         ),
     ],

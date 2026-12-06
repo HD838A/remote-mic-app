@@ -173,60 +173,29 @@ enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// 提示词放在本地化资源中；源码只负责按语言读取，避免长文案和产品配置混在一起。
 enum OnboardingAIAssistantPrompt {
-    private static let configurationCommand = """
-    APP_PATH=""
-    for APP_CANDIDATE in "/Applications/SayAll.app" "/Applications/无线麦SayAll.app" "$HOME/Applications/SayAll.app" "$HOME/Applications/无线麦SayAll.app"; do
-      if test -x "$APP_CANDIDATE/Contents/MacOS/RemoteMic"; then
-        APP_PATH="$APP_CANDIDATE"
-        break
-      fi
-    done
-    if test -z "$APP_PATH"; then
-      printf '%s\\n' '{"status":"not_found","reason":"installed_app","remaining":["app_installation"]}'
-      exit 1
-    fi
-    "$APP_PATH/Contents/MacOS/RemoteMic" --agent-configure --auto --json
-    """
+    private static let resourceName = "OnboardingAIAssistantPrompt"
+    private static let resourceExtension = "txt"
 
-    static let chinese = """
-    请在这台 Mac 上直接完成“无线麦 SayAll”的配置。我的遥控器已经通过蓝牙连接。
-
-    不要操作屏幕、不要点击窗口，也不要只给我操作建议。请使用无线麦 SayAll 提供的本机配置命令，通过终端完成配置并验证结果：
-
-    1. 只在系统和当前用户的 Applications 目录中定位已安装的无线麦 SayAll。未找到时，向我确认安装位置；不要运行测试副本或下载归档：
-       \(configurationCommand.replacingOccurrences(of: "\n", with: "\n   "))
-    2. 自动选择当前已连接的遥控器；如果有多个候选且无法判断，只向我询问一次。
-    3. 自动选择已安装且可用的语音工具：豆包、微信输入法、Vokie、Typeless 或其他工具；如果有多个候选且无法判断，只询问我一次。
-    4. 让本次 Onboarding 使用 Fn，并按控制设备与语音工具匹配的“按住”或“按一次”方式配置。
-    5. 选择可用的无线麦 SayAll 音频输出设备，并保留当前增益。第三方语音工具必须把同一设备选择为麦克风；需要调整增益时，在无线麦 SayAll 真实语音测试页调整。
-    6. 只修改无线麦 SayAll 自己的配置，不读取或修改第三方语音工具的私有文件、数据库、沙盒或未公开协议。
-    7. 配置成功后，将无线麦 SayAll 向导停在真实语音测试步骤，不要跳过语音、音频、按键和文字上屏验证，也不要把写入配置当成验证成功。
-    8. 如果需要 macOS 权限、用户选择或真实说话测试，明确告诉我还缺哪一步；JSON 返回 configured 或 permission_required 只表示 staged 配置已准备，不能表示真实语音验证已完成。
-
-    请使用命令返回的 JSON 结果判断成功或失败，并在失败时说明具体原因。不要伪造完成状态。
-    """
-
-    static let english = """
-    Configure “SayAll” directly on this Mac. My remote is already connected over Bluetooth.
-
-    Do not operate the screen, click windows, or only give instructions. Use the app’s local headless configuration command from the terminal, then verify its result:
-
-    1. Locate SayAll only in the system and current-user Applications folders. If it is not found, ask me for its install location. Do not run test copies or download archives:
-       \(configurationCommand.replacingOccurrences(of: "\n", with: "\n   "))
-    2. Select the currently connected remote automatically; ask me at most once if multiple candidates cannot be distinguished.
-    3. Select an installed and available voice typing app: Doubao, WeType, Vokie, Typeless, or Other; ask me at most once if multiple candidates cannot be distinguished.
-    4. Use Fn for this onboarding run and apply the hold-or-toggle behavior matched to the selected remote and voice typing app.
-    5. Select an available SayAll audio output device and keep the current gain. The third-party voice typing app must select the same device as its microphone; adjust the gain only on SayAll’s real voice-test page if needed.
-    6. Modify only SayAll’s own configuration. Do not read or modify private files, databases, sandboxes, or undocumented protocols of third-party voice typing apps.
-    7. After configuration, leave SayAll at the real voice-test step. Do not skip voice, audio, button, or text-on-screen verification, and do not treat a written configuration as proof of success.
-    8. If macOS permissions, a user choice, or a real spoken test is still required, tell me exactly what remains. A JSON status of configured or permission_required means only that staged configuration is prepared; it does not mean real voice verification is complete.
-
-    Use the command’s JSON result to determine success or failure, and explain the concrete reason if it fails. Never fabricate completion.
-    """
+    static let chinese = load(localization: "zh-Hans")
+    static let english = load(localization: "en")
 
     static func text(for locale: Locale) -> String {
         locale.identifier.lowercased().hasPrefix("zh") ? chinese : english
+    }
+
+    private static func load(localization: String) -> String {
+        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
+            forResource: resourceName,
+            withExtension: resourceExtension,
+            subdirectory: nil,
+            localization: localization
+        ),
+        let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return ""
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -493,6 +462,47 @@ enum OnboardingSecureInputPolicy {
     }
 }
 
+/// 遥控器 HID 设备被其他输入工具独占时的引导页提示。
+///
+/// 只有 `kIOReturnExclusiveAccess` 才能触发：安装或运行 Karabiner-Elements 本身
+/// 不是根因，前者只决定是否补充该工具的专项操作步骤。
+enum OnboardingHIDBusyWarning: Equatable {
+    case karabiner
+    case otherInputTool
+
+    var titleKey: String { "onboarding.remote.hid_busy.title" }
+
+    var detailKey: String {
+        switch self {
+        case .karabiner:
+            return "onboarding.remote.hid_busy.karabiner_detail"
+        case .otherInputTool:
+            return "onboarding.remote.hid_busy.detail"
+        }
+    }
+}
+
+enum OnboardingHIDBusyPolicy {
+    static func warning(
+        step: OnboardingStep,
+        source: OnboardingControlSource,
+        buttonObserved: Bool,
+        hidStatusKey: String
+    ) -> OnboardingHIDBusyWarning? {
+        guard step == .remote, source == .xiaomiRemote, !buttonObserved else {
+            return nil
+        }
+        switch hidStatusKey {
+        case "button_mapping.error.exclusive_access.karabiner":
+            return .karabiner
+        case "button_mapping.error.exclusive_access":
+            return .otherInputTool
+        default:
+            return nil
+        }
+    }
+}
+
 enum OnboardingPermissionRefreshPolicy {
     /// 引导页的周期权限查询间隔（秒）。
     ///
@@ -514,6 +524,10 @@ enum OnboardingAppleRemoteGeneration: String, Codable, CaseIterable, Identifiabl
     case generation6 = "generation_6"
     case generation7 = "generation_7"
 
+    /// 页面展示顺序：Type-C 在 Lightning 之前。保留 `allCases` 的声明顺序，
+    /// 避免影响只关心集合而非顺序的调用方。
+    static let displayOrder: [Self] = [.generation7, .generation6]
+
     var id: String { rawValue }
 
     var titleKey: String { "onboarding.control_source.apple_remote.\(rawValue).title" }
@@ -526,24 +540,167 @@ enum OnboardingAppleRemoteGeneration: String, Codable, CaseIterable, Identifiabl
     }
 }
 
-enum OnboardingBuildCapabilities {
-    static var availableControlSources: [OnboardingControlSource] {
-        availableControlSources(siriRemotePackageInstalled: isSiriRemotePackageInstalled())
+/// Onboarding 需要用户明确选择的具体小米型号。
+///
+/// 持久化只允许这两个已验证型号；Apple、Chromecast 和 `.unknown` 不属于这个选择。
+enum OnboardingXiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
+    case rc003
+    case rc001
+
+    var id: String { rawValue }
+
+    var model: XiaomiRemoteModel {
+        switch self {
+        case .rc003: return .rc003
+        case .rc001: return .rc001
+        }
     }
 
-    /// Installer receipts are public installation metadata owned by SayAll.
-    static func isSiriRemotePackageInstalled(
-        receiptExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    var titleKey: String { model.localizationKey }
+    var detailKey: String { "onboarding.control_source.xiaomi_remote.detail" }
+}
+
+/// 控制设备页实际渲染的实体遥控器卡片。
+enum OnboardingPhysicalRemoteCard: Identifiable, Equatable {
+    case xiaomi(OnboardingXiaomiRemoteModel)
+    case apple(OnboardingAppleRemoteGeneration)
+
+    var id: String {
+        switch self {
+        case let .xiaomi(model):
+            return "xiaomi_remote.\(model.rawValue)"
+        case let .apple(generation):
+            return "siri_remote.\(generation.rawValue)"
+        }
+    }
+
+    static func ordered(availableSources: [OnboardingControlSource]) -> [Self] {
+        var cards: [Self] = []
+        if availableSources.contains(.xiaomiRemote) {
+            cards.append(contentsOf: OnboardingXiaomiRemoteModel.allCases.map(Self.xiaomi))
+        }
+        if availableSources.contains(.siriRemote) {
+            cards.append(contentsOf: OnboardingAppleRemoteGeneration.displayOrder.map(Self.apple))
+        }
+        return cards
+    }
+}
+
+enum OnboardingControlSourceSelectionPolicy {
+    static func isComplete(
+        source: OnboardingControlSource,
+        xiaomiModel: OnboardingXiaomiRemoteModel?
     ) -> Bool {
-        receiptExists("/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist")
+        guard source != .unselected else { return false }
+        guard source == .xiaomiRemote else { return true }
+        return xiaomiModel != nil
+    }
+}
+
+/// Onboarding 期间如何对待来自某个小米档案的按键或语音事件。
+enum OnboardingXiaomiEventDisposition: Equatable {
+    /// 事件来自用户选择的型号，可以进入现有门禁。
+    case accept
+    /// 档案型号尚未识别；可以暂存第一条证据，但型号确认前不能通过。
+    case pendingIdentity
+    /// 事件来自另一只已识别的小米遥控器；不得改变选择或满足门禁。
+    case rejectOtherModel
+
+    var logValue: String {
+        switch self {
+        case .accept: return "accepted"
+        case .pendingIdentity: return "pending_identity"
+        case .rejectOtherModel: return "profile_mismatch"
+        }
+    }
+}
+
+enum OnboardingXiaomiEventPolicy {
+    static func disposition(
+        profileModel: XiaomiRemoteModel?,
+        selectedModel: OnboardingXiaomiRemoteModel?,
+        controlSource: OnboardingControlSource
+    ) -> OnboardingXiaomiEventDisposition {
+        guard controlSource == .xiaomiRemote, let selectedModel else { return .accept }
+        switch profileModel {
+        case .rc001?, .rc003?:
+            return profileModel == selectedModel.model ? .accept : .rejectOtherModel
+        case .unknown?, .none:
+            return .pendingIdentity
+        case .appleSiriRemoteA2854?, .appleSiriRemoteA2540?,
+             .chromecastVoiceRemote?:
+            return .rejectOtherModel
+        }
     }
 
-    static func availableControlSources(
-        siriRemotePackageInstalled: Bool
-    ) -> [OnboardingControlSource] {
+    /// 语音测试是否采纳这次语音会话。
+    ///
+    /// 同型号可能有多只实体遥控器：会话必须来自所选型号（型号一致即可），
+    /// 不能要求恰好是当前选中档案，也不能因为选中档案被向导切到第一只而
+    /// 忽略实际使用的那只遥控器。
+    static func acceptsVoiceSessionProfile(
+        activeProfileModel: XiaomiRemoteModel?,
+        selectedModel: OnboardingXiaomiRemoteModel?,
+        activeProfileID: UUID?
+    ) -> Bool {
+        guard activeProfileID != nil, let selectedModel else { return false }
+        return activeProfileModel == selectedModel.model
+    }
+
+    /// 按键校验是否采纳这次已确认的按键。
+    ///
+    /// 小米来源下，同一型号可能存在多只实体遥控器（例如 RC001-PM 与 RC001-MS）。
+    /// disposition 已经保证按键档案与所选型号一致，因此不能再要求它必须是该型号的
+    /// 第一个档案（`profileID(forXiaomiModel:)`），否则第二只同型号遥控器的按键会被
+    /// 静默忽略，遥控器步骤永远无法通过。非小米来源保持原有「必须是该型号主档案」的
+    /// 限制，避免其他来源的向导被无关存档接管。
+    static func acceptsConfirmedButton(
+        pressedProfileID: UUID?,
+        primaryProfileID: UUID?,
+        controlSource: OnboardingControlSource
+    ) -> Bool {
+        guard let pressedProfileID else { return false }
+        if controlSource == .xiaomiRemote {
+            return true
+        }
+        return pressedProfileID == primaryProfileID
+    }
+
+    /// 未识别档案只有在所选型号还没有可用档案时才接管当前选择。
+    /// 所选型号已经有档案时，未知档案不能把 HID/语音路由切走。
+    static func shouldAdoptSelection(
+        profileModel: XiaomiRemoteModel?,
+        selectedModel: OnboardingXiaomiRemoteModel?,
+        selectedModelProfileExists: Bool,
+        controlSource: OnboardingControlSource
+    ) -> Bool {
+        switch disposition(
+            profileModel: profileModel,
+            selectedModel: selectedModel,
+            controlSource: controlSource
+        ) {
+        case .accept:
+            return true
+        case .pendingIdentity:
+            return !selectedModelProfileExists
+        case .rejectOtherModel:
+            return false
+        }
+    }
+}
+
+enum OnboardingBuildCapabilities {
+    static let siriRemoteReceiptPath =
+        "/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist"
+
+    /// Source visibility follows build support, not the optional component's
+    /// installation state. A user with the component omitted from the PKG must
+    /// still see the Apple Remote source and get a user-initiated install action
+    /// later in the flow.
+    static var availableControlSources: [OnboardingControlSource] {
         var sources: [OnboardingControlSource] = [.xiaomiRemote]
         #if SAYALL_SIRI_REMOTE_ENABLED
-        if siriRemotePackageInstalled { sources.append(.siriRemote) }
+        sources.append(.siriRemote)
         #endif
         #if SAYALL_CHROMECAST_ENABLED
         sources.append(.chromecastRemote)
@@ -552,6 +709,29 @@ enum OnboardingBuildCapabilities {
         sources.append(contentsOf: [.appleCompanion, .webRemote])
         #endif
         return sources
+    }
+
+    /// Installer receipts are public installation metadata owned by SayAll.
+    static func isSiriRemotePackageInstalled(
+        receiptExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Bool {
+        receiptExists(siriRemoteReceiptPath)
+    }
+
+    /// A component installed by the App through SMJobBless writes the helper and
+    /// its LaunchDaemon but never an Installer receipt. Both describe the
+    /// component's installation state; they do not decide whether this build
+    /// supports the Apple Remote source.
+    static func isSiriRemoteComponentAvailable(
+        receiptExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        helperExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        launchDaemonExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Bool {
+        isSiriRemotePackageInstalled(receiptExists: receiptExists)
+            || AppleRemoteComponentInstallation.isInstalled(
+                helperExists: helperExists,
+                launchDaemonExists: launchDaemonExists
+            )
     }
 }
 
@@ -700,15 +880,17 @@ enum OnboardingRemotePhotoKind: Equatable {
 
     static func resolve(
         source: OnboardingControlSource,
-        selectedModel: XiaomiRemoteModel?
+        selectedModel: XiaomiRemoteModel?,
+        onboardingXiaomiModel: OnboardingXiaomiRemoteModel? = nil
     ) -> Self {
         switch source {
         case .xiaomiRemote:
             // Only a Xiaomi profile may refine the image. A previously selected
             // Apple/Chromecast profile must never replace the Xiaomi card artwork.
-            if let selectedModel,
-               selectedModel == .rc001 || selectedModel == .rc003 {
-                guard let resource = VoiceRemoteCatalog.photoResource(for: selectedModel) else {
+            let preferredModel = onboardingXiaomiModel?.model ?? selectedModel
+            if let preferredModel,
+               preferredModel == .rc001 || preferredModel == .rc003 {
+                guard let resource = VoiceRemoteCatalog.photoResource(for: preferredModel) else {
                     return .placeholder
                 }
                 return .bundled(resourceName: resource)
@@ -842,6 +1024,40 @@ enum OnboardingTranscriptInputPolicy {
             return false
         }
         return true
+    }
+}
+
+enum OnboardingVoiceStreamAction: Equatable {
+    case ignore
+    case recordRemoteVoiceButtonPress
+    case beginVoiceAttempt
+    case endVoiceAttempt
+}
+
+/// Decides what an `isStreaming` change means for the current onboarding step.
+///
+/// The end transition deliberately does not require `sourceAccepted`: the model
+/// clears `activeVoiceSource` in the same update that publishes `isStreaming = false`,
+/// so requiring the source again would drop the release and leave the attempt in
+/// `.recording` forever.
+enum OnboardingVoiceStreamPolicy {
+    static func action(
+        isStreaming: Bool,
+        step: OnboardingStep,
+        voiceSessionStarted: Bool,
+        sourceAccepted: Bool
+    ) -> OnboardingVoiceStreamAction {
+        switch step {
+        case .remote where isStreaming:
+            return sourceAccepted ? .recordRemoteVoiceButtonPress : .ignore
+        case .voiceTest:
+            if isStreaming {
+                return sourceAccepted ? .beginVoiceAttempt : .ignore
+            }
+            return voiceSessionStarted ? .endVoiceAttempt : .ignore
+        default:
+            return .ignore
+        }
     }
 }
 

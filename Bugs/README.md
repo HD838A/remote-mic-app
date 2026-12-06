@@ -1,8 +1,89 @@
 # Bug 记录
 
+- [休眠唤醒后语音键映射未生效：先写单条语音表，并先于设备打开写入](./2026-12-04-voice-key-mapping-write-order.html)
+- [运行中 F5→Fn 映射失效，小米遥控器语音键无反应](./2026-12-03-voice-key-mapping-neutralized-externally.md)
+- [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md)
+- [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md)
+- [系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md)
+- [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md)
+- [PKG 未选苹果遥控器组件时 Onboarding 不显示来源](./2026-11-29-onboarding-siri-remote-hidden-without-component.html)
+- [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md)
+- [HID-only 档案未绑定 BLE identifier，小米遥控器语音键没有音频](./2026-11-29-hid-only-profile-unlinked-to-ble.md)
+- [重复档案合并丢失迁移的按住模式](./2026-11-29-profile-merge-drops-migrated-hold-mode.md)
+- [Apple Silicon 方向键原生事件泄漏到前台 App](./2026-11-28-apple-silicon-directional-native-arrow-leak.md)
+- [设置页蓝牙入口与教程浮层的文案和关闭按钮](./2026-11-27-permission-ui-clarity.html)
+- [事件 tap 回调对象释放后访问](./2026-11-26-event-tap-owner-use-after-free.html)
+- [安装器因 HAL 目录带组可写位阻止升级](./2026-11-26-installer-blocked-by-writable-hal-parent.md)
+- [应用内安装 Siri Remote 组件后 Onboarding 仍不显示苹果遥控器](./2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md)
+- [RC003 语音流起始空洞（关联 10/16 秒录音尾字丢失）](./2026-11-24-rc003-early-stream-gap-first-word.md)
+- [虚拟音频引擎初始化阻塞导致语音会话永不结束、菜单栏图标长期变红](./2026-11-24-audio-engine-init-hang-stuck-voice-warning.md)
+- [Mac 麦克风选择 iPhone 连续互通麦克风后无音频](./2026-11-23-mac-microphone-continuity-capture-slow-start.md)
+- [睡眠唤醒后自动重连暂停，Fn 语音键必须手动连接或重启才恢复](./2026-11-23-fn-voice-recovery-paused.md)
+- [小米 2 Pro 原生映射校验失败后整场不再接管按键](./2026-11-23-native-mapping-verify-failure-no-retry.md)
+- [键位方案里的 disable 显示成「本方案禁用」，实际含义是「未设置」](./2026-11-22-profile-disabled-label-means-not-set.md)
+- [键位方案引用失效时显示「配置不可用」且按键变成死键](./2026-11-22-profile-unavailable-shortcut-references.md)
+- [键位方案的旧快捷键引用在换机或迁移后失效](./2026-11-22-profile-shortcut-selfcontained-migration.md)
+- [升级后同一遥控器档案 UUID 变化导致自定义配置丢失](./2026-11-22-remote-profile-continuity-custom-config-loss.md)
+- [关于页显示“此版本暂未提供可展示的更新内容”](./2026-11-22-about-update-release-notes-unavailable.md)
+- [按下音量键触发档案切换后松键不停止重复](./2026-11-21-volume-repeat-after-profile-switch.md)
+- [双传输档案旁多出默认 BLE 档案导致卡片常驻“状态确认中”](./2026-11-21-card-confirming-both-ble-duplicate.md)
+- [切换遥控器后残留上一台设备的按键编辑区](./2026-11-20-mapping-remote-switch-stale-editor.md)
+- [重新配对后 HID 指纹与 BLE identifier 分裂，遥控器语音链路永久超时](./2026-11-21-stale-bluetooth-identity-after-repair.md)
+- [连接页扫描逐设备写忽略日志导致主线程 BLE 风暴](./2026-11-21-ble-discovery-main-thread-storm.md)
+- [控制来源未连接时 Onboarding 卡在音频页](./2026-11-20-onboarding-audio-gate-disconnected-remote.md)
+- [Typeless 的 Fn 组合快捷键在 2.0.8 预览版后无法定义](./2026-11-20-typeless-fn-shortcut-unavailable.md)
+- [卸载后残留 Siri Remote 安装收据和 Dock 固定项](./2026-11-20-uninstaller-stale-siri-receipt-and-dock-tile.md)
+- [Build 409 遥控器可用但卡片持续“状态确认中”](./2026-11-19-remote-card-confirming-on-build-409.md)
+- [虚拟音频启动阻塞导致遥控器卡片长期“状态确认中”](./2026-11-19-audio-configure-timeout-card-stuck.md)
+- [Onboarding 语音测试松键后不结束，无法进入下一步](./2026-11-19-onboarding-voice-test-end-blocked-by-cleared-source.md)
+- [Onboarding 切到非 Siri 来源后仍保持 Siri Remote 临时启用](./2026-11-19-onboarding-source-switch-keeps-siri-enabled.md)
+- [Onboarding 无法在 RC003 已连接时选择并连接 RC001](./2026-11-18-onboarding-xiaomi-remote-model-selection.md)
+- [Onboarding 苹果遥控器组件缺失时误显示重新授权](./2026-11-18-onboarding-siri-component-missing.md)
+- [安装器因重复的兼容麦克风驱动阻止升级](./2026-11-17-installer-duplicate-driver-block.md)
+- [快速连接时遥控器卡片闪现黄色状态](./2026-11-17-remote-card-transient-yellow-flicker.md)
+- [历史设备持续盲连且缺少手动恢复入口](./2026-11-15-bounded-remote-recovery.md)
+- [HID 普通按键动作失败会停止整台遥控器](./2026-11-16-hid-action-failure-stops-all-buttons.md)
+
+- [Preview publication 在 feed 同步前要求 preview channel 已更新](./2026-11-16-preview-publication-feed-order.md)
+
+- [私有发布构件把本机构建路径带进 2.0.3 发布 App](./2026-11-16-private-release-local-build-paths.md)
+
+- [PreferredInputSourceMonitor 取消测试依赖真实 timer，CI 偶发超时失败](./2026-11-15-preferred-input-source-activation-timeout-flake.md)
+
+- [macOS 27 HID device 回调注册后不投递，显示已连接但遥控器无响应](./2026-11-15-hid-device-callback-silent-after-monitor-restart.md)
+
+- [方案来源前缀挤占按键卡片动作名](./2026-11-15-profile-source-prefix-card-truncation.md)
+
+- [设置页截图夹具显示旧版本更新](./2026-11-15-settings-screenshot-stale-update-fixture.md)
+
+- [键位方案内的快捷键/focus 绑定只读，动作变化后旧按住设置残留](./2026-11-15-profile-shortcut-focus-editability-and-dependent-hold.md)
+
+- [设置相关页面装饰性图标颜色不一致](./2026-11-14-settings-decorative-icon-colors.md)
+
+- [音频引擎重绑后误报可用并在活跃语音中持续丢包](./2026-11-14-audio-engine-recovery-backoff.md)
+
+- [macOS 27 写入 native key mapping 后 HID 报告停止投递](./2026-11-14-macos-27-native-mapping-blocks-hid-reports.md)
+
+- [断连后设备不再被接管，语音键的 F5→Fn 映射没有写回](./2026-11-13-voice-key-reconnect-mapping-not-reapplied.md)
+
+- [蓝牙语音停止前等待虚拟麦克风尾音排空](./2026-11-13-bluetooth-tail-release.md)
+
+- [远端 60 秒停止后语音工具没有收到 Fn 抬起](./2026-11-13-remote-timeout-does-not-commit-voice-key.md)
+
+- [远端 60 秒停止后本地转写候选被取消](./2026-11-13-transcript-capture-canceled-on-remote-stop.md)
+
+- [附近连接空闲等待未随系统睡眠暂停](./2026-11-12-nearby-idle-sleep-lifecycle.md)
+
+- [公开本地打包入口强制要求私有输入](./2026-11-12-public-local-package-requires-private-inputs.md)
+
+- [输入组合动作名称时的 Caps Lock 崩溃](./2026-11-12-caps-lock-event-tap-crash.html)
+
+- [语音键与豆包绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md)
+
 - [语音键映射、Fn 观察与构建来源诊断缺口](./2026-11-10-voice-key-diagnostic-gaps.md)
 
 - [Intel 上方向键一次按下移动两格](./2026-11-07-intel-directional-double-step.md)
+- [唤醒后 BLE 语音链路静默停死](./2026-11-07-ble-wake-recovery-stall.md)
 
 - [只有一只 Siri Remote 时 Onboarding 永久卡在音频页](./2026-11-07-siri-remote-onboarding-audio-gate.md)
 
@@ -61,7 +142,7 @@
 
 - [回眸操作顺序与删除对齐](./2026-10-15-reflections-action-alignment.html)
 
-- [RC003 长会话尾部缺失诊断（问题待定位）](./2026-10-13-rc003-audio-delivery-rate-shortfall.md)
+- [RC003 语音采样缺失：起始空洞与 10/16 秒录音尾字丢失（问题待定位）](./2026-10-13-rc003-audio-delivery-rate-shortfall.md)
 
 - [回眸播放、应用识别和删除入口问题](./2026-10-15-reflections-playback-and-capture.md)
 
@@ -180,9 +261,33 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-01 | [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md) | 调查中：四次新进程均 `HID DEVICE OPEN FAILED seize/monitor=kIOReturnNotPermitted`；重启后对照会话显示同一权限快照（`input=true accessibility=true`）下 open 结果相反，接管恢复为 `mode=monitored`、卡片 `buttons=ready`。本次只补诊断（管理器级失败原先无日志、错误码还原符号名），打开策略与文案未改；具体卡住的系统组件仍待下一次复现指认 |
+| 2026-12-01 | [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md) | 调查中（[#1268](https://github.com/HD838A/remote-mic-app/issues/1268)）：90 次按下 89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，`F5 → Fn` 全程 `matched`；已补写点回执（`output_level_percent` / `output_clipped_pct`）与整段电平分布（`session_level_pct_above`），只改诊断不改行为；定向 34 项、全量 1775 项通过；现场 12-01 复现时段无日志，待新日志判定。2026-12-05 补输入框文字长度时间线、变化前后的长度和光标位置、豆包面板观察，以及 `fn_snapshot` 的修饰键状态；用户确认出问题时豆包有反应、文字从未出现 |
+| 2026-11-30 | [系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 候选修复：`screenDidWake` 后补写 `F5 → Fn`（`systemDidWake` 仅在屏幕已亮时触发），0.5/2/5/10 秒四次有界重试，只写语音键映射、不重建监视；定向 53 项、全量 1768 项通过；报障机日志未取得，真实 RC003 睡眠唤醒待验收 |
+| 2026-11-30 | [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md) | 已合入：`voice_key_press_failed` 拆成 pending/source/inject 四阶段，`bluetooth_unavailable` 拆成五种系统状态，只改诊断不改行为；定向 126 项、全量 1769 项通过；该机 `runtime.log` 或下一次上传待获取 |
+| 2026-11-29 | [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md) | 候选修复：新增 `OnboardingHIDBusyPolicy`，只在遥控器页、小米来源、未收到普通按键且 HID 状态为 `kIOReturnExclusiveAccess` 时显示共享的 Karabiner/通用占用文案；恢复卡与重新检测不变；策略与静态引用测试通过，生产视图离屏渲染出图；真实 Karabiner-Elements 独占环境待验收 |
+| 2026-11-26 | [安装器因 HAL 目录带组可写位阻止升级](./2026-11-26-installer-blocked-by-writable-hal-parent.md) | 候选修复：`reconcile` 只对 root 所有、真实目录、唯一异常是可写位的 library 作用域 HAL 层级目录执行 `chmod go-w` 并输出 `phase=repaired`；非 root、符号链接、System 只读与其它异常仍停止。新增两项夹具并完成反向验证，治理检查通过；真实签名 PKG 的 Installer 与 CoreAudio 现场验收待完成 |
+| 2026-11-25 | [应用内安装 Siri Remote 组件后 Onboarding 仍不显示苹果遥控器](./2026-11-25-onboarding-siri-remote-hidden-without-installer-receipt.md) | 候选修复：可用性判定统一为「Installer 收据 或 helper + LaunchDaemon」，Onboarding 改为实时求值，向导内安装成功后即可见；卸载器同步改为每次卸载都清除收据；公开与 Siri 开关两种构建定向测试通过；PKG 与 App 内安装两条真实路径待签名候选包验收 |
+| 2026-11-24 | [RC003 语音流起始空洞（关联 10/16 秒录音尾字丢失）](./2026-11-24-rc003-early-stream-gap-first-word.md) | 调查中：与 2026-10-13 RC003 采样缺失关联；Build 442 连续短语音 6 段中 3 段在 165–181ms 出现 88–161ms 空洞；另有 10 秒录音少 55 批次/826ms、16 秒录音少 58 批次/870ms，目标框与回眸录音同缺尾字；App 侧丢弃/入队/播放/录音计数一致；1.9.21 现场覆盖率 83.9%～95.8%，不支持“2.0.10 新引入”；两版都已有回眸录音；`856d169e`/#1028 build 346 真机回归（覆盖率 96.4%→94.3%、目标文字 93→0）已关闭，禁止直接复用；当前候选只减 2.0.10 主线程逐批负载（用量汇总、去掉临时数组），需先解释回归并补 10 次 16 秒真机与 HCI/遥控器端证据 |
+| 2026-11-24 | [虚拟音频引擎初始化阻塞导致语音会话永不结束、菜单栏图标长期变红](./2026-11-24-audio-engine-init-hang-stuck-voice-warning.md) | 候选修复：把设备枚举、`AVAudioEngine()` 构造、连线、绑定设备与 `prepare`/`start` 一并纳入有界执行，一次 HAL 阻塞最多占队列 2 秒；新增阻塞夹具并完成反向验证；真实 MiRemoteV、RC003 和第三方文字上屏待验收 |
+| 2026-11-25 | [Build 443 复测：20 秒尾字完整，50 秒仍缺“侧缺失”](./2026-10-13-rc003-audio-delivery-rate-shortfall.md#2026-11-25-00170023-复测结果) | 候选部分有效：19.6–20.8 秒会话覆盖率 96.0%～97.5% 且尾字完整；50.294/53.132 秒覆盖率 93.9%/81.9%，目标文本和回眸录音都止于“遥控器”附近；App 侧计数一致、无 flush、主线程最大滞后 38ms；与 #1032 的 HCI 边界一致，缺口在物理松键前已停止发送，待产品交互或固件处理 |
+| 2026-11-23 | [睡眠唤醒后自动重连暂停，Fn 语音键必须手动连接或重启才恢复](./2026-11-23-fn-voice-recovery-paused.md) | 候选修复：自动失败预算与系统唤醒/语音键意图分离；暂停后选中设备可各执行一次免预算恢复；71 项定向测试通过；真实 RC003、睡眠矩阵和第三方文字上屏待验收 |
+| 2026-11-20 | [Typeless 的 Fn 组合快捷键在 2.0.8 预览版后无法定义](./2026-11-20-typeless-fn-shortcut-unavailable.md) | 调查中；已补启动/退出 Fn 快照、HID/session Fn 边沿、Fn 组合观察、软件 Fn 提交和快捷键录入日志；90 项定向测试通过；根因待现场日志确认 |
+| 2026-11-20 | [卸载后残留 Siri Remote 安装收据和 Dock 固定项](./2026-11-20-uninstaller-stale-siri-receipt-and-dock-tile.md) | 候选修复：卸载成功后按条件清除 Siri Remote 收据；只移除当前控制台用户中指向被卸载 App 的 Dock 固定项；新增伪卷/偏好回放与静态门禁。真实签名 PKG、Installer 授权、双架构和真实 Dock 待验收 |
+| 2026-11-17 | [安装器因重复的兼容麦克风驱动阻止升级](./2026-11-17-installer-duplicate-driver-block.md) | 候选修复：HAL 扫描拆分为 `hal_scan` + 精确 `detail`/`scope`/`level`/`issue` 枚举；可写 HAL 中的本产品多余副本移入 root 废纸篓并强制重启 Core Audio；符号链接、只读 System HAL 副本和权限异常仍停止。隔离夹具全部通过；真实 Installer、CoreAudio 与现场日志待回收 |
+| 2026-11-15 | [PreferredInputSourceMonitor 取消测试依赖真实 timer，CI 偶发超时失败](./2026-11-15-preferred-input-source-activation-timeout-flake.md) | 候选修复：移除 0.04 秒真实 timer，改在 production waiter 的循环内确定触发取消；定向 20/20、1456 项完整测试、48 项项目自检通过；无产品源码改动，等待 CI |
+| 2026-11-15 | [macOS 27 HID device 回调注册后不投递，显示已连接但遥控器无响应](./2026-11-15-hid-device-callback-silent-after-monitor-restart.md) | 候选修复：不再按“回调已注册”丢弃 manager 报告，改为按实际报告去重；新增 `path=` 与 10 秒汇总日志，device 静默时重挂回调并有界退避；180 项定向测试、1456 项完整测试、Release 构建和 48 项项目自检通过，真实 RC001/RC003 断连重连验收待完成 |
+| 2026-11-14 | [回眸页首次切换耗时过长](./2026-11-14-reflections-page-switch-latency.md) | 候选修复：日期头和记录行改为同一 LazyVStack 懒加载，去重刷新并缓存图标/格式化器；Build 381 本机实测首次显示从约 1.3–1.7 秒降到约 0.5–1.0 秒；更大归档与 Intel 复测待完成 |
+| 2026-11-13 | [断连后设备不再被接管，语音键的 F5→Fn 映射没有写回](./2026-11-13-voice-key-reconnect-mapping-not-reapplied.md) | 候选修复：映射校验失败回报上层，按 0.5/1/2/4/8 秒有界重试且不要求蓝牙桥 ready；1401 项自动化通过，反向验证两处断言变红后恢复；真实 Intel 复测待完成 |
+| 2026-11-13 | [蓝牙语音停止前等待虚拟麦克风尾音排空](./2026-11-13-bluetooth-tail-release.md) | 候选修复：正常停止先等待已入队音频自然排空，再释放语音键；不 flush；新会话清理旧按键保持；1399 项自动化通过，真实 RC003 尾字复测待完成 |
+| 2026-11-13 | [远端 60 秒停止后语音工具没有收到 Fn 抬起](./2026-11-13-remote-timeout-does-not-commit-voice-key.md) | 已修复并真机验收：仅对远端超时强制一次软件 Fn 抬起，正常松键不变；build 345 豆包 60 秒超时提交/结束通过，60 秒后音频仍不延长 |
+| 2026-11-13 | [远端 60 秒停止后本地转写候选被取消](./2026-11-13-transcript-capture-canceled-on-remote-stop.md) | 候选修复：结束时已有合法候选则保存最后一个，只有没有候选才取消；定向自动化与真实 60 秒复测待完成 |
+| 2026-11-12 | [附近连接空闲等待未随系统睡眠暂停](./2026-11-12-nearby-idle-sleep-lifecycle.md) | 2026-11-13 build 352 真机：iPhone 自动重连、音量 +、唤醒后语音、连续三轮睡眠/唤醒和 Watch 两次回归通过。自动化覆盖暂停恢复、迟到事件、语音排空和重启上限。整夜功耗、实际 Bonjour/Watch 广播停止仍待验收，现场周期性唤醒归因未确认 |
+| 2026-11-11 | [语音键与豆包绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md) | 用户改回标准配法（SayAll 语音触发键 = Fn，豆包长按模式 = fn，免按模式留空）后自述恢复；提示形态已由 PR #1010 改为可执行内联条；未在本机复现，`target_response=unknown`，尚未回收改后日志做前后对照 |
 | 2026-11-07 | [Intel 上方向键一次按下移动两格](./2026-11-07-intel-directional-double-step.md) | 已修复并验收（方向键登记事件级兜底，默认只在 Intel 构建启用；Apple Silicon 保持零差异）；5 项回归随 CI 1227 tests 全绿；Intel build 289 验收通过，Apple Silicon build 290 日志确认零登记、零待匹配窗口 |
 | 2026-11-07 | [只有一只 Siri Remote 时 Onboarding 永久卡在音频页](./2026-11-07-siri-remote-onboarding-audio-gate.md) | 已修复（音频门禁改为按控制来源区分：Siri Remote 的语音音频在按下语音键时才建立，不再要求它提前持续 Ready；小米与 Chromecast 仍要求持续 Ready，设备消失时两种来源都继续阻塞）；新增 2 项回归，反向验证策略与视图接线各自变红后恢复通过；2026-11-08 真机复验通过（只有一只苹果遥控器的机器上重跑向导可走完，音频页显示「语音开始时连接音频」） |
 | 2026-11-07 | [APP 适配的聚焦方式选项空白区域无法点击](./2026-11-07-focus-option-hit-area.md) | 已修复（`SettingsView.applicationFocusOption` 在标签布局后补与背景一致的 `contentShape`）；实际设置窗口文字、图标、左右留白、边框内侧与按钮外部/间隙坐标点击通过，Tab、Shift-Tab、空格与重启保留通过；未覆盖遥控器、第三方 APP 聚焦执行与 VoiceOver |
+| 2026-11-07 | [唤醒后 BLE 语音链路静默停死](./2026-11-07-ble-wake-recovery-stall.md) | PR #921 待最终检查；公开 1,421 项 Swift Testing / 4 项 XCTest 通过；2026-11-14 RC003 短时系统睡眠、离线超过五分钟、四次扫描超时后自动恢复及首次/连续完整语音通过；实际系统候选采纳、缓存空返回、RC001 与长期睡眠未测 |
 | 2026-11-05 | [macOS CI 上主队列投递延迟导致自聚焦用例误报](./2026-11-05-macos-ci-main-queue-delivery-flake.md) | 已修复（等待预算由「轮询次数」改为墙钟，`perform` 默认 10 秒产品超时不变并由新用例锁定；`PermissionStatusProbeTests` 的 20 秒预算同步提到 60 秒）；30 秒主线程阻塞夹具下修复前 3 个 issue、修复后 1212 项全绿，夹具已删除不入库 |
 | 2026-11-04 | [睡眠期间遥控器链路一直保持，系统把它当成唤醒源](./2026-11-04-remote-hid-link-keeps-mac-awake.md) | 已确认应用层无法修复：睡眠前用带 `DoNotAutoConnectBuiltInServices` 的取消断开 CB 会话后，两次真机实测（Build 304，合盖+外接显示器）都在入睡 5 秒内被 `bluetoothd` 的 `Bluetooth LE HID Activity` 升级为完全唤醒；候选实现与测试已回退，结论回填 #441、#778 |
 | 2026-11-01 | [Sparkle 更新组件停留在已知漏洞版本](./2026-11-01-sparkle-security-version.md) | 依赖升级至 2.9.6 完成（三条上游安全公告覆盖），SwiftPM 解析、Release 构建与 CI 通过；真实安装更新待下次发布通道验收 |
@@ -338,3 +443,5 @@
 - 原始记录：日志、提交、版本历史或用户反馈
 
 详细过程记录错误证据、可用日志或缺口、假设实验、根因、最小修复、原始用例复验及稳定回归；历史资料不足时应明确说明，不得补写推测。
+
+- [2026-11-16：统一遥控器卡片、历史名称与整体状态候选](2026-11-16-remote-card-history-and-status.md)

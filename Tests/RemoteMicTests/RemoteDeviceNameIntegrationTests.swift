@@ -39,7 +39,7 @@ struct RemoteDeviceNameIntegrationTests {
 
     @Test func systemNameChangesOnlyTheMatchingProfileAndSurvivesRestart() throws {
         let suite = "RemoteNames.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         let first = settings.registerBluetoothRemote(identifier: UUID())
@@ -56,7 +56,7 @@ struct RemoteDeviceNameIntegrationTests {
         #expect(restored.remoteDeviceProfiles.first { $0.id == second }?.customName == "")
         #expect(restored.remoteDeviceProfiles.map(\.id) == original.map(\.id))
         #expect(restored.remoteDeviceProfiles.map(\.bluetoothIdentifier) == original.map(\.bluetoothIdentifier))
-        #expect(restored.remoteDeviceProfiles.map(\.mappings) == original.map(\.mappings))
+        #expect(restored.remoteDeviceProfiles.actionMappings == original.actionMappings)
         #expect(settings.updateRemoteProfileSystemName(first, name: "MI RC"))
         #expect(settings.remoteDeviceProfiles.first { $0.id == first }?.customName == "")
         #expect(!settings.updateRemoteProfileSystemName(UUID(), name: "Unknown device"))
@@ -130,7 +130,7 @@ struct RemoteDeviceNameIntegrationTests {
 
     @Test func appleSerialObservationClearsOldCacheAndRestoresHistoricalNumbering() throws {
         let suite = "RemoteNames.Serial.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         // Model persisted Apple profiles without enabling or starting the private adapter.
@@ -153,11 +153,74 @@ struct RemoteDeviceNameIntegrationTests {
         #expect(reloaded.remoteDeviceProfiles.first { $0.id == second }?.customName == serial)
         #expect(reloaded.remoteDeviceProfiles.map(\.id) == original.map(\.id))
         #expect(reloaded.remoteDeviceProfiles.map(\.hidFingerprint) == original.map(\.hidFingerprint))
-        #expect(reloaded.remoteDeviceProfiles.map(\.mappings) == original.map(\.mappings))
+        #expect(reloaded.remoteDeviceProfiles.actionMappings == original.actionMappings)
         #expect(settings.updateRemoteProfileSystemName(first, name: "Office", serialNumber: serial))
         #expect(!settings.updateRemoteProfileSystemName(first, name: nil, serialNumber: serial))
         #expect(settings.remoteDeviceProfiles.first { $0.id == first }?.customName == "Office")
         #expect(settings.updateRemoteProfileSystemName(first, name: serial, serialNumber: serial))
         #expect(settings.remoteDeviceProfiles.first { $0.id == first }?.customName == "")
+    }
+
+    @Test func replacingStaleBluetoothIdentifierPreservesTheProfileAndRejectsConflicts() throws {
+        let suite = "RemoteIdentity.\(UUID())"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        let oldIdentifier = UUID()
+        let currentIdentifier = UUID()
+        let profileID = settings.registerBluetoothRemote(identifier: oldIdentifier)
+        settings.updateRemoteProfileModel(profileID, model: .rc003)
+        settings.bindHIDFingerprint("identity-fingerprint", to: profileID)
+        settings.updateRemoteProfileSystemName(profileID, name: "Office")
+        settings.updateRemoteProfileHardwareIdentity(profileID, serialNumber: "serial-1")
+        settings.selectRemoteProfile(profileID)
+        let original = try #require(settings.remoteDeviceProfiles.first { $0.id == profileID })
+        let originalCount = settings.remoteDeviceProfiles.count
+
+        #expect(settings.replaceBluetoothIdentifier(
+            for: profileID,
+            with: currentIdentifier
+        ) == oldIdentifier)
+
+        let updated = try #require(settings.remoteDeviceProfiles.first { $0.id == profileID })
+        #expect(settings.remoteDeviceProfiles.count == originalCount)
+        #expect(updated.id == original.id)
+        #expect(updated.bluetoothIdentifier == currentIdentifier)
+        #expect(updated.hidFingerprint == original.hidFingerprint)
+        #expect(updated.model == original.model)
+        #expect(updated.customName == original.customName)
+        #expect(updated.lastKnownBluetoothName == original.lastKnownBluetoothName)
+        #expect(updated.hardwareIdentity == original.hardwareIdentity)
+        #expect(settings.selectedRemoteProfileID == profileID)
+        #expect(updated.mappings == original.mappings)
+
+        // 已被其他档案占用的 identifier 不能被抢走。
+        let otherProfileID = settings.registerBluetoothRemote(identifier: UUID())
+        #expect(settings.replaceBluetoothIdentifier(
+            for: otherProfileID,
+            with: currentIdentifier
+        ) == nil)
+        #expect(settings.remoteDeviceProfiles.first { $0.id == otherProfileID }?
+            .bluetoothIdentifier != currentIdentifier)
+
+        let restored = AppSettings(defaults: defaults)
+        #expect(restored.remoteDeviceProfiles.first { $0.id == profileID }?
+            .bluetoothIdentifier == currentIdentifier)
+        #expect(restored.remoteDeviceProfiles.first { $0.id == profileID }?
+            .hidFingerprint == original.hidFingerprint)
+        #expect(restored.remoteDeviceProfiles.first { $0.id == profileID }?
+            .mappings == original.mappings)
+    }
+}
+
+private extension Array where Element == RemoteDeviceProfile {
+    /// 启动迁移会为旧档案补 `interactionSettings`。名称变更只允许改设备名，
+    /// 因此这里比较去掉迁移字段后的完整用户动作载荷。
+    var actionMappings: [RemoteDeviceMappings] {
+        map { profile in
+            var mappings = profile.mappings
+            mappings.interactionSettings = nil
+            return mappings
+        }
     }
 }

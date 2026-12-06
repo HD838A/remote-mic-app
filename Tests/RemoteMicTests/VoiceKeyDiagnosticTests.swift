@@ -7,7 +7,7 @@ import Testing
 struct VoiceKeyDiagnosticTests {
     @Test func remoteVoiceUsageDiagnosticsAreEdgeBoundedAndDoNotPerformActions() throws {
         let suite = "VoiceKeyDiagnosticTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
@@ -74,6 +74,7 @@ struct VoiceKeyDiagnosticTests {
         )
         let mapper = RemoteVoiceFunctionMapper(
             diagnosticLogger: { lines.append($0) },
+            canWrite: { true },
             serviceProvider: { [service] }
         )
 
@@ -93,7 +94,10 @@ struct VoiceKeyDiagnosticTests {
             setMappings: { mappings = $0; return true }
         )
         var services = [service]
-        let mapper = RemoteVoiceFunctionMapper(serviceProvider: { services })
+        let mapper = RemoteVoiceFunctionMapper(
+            canWrite: { true },
+            serviceProvider: { services }
+        )
 
         #expect(mapper.apply())
         #expect(mapper.voiceMappingReadbackMatched == true)
@@ -141,5 +145,71 @@ struct VoiceKeyDiagnosticTests {
         state.reset()
         #expect(state.functionObservationForDiagnostics.down == nil)
         #expect(state.functionObservationForDiagnostics.up == nil)
+    }
+
+    @Test func voiceUsageEdgesInvokeOneIntentPerEdge() throws {
+        let suite = "VoiceKeyDiagnosticTests-\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let profileID = try #require(settings.selectedRemoteProfileID)
+        var downIntents: [UUID?] = []
+        var upIntents: [UUID?] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            ownsEventSuppressor: false,
+            runtimePermissions: { true }
+        )
+        monitor.onVoiceUsageDown = { downIntents.append($0) }
+        monitor.onVoiceUsageUp = { upIntents.append($0) }
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "voice-intent-fixture",
+            profileID: profileID
+        ))
+
+        monitor.handleSimulatedReport(reportID: 1, data: Data([0x3E, 0, 0, 0, 0, 0]))
+        monitor.handleSimulatedReport(reportID: 1, data: Data([0x3E, 0, 0, 0, 0, 0]))
+        monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        monitor.handleSimulatedReport(reportID: 1, data: Data([0x0C, 0, 0, 0, 0, 0]))
+        monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+
+        #expect(downIntents.count == 2)
+        #expect(downIntents.allSatisfy { $0 == profileID })
+        #expect(upIntents.count == 2)
+        #expect(upIntents.allSatisfy { $0 == profileID })
+    }
+
+    @Test func voiceUsageReleaseIsWiredToDelayedHealthCheck() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("monitor.onVoiceUsageUp ="))
+        #expect(source.contains("self?.noteVoiceUsage(profileID: profileID, isDown: false)"))
+        #expect(source.contains("scheduleVoiceMappingCheck()"))
+        #expect(source.contains("voiceMappingCheckWorkItem?.cancel()"))
+
+        let noteStart = try #require(source.range(of: "private func noteVoiceUsage("))
+        let noteEnd = try #require(source.range(
+            of: "private func scheduleVoiceMappingCheck(",
+            range: noteStart.upperBound..<source.endIndex
+        ))
+        let noteBody = source[noteStart.lowerBound..<noteEnd.lowerBound]
+        #expect(noteBody.contains("scheduleVoiceMappingCheck()"))
+        #expect(!noteBody.contains("verifyVoiceMappingAfterVoiceUsage()"))
+
+        let scheduleStart = try #require(source.range(of: "private func scheduleVoiceMappingCheck("))
+        let scheduleEnd = try #require(source.range(
+            of: "private func verifyVoiceMappingAfterVoiceUsage(",
+            range: scheduleStart.upperBound..<source.endIndex
+        ))
+        let scheduleBody = source[scheduleStart.lowerBound..<scheduleEnd.lowerBound]
+        #expect(scheduleBody.contains("DispatchQueue.main.asyncAfter"))
     }
 }

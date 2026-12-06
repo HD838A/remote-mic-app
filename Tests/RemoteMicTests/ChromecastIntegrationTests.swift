@@ -75,6 +75,46 @@ struct ChromecastIntegrationTests {
         #expect(!ChromecastVoiceEndReason.cancelled("link_unavailable").isNormal)
     }
 
+    /// 私有桥只在 nativeInputReady 时发出 onControlEvent；宿主重复检查
+    /// chromecastNativeKeyMapper.isPrepared 会把“独占成功但 service 未枚举”误判为失败。
+    @Test func hostTrustsThePrivateBridgeNativeInputGate() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        #expect(!source.contains("guard chromecastNativeKeyMapper.isPrepared"))
+        #expect(!source.contains("CHROMECAST ACTION rejected reason=native_input_not_verified"))
+    }
+
+    /// 按键已经响应，但私有包的 presence 缓存还没有值时，卡片必须读取实时快照，
+    /// 不能停在 `.unknown` 并显示“状态确认中”。
+    @Test func cardButtonReadinessUsesLiveHIDPresenceWhenCacheIsMissing() {
+        #expect(RemoteFunctionReadiness.chromecastButtons(
+            cachedPresent: nil,
+            livePresent: true
+        ) == .ready)
+        #expect(RemoteFunctionReadiness.chromecastButtons(
+            cachedPresent: nil,
+            livePresent: false
+        ) == .unknown)
+        #expect(RemoteFunctionReadiness.chromecastButtons(
+            cachedPresent: true,
+            livePresent: false
+        ) == .ready)
+        #expect(RemoteFunctionReadiness.chromecastButtons(
+            cachedPresent: false,
+            livePresent: true
+        ) == .ready)
+        #expect(RemoteFunctionReadiness.chromecastButtons(
+            cachedPresent: false,
+            livePresent: false
+        ) == .unknown)
+    }
+
     // MARK: - 缺包时的退化行为
 
     @Test func integrationIsInertWhenPrivatePackageIsAbsent() {
@@ -130,6 +170,7 @@ struct ChromecastIntegrationTests {
         #expect(modelSource.contains("#if SAYALL_CHROMECAST_ENABLED"))
         #expect(modelSource.contains("owner: .chromecast"))
         #expect(modelSource.contains("receiveChromecastAudio"))
+        #expect(modelSource.contains("RemoteFunctionReadiness.chromecastButtons"))
         // 缺失私有包必须是普通的代码路径，不能是构建期 fatalError。
         #expect(!packageSource.contains("fatalError(\"SAYALL_CHROMECAST"))
     }
@@ -275,7 +316,7 @@ struct ChromecastIntegrationTests {
     /// Chromecast 设备档案按型号识别并且可重复注册，否则每次连接都会新建一个档案、丢掉映射。
     @Test func chromecastProfileRegistrationIsIdempotent() throws {
         let suiteName = "RemoteMicTests.ChromecastProfile.(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
 

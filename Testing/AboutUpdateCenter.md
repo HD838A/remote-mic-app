@@ -2,19 +2,19 @@
 
 ## 适用范围
 
-- 适用版本：macOS `1.9.21` Pre-release 及后续版本
+- 适用版本：当前候选及后续版本；历史记录中的 `1.9.21` 等版本号只作当时证据
 - 测试目标：验证设置页版本中心、App 图标切换、正式/预发布更新通道、通用硬件公告、本地化更新内容和跨版本 Sparkle 安装。
 
 ## 测试前准备
 
-1. 使用已签名、公证并从最终 Sparkle ZIP 解压的 `1.9.21` App 检查界面。
-2. 跨版本用例准备当前稳定版 `1.9.18` 和上一预览版 `1.9.20`，且每次放在独立可写目录，避免相互覆盖测试状态。
+1. 使用本次候选的 Developer ID 签名、公证并从最终 Sparkle ZIP 解压的 App 检查界面。
+2. 跨版本用例准备测试时 `releases/latest` 指向的当前稳定版和本次候选之前的预览版；版本号以实际 Tag 为准，且每次放在独立可写目录，避免相互覆盖测试状态。
 3. 退出其他 `com.hd838a.RemoteMic` 进程；不要清空用户偏好来改变测试结果。
 4. App 内置 stable feed 为 `https://download.sayall.app/mac/channels/stable/appcast.xml`；开启预发布检查后同时解析同架构 stable 与 preview 通道并选择语义版本更高者。真实 UI 候选验收仍只通过本地 `127.0.0.1` feed 注入固定候选字节。UI 测试输出目录必须位于持久目录，不能位于 Git worktree、`/tmp`、`/private/tmp` 或 `$TMPDIR`；完成 Sparkle 首次启动、退出、二次启动和 attestation 前不得清理。
 
 ## 用例 1：设置页结构与最小窗口
 
-1. 在真实生产窗口最小尺寸 `1020 × 772` 依次点击连接、按键、统计、设置；另使用截图 harness 在 `800 × 650` 做窄宽压力渲染，不把该尺寸表述为真实窗口验收。
+1. 在真实生产窗口最小尺寸 `1067 × 760` 依次点击连接、按键、统计、设置；另使用截图 harness 在 `800 × 650` 做窄宽压力渲染，不把该尺寸表述为真实窗口验收。
 2. 在设置页检查顶部品牌与更新双栏、权限与隐私、通用、诊断与日志、支持区域。
 3. 确认设置页末尾和侧边栏均没有分享入口；打开个人中心，在顶部展开/收起二维码。
 4. 分别切换跟随系统、简体中文和 English。
@@ -50,7 +50,7 @@
 
 ## 用例 1B：固定侧边栏品牌与个人中心图标
 
-1. 在生产最小窗口 `1020 × 772` 打开按键页。侧边栏宽度按当前语言最宽一行测量（区间 `104–136pt`，中英文都约 `129pt`），文字到左缘和右缘均为 `15pt`；顶部 `44 × 44pt` Logo 在左，`16pt` Oxanium SemiBold 600 的 `SayAll` 及紧凑版本行在右。Logo 距窗口控制区下沿 `16pt`，不与原生窗口按钮重叠。
+1. 在生产最小窗口 `1067 × 760` 打开按键页。侧边栏宽度按当前语言最宽一行测量（区间 `104–136pt`，中英文都约 `129pt`），文字到左缘和右缘均为 `15pt`；顶部 `44 × 44pt` Logo 在左，`16pt` Oxanium SemiBold 600 的 `SayAll` 及紧凑版本行在右。Logo 距窗口控制区下沿 `16pt`，不与原生窗口按钮重叠。
 2. 依次点击全部可见导航入口，包括连接、回眸、设置和个人中心；在页面中滚动，确认顶部品牌区和底部个人中心保持固定。安装包包含较多可选功能时，滚动侧边栏中间导航区并点击全部入口。
 3. 确认侧边栏没有独立分享按钮；最后一项个人中心保留原有账号名或“我的”，图标为 `person.crop.circle` 系统个人账户图标。
 4. 在设置页切换“经典鸭”和“几何鸭”，确认顶部 Logo 立即同步，底部个人账户图标保持不变；切换页面、退出并重启后仍显示所选图标。资源缺失回退按用例 1A 执行。
@@ -90,6 +90,16 @@
 
 实际窗口检查覆盖 Buttons、Macros、Button Profiles、Membership、Extra Page、AI Features、Connection、Reflections、Settings 和个人中心十个入口；夹具只证明公开宿主的布局，不证明可选模块行为或真实登录状态。
 
+> 历史证据说明：上面两张表（2026-10-28、2026-10-30）和仓库内 `Screenshots/copy-review/english-copy-20261031/en-light/about-1020x772.png` 使用旧截图夹具，固定显示 `1.9.22`。其中 `2.0.x` 当前版本被提示更新到 `1.9.22` 是夹具数据，不是生产更新逻辑；旧图按历史证据保留，不删除、不重写。
+
+2026-11-15 截图夹具修复验证：`SettingsScreenshotRenderer.seedAvailableUpdate` 改为从当前 `CFBundleShortVersionString` 和 `CFBundleVersion` 生成演示候选，最后一个版本段和 Build 各加 1。使用 Build 320 的公开 Release App，当前版本 `2.0.2 (Build 320)`，演示候选 `2.0.3 (Build 321)`。覆盖英文/中文、浅色/深色、标准图标、`SIDEBAR_FIXTURE=1` 和 `long` 账户名共 12 张 About 页面截图；全部为 `2040 × 1544` PNG，逐张确认显示“当前版本 2.0.2 (Build 320)”“可更新”“2.0.3 更新内容”“更新到 2.0.3”，不含 `1.9.22`。
+
+- 自动化：`swift test --disable-keychain --filter SettingsPageRegressionTests` 通过 83 项；新增用例覆盖补丁版本、两段/四段版本和缺失 Bundle 元数据回退。
+- 构建：`SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_BUILD_CHANNEL=public CODE_SIGN_IDENTITY=- REQUIRE_SIRI_REMOTE_SIGNING=0 CONFIGURATION=release scripts/build-app.sh` 通过。
+- 包检查：`scripts/verify-app.sh dist/SayAll.app` 通过（`APP VERIFY PASS`）。
+- 截图索引：[manifest.json](../Screenshots/2026-11-15-about-update-fixture/manifest.json)。图片字节保存在仓库外持久目录；该记录使用当时的 `1020 × 772` 截图夹具，真实发布 PR 必须附 GitHub 可访问的实际运行截图。
+- 该结果只证明静态截图夹具和 About 页面布局，不替代真实更新检查、Sparkle 安装、真实窗口导航、权限或硬件验收。
+
 ## 用例 2：无更新与更新信息不可用
 
 1. 使用与当前 feed 相同或更高 Build 的 App 打开设置页。
@@ -102,13 +112,17 @@
 
 ## 用例 3：发现更新与本地化说明
 
-1. 使用低 Build 版本检查固定 `v1.9.21` appcast。
+1. 使用低 Build 版本检查本次候选生成的固定 appcast。
 2. 在中文界面查看设置页版本中心，再切换 English。
-3. 点击“更新到 1.9.21”，观察 Sparkle 标准更新界面。
+3. 点击“更新到 <本次候选版本>”，观察 Sparkle 标准更新界面。
 
-预期结果：页面显示当前版本、最新版本 `1.9.21` 和对应语言更新内容；待更新版本的 Release Notes 位于版本检查区域右侧，并随语言切换；更新按钮进入标准下载与安装流程。更新说明资产无法下载时仅显示说明不可用，更新按钮仍可使用。
+预期结果：页面显示当前版本、最新候选版本和对应语言更新内容；待更新版本的 Release Notes 位于版本检查区域右侧，并随语言切换；更新按钮进入标准下载与安装流程。更新说明资产无法下载时仅显示说明不可用，更新按钮仍可使用。
 
 失败判定：显示语义 key、语言不切换、读取错误版本的说明、更新按钮无响应，或说明加载失败阻断更新。
+
+2026-11-22 回归补充：固定 appcast 的 enclosure 使用 `SayAll-<版本>-<Build>.zip` 时，关于页必须加载同目录的 `SayAll-<版本>-<Build>.<语言>.txt`；Intel 的 `-Intel.zip` 必须复用不带 `-Intel` 的说明。检查日志出现 `UPDATE RELEASE_NOTES phase=completed result=loaded`，不得出现 `asset_url_unavailable`、`load_failed` 或 `notes_empty`。该用例覆盖 `download.sayall.app` 域名和 Build 限定资产名；旧 `github.com` 加 `Remote-Mic-<版本>` 命名仍须兼容。
+
+2026-11-22 自动化验证：`swift test --disable-keychain --filter UpdateInformationTests` 17 项通过；`swift test --disable-keychain --skip BuildSigningTests` 1585 项、112 个 suite 通过；`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain -c release` 构建通过；`./scripts/verify-repository-governance.sh origin/main` 与 `git diff --check` 通过。真实签名包升级、Sparkle 弹窗与关于页并排验收仍未执行，发布后按用例 3 和用例 6 复验。
 
 ## 用例 4：设置入口新版本红点
 
@@ -128,7 +142,7 @@
 2. 开启预发布检查，再点击“检查更新”。
 3. 再关闭预发布检查并点击“检查更新”。
 
-预期结果：关闭时只访问同架构 stable 通道；开启时同时解析同架构 stable 与 preview 通道，并选择语义版本更高者交给 Sparkle；再次关闭后立即清除候选结果并恢复仅检查 stable，不需要重启 App。stable 为 `1.9.21`、preview 为 `1.9.20` 时必须选择正式版 `1.9.21`；stable 为 `1.9.18`、preview 为 `1.9.21` 时必须选择预发布版 `1.9.21`。
+预期结果：关闭时只访问同架构 stable 通道；开启时同时解析同架构 stable 与 preview 通道，并选择语义版本更高者交给 Sparkle；再次关闭后立即清除候选结果并恢复仅检查 stable，不需要重启 App。stable 版本更高时必须选择正式版；preview 版本更高时必须选择预发布版。使用本次实际 stable/preview Tag 验证，不写死历史版本号。
 
 失败判定：通道切换后仍保留旧版本或旧更新内容、开启预发布后漏掉版本更高的正式版、正式更新查不到、显示低于当前版本的更新，或两个通道都不可用时仍显示旧结果。
 
@@ -136,12 +150,12 @@
 
 分别执行：
 
-- `1.9.20 → 1.9.21`：上一预览版到新候选版本。
-- `1.9.18 → 1.9.21`：当前正式版到候选版本。
+- 上一预览版 → 本次候选版本。
+- 当前正式版（`releases/latest`）→ 本次候选版本。
 
 每次使用 Sparkle 官方 CLI，仅为当次调用传入固定候选 appcast，不修改 App 偏好。完成安装后检查：
 
-- App 版本为 `1.9.21` 且 Build 高于 `173`。
+- 安装后版本和 Build 与本次候选 `Resources/Info.plist` 完全一致，且高于起点版本。
 - App 能正常启动、退出并第二次启动。
 - 主窗口和更新完成提示位于前台。
 - 签名、公证票据、Sparkle Framework 符号链接与五个 helper 的 `0755` 权限正确。
@@ -155,7 +169,7 @@
    `REMOTE_MIC_UI_TEST_MODE=1` 与
    `REMOTE_MIC_UI_TEST_HARDWARE_ANNOUNCEMENTS_URL=http://127.0.0.1:<端口>/hardware.json`
    注入本地测试源。
-2. 以 `1020 × 772` 打开设置页，分别切换简体中文和 English。
+2. 以 `1067 × 760` 打开设置页，分别切换简体中文和 English。
 3. 点击公告中的“下载安装包”/“Download Installer”。
 4. 分别测试已过期公告、返回 404 的公告源和超时源。
 
@@ -173,7 +187,7 @@
 - [ ] App 图标只展示安装包内真实可用选项，切换、重启恢复和资源缺失回退均通过。
 - [ ] 设置页配置导入/导出同一行；登录时自动启动与启动打开主窗口同一行；权限已授权时仍可打开对应系统设置；“复制诊断摘要”只复制脱敏状态。
 - [ ] 设置页首屏不显示品牌 Hero、反馈大卡或展开二维码；设置页和侧边栏没有分享入口，个人中心顶部可展开二维码。
-- [ ] Sparkle 无更新提示不显示版本历史按钮；设置页直接显示最新版本的本地化更新内容。
+- [ ] Sparkle 无更新提示不显示版本历史按钮；设置页直接显示最新版本的本地化更新内容，并兼容旧 `github.com`/`Remote-Mic-<版本>` 命名和当前 `download.sayall.app`/`SayAll-<版本>-<Build>` 命名。
 - [ ] 检测到更新时设置齿轮显示红点；点击设置后同一版本保持已读，更高版本会再次提醒。
 - [ ] 连接、按键、统计和设置页在最小窗口下无回归；权限与隐私不再有独立侧边栏入口。
 - [ ] 公告成功、过期、404、超时和语言切换用例均通过；公告失败不阻塞设置页。
@@ -182,15 +196,30 @@
 
 ## 日志收集
 
-1. 在设置页打开日志目录，收集本次启动对应的 `.rmlog` 加密会话文件并交给受控支持环境分析，完整方法见 [运行日志测试手册](RuntimeLogging.md)；不要按明文读取或要求 App 解密。支持人员重点检查 `UPDATE CHECK`、`source=cloudflare_channel`、`HARDWARE ANNOUNCEMENT` 与 `APP_ICON CHANGE`；图标日志只包含已注册的可用稳定标识或固定 `unavailable`、阶段、结果与稳定原因码，不记录未知导入标识。缺失构建公钥时日志闭锁，不回退明文。
+1. 在设置页打开日志目录，收集本次启动对应的 `.rmlog` 加密会话文件并交给受控支持环境分析，完整方法见 [运行日志测试手册](RuntimeLogging.md)；不要按明文读取或要求 App 解密。支持人员重点检查 `UPDATE CHECK`、`UPDATE RELEASE_NOTES`、`source=cloudflare_channel`、`HARDWARE ANNOUNCEMENT` 与 `APP_ICON CHANGE`；更新说明日志只包含版本稳定 token、语言、说明条数、终态和稳定原因码，不记录 URL、路径或用户内容。图标日志只包含已注册的可用稳定标识或固定 `unavailable`、阶段、结果与稳定原因码，不记录未知导入标识。公开构建缺失构建公钥时回退到脱敏普通 `runtime.log`，不生成 `.rmlog`；内部包在构建或最终验证阶段拒绝缺失公钥。
 2. Console：按进程筛选 `RemoteMic`、`Autoupdate`、`Updater` 和 `Installer`。
 3. 崩溃报告：`~/Library/Logs/DiagnosticReports/` 中本次测试时间之后的 Remote Mic 报告。
 4. Sparkle CLI 使用 `--verbose` 保存完整输出；退出码 `4` 表示没有新版本，不判失败。
 
 ## 自动化、代理实测与用户实测边界
 
-自动化可以验证更新策略、stable/preview 与 Apple Silicon/Intel 通道派生、非法 feed 拒绝、更新说明 URL、语言状态、发布脚本和产物结构；本机代理可以验证最终打包 App 的启动、页面截图、固定 appcast 跨版本安装、签名和公证。Cloudflare 通道只能由生产部署后的 HTTP 与字节比较证明；预览版主动检查和正式版自动提示仍需在最终签名安装包中进行真实 UI 验收。
+自动化可以验证更新策略、stable/preview 与 Apple Silicon/Intel 通道派生、非法 feed 拒绝、更新说明 URL（含 `download.sayall.app`、`SayAll-<版本>-<Build>` 和旧 `Remote-Mic-<版本>` 命名）、语言状态、发布脚本和产物结构；本机代理可以验证最终打包 App 的启动、页面截图、固定 appcast 跨版本安装、签名和公证。Cloudflare 通道只能由生产部署后的 HTTP 与字节比较证明；预览版主动检查和正式版自动提示仍需在最终签名安装包中进行真实 UI 验收。
 
 公告自动化只能验证 JSON 解码、过期过滤、受信任来源和链接传递；无法替代真实后端/CDN 可用性、默认浏览器下载、PKG 签名/公证或用户在升级后重新启动 App 的验收。
 
 App 图标自动化可以验证任意数量选项的过滤、缺失资源回退、稳定标识持久化、设置页结构以及构建脚本按目录打包图标；新增图标的清晰度、透明边缘、Dock 与 Command-Tab 实际刷新、重启后的视觉结果仍需在用户提供最终原始资产后使用真实生产 App 人工验收。
+
+
+## 更新检查请求预算（2026-11-11）
+
+稳定版自动检查周期继续为 24 小时。“关于”页的成功信息查询在当前进程内复用 6 小时；重启进程不复用该缓存。手动“检查更新”始终绕过结果有效期缓存。
+
+1. 打开“关于”页，等待成功结果，再反复离开并返回，确认 6 小时内不重复检查 feed，原结果和更新提示保留。
+2. 在缓存有效期内点击“检查更新”，确认进入真实 Sparkle 检查界面并发起检查。
+3. 在信息查询进行中点击“检查更新”，确认信息查询完成后执行一次手动检查；重复点击不重复开启会话。
+4. 开启预览版，确认仍比较 stable 和 preview；正式版较新时仍选择正式版。预览版不新增自动关于页查询。
+5. 检查进行中切换频道，确认旧频道完成结果不会把新频道缓存标为有效。
+6. 断网检查失败后恢复网络，再返回“关于”页，确认失败不被缓存 6 小时；用户可立即重试。
+7. 查看脱敏日志，区分 `reason=fresh_information` 与 `reason=check_in_progress`，检查不输出用户或设备标识。
+
+本项仅调整请求调度，不改变页面控件和布局。自动化覆盖缓存边界、并发、手动请求、频道失效和失败恢复；真实 Sparkle 窗口与安装升级结果须单独记录。

@@ -22,6 +22,7 @@ enum KeyboardInjector {
     typealias KeyPoster = (CGKeyCode, CGEventFlags) -> Void
     typealias KeyStatePoster = (CGKeyCode, Bool, CGEventFlags) -> Bool
     typealias ScrollPoster = (Int32) -> Void
+    typealias MouseMovePoster = (MouseMoveDirection, Int) -> Bool
     typealias SystemKeyPoster = (Int32) -> Void
 
     /// Dock 进程当前拥有的窗口数量。
@@ -89,6 +90,7 @@ enum KeyboardInjector {
         private var optionHoldTask: AnyObject?
         private var optionReleaseTask: AnyObject?
         private var commandReleaseTask: AnyObject?
+        private var modifierReleaseGeneration: UInt64 = 0
         private(set) var isWindowPickerActive = false
         /// 窗口层里是否已经用方向键选中过某个窗口（原生语义：选中后 Enter/Esc 才响应）。
         private(set) var pickerHasHighlight = false
@@ -166,20 +168,32 @@ enum KeyboardInjector {
             return true
         }
 
+        /// 取消切换器。
+        ///
+        /// `dismissSwitcher` 为 false 时只松开 ⌘，不补 Escape：系统已经自己关掉切换器
+        /// （例如用户点了别处），此时补发的 Escape 会落在前台 App 上，关掉它的弹窗或窗口。
         @discardableResult
-        func cancel() -> Bool {
+        func cancel(dismissSwitcher: Bool = true) -> Bool {
             if isWindowPickerActive {
                 _ = releaseCommandForWindowPicker()
-                let escaped = post(53, isDown: true, flags: [], role: "escape") &&
-                    post(53, isDown: false, flags: [], role: "escape")
+                let escapedDown = !dismissSwitcher
+                    || post(53, isDown: true, flags: [], role: "escape")
+                let escapedUp = !dismissSwitcher
+                    || post(53, isDown: false, flags: [], role: "escape")
                 isWindowPickerActive = false
                 isActive = false
-                return escaped
+                return escapedDown && escapedUp
             }
             guard isActive else { return true }
+            // 原生语义：切换器里松开 ⌘ 就等于确认高亮 App，只发 ⌘ 抬起会把「取消」变成切换。
+            // 取消必须先在 ⌘ 仍按住时发 Escape，再松开 ⌘；Escape 失败也不能把 ⌘ 留在按下状态。
+            let escaped = !dismissSwitcher
+                || post(53, isDown: true, flags: .maskCommand, role: "escape")
+            let escapedUp = !dismissSwitcher
+                || post(53, isDown: false, flags: .maskCommand, role: "escape")
             let released = post(leftCommandKeyCode, isDown: false, flags: [], role: "command")
             isActive = false
-            return released
+            return escaped && escapedUp && released
         }
 
         /// 切换器里按 ↑/↓ 会进入目标 App 的窗口选择（App Exposé）：
@@ -208,9 +222,12 @@ enum KeyboardInjector {
                 pickerHasHighlight = false
                 commandReleasePending = true
                 hasPendingRelease = true
+                modifierReleaseGeneration &+= 1
+                let generation = modifierReleaseGeneration
                 commandReleaseTask = scheduler(Self.windowPickerCommandReleaseMilliseconds) {
                     [weak self] in
-                    _ = self?.releaseCommandForWindowPicker()
+                    guard let self, self.modifierReleaseGeneration == generation else { return }
+                    _ = self.releaseCommandForWindowPicker()
                 }
                 return pressed && released
             }
@@ -253,8 +270,10 @@ enum KeyboardInjector {
                 return post(leftCommandKeyCode, isDown: false, flags: [], role: "command")
             }
             hasPendingRelease = true
+            modifierReleaseGeneration &+= 1
+            let generation = modifierReleaseGeneration
             optionHoldTask = scheduler(Self.optionHoldMilliseconds) { [weak self] in
-                guard let self else { return }
+                guard let self, self.modifierReleaseGeneration == generation else { return }
                 _ = self.post(
                     KeyboardInjector.leftCommandKeyCode,
                     isDown: false,
@@ -263,7 +282,7 @@ enum KeyboardInjector {
                 )
                 self.optionReleaseTask = self.scheduler(Self.optionReleaseMilliseconds) {
                     [weak self] in
-                    guard let self else { return }
+                    guard let self, self.modifierReleaseGeneration == generation else { return }
                     _ = self.post(
                         KeyboardInjector.leftOptionKeyCode,
                         isDown: false,
@@ -291,6 +310,7 @@ enum KeyboardInjector {
         @discardableResult
         func forceReleaseModifiersIfNeeded() -> Bool {
             guard hasPendingRelease else { return true }
+            modifierReleaseGeneration &+= 1
             let commandReleased = post(
                 leftCommandKeyCode,
                 isDown: false,
@@ -444,10 +464,14 @@ enum KeyboardInjector {
         return ScrollRegionInjector.scrollToEdge(edge, learnedTarget: learned).outcome
     }
 
-    static let defaultScrollPagePoster: (ScrollPageDirection) -> ScrollPageOutcome = { direction in
+    static let defaultScrollPagePoster: (ScrollPageDirection, ScrollPageStep) -> ScrollPageOutcome = { direction, step in
         let bundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         let learned = ScrollRegionTargetStore.shared.target(for: bundleIdentifier)
-        return ScrollRegionInjector.scrollPage(direction: direction, learnedTarget: learned).outcome
+        return ScrollRegionInjector.scrollPage(
+            direction: direction,
+            step: step,
+            learnedTarget: learned
+        ).outcome
     }
 
     private static let focusRequests = ApplicationFocusRequestGate()
@@ -497,15 +521,35 @@ enum KeyboardInjector {
         _ mode: VoiceKeyMode,
         isPressed: Bool,
         accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
-        keyStatePoster: KeyStatePoster = postKeyState
+        keyStatePoster: KeyStatePoster = postKeyState,
+        logger: (String) -> Void = AppLogger.shared.write
     ) -> Bool {
-        guard accessibilityTrusted() else { return false }
+        let edge = isPressed ? "down" : "up"
+        guard accessibilityTrusted() else {
+            if mode == .function {
+                logger(
+                    "VOICE KEY fn_submit mode=fn edge=\(edge) result=rejected " +
+                        "reason=accessibility_denied source=software synthetic=true " +
+                        "target_response=unknown"
+                )
+            }
+            return false
+        }
         let flags = isPressed ? mode.eventFlags : []
-        return keyStatePoster(
+        let submitted = keyStatePoster(
             mode.keyCode,
             isPressed,
             flags
         )
+        if mode == .function {
+            logger(
+                "VOICE KEY fn_submit mode=fn edge=\(edge) " +
+                    "result=\(submitted ? "submitted" : "failed") source=software " +
+                    "synthetic=true event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
+                    "target_response=unknown"
+            )
+        }
+        return submitted
     }
 
     static func recordedShortcut(
@@ -530,7 +574,9 @@ enum KeyboardInjector {
     static func send(
         _ action: ButtonAction,
         shortcut: CustomKeyboardShortcut? = nil,
+        mouseMoveDistance: Int? = nil,
         applicationProfile: CustomApplicationProfile? = nil,
+        focusCustomApplication: Bool = true,
         physicalShortcutEventsEnabled: Bool = AppSettings.physicalShortcutEventsEnabled(),
         applicationURL: (String) -> URL? = {
             if $0 == PresetApplication.remoteMic.bundleIdentifier {
@@ -551,17 +597,23 @@ enum KeyboardInjector {
         keyPoster rawKeyPoster: KeyPoster = { postFlagsOnlyKey(code: $0, flags: $1) },
         keyStatePoster: KeyStatePoster = postKeyState,
         scrollPoster: ScrollPoster = { postScrollWheel(lines: $0) },
-        scrollPagePoster: (ScrollPageDirection) -> ScrollPageOutcome = defaultScrollPagePoster,
+        mouseMovePoster: MouseMovePoster = { postMouseMove(direction: $0, distance: $1) },
+        scrollPagePoster: (ScrollPageDirection, ScrollPageStep) -> ScrollPageOutcome = defaultScrollPagePoster,
         scrollEdgePoster: (ScrollEdge) -> ScrollPageOutcome = defaultScrollEdgePoster,
         systemKeyPoster: SystemKeyPoster = postSystemKey,
         shortcutEventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
         shortcutHardwareFlags: () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
-        logger: (String) -> Void = { AppLogger.shared.write($0) }
+        logger: (String) -> Void = { AppLogger.shared.write($0) },
+        completion: ((Bool) -> Void)? = nil
     ) -> Bool {
-        guard action != .disabled else { return true }
+        func finish(_ result: Bool) -> Bool {
+            completion?(result)
+            return result
+        }
+        guard action != .disabled else { return finish(true) }
         if action.isAppInternal {
             AppLogger.shared.write("INTERNAL ACTION ignored_by_keyboard action=\(action.rawValue)")
-            return true
+            return finish(true)
         }
         if let application = action.presetApplication {
             let focusRequestID = focusRequests.begin()
@@ -571,13 +623,15 @@ enum KeyboardInjector {
                 applicationURL: applicationURL,
                 applicationOpener: applicationOpener,
                 applicationFocuser: applicationFocuser,
-                frontmostApplication: frontmostApplication
+                frontmostApplication: frontmostApplication,
+                completion: completion
             )
             return true
         }
         if action == .openCustomApplication {
             guard let applicationProfile else {
                 AppLogger.shared.write("APP ACTION custom unavailable reason=profile_missing")
+                completion?(false)
                 return true
             }
             let focusRequestID = focusRequests.begin()
@@ -587,17 +641,28 @@ enum KeyboardInjector {
                 applicationURL: customApplicationURL,
                 applicationOpener: customApplicationOpener,
                 applicationFocuser: customApplicationFocuser,
-                frontmostApplication: frontmostApplication
+                frontmostApplication: frontmostApplication,
+                focusAllowed: focusCustomApplication,
+                completion: completion
             )
             return true
         }
         if action == .focusInput {
-            guard accessibilityTrusted() else { return false }
-            return frontmostComposerFocuser { _ in }
+            guard accessibilityTrusted() else { return finish(false) }
+            let focusGate = ActionFeedbackCompletionGate()
+            let started = frontmostComposerFocuser { success in
+                if focusGate.take() {
+                    completion?(success)
+                }
+            }
+            if !started, focusGate.take() {
+                completion?(false)
+            }
+            return started
         }
         if action == .customShortcut, shortcut == nil {
             AppLogger.shared.write("SHORTCUT ACTION ignored reason=not_configured")
-            return true
+            return finish(true)
         }
         if action == .customShortcut, let shortcut, let modifier = shortcut.standaloneModifier {
             let prefix = "SHORTCUT ACTION operation_id=\(UUID().uuidString)"
@@ -609,7 +674,7 @@ enum KeyboardInjector {
                     "\(prefix) phase=completed result=rejected reason=accessibility_denied " +
                         "standalone=true elapsed_ms=\(elapsed) user_visible_result=unknown"
                 )
-                return false
+                return finish(false)
             }
 
             let eventFlags = shortcut.cgEventFlags.union(modifier.deviceFlag)
@@ -625,9 +690,9 @@ enum KeyboardInjector {
                     "press_submitted=\(pressed) release_submitted=\(released) " +
                     "elapsed_ms=\(elapsed) user_visible_result=unknown"
             )
-            return submitted
+            return finish(submitted)
         }
-        guard accessibilityTrusted() else { return false }
+        guard accessibilityTrusted() else { return finish(false) }
 
         // Route ordinary combinations here so new built-ins inherit the setting
         // without changing each case. The held app switcher owns its own lifecycle.
@@ -649,7 +714,7 @@ enum KeyboardInjector {
 
         switch action {
         case .disabled:
-            return true
+            return finish(true)
         case .escape:
             keyPoster(53, [])
         case .returnKey:
@@ -704,18 +769,30 @@ enum KeyboardInjector {
             keyPoster(123, [])
         case .arrowRight:
             keyPoster(124, [])
+        case .mouseMoveUp:
+            return finish(mouseMovePoster(.up, mouseMoveDistance ?? ConfiguredButtonAction.defaultMouseMoveDistance))
+        case .mouseMoveDown:
+            return finish(mouseMovePoster(.down, mouseMoveDistance ?? ConfiguredButtonAction.defaultMouseMoveDistance))
+        case .mouseMoveLeft:
+            return finish(mouseMovePoster(.left, mouseMoveDistance ?? ConfiguredButtonAction.defaultMouseMoveDistance))
+        case .mouseMoveRight:
+            return finish(mouseMovePoster(.right, mouseMoveDistance ?? ConfiguredButtonAction.defaultMouseMoveDistance))
         case .scrollUp:
             scrollPoster(scrollLineCount)
         case .scrollDown:
             scrollPoster(-scrollLineCount)
         case .pageUp:
-            return scrollPagePoster(.up).wasHandled
+            return finish(scrollPagePoster(.up, .full).wasHandled)
         case .pageDown:
-            return scrollPagePoster(.down).wasHandled
+            return finish(scrollPagePoster(.down, .full).wasHandled)
+        case .pageUpHalf:
+            return finish(scrollPagePoster(.up, .half).wasHandled)
+        case .pageDownHalf:
+            return finish(scrollPagePoster(.down, .half).wasHandled)
         case .scrollToTop:
-            return scrollEdgePoster(.top).wasHandled
+            return finish(scrollEdgePoster(.top).wasHandled)
         case .scrollToBottom:
-            return scrollEdgePoster(.bottom).wasHandled
+            return finish(scrollEdgePoster(.bottom).wasHandled)
         case .deleteBackward:
             keyPoster(51, [])
         case .showDesktop:
@@ -725,47 +802,47 @@ enum KeyboardInjector {
         case .appSwitcher:
             keyPoster(48, .maskCommand)
         case .missionControl:
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 126,
                 modifiers: [controlModifier],
                 keyFlags: [.maskSecondaryFn, .maskNumericPad],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .applicationWindows:
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 125,
                 modifiers: [controlModifier],
                 keyFlags: [.maskSecondaryFn, .maskNumericPad],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .spaceLeft:
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 123,
                 modifiers: [controlModifier],
                 keyFlags: [.maskSecondaryFn, .maskNumericPad],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .spaceRight:
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 124,
                 modifiers: [controlModifier],
                 keyFlags: [.maskSecondaryFn, .maskNumericPad],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .lockScreen:
             // ⌃⌘Q：真实按键顺序是先 Control 再 Command，收尾逆序抬起。
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 12,
                 modifiers: [controlModifier, commandModifier],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .screenshot:
             // ⌘⇧3：系统截屏快捷键，需要系统侧该项处于启用状态。
-            return postSymbolicHotKey(
+            return finish(postSymbolicHotKey(
                 20,
                 modifiers: [commandModifier, shiftModifier],
                 keyStatePoster: keyStatePoster
-            )
+            ))
         case .volumeUp:
             postSystemKey(type: 0)
         case .volumeDown:
@@ -779,27 +856,27 @@ enum KeyboardInjector {
         case .nextCommandRight:
             systemKeyPoster(17)
         case .combinationAction:
-            return false // The host action-library adapter owns execution.
+            return finish(false) // The host action-library adapter owns execution.
         case .customShortcut:
             if let shortcut {
                 let eventFlags = shortcut.cgEventFlags
                 if !eventFlags.isEmpty {
-                    return sendOrdinaryShortcut(
+                    return finish(sendOrdinaryShortcut(
                         code: CGKeyCode(shortcut.keyCode), flags: eventFlags,
                         physicalEvents: physicalShortcutEventsEnabled,
                         flagsOnlyPoster: rawKeyPoster,
                         eventPoster: shortcutEventPoster,
                         hardwareFlags: shortcutHardwareFlags,
                         logger: logger
-                    )
+                    ))
                 }
-                return ShortcutEventSequence.send(
+                return finish(ShortcutEventSequence.send(
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
                     eventPoster: shortcutEventPoster,
                     logger: logger
-                )
+                ))
             }
         case .focusInput:
             break
@@ -811,7 +888,7 @@ enum KeyboardInjector {
              .openSlack, .openWeCom, .openNeteaseMusic, .openChrome, .openSafari, .openZed, .openDimAgent:
             break
         }
-        return keySubmissionSucceeded
+        return finish(keySubmissionSucceeded)
     }
 
     private static func open(
@@ -820,21 +897,27 @@ enum KeyboardInjector {
         applicationURL: (String) -> URL?,
         applicationOpener: ApplicationOpener,
         applicationFocuser: @escaping ApplicationFocuser,
-        frontmostApplication: FrontmostApplicationProvider
+        frontmostApplication: FrontmostApplicationProvider,
+        completion: ((Bool) -> Void)? = nil
     ) {
         guard let url = applicationURL(application.bundleIdentifier) else {
             AppLogger.shared.write("APP ACTION unavailable bundle=\(application.bundleIdentifier)")
+            completion?(false)
             return
         }
         // Re-activating an app that is already frontmost makes its window go
         // through a resign/become-key cycle, which clears the web composer's
         // focus for about two seconds. The focuser below reaches the running
         // instance directly, so the activation step is skipped instead.
-        if let frontmost = frontmostApplication(), frontmost.bundleIdentifier == application.bundleIdentifier {
+        // Reopening SayAll shows its settings window even when it already owns the menu bar.
+        if application != .remoteMic,
+           let frontmost = frontmostApplication(),
+           frontmost.bundleIdentifier == application.bundleIdentifier {
             AppLogger.shared.write("APP ACTION skipped bundle=\(application.bundleIdentifier) reason=already_frontmost")
             if application.focusStrategy != nil {
                 applicationFocuser(url, application, frontmost.processIdentifier, focusRequestID)
             }
+            completion?(true)
             return
         }
 
@@ -844,11 +927,13 @@ enum KeyboardInjector {
                     "APP ACTION failed bundle=\(application.bundleIdentifier) " +
                         AppLogger.errorFields(error)
                 )
+                completion?(false)
             } else {
                 AppLogger.shared.write("APP ACTION opened bundle=\(application.bundleIdentifier)")
                 if application.focusStrategy != nil, let processIdentifier {
                     applicationFocuser(url, application, processIdentifier, focusRequestID)
                 }
+                completion?(true)
             }
         }
     }
@@ -872,12 +957,15 @@ enum KeyboardInjector {
         applicationURL: (CustomApplicationProfile) -> URL?,
         applicationOpener: CustomApplicationOpener,
         applicationFocuser: @escaping CustomApplicationFocuser,
-        frontmostApplication: FrontmostApplicationProvider
+        frontmostApplication: FrontmostApplicationProvider,
+        focusAllowed: Bool,
+        completion: ((Bool) -> Void)? = nil
     ) {
         guard let url = applicationURL(application) else {
             AppLogger.shared.write(
                 "APP ACTION unavailable bundle=\(application.bundleIdentifier) custom=true"
             )
+            completion?(false)
             return
         }
         // Same as the preset path: re-activating an already frontmost app
@@ -886,8 +974,17 @@ enum KeyboardInjector {
             AppLogger.shared.write(
                 "APP ACTION skipped bundle=\(application.bundleIdentifier) reason=already_frontmost custom=true"
             )
-            guard application.focusStrategy != .none else { return }
+            guard focusAllowed else {
+                logCustomApplicationFocusSkipped(application)
+                completion?(true)
+                return
+            }
+            guard application.focusStrategy != .none else {
+                completion?(true)
+                return
+            }
             applicationFocuser(application, frontmost.processIdentifier, focusRequestID)
+            completion?(true)
             return
         }
 
@@ -897,14 +994,33 @@ enum KeyboardInjector {
                     "APP ACTION failed bundle=\(application.bundleIdentifier) custom=true " +
                         AppLogger.errorFields(error)
                 )
+                completion?(false)
                 return
             }
             AppLogger.shared.write(
                 "APP ACTION opened bundle=\(application.bundleIdentifier) custom=true"
             )
-            guard application.focusStrategy != .none, let processIdentifier else { return }
+            guard focusAllowed else {
+                logCustomApplicationFocusSkipped(application)
+                completion?(true)
+                return
+            }
+            guard application.focusStrategy != .none, let processIdentifier else {
+                completion?(true)
+                return
+            }
             applicationFocuser(application, processIdentifier, focusRequestID)
+            completion?(true)
         }
+    }
+
+    private static func logCustomApplicationFocusSkipped(
+        _ application: CustomApplicationProfile
+    ) {
+        AppLogger.shared.write(
+            "APP ACTION focus skipped bundle=\(application.bundleIdentifier) " +
+                "custom=true reason=verification_pending"
+        )
     }
 
     private static func resolveCustomApplicationURL(
@@ -2496,6 +2612,79 @@ enum KeyboardInjector {
             _ = keyStatePoster(modifier.keyCode, false, active)
         }
         return true
+    }
+
+    static func postMouseMoved(to point: CGPoint) -> Bool {
+        guard isAccessibilityTrusted,
+              let source = CGEventSource(stateID: .hidSystemState),
+              let event = CGEvent(
+                  mouseEventSource: source,
+                  mouseType: .mouseMoved,
+                  mouseCursorPosition: point,
+                  mouseButton: .left
+              )
+        else { return false }
+        event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        event.post(tap: .cghidEventTap)
+        return true
+    }
+
+    /// 在当前光标位置发送一次左键单击，不移动光标。
+    static func postLeftClick() -> Bool {
+        guard isAccessibilityTrusted,
+              let source = CGEventSource(stateID: .hidSystemState),
+              let point = CGEvent(source: nil)?.location,
+              let down = CGEvent(
+                  mouseEventSource: source,
+                  mouseType: .leftMouseDown,
+                  mouseCursorPosition: point,
+                  mouseButton: .left
+              ),
+              let up = CGEvent(
+                  mouseEventSource: source,
+                  mouseType: .leftMouseUp,
+                  mouseCursorPosition: point,
+                  mouseButton: .left
+              )
+        else { return false }
+        down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
+    }
+
+    private static func postMouseMove(direction: MouseMoveDirection, distance: Int) -> Bool {
+        let started = ProcessInfo.processInfo.systemUptime
+        guard let origin = CGEvent(source: nil)?.location else {
+            AppLogger.shared.write(
+                "MOUSE MOVE phase=completed result=failed reason=cursor_unavailable " +
+                    "direction=\(direction.rawValue) target_result=unknown"
+            )
+            return false
+        }
+        let amount = min(
+            max(distance, ConfiguredButtonAction.mouseMoveDistanceRange.lowerBound),
+            ConfiguredButtonAction.mouseMoveDistanceRange.upperBound
+        )
+        let delta: CGPoint = switch direction {
+        case .up: CGPoint(x: 0, y: -amount)
+        case .down: CGPoint(x: 0, y: amount)
+        case .left: CGPoint(x: -amount, y: 0)
+        case .right: CGPoint(x: amount, y: 0)
+        }
+        let target = MousePointerMotionEngine.clamped(
+            CGPoint(x: origin.x + delta.x, y: origin.y + delta.y),
+            to: MousePointerMotionEngine.activeDisplayBounds()
+        )
+        let submitted = postMouseMoved(to: target)
+        let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1_000)
+        AppLogger.shared.write(
+            "MOUSE MOVE phase=completed result=\(submitted ? "submitted" : "failed") " +
+                "reason=\(submitted ? "none" : "event_create_failed") direction=\(direction.rawValue) " +
+                "distance=\(amount) elapsed_ms=\(elapsed) target_result=unknown"
+        )
+        return submitted
     }
 
     private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) {

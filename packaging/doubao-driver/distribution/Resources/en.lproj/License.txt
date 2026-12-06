@@ -1,9 +1,9 @@
 Privacy policy
-Updated: 2026-11-05
+Updated: 2026-12-04
 
 Scope
 
-This policy applies to SayAll for macOS, the SayAll iPhone and Apple Watch apps, the SayAll mini program, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
+This policy applies to SayAll for macOS and Windows, the SayAll iPhone and Apple Watch apps, the SayAll mini program, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
 
 Who we are
 
@@ -19,7 +19,7 @@ We process only the information needed to provide the service. Different feature
 
 Mini program voice and connection
 
-The mini program requests microphone permission and collects audio only when you use the voice feature. Audio streams through an encrypted connection to the Mac you authorize; the connection service does not store recordings. To establish and restore connections, we process device identifiers, connection authorization data, and connection status. If you deny microphone permission, you can still use remote control buttons.
+The mini program requests microphone permission and collects audio only when you use the voice feature. Audio streams through an encrypted connection to the Mac you authorize; the connection service does not store recordings. Web and mini program remote sessions use an encrypted cloud relay; the relay forwards session and voice data but does not store recordings. To establish and restore connections, we process device identifiers, connection authorization data, and connection status. If you deny microphone permission, you can still use remote control buttons.
 
 Mac app voice and local records
 
@@ -33,7 +33,7 @@ The iPhone and Apple Watch apps have no account system, do not upload usage stat
 
 The iPhone requests microphone permission and collects audio only when you use the voice feature. Audio is sent in real time over an encrypted local-network connection to the Mac you authorize, is not stored in the cloud, and is not used to identify you. The Apple Watch uses its own microphone for the same real-time recording.
 
-On first connection, both sides show the same verification code, and the installation becomes a trusted device only after you approve it on the Mac. We process device identifiers, connection authorization data, and connection status to discover and establish connections; this information stays on the device, and the matching authorization ends when you delete the app, clear trusted devices in Mac settings, or revoke the trust. The current version does not control your Mac across the internet.
+On first connection, both sides show the same verification code, and the installation becomes a trusted device only after you approve it on the Mac. We process device identifiers, connection authorization data, and connection status to discover and establish connections; this information stays on the device, and the matching authorization ends when you delete the app, clear trusted devices in Mac settings, or revoke the trust. Nearby connections use the local network by default; cloud sessions use an encrypted relay, and the relay does not store recordings.
 
 On-device diagnostic logs on iPhone and Apple Watch contain only network paths, connection duration, and connection status; they do not contain audio, button content, device names, IP addresses, verification codes, or keys, and you can export or delete them at any time. Apple Watch diagnostic logs are privacy-filtered and passed only to the paired iPhone through system channels.
 
@@ -41,21 +41,21 @@ Membership and payments
 
 We process your membership email, WeChat account identifier (mini program only), orders, payment results, and membership status to sign you in, process purchases, verify refunds, and restore membership. We use verification codes only to verify your email address. WeChat or Apple processes payments, and we do not receive bank card information. Membership data and usage statistics are stored separately; statistical reports do not contain membership identity.
 
+To enforce the six-computer device limit for an account, the Mac and Windows clients read the machine identifier on the device when they establish an installation session, including an anonymous session, compute an irreversible hash on the device, and send the hash to the membership service. The service hashes it again with a key under a separate domain and stores only the final result; it does not store the raw machine identifier. This identifier is used only to merge installations on the same computer and count devices. It is not used for advertising, profiling, or cross-account tracking.
+
 Usage statistics
 
-The personal center (Statistics page) shows button presses, voice duration, and longest single session on your device. To understand overall product usage, the Mac app uploads the values for each completed statistical day, voice session counts, the statistical date, week-to-date and lifetime snapshots, and a randomly generated report ID for each report to stats.sayall.app. What is uploaded is usage values with identifying information removed; it does not include your name, email, phone number, account, membership level, orders, installation ID, device identifiers, IP address, voice, text, button values, app names, or free text. The upload does not require sign-in and does not depend on membership.
+The personal center (Statistics page) shows button presses, voice duration, and longest single session on your device. To understand overall product usage, the SayAll app uploads the day's anonymous usage values and a random report ID to our statistics service after each statistical day ends. The report includes the platform (for example, macOS or Windows) and the running App version. We use them to count reporting installations by platform and by version. The upload does not include your name, email, account, membership information, orders, device identifiers, IP address, voice, text, button content, or app names, and it does not require sign-in or membership.
 
-A report ID is used only to deduplicate the same upload. It is not an installation ID and cannot be used to look up a user; different days and reports use different IDs. We use these values only to produce aggregate totals, maximums, and distributions. We do not use them for billing, rewards, advertising profiles, or other purposes, and we do not build personal or device profiles. The report itself does not contain an IP address; infrastructure providers such as Cloudflare still process connection IPs for transmission and security.
-
-These statistics are the default way we understand overall usage. They require no sign-in and do not affect membership, voice, or any other feature; they keep aggregate values only and build no personal profile. The current version has no separate switch, and uninstalling the app stops future uploads; aggregate values already produced are not rolled back.
+The report ID only deduplicates the same upload and cannot be used to look up a user. We use these values only for aggregate statistics, not for billing, rewards, advertising profiles, or personal profiles. The statistics are enabled by default. You can turn off “Share anonymous usage data” in the app’s Settings → Feedback. Turning it off stops future uploads and clears unsent reports on the device; local personal statistics and diagnostic logs are unaffected. Uninstalling the app stops future uploads, and aggregate values already produced are not rolled back. Cloud service providers still process connection IPs and routine request logs for transmission and security.
 
 Diagnostics and error records
 
-The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. The Mac stores diagnostic logs encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
+The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. Client diagnostic logs are encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
 
 Website visits
 
-The website does not require registration. To improve pages and download entry points, we record anonymous page views and click events, including the page path, language, device class (mobile, tablet, or desktop), referring domain, campaign parameters, event name, and a random ID used only for the current tab session. These events do not include accounts, email, phone numbers, payment information, or precise location. The website does not use advertising cookies; the session ID is stored in browser sessionStorage and expires when the tab closes. Infrastructure providers such as Cloudflare process connection IPs and routine request logs.
+The website does not require registration. To improve pages and download entry points, we record anonymous page views and click events, including the page path, language, device class (mobile, tablet, or desktop), referring domain, campaign parameters, event name, and a random ID used only for the current tab session. These events do not include accounts, email, phone numbers, payment information, or precise location. The website does not use advertising cookies; the session ID is stored in browser sessionStorage and expires when the tab closes. Cloud service providers process connection IPs and routine request logs.
 
 Purposes and legal bases
 
@@ -69,17 +69,15 @@ Third-party services and sharing
 
 We do not sell your personal information or use it for advertising profiles. We use the following third parties to provide and measure the service:
 
-Cloudflare: infrastructure for the website, downloads, statistics, and membership services; processes connection IPs and request metadata.
+Cloud service providers: provide the website, downloads, statistics, and membership services; process connection IPs and request metadata.
 
-Sentry: receives diagnostic events only when you choose to send them.
+Diagnostics providers: receive diagnostic events only when you choose to send them.
 
-Sparkle: checks for app updates and requests the update feed.
+Email providers: send email verification codes and membership-related emails.
 
-Resend: sends email verification codes and membership-related emails.
+Download and source hosting providers: provide app updates, Release downloads, and source hosting; process connection IPs.
 
 WeChat Pay and Apple: process payments and refunds under their own privacy policies.
-
-GitHub: provides Release downloads and source hosting; processes connection IPs.
 
 We do not provide your personal information to third parties except to these providers, as required by law, or as necessary to protect rights. For providers that process information on our behalf, we require them to act only on our instructions and to maintain confidentiality and security. WeChat Pay and Apple act as independent payment service providers and process payment information under their own privacy policies.
 
@@ -91,13 +89,13 @@ Local recordings and Reflections text are stored on your Mac until you delete th
 
 Local encrypted diagnostic logs and public diagnostic events are kept on the device only and cleaned up automatically when they expire.
 
-Membership, order, and payment records are kept for as long as needed to provide the service, process refunds, and comply with legal obligations; transaction records that we must retain by law are not deleted when you sign out.
+Membership, order, and payment records are kept for as long as needed to provide the service, process refunds, and comply with legal obligations; transaction records that we must retain by law are not deleted when you sign out. The machine identifier hash is kept in the membership service's installation record. Signing out or revoking a device binding does not delete it; it is deleted when the installation record is deleted or when we process your deletion request.
 
 The statistics service clears deduplication records under its internal retention policy; aggregate daily totals and distributions are kept long-term for all-time statistics, and we review the retention scope annually.
 
 Anonymous website events are kept under the analytics service's retention policy, and we do not build personal browsing profiles. Support emails are kept for as long as needed to resolve the issue and comply with legal obligations.
 
-Our cloud providers include Cloudflare and Resend, which may process membership, statistics, and website request data outside mainland China. Where cross-border transfer applies, we will provide notice, obtain consent, or take other steps required by applicable law. Local recordings, Reflections text, and encrypted logs are stored only on your Mac by default.
+Our cloud providers may process membership, statistics, and website request data outside mainland China. Where cross-border transfer applies, we will provide notice, obtain consent, or take other steps required by applicable law. Local recordings, Reflections text, and encrypted logs are stored only on your Mac by default.
 
 Security
 

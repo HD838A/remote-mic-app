@@ -80,13 +80,20 @@ trap cleanup EXIT INT TERM
 
 verify_app() {
   local app="$1"
-  local bundle_commit
+  local bundle_commit embedded_proof_key
   [[ -f "$app/Contents/Info.plist" ]] || fail "${app:t} has no Info.plist"
   bundle_commit="$(/usr/bin/plutil -extract SayAllSourceCommit raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+  [[ "$bundle_commit" == *"Could not extract value"* ]] && bundle_commit=""
   [[ -n "$bundle_commit" ]] || \
     fail "${app:t} has no SayAllSourceCommit; rebuild it with scripts/build-app.sh (packages built before this field existed cannot be published)"
   [[ "$bundle_commit" == "$expected_commit" ]] || \
     fail "${app:t} reports source commit $bundle_commit, expected $expected_commit"
+  if [[ "${REQUIRE_CLIENT_PROOF_KEY:-0}" == "1" ]]; then
+    embedded_proof_key="$(/usr/bin/plutil -extract SayAllClientProofKey raw -expect string -o - "$app/Contents/Info.plist" 2>/dev/null)" ||
+      fail "${app:t} is missing the required client proof key"
+    [[ "$embedded_proof_key" == "${SAYALL_CLIENT_PROOF_KEY:-}" && "$embedded_proof_key" =~ ^[A-Za-z0-9_-]{43}$ ]] ||
+      fail "${app:t} client proof key does not match the protected build input"
+  fi
   print "ASSET_SOURCE_OK app=${app:t} commit=$bundle_commit"
 }
 
@@ -119,15 +126,24 @@ verify_tree() {
 verify_path() {
   local candidate="$1"
   local depth="$2"
-  local temporary_dir attach_output mount_point
+  local temporary_dir attach_output mount_point attach_attempt attach_ok
 
   case "${candidate:e:l}" in
     app)
       verify_app "$candidate"
       ;;
     dmg)
-      attach_output="$(hdiutil attach -readonly -nobrowse -noautoopen "$candidate")" || \
-        fail "could not mount ${candidate:t}"
+      attach_attempt=0
+      attach_ok=false
+      until (( attach_attempt >= 3 )); do
+        (( attach_attempt += 1 ))
+        if attach_output="$(hdiutil attach -readonly -nobrowse -noautoopen "$candidate" 2>&1)"; then
+          attach_ok=true
+          break
+        fi
+        [[ "$attach_attempt" -lt 3 ]] && sleep 1
+      done
+      $attach_ok || fail "could not mount ${candidate:t} after ${attach_attempt} attempts"
       mount_point="$(print -r -- "$attach_output" | /usr/bin/awk -F '\t' '$3 ~ /^\/Volumes\// { print $3; exit }')"
       [[ -n "$mount_point" && -d "$mount_point" ]] || fail "mounted volume not found for ${candidate:t}"
       mounted_volumes+=("$mount_point")

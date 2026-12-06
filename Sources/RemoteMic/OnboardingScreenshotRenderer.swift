@@ -97,7 +97,11 @@ enum OnboardingScreenshotRenderer {
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             throw RenderingError.bitmapCreationFailed
         }
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            _ = defaults.synchronize()
+            TemporaryUserDefaults.removeSuite(suiteName)
+        }
 
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = screenshotLanguage.appLanguage
@@ -142,6 +146,16 @@ enum OnboardingScreenshotRenderer {
         default:
             FirstUseRemoteInputDiagnostic()
         }
+        let hidStatusOverride: LocalizedMessage? = switch ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY"
+        ] {
+        case "karabiner":
+            LocalizedMessage("button_mapping.error.exclusive_access.karabiner")
+        case "other":
+            LocalizedMessage("button_mapping.error.exclusive_access")
+        default:
+            nil
+        }
         let controlMethod = requestedControlMethod ?? .physicalRemote
         let controlSource = requestedControlSource ?? .migrated(from: controlMethod)
         if let requestedVoiceKeyMode {
@@ -149,10 +163,31 @@ enum OnboardingScreenshotRenderer {
         }
         settings.setOnboardingVoiceTool(requestedVoiceTool ?? .doubao)
         settings.setOnboardingControlSource(controlSource)
+        if let modelName = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL"
+        ], let remoteModel = XiaomiRemoteModel(rawValue: modelName) {
+            let profileID = settings.registerHIDRemote(
+                fingerprint: "onboarding-screenshot-\(remoteModel.rawValue)"
+            )
+            settings.updateRemoteProfileModel(profileID, model: remoteModel)
+            settings.selectRemoteProfile(profileID)
+            if let onboardingModel = OnboardingXiaomiRemoteModel(rawValue: remoteModel.rawValue) {
+                settings.setOnboardingXiaomiRemoteModel(onboardingModel, source: "screenshot")
+            }
+        }
         if controlSource == .siriRemote {
             settings.setOnboardingAppleRemoteGeneration(
                 requestedAppleRemoteGeneration ?? .generation7
             )
+        }
+        if controlSource == .xiaomiRemote {
+            if ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_ONBOARDING_SCREENSHOT_XIAOMI_MODEL"
+            ] == "none" {
+                settings.setOnboardingXiaomiRemoteModel(nil)
+            } else if settings.onboardingXiaomiRemoteModel == nil {
+                settings.setOnboardingXiaomiRemoteModel(.rc003, source: "screenshot_default")
+            }
         }
         let screenshotAudioName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUDIO_NAME"
@@ -220,8 +255,10 @@ enum OnboardingScreenshotRenderer {
                 initialInputMethodGuideStep: requestedGuideStep,
                 initialGuideImageZoomResource: requestedGuideZoom,
                 remoteInputDiagnosticOverride: remoteInputDiagnostic,
-                siriRemotePackageInstalledOverride: ProcessInfo.processInfo.environment[
-                    "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_INSTALLED"
+                hidStatusOverride: hidStatusOverride,
+                remoteConnectedOverride: hidStatusOverride == nil ? nil : true,
+                siriRemoteComponentInstalledOverride: ProcessInfo.processInfo.environment[
+                    "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED"
                 ].map { $0 == "1" },
                 // 离屏渲染没有前台会话，周期权限刷新照常执行，保持与生产一致的状态。
                 permissionRefreshInForegroundOverride: true,

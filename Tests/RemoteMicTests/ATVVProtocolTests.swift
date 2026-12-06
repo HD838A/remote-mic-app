@@ -137,9 +137,37 @@ struct ATVVProtocolTests {
             range: voiceStart.upperBound..<startSource.endIndex
         ))
         #expect(voiceStart.lowerBound < asyncConfiguration.lowerBound)
-        #expect(stopSource.contains("stop_before_audio_ready"))
         #expect(stopSource.contains("stop_deferred_until_audio_ready"))
         #expect(decodeSource.contains("buffered_during_configuration"))
+    }
+
+    @Test func consecutiveStreamsKeepDistinctPCMAndStopReasonsUntilPlayback() throws {
+        let first = ATVVAudioDiagnostics(operationID: 1)
+        let second = ATVVAudioDiagnostics(operationID: 2)
+        let foreign = ATVVAudioDiagnostics(operationID: 3)
+        var queue = BluetoothVoiceStartupQueue(maximumSamples: 4)
+        let firstBegan = queue.begin(first)
+        let firstPCM = queue.append([1, 2], to: first)
+        let foreignPCM = queue.append([9], to: foreign)
+        let firstStopped = queue.stop(first, reason: .remoteRelease)
+        let secondBegan = queue.begin(second)
+        let lateFirstPCM = queue.append([9], to: first)
+        let secondPCM = queue.append([3, 4], to: second)
+        let overflow = queue.append([5], to: second)
+        let secondStopped = queue.stop(second, reason: .remoteTimeout)
+        let firstQueued = queue.takeFirst()
+        let secondQueued = queue.takeFirst()
+        let firstEntry = try #require(firstQueued)
+        let secondEntry = try #require(secondQueued)
+
+        #expect(firstBegan && firstStopped && secondBegan && secondStopped)
+        #expect(firstPCM == true && secondPCM == true)
+        #expect(foreignPCM == nil && lateFirstPCM == nil && overflow == false)
+        #expect(firstEntry.diagnostic === first && firstEntry.samples == [1, 2])
+        #expect(firstEntry.stopReason == .remoteRelease)
+        #expect(secondEntry.diagnostic === second && secondEntry.samples == [3, 4])
+        #expect(secondEntry.stopReason == .remoteTimeout)
+        #expect(queue.entries.isEmpty)
     }
 
     @Test func asyncAudioConfigurationCancelsPendingVoiceStartsOnRelease() throws {
@@ -320,5 +348,45 @@ struct BluetoothVoiceTailDiagnosticsTests {
         #expect(snapshot.finalWindowSampleCount == 0)
         #expect(snapshot.finalWindowDurationMilliseconds == 0)
         #expect(snapshot.lastAudioAgeMilliseconds == nil)
+    }
+
+    /// 尾部窗口只有 300 ms，回答不了「整段里到底有没有语音电平的内容」。
+    /// 这一条锁定整段累计：样本数不受窗口滚动影响，峰值与占比按整段计算。
+    @Test func sessionMetricsCoverTheWholeSessionNotJustTheTailWindow() {
+        var diagnostics = BluetoothVoiceTailDiagnostics()
+        // 先来一段 0 dBFS 满量程信号，再滚出尾部窗口。
+        diagnostics.append(Array(repeating: Int16.max, count: 8_000), at: 10)
+        // 之后补 20 秒低电平底噪，尾部窗口里已经没有任何响的内容。
+        diagnostics.append(Array(repeating: 20, count: 320_000), at: 30)
+
+        let snapshot = diagnostics.snapshot(at: 30.05)
+
+        // 尾部只看得到底噪。
+        #expect(snapshot.peak == 20)
+        // 整段仍然知道前面有过满量程信号。
+        #expect(snapshot.sessionSampleCount == 328_000)
+        #expect(snapshot.sessionPeak == Int(Int16.max))
+        // 满量程占比很小但必须非零，且五档占比单调递减。
+        let percents = snapshot.sessionLevelPercents
+        #expect(percents.count == BluetoothVoiceTailDiagnostics.sessionLevelThresholdsDBFS.count)
+        #expect(percents[0] > 0)
+        for index in 1..<percents.count {
+            #expect(percents[index] >= percents[index - 1])
+        }
+        #expect(BluetoothVoiceTailDiagnostics.decibelsText(Int(Int16.max)) == "0.0")
+        #expect(BluetoothVoiceTailDiagnostics.decibelsText(0) == "none")
+    }
+
+    @Test func resetClearsSessionMetricsAsWell() {
+        var diagnostics = BluetoothVoiceTailDiagnostics()
+        diagnostics.append(Array(repeating: 1_000, count: 100), at: 10)
+        diagnostics.reset()
+
+        let snapshot = diagnostics.snapshot(at: 11)
+
+        #expect(snapshot.sessionSampleCount == 0)
+        #expect(snapshot.sessionPeak == 0)
+        #expect(snapshot.sessionRMS == 0)
+        #expect(snapshot.sessionLevelPercents.allSatisfy { $0 == 0 })
     }
 }
