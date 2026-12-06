@@ -577,6 +577,7 @@ enum KeyboardInjector {
         mouseMoveDistance: Int? = nil,
         applicationProfile: CustomApplicationProfile? = nil,
         focusCustomApplication: Bool = true,
+        usePhysicalBuiltInShortcuts: Bool = AppSettings.usesPhysicalBuiltInShortcutEvents(),
         applicationURL: (String) -> URL? = {
             if $0 == PresetApplication.remoteMic.bundleIdentifier {
                 return Bundle.main.bundleURL
@@ -593,7 +594,7 @@ enum KeyboardInjector {
         customApplicationFocuser: @escaping CustomApplicationFocuser = focusCustomApplication,
         frontmostComposerFocuser: (@escaping (Bool) -> Void) -> Bool = focusFrontmostComposer,
         accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
-        keyPoster: KeyPoster = { postKey(code: $0, flags: $1) },
+        keyPoster rawKeyPoster: KeyPoster = { postFlagsOnlyKey(code: $0, flags: $1) },
         keyStatePoster: KeyStatePoster = postKeyState,
         scrollPoster: ScrollPoster = { postScrollWheel(lines: $0) },
         mouseMovePoster: MouseMovePoster = { postMouseMove(direction: $0, distance: $1) },
@@ -692,6 +693,28 @@ enum KeyboardInjector {
             return finish(submitted)
         }
         guard accessibilityTrusted() else { return finish(false) }
+
+        // Route ordinary built-in combinations through ShortcutEventSequence by default
+        // so future built-ins inherit full physical modifier edges automatically.
+        // Bare keys, showDesktop (F11 carries an intrinsic Fn flag; avoid emitting
+        // synthetic Fn flagsChanged edges that can trigger dictation or voice tools),
+        // and the held app switcher keep their existing paths.
+        var keySubmissionSucceeded = true
+        func keyPoster(_ code: CGKeyCode, _ flags: CGEventFlags) {
+            guard !flags.isEmpty, action != .appSwitcher, action != .showDesktop else {
+                rawKeyPoster(code, flags)
+                return
+            }
+            keySubmissionSucceeded = sendOrdinaryBuiltInShortcut(
+                code: code,
+                flags: flags,
+                usePhysicalSequence: usePhysicalBuiltInShortcuts,
+                flagsOnlyPoster: rawKeyPoster,
+                eventPoster: shortcutEventPoster,
+                hardwareFlags: shortcutHardwareFlags,
+                logger: logger
+            ) && keySubmissionSucceeded
+        }
 
         switch action {
         case .disabled:
@@ -841,11 +864,14 @@ enum KeyboardInjector {
         case .customShortcut:
             if let shortcut {
                 let eventFlags = shortcut.cgEventFlags
+                // Keep main's contract: custom shortcuts always use the full
+                // physical sequence and never fall back to flags-only injection.
                 return finish(ShortcutEventSequence.send(
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
-                    eventPoster: shortcutEventPoster
+                    eventPoster: shortcutEventPoster,
+                    logger: logger
                 ))
             }
         case .focusInput:
@@ -858,7 +884,7 @@ enum KeyboardInjector {
              .openSlack, .openWeCom, .openNeteaseMusic, .openChrome, .openSafari, .openZed, .openDimAgent:
             break
         }
-        return finish(true)
+        return finish(keySubmissionSucceeded)
     }
 
     private static func open(
@@ -2658,6 +2684,55 @@ enum KeyboardInjector {
     }
 
     private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) {
+        guard !flags.isEmpty else {
+            postFlagsOnlyKey(code: code, flags: flags)
+            return
+        }
+        _ = sendOrdinaryBuiltInShortcut(
+            code: code,
+            flags: flags,
+            usePhysicalSequence: AppSettings.usesPhysicalBuiltInShortcutEvents(),
+            flagsOnlyPoster: { postFlagsOnlyKey(code: $0, flags: $1) },
+            eventPoster: ShortcutEventSequence.post,
+            hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
+            logger: { AppLogger.shared.write($0) }
+        )
+    }
+
+    private static func sendOrdinaryBuiltInShortcut(
+        code: CGKeyCode,
+        flags: CGEventFlags,
+        usePhysicalSequence: Bool,
+        flagsOnlyPoster: KeyPoster,
+        eventPoster: (CGEvent) -> Bool,
+        hardwareFlags: () -> CGEventFlags,
+        logger: (String) -> Void
+    ) -> Bool {
+        if usePhysicalSequence {
+            return ShortcutEventSequence.send(
+                keyCode: code,
+                modifiers: flags,
+                hardwareFlags: hardwareFlags,
+                eventPoster: eventPoster,
+                logger: { logger($0 + " delivery_mode=physical") }
+            )
+        }
+        let operationID = UUID().uuidString
+        logger(
+            "SHORTCUT DELIVERY operation_id=\(operationID) phase=requested " +
+                "delivery_mode=flags_only fallback=legacy_defaults"
+        )
+        flagsOnlyPoster(code, flags)
+        // The legacy callback provides no acknowledgement from the event API.
+        logger(
+            "SHORTCUT DELIVERY operation_id=\(operationID) phase=completed " +
+                "delivery_mode=flags_only fallback=legacy_defaults " +
+                "result=invoked submission_result=unknown user_visible_result=unknown"
+        )
+        return true
+    }
+
+    private static func postFlagsOnlyKey(code: CGKeyCode, flags: CGEventFlags = []) {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)

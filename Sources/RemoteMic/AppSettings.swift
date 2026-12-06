@@ -384,9 +384,18 @@ final class AppSettings: ObservableObject {
         static let firstUseEvents = "onboarding.diagnostics.events"
         static let firstUseStepStartedAt = "onboarding.diagnostics.stepStartedAt"
         static let firstUseLastSignature = "onboarding.diagnostics.lastSignature"
+        static let builtInShortcutsLegacyFlagsOnly = "keyboard.builtInShortcutsLegacyFlagsOnly"
     }
 
     static let agentConfigurationPendingKey = Keys.onboardingAgentConfigurationPending
+    /// 隐藏兼容回退键：默认关闭（即普通内置组合键默认走 `ShortcutEventSequence` 完整物理序列）。
+    /// 仅在排查兼容性问题时通过 `defaults write com.hd838a.RemoteMic keyboard.builtInShortcutsLegacyFlagsOnly -bool true` 临时回退，
+    /// 不影响自定义组合键（自定义组合键始终保持完整物理按键序列）。
+    static let builtInShortcutsLegacyFlagsOnlyKey = Keys.builtInShortcutsLegacyFlagsOnly
+
+    static func usesPhysicalBuiltInShortcutEvents(in defaults: UserDefaults = .standard) -> Bool {
+        !defaults.bool(forKey: Keys.builtInShortcutsLegacyFlagsOnly)
+    }
 
     private let defaults: UserDefaults
     /// Suppresses persistence while stored settings are being decoded. A decode failure must

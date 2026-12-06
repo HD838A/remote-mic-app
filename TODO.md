@@ -1,5 +1,10 @@
 # TODO
 
+- [ ] 普通组合键默认走完整物理按键序列（#918）
+  - 2026-12-06 按 Review 意见移除“设置 → 通用”可见开关、本地化文案与备份字段，也不做自动检测屏幕共享；普通内置组合键默认复用 `ShortcutEventSequence` 发送完整修饰键按下 → 主键按下/松开 → 修饰键逆序松开（屏幕共享仅为典型触发场景之一，其他依赖真实修饰键边沿的远控/跨屏/虚拟机及应用同理受益）。
+  - 自定义组合键严格保持 `main` 当前行为，始终走完整物理序列，不发生回退；裸键、`.showDesktop`（F11 固有 Fn 位，不合成 Fn 边沿）、独立修饰键、语音键、持续按住的 `AppSwitcherSession` 与系统专用手势保持各自既有路径。
+  - 保留隐藏 `defaults` 兼容回退键 `keyboard.builtInShortcutsLegacyFlagsOnly`（默认关闭，仅回退普通内置组合键与 `postKey` 辅助组合键，不影响自定义组合键）。自动化与 always-on 真机矩阵见 `Testing/CustomShortcutLifecycle.md`；完整实机矩阵待验收后勾选。
+
 - [ ] 设置页其余提示迁移到统一提示组件
   - 2026-11-11：`NoticeBubble` / `NoticeInline` / `NoticeCenter` 已随 PR #994 进入 `main`；按键页「组合动作不可用」已迁完，形态为 v3 7.3 的内联条（图标 + 标题与说明 + 右侧动作）。
   - 2026-11-11：配置导入与导出结果已迁移。`ConfigurationStatus` 从 `tint` + `systemImage` 改为 `tier: NoticeTier`，显示由一行 caption 换成 `NoticeInline`；设置窗口根 `RemoteMicRootView` 挂上了 `noticeHost()`，气泡从此具备显示条件。
