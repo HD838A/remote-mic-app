@@ -141,9 +141,6 @@ enum SettingsScreenshotRenderer {
         }
 
         let settings = AppSettings(defaults: defaults)
-        settings.physicalShortcutEventsEnabled = ProcessInfo.processInfo.environment[
-            "REMOTE_MIC_SETTINGS_SCREENSHOT_PHYSICAL_SHORTCUTS"
-        ] == "1"
         settings.applicationLanguage = language
         settings.completeOnboarding()
         // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。

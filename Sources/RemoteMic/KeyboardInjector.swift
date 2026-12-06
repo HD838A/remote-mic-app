@@ -577,7 +577,7 @@ enum KeyboardInjector {
         mouseMoveDistance: Int? = nil,
         applicationProfile: CustomApplicationProfile? = nil,
         focusCustomApplication: Bool = true,
-        physicalShortcutEventsEnabled: Bool = AppSettings.physicalShortcutEventsEnabled(),
+        usePhysicalBuiltInShortcuts: Bool = AppSettings.usesPhysicalBuiltInShortcutEvents(),
         applicationURL: (String) -> URL? = {
             if $0 == PresetApplication.remoteMic.bundleIdentifier {
                 return Bundle.main.bundleURL
@@ -694,17 +694,21 @@ enum KeyboardInjector {
         }
         guard accessibilityTrusted() else { return finish(false) }
 
-        // Route ordinary combinations here so new built-ins inherit the setting
-        // without changing each case. The held app switcher owns its own lifecycle.
+        // Route ordinary built-in combinations through ShortcutEventSequence by default
+        // so future built-ins inherit full physical modifier edges automatically.
+        // Bare keys, showDesktop (F11 carries an intrinsic Fn flag; avoid emitting
+        // synthetic Fn flagsChanged edges that can trigger dictation or voice tools),
+        // and the held app switcher keep their existing paths.
         var keySubmissionSucceeded = true
         func keyPoster(_ code: CGKeyCode, _ flags: CGEventFlags) {
-            guard !flags.isEmpty, action != .appSwitcher else {
+            guard !flags.isEmpty, action != .appSwitcher, action != .showDesktop else {
                 rawKeyPoster(code, flags)
                 return
             }
-            keySubmissionSucceeded = sendOrdinaryShortcut(
-                code: code, flags: flags,
-                physicalEvents: physicalShortcutEventsEnabled,
+            keySubmissionSucceeded = sendOrdinaryBuiltInShortcut(
+                code: code,
+                flags: flags,
+                usePhysicalSequence: usePhysicalBuiltInShortcuts,
                 flagsOnlyPoster: rawKeyPoster,
                 eventPoster: shortcutEventPoster,
                 hardwareFlags: shortcutHardwareFlags,
@@ -860,16 +864,8 @@ enum KeyboardInjector {
         case .customShortcut:
             if let shortcut {
                 let eventFlags = shortcut.cgEventFlags
-                if !eventFlags.isEmpty {
-                    return finish(sendOrdinaryShortcut(
-                        code: CGKeyCode(shortcut.keyCode), flags: eventFlags,
-                        physicalEvents: physicalShortcutEventsEnabled,
-                        flagsOnlyPoster: rawKeyPoster,
-                        eventPoster: shortcutEventPoster,
-                        hardwareFlags: shortcutHardwareFlags,
-                        logger: logger
-                    ))
-                }
+                // Keep main's contract: custom shortcuts always use the full
+                // physical sequence and never fall back to flags-only injection.
                 return finish(ShortcutEventSequence.send(
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
@@ -2692,9 +2688,10 @@ enum KeyboardInjector {
             postFlagsOnlyKey(code: code, flags: flags)
             return
         }
-        _ = sendOrdinaryShortcut(
-            code: code, flags: flags,
-            physicalEvents: AppSettings.physicalShortcutEventsEnabled(),
+        _ = sendOrdinaryBuiltInShortcut(
+            code: code,
+            flags: flags,
+            usePhysicalSequence: AppSettings.usesPhysicalBuiltInShortcutEvents(),
             flagsOnlyPoster: { postFlagsOnlyKey(code: $0, flags: $1) },
             eventPoster: ShortcutEventSequence.post,
             hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
@@ -2702,24 +2699,36 @@ enum KeyboardInjector {
         )
     }
 
-    private static func sendOrdinaryShortcut(
-        code: CGKeyCode, flags: CGEventFlags, physicalEvents: Bool,
-        flagsOnlyPoster: KeyPoster, eventPoster: (CGEvent) -> Bool,
-        hardwareFlags: () -> CGEventFlags, logger: (String) -> Void
+    private static func sendOrdinaryBuiltInShortcut(
+        code: CGKeyCode,
+        flags: CGEventFlags,
+        usePhysicalSequence: Bool,
+        flagsOnlyPoster: KeyPoster,
+        eventPoster: (CGEvent) -> Bool,
+        hardwareFlags: () -> CGEventFlags,
+        logger: (String) -> Void
     ) -> Bool {
-        if physicalEvents {
+        if usePhysicalSequence {
             return ShortcutEventSequence.send(
-                keyCode: code, modifiers: flags, hardwareFlags: hardwareFlags,
+                keyCode: code,
+                modifiers: flags,
+                hardwareFlags: hardwareFlags,
                 eventPoster: eventPoster,
                 logger: { logger($0 + " delivery_mode=physical") }
             )
         }
         let operationID = UUID().uuidString
-        logger("SHORTCUT DELIVERY operation_id=\(operationID) phase=requested delivery_mode=flags_only")
+        logger(
+            "SHORTCUT DELIVERY operation_id=\(operationID) phase=requested " +
+                "delivery_mode=flags_only fallback=legacy_defaults"
+        )
         flagsOnlyPoster(code, flags)
         // The legacy callback provides no acknowledgement from the event API.
-        logger("SHORTCUT DELIVERY operation_id=\(operationID) phase=completed delivery_mode=flags_only " +
-            "result=invoked submission_result=unknown user_visible_result=unknown")
+        logger(
+            "SHORTCUT DELIVERY operation_id=\(operationID) phase=completed " +
+                "delivery_mode=flags_only fallback=legacy_defaults " +
+                "result=invoked submission_result=unknown user_visible_result=unknown"
+        )
         return true
     }
 

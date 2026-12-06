@@ -7848,25 +7848,6 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                SettingsRowHeader(systemName: "keyboard", detailSpacing: 2, title: {
-                                    Text("settings.general.physical_shortcuts")
-                                        .font(.subheadline.weight(.semibold))
-                                }, detail: {
-                                    Text("settings.general.physical_shortcuts_help")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                })
-                                Spacer()
-                                Toggle("settings.general.physical_shortcuts", isOn: $settings.physicalShortcutEventsEnabled)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                            }
-                            .padding(.vertical, 8)
-
-                            Divider()
-
-                            HStack(spacing: 14) {
                                 SettingsRowHeader(systemName: "power", detailSpacing: 3, title: {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))

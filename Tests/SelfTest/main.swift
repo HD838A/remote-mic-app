@@ -650,6 +650,23 @@ check(
     "onboarding voice test start still requires the selected source"
 )
 
+do {
+    let suite = "SayAll.SelfTest.ShortcutFallback.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let defaultEnabled = AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults)
+    defaults.set(false, forKey: "keyboard.physicalShortcutEventsEnabled")
+    let ignoresRemovedKey = AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults)
+    defaults.set(true, forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
+    let fallbackDisabled = !AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults)
+    defaults.removeObject(forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
+    let restoredEnabled = AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults)
+    check(
+        defaultEnabled && ignoresRemovedKey && fallbackDisabled && restoredEnabled,
+        "built-in shortcuts default to physical sequence, ignore removed draft key, and honor hidden legacy fallback"
+    )
+}
+
 print("RESULT passed=\(passed) failed=\(failed)")
 if failed > 0 {
     exit(1)

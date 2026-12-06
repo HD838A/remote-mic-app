@@ -1438,14 +1438,23 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         transcriptArchiveStore: TranscriptArchiveStore = TranscriptArchiveStore(),
         recordingAssetStore: RecordingAssetStore = RecordingAssetStore(),
         diagnosticLogUploader: DiagnosticLogUploader = .shared,
-        externalActionSender: ((
+        externalActionSender: @escaping (
             ButtonAction,
             CustomKeyboardShortcut?,
             Int?,
             CustomApplicationProfile?,
             Bool,
             @escaping (Bool) -> Void
-        ) -> Bool)? = nil,
+        ) -> Bool = {
+            KeyboardInjector.send(
+                $0,
+                shortcut: $1,
+                mouseMoveDistance: $2,
+                applicationProfile: $3,
+                focusCustomApplication: $4,
+                completion: $5
+            )
+        },
         customApplicationURLResolver: @escaping (String) -> URL? = {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
         }
@@ -1458,17 +1467,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.transcriptArchiveStore = transcriptArchiveStore
         self.recordingAssetStore = recordingAssetStore
         self.diagnosticLogUploader = diagnosticLogUploader
-        self.externalActionSender = externalActionSender ?? {
-            KeyboardInjector.send(
-                $0,
-                shortcut: $1,
-                mouseMoveDistance: $2,
-                applicationProfile: $3,
-                focusCustomApplication: $4,
-                physicalShortcutEventsEnabled: settings.physicalShortcutEventsEnabled,
-                completion: $5
-            )
-        }
+        self.externalActionSender = externalActionSender
         self.customApplicationURLResolver = customApplicationURLResolver
         super.init()
         macroFeature.onMacroExecutionEvent = { [weak self] operationID, phase, terminal, elapsed in
