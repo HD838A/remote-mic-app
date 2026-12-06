@@ -4591,9 +4591,7 @@ final class AppSettings: ObservableObject {
                       !evaluated.contains(profile.id.uuidString),
                       Self.hasCustomActionMappings(profile.mappings)
                 else { continue }
-                if let index = candidates.firstIndex(where: {
-                    $0.id == profile.id || Self.actionMappingsEqual($0.mappings, profile.mappings)
-                }) {
+                if let index = candidates.firstIndex(where: { $0.id == profile.id }) {
                     candidates[index] = Self.mergingRecoveredProfile(candidates[index], with: profile)
                 } else {
                     candidates.append(profile)
