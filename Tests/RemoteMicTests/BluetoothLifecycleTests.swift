@@ -124,6 +124,170 @@ struct BluetoothLifecycleTests {
         ))
     }
 
+    @Test func userWakeRecoversSelectedVoiceLinkBeforeTheFirstPress() {
+        // A real screen wake with the user present recovers a down voice link
+        // even when the automatic budget is paused.
+        #expect(BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        // The screen-wake notification itself is the user-present signal; the
+        // display state may still lag at this point.
+        #expect(BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: true,
+            displayAsleep: true,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        // Clamshell wake: the system wake arrives after the display is already on.
+        #expect(BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .systemDidWake,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        // A maintenance dark wake must not start a handshake.
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .systemDidWake,
+            started: true,
+            displayAsleep: true,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        // A healthy selected link is never rebuilt.
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: true,
+            voiceLinkActive: false
+        ))
+        // Active audio is never interrupted.
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: true
+        ))
+        // No Bluetooth voice target: nothing to recover.
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: false,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        // Not started or not a wake event: no recovery.
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .screenDidWake,
+            started: false,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+        #expect(!BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: .sessionDidBecomeActive,
+            started: true,
+            displayAsleep: false,
+            selectedRemoteConfigured: true,
+            selectedRemoteConnected: false,
+            voiceLinkActive: false
+        ))
+    }
+
+    @Test func suspendedRecoveryIsRescheduledAfterResume() {
+        #expect(BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: true,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+            isReady: false,
+            recoveryActive: false
+        ))
+        #expect(BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: false,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: false,
+            isReady: false,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: true,
+            recoveryActive: true
+        ))
+        #expect(!BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: true,
+            shouldRun: true,
+            isReady: false,
+            recoveryActive: false
+        ))
+    }
+
+    @Test func userWakeRecoveryIsWiredBeforeTheFirstVoicePress() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let bridgeSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/XiaomiBluetoothBridge.swift"),
+            encoding: .utf8
+        )
+
+        #expect(modelSource.contains("BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake("))
+        #expect(modelSource.contains("recoverSelectedBluetoothVoiceLinkAfterUserWake()"))
+        #expect(modelSource.contains("if shouldRecoverUserWake {"))
+        #expect(modelSource.contains("else if !changed {"))
+        #expect(modelSource.contains("pendingUserWakeVoiceLinkRecoveryEvent"))
+        #expect(modelSource.contains("deferred_consumed=true"))
+        #expect(modelSource.contains("recoveryTrigger: .screenWake"))
+        #expect(modelSource.contains("bridge.start(trigger: recoveryTrigger)"))
+        #expect(bridgeSource.contains("trigger == .screenWake"))
+        #expect(bridgeSource.contains("userPresent: trigger == .screenWake"))
+        #expect(bridgeSource.contains("BLE RECOVERY phase=requested trigger=screen_wake"))
+        #expect(bridgeSource.contains("BLE RECOVERY_RETRY trigger="))
+        #expect(bridgeSource.contains("attempt=\\(recovery.attemptCount + 1)"))
+        #expect(bridgeSource.contains("recoveryInterruptedBySuspension"))
+        #expect(bridgeSource.contains("BLE RECOVERY phase=resumed result=scheduled"))
+        #expect(bridgeSource.contains("canResumeInterruptedAttempt(at: now)"))
+        #expect(bridgeSource.contains("BLE RECOVERY phase=resumed result=exhausted"))
+        #expect(bridgeSource.contains("reason=recovery_active"))
+    }
+
     @Test func sessionResumeRecoversVoiceLinkOnlyWhenNoBridgeIsReady() {
         // 同机多账户切回：有已配置的桥、一台都没就绪、没有活跃语音 → 需要主动恢复。
         #expect(BluetoothWakeRecoveryPolicy.shouldRecoverVoiceLinkAfterResume(
