@@ -191,6 +191,26 @@ final class RemoteConnectionRecovery {
         }
     }
 
+    /// Whether an episode interrupted by system sleep can continue after
+    /// resume. An attempt that had already started is charged to the budget
+    /// even though the handshake was cancelled; when the budget is exhausted,
+    /// the next user-present wake must start a fresh bounded episode instead
+    /// of joining this one and immediately failing its attempt claim.
+    func canResumeInterruptedAttempt(at now: TimeInterval) -> Bool {
+        guard isActive, let trigger = activeTrigger, let deadline, now < deadline else {
+            return false
+        }
+        switch trigger {
+        case .automatic:
+            let recentAttempts = automaticAttempts.filter { now - $0 < 600 }.count
+            return attemptCount < 3 && recentAttempts < 6
+        case .manual:
+            return attemptCount < 1
+        case .systemWake, .screenWake, .voiceKey:
+            return attemptCount < Self.assistedAttemptLimit
+        }
+    }
+
     @discardableResult
     func connected(at now: TimeInterval) -> Bool {
         guard isActive, let deadline, now < deadline else {

@@ -219,6 +219,50 @@ struct RemoteConnectionRecoveryTests {
         #expect(budget.lastTerminalTrigger == .screenWake)
     }
 
+    @Test func interruptedAssistedEpisodeAtItsLimitStartsAFreshUserWakeEpisode() {
+        let budget = RemoteConnectionRecovery()
+        #expect(budget.begin(trigger: .screenWake, at: 0) == .started)
+        #expect(budget.claimAttempt(at: 0))
+        #expect(budget.retryDelay(at: 1) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.claimAttempt(at: 2))
+        let exhaustedGeneration = budget.generation
+        // The second handshake started and was charged before sleep. Resume
+        // cannot claim another attempt from this episode.
+        #expect(!budget.canResumeInterruptedAttempt(at: 3))
+        budget.finish(at: 3)
+        #expect(budget.status == .paused)
+
+        // The same user-present wake starts a new bounded episode instead of
+        // being consumed by the exhausted one.
+        #expect(budget.begin(trigger: .screenWake, at: 4) == .started)
+        #expect(budget.generation != exhaustedGeneration)
+        #expect(budget.attemptCount == 0)
+        #expect(budget.claimAttempt(at: 4))
+        #expect(budget.claimAttempt(at: 5))
+        #expect(budget.attemptCount == RemoteConnectionRecovery.assistedAttemptLimit)
+        #expect(budget.retryDelay(at: 6) == nil)
+        #expect(budget.status == .paused)
+    }
+
+    @Test func interruptedEpisodeWithRemainingAttemptBudgetCanResume() {
+        let budget = RemoteConnectionRecovery()
+        #expect(budget.begin(trigger: .screenWake, at: 0) == .started)
+        #expect(budget.claimAttempt(at: 0))
+        #expect(budget.canResumeInterruptedAttempt(at: 1))
+        #expect(budget.retryDelay(at: 1) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.claimAttempt(at: 2))
+        #expect(!budget.canResumeInterruptedAttempt(at: 3))
+
+        let automatic = RemoteConnectionRecovery()
+        #expect(automatic.begin(trigger: .automatic, at: 0) == .started)
+        #expect(automatic.claimAttempt(at: 0))
+        #expect(automatic.retryDelay(at: 0.1) == 3)
+        #expect(automatic.claimAttempt(at: 3.1))
+        #expect(automatic.retryDelay(at: 3.2) == 10)
+        #expect(automatic.claimAttempt(at: 13.2))
+        #expect(!automatic.canResumeInterruptedAttempt(at: 14))
+    }
+
     @Test func voiceKeyBypassesPausedBudgetWithCooldown() {
         let budget = RemoteConnectionRecovery()
         #expect(budget.begin(manual: false, at: 0))

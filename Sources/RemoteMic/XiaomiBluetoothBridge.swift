@@ -731,11 +731,27 @@ final class XiaomiBluetoothBridge: NSObject {
             isReady: lifecycle.isReady,
             recoveryActive: recovery.isActive
         ) {
-            AppLogger.shared.write(
-                "BLE RECOVERY phase=resumed result=scheduled " +
-                    "reason=suspension_interrupted trigger=\(recovery.activeTrigger?.rawValue ?? "none")"
-            )
-            finishAttempt(reconnectAfter: 0)
+            let now = ProcessInfo.processInfo.systemUptime
+            if recovery.canResumeInterruptedAttempt(at: now) {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=resumed result=scheduled " +
+                        "reason=suspension_interrupted " +
+                        "trigger=\(recovery.activeTrigger?.rawValue ?? "none")"
+                )
+                finishAttempt(reconnectAfter: 0)
+            } else {
+                // The interrupted handshake already spent the last attempt.
+                // Finish this episode so the user-present wake can start a
+                // fresh bounded one instead of joining a dead claim.
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=resumed result=exhausted " +
+                        "reason=suspension_interrupted " +
+                        "trigger=\(recovery.activeTrigger?.rawValue ?? "none") " +
+                        "attempts=\(recovery.attemptCount)"
+                )
+                recovery.finish(at: now)
+                endRecovery()
+            }
         } else if wasRecoveryInterrupted {
             AppLogger.shared.write(
                 "BLE RECOVERY phase=resumed result=skipped " +

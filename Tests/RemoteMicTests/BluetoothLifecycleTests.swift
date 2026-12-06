@@ -283,6 +283,8 @@ struct BluetoothLifecycleTests {
         #expect(bridgeSource.contains("attempt=\\(recovery.attemptCount + 1)"))
         #expect(bridgeSource.contains("recoveryInterruptedBySuspension"))
         #expect(bridgeSource.contains("BLE RECOVERY phase=resumed result=scheduled"))
+        #expect(bridgeSource.contains("canResumeInterruptedAttempt(at: now)"))
+        #expect(bridgeSource.contains("BLE RECOVERY phase=resumed result=exhausted"))
         #expect(bridgeSource.contains("reason=recovery_active"))
     }
 
