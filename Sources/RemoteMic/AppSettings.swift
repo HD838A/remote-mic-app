@@ -404,6 +404,9 @@ final class AppSettings: ObservableObject {
     /// 记录已经检查过快捷键恢复的档案 ID。恢复只针对升级窗口，不能每次启动
     /// 都把用户后来主动重置的快捷键重新补回。
     static let shortcutRecoveryEvaluatedKey = "remoteProfileShortcutRecoveryEvaluated"
+    /// 记录已经从快照补齐过按键映射的档案 ID。恢复只补缺失字段；补过一次就不再重复，
+    /// 避免用户以后主动重置的按键又被旧快照补回来。
+    static let mappingRecoveryEvaluatedKey = "remoteProfileMappingRecoveryEvaluated"
     /// 旧版本在解码失败或合并前留下的档案快照。只用于恢复仍然被
     /// `unifiedBaseBindings` 引用的档案，不能作为活动档案的来源。
     /// 顺序从较新到较旧；同一按键出现不同值时，先读到的较新值优先。
@@ -4445,7 +4448,8 @@ final class AppSettings: ObservableObject {
         guard canRecoverRemoteProfileData else { return false }
         let restoredShortcuts = recoverMissingShortcutsFromHistoricalSnapshotsIfNeeded()
         let restoredProfiles = recoverRemoteProfileDataFromSnapshotsIfNeeded()
-        return restoredShortcuts || restoredProfiles
+        let restoredMappings = restoreCustomMappingsFromRecoverySnapshotsIfNeeded()
+        return restoredShortcuts || restoredProfiles || restoredMappings
     }
 
     private func recoverRemoteProfileDataFromSnapshotsIfNeeded() -> Bool {
@@ -4562,6 +4566,130 @@ final class AppSettings: ObservableObject {
                 "profiles=\(replacements.count) bindings=\(remappedBindings)"
         )
         return true
+    }
+
+    /// 从历史快照恢复活动档案丢失的自定义按键映射。
+    ///
+    /// 两种恢复方式：
+    /// - 快照档案按 `hardwareIdentity`、HID 指纹或蓝牙标识唯一匹配一个活动档案。
+    /// - 同一型号下只剩一个未匹配的快照档案和一个未恢复的活动档案时，按排除法恢复；
+    ///   多于一个候选就不猜。
+    ///
+    /// 只补缺失字段，已有值优先；身份字段和显示名保持活动档案的值。每个快照档案
+    /// 只评估一次，用户以后主动重置的按键不会被旧快照再次补回。
+    private func restoreCustomMappingsFromRecoverySnapshotsIfNeeded() -> Bool {
+        let activeIDs = Set(remoteDeviceProfiles.map(\.id))
+        var evaluated = Set(defaults.stringArray(forKey: Self.mappingRecoveryEvaluatedKey) ?? [])
+
+        var candidates: [RemoteDeviceProfile] = []
+        for key in Self.remoteProfileRecoverySnapshotKeys {
+            guard let data = defaults.data(forKey: key),
+                  let profiles = try? JSONDecoder().decode([RemoteDeviceProfile].self, from: data)
+            else { continue }
+            for profile in profiles {
+                guard !activeIDs.contains(profile.id),
+                      !evaluated.contains(profile.id.uuidString),
+                      Self.hasCustomActionMappings(profile.mappings)
+                else { continue }
+                if let index = candidates.firstIndex(where: {
+                    $0.id == profile.id || Self.actionMappingsEqual($0.mappings, profile.mappings)
+                }) {
+                    candidates[index] = Self.mergingRecoveredProfile(candidates[index], with: profile)
+                } else {
+                    candidates.append(profile)
+                }
+            }
+        }
+        guard !candidates.isEmpty else { return false }
+
+        var claimedTargetIDs = Set<UUID>()
+        var usedCandidateIDs = Set<UUID>()
+        var restoredCount = 0
+        var preservedBeforeRecovery = false
+
+        @discardableResult
+        func apply(_ recovered: RemoteDeviceProfile, to targetID: UUID) -> Bool {
+            guard !claimedTargetIDs.contains(targetID),
+                  let index = remoteDeviceProfiles.firstIndex(where: { $0.id == targetID })
+            else { return false }
+            var candidate = remoteDeviceProfiles[index]
+            candidate.mappings = Self.mergingMissingRecoveredMappings(
+                candidate.mappings,
+                with: recovered.mappings
+            )
+            guard candidate != remoteDeviceProfiles[index] else { return false }
+            if !preservedBeforeRecovery {
+                preserveRemoteProfilesBeforeRecovery()
+                preservedBeforeRecovery = true
+            }
+            let selected = targetID == selectedRemoteProfileID
+            remoteDeviceProfiles[index] = candidate
+            if selected { loadRemoteProfileMappings(candidate) }
+            claimedTargetIDs.insert(targetID)
+            usedCandidateIDs.insert(recovered.id)
+            evaluated.insert(recovered.id.uuidString)
+            restoredCount += 1
+            return true
+        }
+
+        var matchedCandidatesByTarget: [UUID: [RemoteDeviceProfile]] = [:]
+        for candidate in candidates {
+            guard let targetID = Self.uniqueRecoveryTargetID(
+                for: candidate,
+                in: remoteDeviceProfiles
+            ) else { continue }
+            matchedCandidatesByTarget[targetID, default: []].append(candidate)
+        }
+        for (targetID, matched) in matchedCandidatesByTarget {
+            // 匹配到同一台设备的候选都退出排除法，即使它们互相冲突、不会应用。
+            for candidate in matched { usedCandidateIDs.insert(candidate.id) }
+            // 多份历史档案指向同一台设备时，无法判断哪份是用户的最终配置，不猜。
+            guard matched.count == 1, let candidate = matched.first else { continue }
+            // 匹配成功即视为已评估：用户以后主动重置的按键不会被同一份快照补回。
+            evaluated.insert(candidate.id.uuidString)
+            if apply(candidate, to: targetID) {
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=restored " +
+                        "reason=identity_match profiles=1"
+                )
+            }
+        }
+
+        // 同一型号的两台设备。身份匹配完成后只剩一条旧快照和一条未恢复的活动档案时，
+        // 按排除法恢复；多于一条候选就不猜。
+        var activeByModel: [XiaomiRemoteModel: [RemoteDeviceProfile]] = [:]
+        for profile in remoteDeviceProfiles where !claimedTargetIDs.contains(profile.id) {
+            activeByModel[profile.model, default: []].append(profile)
+        }
+        var candidatesByModel: [XiaomiRemoteModel: [RemoteDeviceProfile]] = [:]
+        for candidate in candidates where !usedCandidateIDs.contains(candidate.id) {
+            candidatesByModel[candidate.model, default: []].append(candidate)
+        }
+        for (model, modelCandidates) in candidatesByModel {
+            guard model != .unknown,
+                  modelCandidates.count == 1,
+                  let active = activeByModel[model],
+                  active.count == 1,
+                  let candidate = modelCandidates.first,
+                  !Self.eliminationIdentityContradicts(candidate, active: remoteDeviceProfiles)
+            else { continue }
+            if apply(candidate, to: active[0].id) {
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=restored " +
+                        "reason=unique_remaining_candidate model=\(model.rawValue) profiles=1"
+                )
+            }
+        }
+
+        if !evaluated.isEmpty {
+            defaults.set(evaluated.sorted(), forKey: Self.mappingRecoveryEvaluatedKey)
+        }
+        guard restoredCount == 0 else { return true }
+        AppLogger.shared.write(
+            "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=skipped " +
+                "reason=no_matching_target candidates=\(candidates.count)"
+        )
+        return false
     }
 
     /// 2.0.8 could remove the old custom profile while the replacement already had another
@@ -4760,12 +4888,19 @@ final class AppSettings: ObservableObject {
         for button in RemoteButton.allCases {
             let defaultAction = Self.defaultBindings[button] ?? .disabled
             let targetAction = targetBindings[button] ?? defaultAction
-            if targetAction == defaultAction,
+            let targetWasDefault = targetAction == defaultAction
+            var action = targetAction
+            if targetWasDefault,
                let recoveredAction = recoveredBindings[button],
                recoveredAction != defaultAction {
                 merged.buttonBindings[button.rawValue] = recoveredAction
+                action = recoveredAction
             }
-            if merged.buttonShortcuts[button.rawValue] == nil,
+            // 目标按键还是默认动作时，快照里的动作和快捷键一起补。目标按键已有
+            // 自定义动作时，只接受同一动作的快捷键；否则旧快捷键会挂到另一个动作上。
+            let snapshotAction = recoveredBindings[button] ?? defaultAction
+            if targetWasDefault || action == snapshotAction,
+               merged.buttonShortcuts[button.rawValue] == nil,
                let shortcut = recovered.buttonShortcuts[button.rawValue] {
                 merged.buttonShortcuts[button.rawValue] = shortcut
             }
@@ -4947,6 +5082,22 @@ final class AppSettings: ObservableObject {
             return uniqueMatch(active.filter { $0.bluetoothIdentifier == identifier })
         }
         return nil
+    }
+
+    /// 排除法恢复只在身份不矛盾时使用。同一蓝牙标识下 HID 指纹不同，说明两条档案
+    /// 明确描述不同设备，不能按“剩下的那一台”配对。
+    private static func eliminationIdentityContradicts(
+        _ candidate: RemoteDeviceProfile,
+        active: [RemoteDeviceProfile]
+    ) -> Bool {
+        guard let candidateHID = candidate.hidFingerprint, !candidateHID.isEmpty,
+              let identifier = candidate.bluetoothIdentifier
+        else { return false }
+        let sameBluetooth = active.filter { $0.bluetoothIdentifier == identifier }
+        return sameBluetooth.contains { profile in
+            guard let activeHID = profile.hidFingerprint, !activeHID.isEmpty else { return false }
+            return activeHID != candidateHID
+        }
     }
 
     /// Move scoped bindings from replaced profiles to the kept profile.
