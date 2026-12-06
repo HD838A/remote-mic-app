@@ -264,4 +264,115 @@ struct RemoteProfileMappingRecoveryTests {
         let relaunched = AppSettings(defaults: defaults)
         #expect(relaunched.remoteDeviceProfiles.first?.mappings.parsedButtonShortcuts.isEmpty == true)
     }
+
+    /// 两台设备都有稳定硬件身份且不同，排除法不能把它们配对。
+    @Test func eliminationRejectsProfilesWithDifferentStableIdentity() throws {
+        let (defaults, name) = try Self.isolatedDefaults("elimination-identity")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let activeID = UUID()
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: activeID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "active-hid",
+                    hardwareIdentity: "serial-active",
+                    mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "old-hid",
+                    hardwareIdentity: "serial-old",
+                    mappings: Self.mappings(bindings: [.home: .openCodex])
+                ),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let active = try #require(settings.remoteDeviceProfiles.first { $0.id == activeID })
+        #expect(active.mappings.parsedButtonBindings[.home] == AppSettings.defaultBindings[.home])
+        #expect(defaults.stringArray(forKey: AppSettings.mappingRecoveryEvaluatedKey) == nil)
+    }
+
+    /// 排除法唯一配对成立即记录已评估，即使当前没有字段需要补写。
+    @Test func eliminationMarksCandidateEvaluatedWithoutWriting() throws {
+        let (defaults, name) = try Self.isolatedDefaults("evaluated-without-write")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let activeID = UUID()
+        let candidateID = UUID()
+        let customHome = Self.mappings(bindings: [.home: .openCodex])
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(id: activeID, model: .rc001, mappings: customHome),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(id: candidateID, model: .rc001, mappings: customHome),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(
+            defaults.stringArray(forKey: AppSettings.mappingRecoveryEvaluatedKey)?
+                .contains(candidateID.uuidString) == true
+        )
+
+        settings.resetBindings()
+
+        let relaunched = AppSettings(defaults: defaults)
+        let active = try #require(relaunched.remoteDeviceProfiles.first { $0.id == activeID })
+        #expect(active.mappings.parsedButtonBindings[.home] == AppSettings.defaultBindings[.home])
+    }
+
+    /// 快照中一条无法解码的档案不能阻塞其他档案的恢复。
+    @Test func unknownSnapshotEntryDoesNotBlockKnownProfile() throws {
+        let (defaults, name) = try Self.isolatedDefaults("unknown-snapshot-entry")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let activeID = UUID()
+        let identity = "restore-serial"
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: activeID, model: .rc001,
+                    hardwareIdentity: identity,
+                    mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        let known = RemoteDeviceProfile(
+            id: UUID(), model: .rc001,
+            hardwareIdentity: identity,
+            mappings: Self.mappings(bindings: [.home: .openCodex])
+        )
+        var elements = try #require(
+            try JSONSerialization.jsonObject(
+                with: JSONEncoder().encode([known])
+            ) as? [Any]
+        )
+        elements.append([
+            "id": UUID().uuidString,
+            "model": "future_model",
+            "mappings": [String: Any](),
+        ])
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: elements),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let active = try #require(settings.remoteDeviceProfiles.first { $0.id == activeID })
+        #expect(active.mappings.parsedButtonBindings[.home] == .openCodex)
+    }
 }

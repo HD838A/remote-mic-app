@@ -744,7 +744,9 @@ final class AppSettings: ObservableObject {
     @Published private(set) var selectedRemoteProfileID: UUID? {
         didSet {
             onInteractionModeChanged?(oldValue)
-            guard persistsSelectedRemoteProfile, !selectedRemoteProfileIsTransient else { return }
+            guard persistsSelectedRemoteProfile, !selectedRemoteProfileIsTransient,
+                  !remoteProfileStorageIsReadOnly
+            else { return }
             defaults.set(selectedRemoteProfileID?.uuidString, forKey: Keys.selectedRemoteProfileID)
         }
     }
@@ -2030,7 +2032,7 @@ final class AppSettings: ObservableObject {
     func selectRemoteProfile(_ profileID: UUID, persistSelection: Bool = true) {
         guard let profile = remoteDeviceProfiles.first(where: { $0.id == profileID }) else { return }
         if persistSelection, profileID == selectedRemoteProfileID {
-            guard selectedRemoteProfileIsTransient else { return }
+            guard selectedRemoteProfileIsTransient, !remoteProfileStorageIsReadOnly else { return }
             // 自动回退可能只改变当前显示；用户手动点选同一条档案时，必须把
             // 偏好重新落到磁盘，否则下次启动仍会回到旧档案。
             selectedRemoteProfileIsTransient = false
@@ -4452,7 +4454,7 @@ final class AppSettings: ObservableObject {
             ? Self.mergedRemoteProfileLatestSelectionBackupKey
             : Self.mergedRemoteProfileSelectionBackupKey
         guard let data = defaults.data(forKey: dataKey),
-              let profiles = try? JSONDecoder().decode([RemoteDeviceProfile].self, from: data),
+              let profiles = Self.decodingProfilesAllowingUnknownEntries(data),
               !profiles.isEmpty
         else { return false }
         remoteDeviceProfiles = profiles
@@ -4466,6 +4468,11 @@ final class AppSettings: ObservableObject {
             "SETTINGS REMOTE_PROFILES phase=completed result=restored reason=merge_backup"
         )
         return true
+    }
+
+    /// 档案存储只读时，内存中的临时档案和选中项都不能写回磁盘。
+    private var remoteProfileStorageIsReadOnly: Bool {
+        remoteProfilesSchemaReadOnly || unreadableStoredRemoteProfiles != nil
     }
 
     /// Never rewrite unreadable profiles or a corrupt scoped-binding store. Profile
@@ -4507,10 +4514,7 @@ final class AppSettings: ObservableObject {
         var snapshotOrder: [UUID] = []
         for key in Self.remoteProfileRecoverySnapshotKeys {
             guard let data = defaults.data(forKey: key),
-                  let profiles = try? JSONDecoder().decode(
-                      [RemoteDeviceProfile].self,
-                      from: data
-                  )
+                  let profiles = Self.decodingProfilesAllowingUnknownEntries(data)
             else { continue }
             for profile in profiles {
                 let isOrphan = orphanIDs.contains(profile.id)
@@ -4628,7 +4632,7 @@ final class AppSettings: ObservableObject {
         var candidates: [RemoteDeviceProfile] = []
         for key in Self.remoteProfileRecoverySnapshotKeys {
             guard let data = defaults.data(forKey: key),
-                  let profiles = try? JSONDecoder().decode([RemoteDeviceProfile].self, from: data)
+                  let profiles = Self.decodingProfilesAllowingUnknownEntries(data)
             else { continue }
             for profile in profiles {
                 guard !activeIDs.contains(profile.id),
@@ -4715,6 +4719,8 @@ final class AppSettings: ObservableObject {
                   let candidate = modelCandidates.first,
                   !Self.eliminationIdentityContradicts(candidate, active: remoteDeviceProfiles)
             else { continue }
+            // 唯一配对成立即视为已评估，即使当前没有缺失字段需要补写。
+            evaluated.insert(candidate.id.uuidString)
             if apply(candidate, to: active[0].id) {
                 AppLogger.shared.write(
                     "SETTINGS REMOTE_PROFILE_RECOVERY phase=completed result=restored " +
@@ -4772,10 +4778,7 @@ final class AppSettings: ObservableObject {
         var readSnapshot = false
         for key in Self.remoteProfileRecoverySnapshotKeys {
             guard let data = defaults.data(forKey: key),
-                  let profiles = try? JSONDecoder().decode(
-                      [RemoteDeviceProfile].self,
-                      from: data
-                  )
+                  let profiles = Self.decodingProfilesAllowingUnknownEntries(data)
             else { continue }
             readSnapshot = true
             for profile in profiles {
@@ -5132,6 +5135,16 @@ final class AppSettings: ObservableObject {
         _ candidate: RemoteDeviceProfile,
         active: [RemoteDeviceProfile]
     ) -> Bool {
+        // 稳定硬件身份（序列号摘要）不同，说明两条档案属于不同设备，排除法必须放弃。
+        if let candidateIdentity = candidate.hardwareIdentity, !candidateIdentity.isEmpty {
+            let sameModel = active.filter { $0.model == candidate.model }
+            if sameModel.count == 1,
+               let activeIdentity = sameModel[0].hardwareIdentity,
+               !activeIdentity.isEmpty,
+               activeIdentity != candidateIdentity {
+                return true
+            }
+        }
         guard let candidateHID = candidate.hidFingerprint, !candidateHID.isEmpty,
               let identifier = candidate.bluetoothIdentifier
         else { return false }
@@ -5276,6 +5289,21 @@ final class AppSettings: ObservableObject {
         )
     }
 
+    /// 逐条解码历史快照。当前构建不认识的条目跳过，不影响其他档案。
+    private static func decodingProfilesAllowingUnknownEntries(
+        _ data: Data
+    ) -> [RemoteDeviceProfile]? {
+        guard let elements = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return nil
+        }
+        return elements.compactMap { element in
+            guard let object = element as? [String: Any],
+                  let elementData = try? JSONSerialization.data(withJSONObject: object)
+            else { return nil }
+            return try? JSONDecoder().decode(RemoteDeviceProfile.self, from: elementData)
+        }
+    }
+
     /// 逐条解码设备档案。无法解码的条目保留原始 JSON。顶层不是数组时返回 nil，
     /// 调用方必须保留原始字节并且不写回。
     private static func decodeProfilesPreservingUnknown(
@@ -5314,14 +5342,29 @@ final class AppSettings: ObservableObject {
         return profiles
     }
 
-    /// 只保留当前 schema 不认识的字段。已知字段整段使用当前值，删除才会生效；
-    /// 数据字典（按键映射等）不能逐键合并，否则已删除的项会被旧快照复活。
+    /// 当前 schema 的档案字段。已知字段完全由当前值决定，nil 字段从结果中删除；
+    /// 只有 schema 不认识的字段和按键才原样保留。
+    private static let knownProfileJSONKeys: Set<String> = [
+        "id", "model", "customName", "lastKnownBluetoothName",
+        "bluetoothIdentifier", "hidFingerprint", "hardwareIdentity", "mappings",
+    ]
+
+    private static let knownMappingJSONKeys: Set<String> = [
+        "buttonBindings", "buttonShortcuts", "buttonApplicationProfileIDs",
+        "buttonMouseMoveDistances", "secondaryButtonBindings",
+        "buttonRapidPressEnabled", "interactionSettings",
+    ]
+
+    private static let knownInteractionSettingJSONKeys: Set<String> = [
+        "doubleClickMilliseconds", "longPressMilliseconds", "modes", "migratedRepeatButtons",
+    ]
+
     private static func overlayingUnknown(known: Any, onto raw: Any?) -> Any? {
         guard let rawDictionary = raw as? [String: Any],
               let knownDictionary = known as? [String: Any]
         else { return known }
-        var merged = rawDictionary
-        for (key, value) in knownDictionary {
+        var merged = rawDictionary.filter { !knownProfileJSONKeys.contains($0.key) }
+        for (key, value) in knownDictionary where knownProfileJSONKeys.contains(key) {
             if key == "mappings", let nestedKnown = value as? [String: Any],
                let nestedRaw = rawDictionary[key] as? [String: Any] {
                 merged[key] = overlayingMappingFields(known: nestedKnown, onto: nestedRaw)
@@ -5336,16 +5379,99 @@ final class AppSettings: ObservableObject {
         known: [String: Any],
         onto raw: [String: Any]
     ) -> [String: Any] {
-        var merged = raw
-        for (key, value) in known {
-            if key == "interactionSettings", let nestedKnown = value as? [String: Any],
-               let nestedRaw = raw[key] as? [String: Any] {
-                var inner = nestedRaw
-                for (innerKey, innerValue) in nestedKnown {
-                    inner[innerKey] = innerValue
+        var merged = raw.filter { !knownMappingJSONKeys.contains($0.key) }
+        for (key, value) in known where knownMappingJSONKeys.contains(key) {
+            switch key {
+            case "buttonBindings", "buttonShortcuts", "buttonApplicationProfileIDs",
+                 "buttonMouseMoveDistances", "buttonRapidPressEnabled":
+                guard let typed = value as? [String: Any] else {
+                    merged[key] = value
+                    continue
                 }
-                merged[key] = inner
-            } else {
+                merged[key] = overlayingButtonKeyedDictionary(
+                    known: typed,
+                    raw: raw[key] as? [String: Any]
+                )
+            case "secondaryButtonBindings":
+                guard let typed = value as? [String: Any] else {
+                    merged[key] = value
+                    continue
+                }
+                merged[key] = overlayingSecondaryButtonBindings(
+                    known: typed,
+                    raw: raw[key] as? [String: Any]
+                )
+            case "interactionSettings":
+                guard let typed = value as? [String: Any] else {
+                    merged[key] = value
+                    continue
+                }
+                merged[key] = overlayingInteractionSettings(
+                    known: typed,
+                    raw: raw[key] as? [String: Any]
+                )
+            default:
+                merged[key] = value
+            }
+        }
+        return merged
+    }
+
+    /// 按键字典：当前版本认识的按键由当前值决定（含删除），不认识的按键原样保留。
+    private static func overlayingButtonKeyedDictionary(
+        known: [String: Any],
+        raw: [String: Any]?
+    ) -> [String: Any] {
+        var merged = (raw ?? [:]).filter { RemoteButton(rawValue: $0.key) == nil }
+        merged.merge(known) { _, typed in typed }
+        return merged
+    }
+
+    private static func overlayingSecondaryButtonBindings(
+        known: [String: Any],
+        raw: [String: Any]?
+    ) -> [String: Any] {
+        var merged = (raw ?? [:]).filter { RemoteButton(rawValue: $0.key) == nil }
+        for (button, triggers) in known {
+            guard let typed = triggers as? [String: Any] else {
+                merged[button] = triggers
+                continue
+            }
+            var inner = (raw?[button] as? [String: Any] ?? [:])
+                .filter { ButtonTrigger(rawValue: $0.key) == nil }
+            inner.merge(typed) { _, value in value }
+            merged[button] = inner
+        }
+        return merged
+    }
+
+    private static func overlayingInteractionSettings(
+        known: [String: Any],
+        raw: [String: Any]?
+    ) -> [String: Any] {
+        var merged = (raw ?? [:]).filter { !knownInteractionSettingJSONKeys.contains($0.key) }
+        for (key, value) in known where knownInteractionSettingJSONKeys.contains(key) {
+            switch key {
+            case "modes":
+                guard let typed = value as? [String: Any] else {
+                    merged[key] = value
+                    continue
+                }
+                merged[key] = overlayingButtonKeyedDictionary(
+                    known: typed,
+                    raw: raw?["modes"] as? [String: Any]
+                )
+            case "migratedRepeatButtons":
+                guard let typed = value as? [Any] else {
+                    merged[key] = value
+                    continue
+                }
+                let unknownRaw = (raw?[key] as? [Any] ?? []).filter { element in
+                    guard let button = element as? String else { return true }
+                    return RemoteButton(rawValue: button) == nil
+                }
+                merged[key] = typed + unknownRaw
+            default:
                 merged[key] = value
             }
         }
