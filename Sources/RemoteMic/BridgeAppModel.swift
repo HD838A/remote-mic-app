@@ -1012,6 +1012,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private let phoneRemoteServer = PhoneRemoteServer(logger: { message in
         AppLogger.shared.write(message)
     })
+#if SAYALL_PHONE_POINTER_EVENTS
+    private let phonePointerInjector = PhonePointerInjector()
+#endif
     private let watchBluetoothServer = WatchBluetoothRemoteServer(logger: { message in
         AppLogger.shared.write(message)
     })
@@ -1033,6 +1036,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                source == .nearbyPhone || source == .nearbyWatch {
                 self.stopPhoneVoice(source: source)
             }
+#if SAYALL_PHONE_POINTER_EVENTS
+            self.phonePointerInjector.releaseAll(reason: "nearby_remote_stop")
+#endif
             self.phoneRemoteServer.stop()
             self.watchBluetoothServer.stop()
         },
@@ -1375,6 +1381,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var appliedHIDPermissionSnapshot: HIDPermissionSnapshot?
     private var terminationObserver: NSObjectProtocol?
     private var screenParametersObserver: NSObjectProtocol?
+#if SAYALL_PHONE_POINTER_EVENTS
+    private var appHideObserver: NSObjectProtocol?
+#endif
     private var buttonLifecycleObservers: [NSObjectProtocol] = []
     private var completedUpdateHIDRecoveryWorkItem: DispatchWorkItem?
     private var hidMappingRecoveryWorkItem: DispatchWorkItem?
@@ -1749,6 +1758,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 model.resetMobileButtonGestures(source: .nearbyPhone)
             }
         }
+#if SAYALL_PHONE_POINTER_EVENTS
+        phoneRemoteServer.onPointerEvent = { [weak self] event in
+            guard let self else { return .unavailable }
+            let generation = self.nearbyRemoteLifecycle.generation
+            guard self.nearbyRemoteLifecycle.acceptsEvents(generation: generation) else {
+                return .unavailable
+            }
+            return self.phonePointerInjector.handle(event)
+        }
+        phoneRemoteServer.onPointerReleaseAll = { [weak self] in
+            self?.phonePointerInjector.releaseAll(reason: "remote_session_closed")
+        }
+#endif
         phoneRemoteServer.onVoiceStartResult = { [weak self] completion in
             guard let self else {
                 completion(.unavailable)
@@ -1976,7 +1998,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard let self else { return }
                 self.macMicrophoneShortcutAvailable = self.macMicrophoneHotKey.register(shortcut)
             }
-        for notification in [NSWorkspace.willSleepNotification, NSWorkspace.didActivateApplicationNotification,
+        for notification in [NSWorkspace.willSleepNotification,
+                             NSWorkspace.screensDidSleepNotification,
+                             NSWorkspace.didActivateApplicationNotification,
                              NSWorkspace.sessionDidResignActiveNotification] {
             buttonLifecycleObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
                 forName: notification, object: nil, queue: .main
@@ -1987,6 +2011,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.discoveryHIDMonitor?.cancelConfiguredInteractions(reason: "environment_changed")
                 if event.name != NSWorkspace.didActivateApplicationNotification {
                     self.chromecastAppSwitcher.cancel(reason: "environment_changed")
+#if SAYALL_PHONE_POINTER_EVENTS
+                    self.phonePointerInjector.releaseAll(reason: "environment_changed")
+#endif
                 }
             })
         }
@@ -2004,7 +2031,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         ) { [weak self] _ in
             self?.mousePointerMotion.stopAll(reason: "display_changed")
             self?.mouseCursorIndicator.hide(reason: "display_changed")
+#if SAYALL_PHONE_POINTER_EVENTS
+            self?.phonePointerInjector.releaseAll(reason: "display_changed")
+#endif
         }
+#if SAYALL_PHONE_POINTER_EVENTS
+        appHideObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.phonePointerInjector.releaseAll(reason: "app_hidden")
+        }
+#endif
         let version = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? "development"
@@ -2021,6 +2060,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         cancelConfiguredButtonInteractions(reason: "app_stop")
         mousePointerMotion.stopAll(reason: "app_stop")
         mouseCursorIndicator.stop()
+#if SAYALL_PHONE_POINTER_EVENTS
+        phonePointerInjector.releaseAll(reason: "app_stop")
+#endif
         // 退出、断连或映射关闭都必须抬起被按住的键，绝不让它在系统里留到下次启动。
         KeyboardHoldExecution.shared.end(reason: "app_stop")
         buttonLifecycleObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -2164,6 +2206,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             NotificationCenter.default.removeObserver(screenParametersObserver)
             self.screenParametersObserver = nil
         }
+#if SAYALL_PHONE_POINTER_EVENTS
+        if let appHideObserver {
+            NotificationCenter.default.removeObserver(appHideObserver)
+            self.appHideObserver = nil
+        }
+#endif
         AppLogger.shared.write("APP STOP")
     }
 
@@ -2518,6 +2566,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     func refreshHIDAfterPermissionChange() {
         let current = HIDPermissionSnapshot.current
+#if SAYALL_PHONE_POINTER_EVENTS
+        if current.accessibilityGranted {
+            phonePointerInjector.retryPendingRelease(reason: "permission_restored")
+        }
+#endif
         guard HIDPermissionRecoveryPolicy.shouldReapplySettings(
             started: started,
             customMappingEnabled: settings.customMappingEnabled,
