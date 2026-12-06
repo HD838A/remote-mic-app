@@ -189,10 +189,34 @@ struct RemoteConnectionRecoveryTests {
         #expect(budget.begin(trigger: .systemWake, at: 300) == .started)
         #expect(budget.deadline == 330)
         #expect(budget.claimAttempt(at: 300))
-        #expect(budget.retryDelay(at: 301) == nil)
+        #expect(budget.retryDelay(at: 301) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.status == .recovering)
+        #expect(budget.claimAttempt(at: 302))
+        #expect(budget.retryDelay(at: 303) == nil)
         #expect(budget.status == .paused)
         #expect(budget.lastTerminalTrigger == .systemWake)
-        #expect(budget.begin(trigger: .automatic, at: 302) == .paused)
+        #expect(budget.begin(trigger: .automatic, at: 304) == .paused)
+    }
+
+    @Test func screenWakeBypassesPausedBudgetWithOneBoundedRetry() {
+        let budget = RemoteConnectionRecovery()
+        #expect(budget.begin(manual: false, at: 0))
+        for index in 0..<6 {
+            let now = Double(index * 40)
+            #expect(budget.claimAttempt(at: now))
+            budget.connected(at: now + 1)
+            budget.disconnected(at: now + 40)
+        }
+        #expect(!budget.claimAttempt(at: 240))
+        #expect(budget.status == .paused)
+
+        #expect(budget.begin(trigger: .screenWake, at: 300) == .started)
+        #expect(budget.claimAttempt(at: 300))
+        #expect(budget.retryDelay(at: 301) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.claimAttempt(at: 302))
+        #expect(budget.retryDelay(at: 303) == nil)
+        #expect(budget.status == .paused)
+        #expect(budget.lastTerminalTrigger == .screenWake)
     }
 
     @Test func voiceKeyBypassesPausedBudgetWithCooldown() {
@@ -209,9 +233,11 @@ struct RemoteConnectionRecoveryTests {
 
         #expect(budget.begin(trigger: .voiceKey, at: 300) == .started)
         #expect(budget.claimAttempt(at: 300))
-        #expect(budget.retryDelay(at: 301) == nil)
+        #expect(budget.retryDelay(at: 301) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.claimAttempt(at: 302))
+        #expect(budget.retryDelay(at: 303) == nil)
         #expect(budget.status == .paused)
-        #expect(budget.begin(trigger: .voiceKey, at: 302) == .cooldown)
+        #expect(budget.begin(trigger: .voiceKey, at: 304) == .cooldown)
         #expect(budget.begin(trigger: .voiceKey, at: 306) == .started)
         #expect(budget.claimAttempt(at: 306))
     }
@@ -237,6 +263,20 @@ struct RemoteConnectionRecoveryTests {
             wakeAttemptConsumed: false,
             wakeRecoveryFailed: true
         ))
+        // A user-present screen wake is eligible even when the bridge was
+        // offline before sleep or a dark-wake attempt failed.
+        #expect(RemoteWakeRecoveryPolicy.shouldAttempt(
+            wasReadyBeforeSuspension: false,
+            wakeAttemptConsumed: false,
+            wakeRecoveryFailed: true,
+            userPresent: true
+        ))
+        #expect(!RemoteWakeRecoveryPolicy.shouldAttempt(
+            wasReadyBeforeSuspension: false,
+            wakeAttemptConsumed: true,
+            wakeRecoveryFailed: false,
+            userPresent: true
+        ))
     }
 
     @Test func wakeWhileStillReadyForcesOneAssistedEpisode() {
@@ -250,7 +290,9 @@ struct RemoteConnectionRecoveryTests {
         #expect(budget.status == .recovering)
         #expect(budget.deadline == 32)
         #expect(budget.claimAttempt(at: 2))
-        #expect(budget.retryDelay(at: 3) == nil)
+        #expect(budget.retryDelay(at: 3) == RemoteConnectionRecovery.assistedRetryDelay)
+        #expect(budget.claimAttempt(at: 5))
+        #expect(budget.retryDelay(at: 6) == nil)
         #expect(budget.status == .paused)
     }
 }
