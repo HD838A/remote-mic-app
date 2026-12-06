@@ -1432,7 +1432,9 @@ final class AppSettings: ObservableObject {
             storedRemoteProfilesVersion > Self.currentRemoteProfilesSchemaVersion
         if remoteProfilesSchemaReadOnly, let storedRemoteProfilesData {
             unreadableStoredRemoteProfiles = storedRemoteProfilesData
-            defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            if defaults.data(forKey: Self.unreadableRemoteProfilesBackupKey) == nil {
+                defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            }
             corruptedKeys.append(Keys.remoteDeviceProfiles)
             AppLogger.shared.write(
                 "SETTINGS REMOTE_PROFILES phase=completed result=preserved_newer_schema " +
@@ -1458,8 +1460,12 @@ final class AppSettings: ObservableObject {
                 return decoded
             }
             unreadableStoredRemoteProfiles = storedRemoteProfilesData
-            defaults.set(storedRemoteProfilesData, forKey: "\(Keys.remoteDeviceProfiles).corrupt")
-            defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            if defaults.data(forKey: "\(Keys.remoteDeviceProfiles).corrupt") == nil {
+                defaults.set(storedRemoteProfilesData, forKey: "\(Keys.remoteDeviceProfiles).corrupt")
+            }
+            if defaults.data(forKey: Self.unreadableRemoteProfilesBackupKey) == nil {
+                defaults.set(storedRemoteProfilesData, forKey: Self.unreadableRemoteProfilesBackupKey)
+            }
             corruptedKeys.append(Keys.remoteDeviceProfiles)
             AppLogger.shared.write(
                 "SETTINGS REMOTE_PROFILES phase=completed result=preserved_unreadable " +
@@ -5246,7 +5252,12 @@ final class AppSettings: ObservableObject {
         for profile in remoteDeviceProfiles {
             guard let data = try? JSONEncoder().encode(profile),
                   let typed = try? JSONSerialization.jsonObject(with: data)
-            else { continue }
+            else {
+                AppLogger.shared.write(
+                    "SETTINGS REMOTE_PROFILES phase=skipped reason=encode_failed"
+                )
+                return
+            }
             elements.append(
                 Self.overlayingUnknown(known: typed, onto: rawProfileObjects[profile.id]) ?? typed
             )
