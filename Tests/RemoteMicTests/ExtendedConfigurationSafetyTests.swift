@@ -438,4 +438,84 @@ struct ExtendedConfigurationSafetyTests {
         #expect(defaults.data(forKey: "unifiedBaseBindings") == backup)
         #expect(defaults.data(forKey: "unifiedBaseBindings.corrupt") == garbage)
     }
+
+    // MARK: - 审查修复
+
+    @Test func remoteProfileBackupFollowsSuccessfulSaves() throws {
+        let (defaults, name) = try Self.isolatedDefaults("profile-backup-refresh")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = RemoteDeviceProfile(
+            model: .rc001,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:]
+            )
+        )
+        defaults.set(try JSONEncoder().encode([profile]), forKey: "remoteDeviceProfiles")
+
+        let first = AppSettings(defaults: defaults)
+        let profileID = try #require(first.selectedRemoteProfileID)
+        first.setAction(.openCodex, for: .home, trigger: .singleClick)
+        first.setAction(.openWeChat, for: .home, trigger: .singleClick)
+
+        let second = AppSettings(defaults: defaults)
+        second.setAction(.commandCopy, for: .menu, trigger: .singleClick)
+
+        defaults.set(Data("not json".utf8), forKey: "remoteDeviceProfiles")
+
+        let recovered = AppSettings(defaults: defaults)
+        let restored = try #require(recovered.remoteDeviceProfiles.first { $0.id == profileID })
+        #expect(restored.mappings.parsedButtonBindings[.home] == .openWeChat)
+        #expect(restored.mappings.parsedButtonBindings[.menu] == .commandCopy)
+    }
+
+    @Test func wrongTypeStoreSelfHealsFromBackup() throws {
+        let (defaults, name) = try Self.isolatedDefaults("wrong-type-self-heal")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = CustomApplicationProfile(
+            displayName: "Editor",
+            bundleIdentifier: "com.example.editor",
+            applicationPath: "/Applications/Editor.app"
+        )
+        let backup = try JSONEncoder().encode([profile])
+        defaults.set(backup, forKey: "customApplicationProfilesPreviousBackup")
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: ["not": "an array"]),
+            forKey: "customApplicationProfiles"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.customApplicationProfiles.map(\.id) == [profile.id])
+        #expect(defaults.data(forKey: "customApplicationProfiles") == backup)
+        #expect(defaults.data(forKey: "customApplicationProfiles.corrupt") != nil)
+    }
+
+    @Test func repeatedCorruptionPreservesEachOriginalPayload() throws {
+        let (defaults, name) = try Self.isolatedDefaults("repeated-corruption")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = CustomApplicationProfile(
+            displayName: "Editor",
+            bundleIdentifier: "com.example.editor",
+            applicationPath: "/Applications/Editor.app"
+        )
+        let backup = try JSONEncoder().encode([profile])
+        let firstGarbage = Data("garbage-one".utf8)
+        let secondGarbage = Data("garbage-two".utf8)
+        defaults.set(backup, forKey: "customApplicationProfilesPreviousBackup")
+        defaults.set(firstGarbage, forKey: "customApplicationProfiles")
+        _ = AppSettings(defaults: defaults)
+        #expect(defaults.data(forKey: "customApplicationProfiles.corrupt") == firstGarbage)
+
+        defaults.set(secondGarbage, forKey: "customApplicationProfiles")
+        _ = AppSettings(defaults: defaults)
+        #expect(defaults.data(forKey: "customApplicationProfiles.corrupt") == secondGarbage)
+        #expect(
+            defaults.data(forKey: "customApplicationProfilesUnreadableBackup") == firstGarbage
+        )
+        #expect(defaults.data(forKey: "customApplicationProfiles") == backup)
+    }
 }
