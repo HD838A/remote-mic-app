@@ -61,6 +61,15 @@ G-TOOL.permanent-helper=declared-purpose
 - 正常产品源码、`Tests/` 中的长期自动化回归，以及产品构建、安装、签名、公证和统一发布检查不受禁止；新增可执行工程辅助文件必须说明长期职责及现有入口无法承载的原因，不能把临时工具换目录或扩展名后伪装成正式回归。
 - `scripts/verify-repository-governance.sh` 拒绝新增 `Testing/` 可执行文件和恢复已移除的六个入口；其他新增工程辅助文件必须在 PR 中确认用途边界。仅修改手工工具不应触发产品构建，但分类豁免不是临时工具入库许可。
 
+## 测试临时偏好与 cfprefsd 经验
+
+- 2026-12-08 的 2.0.19 Onboarding 误显示由测试、截图和 Agent staging 使用真实 `UserDefaults(suiteName:)` 累积偏好文件、耗尽 `cfprefsd` 文件描述符引起。完整证据见 [`Bugs/2026-12-08-test-preferences-cfprefsd-exhaustion.md`](Bugs/2026-12-08-test-preferences-cfprefsd-exhaustion.md)。
+- 测试、截图渲染器和 Agent staging 的临时 `UserDefaults` 必须使用进程内存实现（`InMemoryUserDefaults` / `TestUserDefaults`），不得使用真实 `UserDefaults(suiteName:)` 做临时隔离。
+- `removePersistentDomain(forName:)` 只清理内存域并删除 plist；`cfprefsd` 可能在进程退出后批量写回。不得把删除 plist 当作唯一清理手段。
+- 全量测试和截图流程前后必须确认 `~/Library/Preferences` 没有新增本仓库测试前缀；`TestUserDefaultsTests` 的静态检查必须保留。
+- 出现 `cfprefsd` 报 `Too many open files` 或 App 读到空偏好时，先备份 `com.hd838a.RemoteMic.plist`，重启用户级 `cfprefsd`，再用 `NSUserDefaults` 业务键复核；不得直接判为安装包回归或要求用户重装。
+- 清理历史测试偏好时按明确前缀核对并移入可恢复备份；不得直接删除或触碰其他 App 的偏好。
+
 ## 本地测试包
 
 ```governance-policy
