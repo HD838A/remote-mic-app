@@ -505,4 +505,38 @@ struct RemoteProfileMappingRecoveryTests {
         #expect(profile.mappings.parsedButtonBindings[.down] == .mouseMoveDown)
         #expect(profile.mappings.parsedButtonMouseMoveDistances[.down] == 88)
     }
+
+    /// 旧档案把序列号存成设备名时，排除法也要识别出身份冲突。
+    @Test func eliminationRejectsLegacySerialStoredAsDeviceName() throws {
+        let (defaults, name) = try Self.isolatedDefaults("elimination-legacy-serial")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let activeID = UUID()
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: activeID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "active-hid",
+                    hardwareIdentity: "active-serial",
+                    mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    customName: "SN12345678",
+                    bluetoothIdentifier: UUID(), hidFingerprint: "old-hid",
+                    mappings: Self.mappings(bindings: [.home: .openCodex])
+                ),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let active = try #require(settings.remoteDeviceProfiles.first { $0.id == activeID })
+        #expect(active.mappings.parsedButtonBindings[.home] == AppSettings.defaultBindings[.home])
+    }
 }

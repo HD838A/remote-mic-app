@@ -5156,13 +5156,21 @@ final class AppSettings: ObservableObject {
 
     /// 排除法恢复只在身份不矛盾时使用。同一蓝牙标识下 HID 指纹不同，说明两条档案
     /// 明确描述不同设备，不能按“剩下的那一台”配对。
+    private static func eliminationIdentity(_ profile: RemoteDeviceProfile) -> String? {
+        if let identity = profile.hardwareIdentity, !identity.isEmpty {
+            return identity
+        }
+        return RemoteDeviceIdentity.legacyToken(storedName: profile.customName)
+    }
+
     private static func eliminationIdentityContradicts(
         _ candidate: RemoteDeviceProfile,
         target: RemoteDeviceProfile
     ) -> Bool {
         // 稳定硬件身份（序列号摘要）不同，说明两条档案属于不同设备，排除法必须放弃。
-        if let candidateIdentity = candidate.hardwareIdentity, !candidateIdentity.isEmpty,
-           let targetIdentity = target.hardwareIdentity, !targetIdentity.isEmpty,
+        // 旧档案把序列号存成设备名，这里按同一规则还原身份。
+        if let candidateIdentity = eliminationIdentity(candidate),
+           let targetIdentity = eliminationIdentity(target),
            candidateIdentity != targetIdentity {
             return true
         }
