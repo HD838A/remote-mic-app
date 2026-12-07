@@ -404,6 +404,40 @@ final class AppSettings: ObservableObject {
     static let remoteProfilesSchemaVersionKey = "remoteDeviceProfilesSchemaVersion"
     static let currentRemoteProfilesSchemaVersion = 1
     static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
+    static let customApplicationProfilesSchemaVersionKey = "customApplicationProfilesSchemaVersion"
+    static let currentCustomApplicationProfilesSchemaVersion = 1
+    private static let customApplicationProfilesPreviousBackupKey =
+        "customApplicationProfilesPreviousBackup"
+    private static let customApplicationProfilesUnreadableBackupKey =
+        "customApplicationProfilesUnreadableBackup"
+    private var customApplicationProfilesStorageIsReadOnly = false
+    private var customApplicationProfileRawObjects: [String: [String: Any]] = [:]
+    private var preservedRawApplicationProfiles: [Any] = []
+    static let unifiedBaseBindingsSchemaVersionKey = "unifiedBaseBindingsSchemaVersion"
+    static let currentUnifiedBaseBindingsSchemaVersion = 1
+    private static let unifiedBaseBindingsPreviousBackupKey = "unifiedBaseBindingsPreviousBackup"
+    private static let unifiedBaseBindingsUnreadableBackupKey = "unifiedBaseBindingsUnreadableBackup"
+    private var unifiedBaseBindingsStorageIsReadOnly = false
+    private var unifiedBaseBindingRawObjects: [String: [String: Any]] = [:]
+    private var preservedRawUnifiedBaseBindings: [Any] = []
+    static let buttonGestureTimingsSchemaVersionKey = "buttonGestureTimingsByModelSchemaVersion"
+    static let currentButtonGestureTimingsSchemaVersion = 1
+    static let buttonGestureLearningsSchemaVersionKey = "buttonGestureLearningsByModelSchemaVersion"
+    static let currentButtonGestureLearningsSchemaVersion = 1
+    private static let buttonGestureTimingsPreviousBackupKey =
+        "buttonGestureTimingsByModelPreviousBackup"
+    private static let buttonGestureTimingsUnreadableBackupKey =
+        "buttonGestureTimingsByModelUnreadableBackup"
+    private static let buttonGestureLearningsPreviousBackupKey =
+        "buttonGestureLearningsByModelPreviousBackup"
+    private static let buttonGestureLearningsUnreadableBackupKey =
+        "buttonGestureLearningsByModelUnreadableBackup"
+    private var gestureTimingsStorageIsReadOnly = false
+    private var gestureTimingRawValues: [String: [String: Any]] = [:]
+    private var preservedRawGestureTimings: [String: Any] = [:]
+    private var gestureLearningsStorageIsReadOnly = false
+    private var gestureLearningRawValues: [String: [String: Any]] = [:]
+    private var preservedRawGestureLearnings: [String: Any] = [:]
     static let mergedRemoteProfilesBackupKey = "remoteDeviceProfilesMergeBackup"
     static let mergedRemoteProfileSelectionBackupKey = "remoteDeviceProfilesMergeSelectionBackup"
     static let mergedRemoteProfilesLatestBackupKey = "remoteDeviceProfilesLatestMergeBackup"
@@ -468,8 +502,10 @@ final class AppSettings: ObservableObject {
 
     @Published var macMicrophoneShortcut: CustomKeyboardShortcut? {
         didSet {
-            defaults.set(macMicrophoneShortcut.flatMap { try? JSONEncoder().encode($0) },
-                forKey: "macMicrophoneShortcut")
+            persistPreference(
+                macMicrophoneShortcut.flatMap { try? JSONEncoder().encode($0) },
+                forKey: "macMicrophoneShortcut"
+            )
         }
     }
 
@@ -488,9 +524,7 @@ final class AppSettings: ObservableObject {
         didSet {
             guard !isLoadingStoredSettings else { return }
             onInteractionModeChanged?(selectedRemoteProfileID)
-            if let data = try? JSONEncoder().encode(unifiedBaseBindings) {
-                persistConfigData(data, forKey: "unifiedBaseBindings")
-            }
+            saveUnifiedBaseBindings()
         }
     }
 
@@ -538,8 +572,14 @@ final class AppSettings: ObservableObject {
     func writeBaseBinding(_ configured: ConfiguredButtonAction, for button: RemoteButton,
                           trigger: ButtonTrigger, profileID: UUID?) -> Bool {
         setBaseBinding(configured, for: button, trigger: trigger, profileID: profileID)
+        var rawObjects: [String: [String: Any]] = [:]
+        var preserved: [Any] = []
         guard let data = defaults.data(forKey: "unifiedBaseBindings"),
-              let stored = try? JSONDecoder().decode([UnifiedButtonBinding].self, from: data)
+              let stored = Self.decodeUnifiedBaseBindingsPreservingUnknown(
+                  data,
+                  rawObjects: &rawObjects,
+                  preservedEntries: &preserved
+              )
         else { return false }
         return stored.first { $0.remoteProfileID == profileID && $0.button == button && $0.trigger == trigger }?.configured
             == normalizedBaseBinding(configured, button: button, profileID: profileID)
@@ -577,7 +617,11 @@ final class AppSettings: ObservableObject {
 
     func reloadBaseMapping() -> Bool {
         guard let data = defaults.data(forKey: "unifiedBaseBindings"),
-              let stored = try? JSONDecoder().decode([UnifiedButtonBinding].self, from: data)
+              let stored = Self.decodeUnifiedBaseBindingsPreservingUnknown(
+                  data,
+                  rawObjects: &unifiedBaseBindingRawObjects,
+                  preservedEntries: &preservedRawUnifiedBaseBindings
+              )
         else { return false }
         unifiedBaseBindings = stored
         recoverRemoteProfileDataIfNeeded()
@@ -707,20 +751,12 @@ final class AppSettings: ObservableObject {
     var interactionModeOverride: ((UUID?, RemoteButton) -> String?)?
 
     @Published private(set) var buttonGestureTimingsByModel: [String: RemoteButtonGestureTiming] = [:] {
-        didSet {
-            if let data = try? JSONEncoder().encode(buttonGestureTimingsByModel) {
-                persistConfigData(data, forKey: Keys.buttonGestureTimingsByModel)
-            }
-        }
+        didSet { saveButtonGestureTimings() }
     }
 
     @Published private(set) var buttonGestureLearningsByModel:
         [String: StoredButtonGestureLearning] = [:] {
-        didSet {
-            if let data = try? JSONEncoder().encode(buttonGestureLearningsByModel) {
-                persistConfigData(data, forKey: Keys.buttonGestureLearningsByModel)
-            }
-        }
+        didSet { saveButtonGestureLearnings() }
     }
 
     @Published var buttonRapidPressEnabled: [RemoteButton: Bool] {
@@ -752,7 +788,9 @@ final class AppSettings: ObservableObject {
     }
 
     @Published var applicationLanguage: AppLanguage {
-        didSet { defaults.set(applicationLanguage.rawValue, forKey: Keys.applicationLanguage) }
+        didSet {
+            persistPreference(applicationLanguage.rawValue, forKey: Keys.applicationLanguage)
+        }
     }
 
     @Published var appIconIdentifier: AppIconIdentifier {
@@ -845,7 +883,7 @@ final class AppSettings: ObservableObject {
 
     @Published var voiceKeyMode: VoiceKeyMode {
         didSet {
-            defaults.set(voiceKeyMode.rawValue, forKey: Keys.voiceKeyMode)
+            persistPreference(voiceKeyMode.rawValue, forKey: Keys.voiceKeyMode)
         }
     }
 
@@ -887,7 +925,10 @@ final class AppSettings: ObservableObject {
     /// Chromecast 语音手势模式。默认 `toggle`（按一下开始、再按一下结束）。
     @Published var chromecastVoiceMode: ChromecastVoiceMode {
         didSet {
-            defaults.set(chromecastVoiceMode.rawValue, forKey: Keys.chromecastVoiceMode)
+            persistPreference(
+                chromecastVoiceMode.rawValue,
+                forKey: Keys.chromecastVoiceMode
+            )
         }
     }
 
@@ -1227,17 +1268,70 @@ final class AppSettings: ObservableObject {
             secondaryButtonBindings = [:]
         }
 
-        let restoredApplicationProfiles = Self.decodeSetting(
-            [CustomApplicationProfile].self,
+        let appProfileVersion = defaults.integer(
+            forKey: Self.customApplicationProfilesSchemaVersionKey
+        )
+        customApplicationProfilesStorageIsReadOnly =
+            appProfileVersion > Self.currentCustomApplicationProfilesSchemaVersion
+        var restoredApplicationProfiles: [CustomApplicationProfile] = []
+        if customApplicationProfilesStorageIsReadOnly {
+            if let data = defaults.data(forKey: Keys.customApplicationProfiles) {
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: Keys.customApplicationProfiles,
+                    unreadableBackupKey: Self.customApplicationProfilesUnreadableBackupKey,
+                    defaults: defaults
+                )
+            }
+            corruptedKeys.append(Keys.customApplicationProfiles)
+        } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.customApplicationProfiles,
-            from: defaults,
-            corrupted: &corruptedKeys
-        ) ?? []
+            previousBackupKey: Self.customApplicationProfilesPreviousBackupKey,
+            defaults: defaults
+        ), let decoded = Self.decodeApplicationProfilesPreservingUnknown(
+            data,
+            rawObjects: &customApplicationProfileRawObjects,
+            preservedEntries: &preservedRawApplicationProfiles
+        ) {
+            restoredApplicationProfiles = decoded
+            if decoded.isEmpty && !preservedRawApplicationProfiles.isEmpty {
+                // 所有条目都无法按当前 schema 解码：保留原字节，本次运行只读。
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: Keys.customApplicationProfiles,
+                    unreadableBackupKey: Self.customApplicationProfilesUnreadableBackupKey,
+                    defaults: defaults
+                )
+                customApplicationProfilesStorageIsReadOnly = true
+                corruptedKeys.append(Keys.customApplicationProfiles)
+                AppLogger.shared.write(
+                    "SETTINGS CUSTOM_APPS phase=completed result=preserved_unreadable"
+                )
+            } else {
+                Self.refreshPreviousBackup(
+                    data,
+                    previousBackupKey: Self.customApplicationProfilesPreviousBackupKey,
+                    defaults: defaults
+                )
+            }
+        } else if let data = defaults.data(forKey: Keys.customApplicationProfiles) {
+            Self.preserveUnreadableStore(
+                data,
+                liveKey: Keys.customApplicationProfiles,
+                unreadableBackupKey: Self.customApplicationProfilesUnreadableBackupKey,
+                defaults: defaults
+            )
+            customApplicationProfilesStorageIsReadOnly = true
+            corruptedKeys.append(Keys.customApplicationProfiles)
+        }
         customApplicationProfiles = restoredApplicationProfiles
         ScrollRegionTargetStore.shared.replace(with: restoredApplicationProfiles)
 
-        applicationLanguage = AppLanguage(
-            rawValue: defaults.string(forKey: Keys.applicationLanguage) ?? ""
+        applicationLanguage = Self.decodeEnumPreference(
+            AppLanguage.self,
+            forKey: Keys.applicationLanguage,
+            from: defaults,
+            corrupted: &corruptedKeys
         ) ?? .system
         appIconIdentifier = AppIconIdentifier(
             rawValue: defaults.string(forKey: Keys.appIconIdentifier)
@@ -1275,8 +1369,11 @@ final class AppSettings: ObservableObject {
                 .split(separator: ",")
                 .map(String.init)
         )
-        voiceKeyMode = VoiceKeyMode(
-            rawValue: defaults.string(forKey: Keys.voiceKeyMode) ?? ""
+        voiceKeyMode = Self.decodeEnumPreference(
+            VoiceKeyMode.self,
+            forKey: Keys.voiceKeyMode,
+            from: defaults,
+            corrupted: &corruptedKeys
         ) ?? .function
         siriRemoteScrollArrowReversed = defaults.bool(
             forKey: Keys.siriRemoteScrollArrowReversed
@@ -1290,8 +1387,11 @@ final class AppSettings: ObservableObject {
         chromecastEnabled = defaults.object(forKey: Keys.chromecastEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.chromecastEnabled)
-        chromecastVoiceMode = ChromecastVoiceMode(
-            rawValue: defaults.string(forKey: Keys.chromecastVoiceMode) ?? ""
+        chromecastVoiceMode = Self.decodeEnumPreference(
+            ChromecastVoiceMode.self,
+            forKey: Keys.chromecastVoiceMode,
+            from: defaults,
+            corrupted: &corruptedKeys
         ) ?? .productDefault
         localTranscriptHistoryEnabled = defaults.bool(
             forKey: Keys.localTranscriptHistoryEnabled
@@ -1421,10 +1521,62 @@ final class AppSettings: ObservableObject {
             buttonRapidPressEnabled: buttonRapidPressEnabled,
             interactionSettings: interactionSettings
         )
-        unifiedBaseBindings = Self.decodeSetting(
-            [UnifiedButtonBinding].self, forKey: "unifiedBaseBindings",
-            from: defaults, corrupted: &corruptedKeys
-        ) ?? []
+        let unifiedVersion = defaults.integer(forKey: Self.unifiedBaseBindingsSchemaVersionKey)
+        unifiedBaseBindingsStorageIsReadOnly =
+            unifiedVersion > Self.currentUnifiedBaseBindingsSchemaVersion
+        if unifiedBaseBindingsStorageIsReadOnly {
+            if let data = defaults.data(forKey: "unifiedBaseBindings") {
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: "unifiedBaseBindings",
+                    unreadableBackupKey: Self.unifiedBaseBindingsUnreadableBackupKey,
+                    defaults: defaults
+                )
+            }
+            corruptedKeys.append("unifiedBaseBindings")
+            unifiedBaseBindings = []
+        } else if let data = Self.collectionDataRestoringBackupIfNeeded(
+            forKey: "unifiedBaseBindings",
+            previousBackupKey: Self.unifiedBaseBindingsPreviousBackupKey,
+            defaults: defaults
+        ), let decoded = Self.decodeUnifiedBaseBindingsPreservingUnknown(
+            data,
+            rawObjects: &unifiedBaseBindingRawObjects,
+            preservedEntries: &preservedRawUnifiedBaseBindings
+        ) {
+            unifiedBaseBindings = decoded
+            if decoded.isEmpty && !preservedRawUnifiedBaseBindings.isEmpty {
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: "unifiedBaseBindings",
+                    unreadableBackupKey: Self.unifiedBaseBindingsUnreadableBackupKey,
+                    defaults: defaults
+                )
+                unifiedBaseBindingsStorageIsReadOnly = true
+                corruptedKeys.append("unifiedBaseBindings")
+                AppLogger.shared.write(
+                    "SETTINGS UNIFIED_BINDINGS phase=completed result=preserved_unreadable"
+                )
+            } else {
+                Self.refreshPreviousBackup(
+                    data,
+                    previousBackupKey: Self.unifiedBaseBindingsPreviousBackupKey,
+                    defaults: defaults
+                )
+            }
+        } else if let data = defaults.data(forKey: "unifiedBaseBindings") {
+            Self.preserveUnreadableStore(
+                data,
+                liveKey: "unifiedBaseBindings",
+                unreadableBackupKey: Self.unifiedBaseBindingsUnreadableBackupKey,
+                defaults: defaults
+            )
+            unifiedBaseBindingsStorageIsReadOnly = true
+            corruptedKeys.append("unifiedBaseBindings")
+            unifiedBaseBindings = []
+        } else {
+            unifiedBaseBindings = []
+        }
         let scopedBindingsReadable = !corruptedKeys.contains("unifiedBaseBindings")
         let storedRemoteProfilesData = defaults.data(forKey: Keys.remoteDeviceProfiles)
         let storedRemoteProfilesVersion = defaults.integer(
@@ -1540,33 +1692,98 @@ final class AppSettings: ObservableObject {
             remoteDeviceProfiles = [migrated]
             selectedRemoteProfileID = migrated.id
         }
-        let storedGestureTimings = Self.decodeSetting(
-            [String: RemoteButtonGestureTiming].self,
+        let gestureTimingsVersion = defaults.integer(
+            forKey: Self.buttonGestureTimingsSchemaVersionKey
+        )
+        gestureTimingsStorageIsReadOnly =
+            gestureTimingsVersion > Self.currentButtonGestureTimingsSchemaVersion
+        var storedGestureTimings: [String: RemoteButtonGestureTiming] = [:]
+        if gestureTimingsStorageIsReadOnly {
+            if let data = defaults.data(forKey: Keys.buttonGestureTimingsByModel) {
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: Keys.buttonGestureTimingsByModel,
+                    unreadableBackupKey: Self.buttonGestureTimingsUnreadableBackupKey,
+                    defaults: defaults
+                )
+            }
+            corruptedKeys.append(Keys.buttonGestureTimingsByModel)
+        } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.buttonGestureTimingsByModel,
-            from: defaults,
-            corrupted: &corruptedKeys
-        ) ?? [:]
-        let validStoredGestureTimings = storedGestureTimings.filter {
-            guard let model = XiaomiRemoteModel(rawValue: $0.key) else { return false }
-            return model != .unknown && $0.value.isValid
-        }
-        if validStoredGestureTimings.count != storedGestureTimings.count {
+            previousBackupKey: Self.buttonGestureTimingsPreviousBackupKey,
+            defaults: defaults
+        ), let decoded = Self.decodeGestureTimingsPreservingUnknown(
+            data,
+            rawValues: &gestureTimingRawValues,
+            preservedValues: &preservedRawGestureTimings
+        ) {
+            storedGestureTimings = decoded
+            Self.refreshPreviousBackup(
+                data,
+                previousBackupKey: Self.buttonGestureTimingsPreviousBackupKey,
+                defaults: defaults
+            )
+            if Self.containsKnownModelKey(preservedRawGestureTimings) {
+                corruptedKeys.append(Keys.buttonGestureTimingsByModel)
+            }
+        } else if let data = defaults.data(forKey: Keys.buttonGestureTimingsByModel) {
+            Self.preserveUnreadableStore(
+                data,
+                liveKey: Keys.buttonGestureTimingsByModel,
+                unreadableBackupKey: Self.buttonGestureTimingsUnreadableBackupKey,
+                defaults: defaults
+            )
+            gestureTimingsStorageIsReadOnly = true
             corruptedKeys.append(Keys.buttonGestureTimingsByModel)
         }
         buttonGestureTimingsByModel = Self.migratedGestureTimings(
-            validStoredGestureTimings,
+            storedGestureTimings,
             profiles: remoteDeviceProfiles,
             selectedProfileID: selectedRemoteProfileID
         )
-        let storedGestureLearnings = Self.decodeSetting(
-            [String: StoredButtonGestureLearning].self,
+
+        let gestureLearningsVersion = defaults.integer(
+            forKey: Self.buttonGestureLearningsSchemaVersionKey
+        )
+        gestureLearningsStorageIsReadOnly =
+            gestureLearningsVersion > Self.currentButtonGestureLearningsSchemaVersion
+        var storedGestureLearnings: [String: StoredButtonGestureLearning] = [:]
+        if gestureLearningsStorageIsReadOnly {
+            if let data = defaults.data(forKey: Keys.buttonGestureLearningsByModel) {
+                Self.preserveUnreadableStore(
+                    data,
+                    liveKey: Keys.buttonGestureLearningsByModel,
+                    unreadableBackupKey: Self.buttonGestureLearningsUnreadableBackupKey,
+                    defaults: defaults
+                )
+            }
+            corruptedKeys.append(Keys.buttonGestureLearningsByModel)
+        } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.buttonGestureLearningsByModel,
-            from: defaults,
-            corrupted: &corruptedKeys
-        ) ?? [:]
-        buttonGestureLearningsByModel = storedGestureLearnings.filter {
-            XiaomiRemoteModel(rawValue: $0.key).map { $0 != .unknown } ?? false
+            previousBackupKey: Self.buttonGestureLearningsPreviousBackupKey,
+            defaults: defaults
+        ), let decoded = Self.decodeGestureLearningsPreservingUnknown(
+            data,
+            rawValues: &gestureLearningRawValues,
+            preservedValues: &preservedRawGestureLearnings
+        ) {
+            storedGestureLearnings = decoded
+            Self.refreshPreviousBackup(
+                data,
+                previousBackupKey: Self.buttonGestureLearningsPreviousBackupKey,
+                defaults: defaults
+            )
+        } else if let data = defaults.data(forKey: Keys.buttonGestureLearningsByModel) {
+            Self.preserveUnreadableStore(
+                data,
+                liveKey: Keys.buttonGestureLearningsByModel,
+                unreadableBackupKey: Self.buttonGestureLearningsUnreadableBackupKey,
+                defaults: defaults
+            )
+            gestureLearningsStorageIsReadOnly = true
+            corruptedKeys.append(Keys.buttonGestureLearningsByModel)
         }
+        buttonGestureLearningsByModel = storedGestureLearnings
         applyContinuousRecordingExperimentState(
             enabled: experimentalContinuousRecordingEnabled,
             backup: continuousRecordingPowerBindingBackup
@@ -4163,6 +4380,32 @@ final class AppSettings: ObservableObject {
         return configuration
     }
 
+    /// 枚举偏好遇到未知 raw 值时保留磁盘值，不用默认值覆盖。
+    private static func decodeEnumPreference<T: RawRepresentable>(
+        _ type: T.Type,
+        forKey key: String,
+        from defaults: UserDefaults,
+        corrupted: inout [String]
+    ) -> T? where T.RawValue == String {
+        guard let raw = defaults.string(forKey: key) else { return nil }
+        if let value = T(rawValue: raw) { return value }
+        corrupted.append(key)
+        AppLogger.shared.write(
+            "SETTINGS decode_failed category=preference reason=unsupported_value"
+        )
+        return nil
+    }
+
+    private func persistPreference(_ value: String, forKey key: String) {
+        guard !isLoadingStoredSettings, !corruptedSettingKeys.contains(key) else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    private func persistPreference(_ data: Data?, forKey key: String) {
+        guard !isLoadingStoredSettings, !corruptedSettingKeys.contains(key) else { return }
+        defaults.set(data, forKey: key)
+    }
+
     /// 无法读取的配置在本次运行中只读：保留原字节，不用默认值覆盖。
     private func persistConfigData(_ data: Data, forKey key: String) {
         guard !isLoadingStoredSettings else { return }
@@ -4410,9 +4653,467 @@ final class AppSettings: ObservableObject {
         )
     }
 
+    private func saveButtonGestureTimings() {
+        guard !isLoadingStoredSettings, !gestureTimingsStorageIsReadOnly else { return }
+        guard let data = Self.encodedGestureTimings(
+            buttonGestureTimingsByModel,
+            rawValues: gestureTimingRawValues,
+            preservedValues: preservedRawGestureTimings
+        ) else { return }
+        if buttonGestureTimingsByModel.isEmpty && preservedRawGestureTimings.isEmpty {
+            defaults.removeObject(forKey: Self.buttonGestureTimingsPreviousBackupKey)
+        }
+        defaults.set(data, forKey: Keys.buttonGestureTimingsByModel)
+        defaults.set(
+            Self.currentButtonGestureTimingsSchemaVersion,
+            forKey: Self.buttonGestureTimingsSchemaVersionKey
+        )
+    }
+
+    private func saveButtonGestureLearnings() {
+        guard !isLoadingStoredSettings, !gestureLearningsStorageIsReadOnly else { return }
+        guard let data = Self.encodedGestureLearnings(
+            buttonGestureLearningsByModel,
+            rawValues: gestureLearningRawValues,
+            preservedValues: preservedRawGestureLearnings
+        ) else { return }
+        if buttonGestureLearningsByModel.isEmpty && preservedRawGestureLearnings.isEmpty {
+            defaults.removeObject(forKey: Self.buttonGestureLearningsPreviousBackupKey)
+        }
+        defaults.set(data, forKey: Keys.buttonGestureLearningsByModel)
+        defaults.set(
+            Self.currentButtonGestureLearningsSchemaVersion,
+            forKey: Self.buttonGestureLearningsSchemaVersionKey
+        )
+    }
+
+    private static let knownGestureTimingJSONKeys: Set<String> = [
+        "doubleClickMilliseconds", "longPressMilliseconds", "repeatSingleStartMilliseconds",
+    ]
+    private static let knownGestureLearningJSONKeys: Set<String> = [
+        "singleClickMilliseconds", "doubleClickMilliseconds", "longPressMilliseconds",
+        "suggestedDoubleClickMilliseconds", "suggestedLongPressMilliseconds",
+    ]
+
+    private static func decodeGestureTimingsPreservingUnknown(
+        _ data: Data,
+        rawValues: inout [String: [String: Any]],
+        preservedValues: inout [String: Any]
+    ) -> [String: RemoteButtonGestureTiming]? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        var decoded: [String: RemoteButtonGestureTiming] = [:]
+        var raw: [String: [String: Any]] = [:]
+        var preserved: [String: Any] = [:]
+        for (key, value) in object {
+            guard let model = XiaomiRemoteModel(rawValue: key), model != .unknown,
+                  let valueData = try? JSONSerialization.data(withJSONObject: value),
+                  let timing = try? JSONDecoder().decode(
+                      RemoteButtonGestureTiming.self,
+                      from: valueData
+                  ),
+                  timing.isValid
+            else {
+                preserved[key] = value
+                continue
+            }
+            decoded[key] = timing
+            if let dictionary = value as? [String: Any] {
+                raw[key] = dictionary
+            }
+        }
+        rawValues = raw
+        preservedValues = preserved
+        return decoded
+    }
+
+    private static func decodeGestureLearningsPreservingUnknown(
+        _ data: Data,
+        rawValues: inout [String: [String: Any]],
+        preservedValues: inout [String: Any]
+    ) -> [String: StoredButtonGestureLearning]? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        var decoded: [String: StoredButtonGestureLearning] = [:]
+        var raw: [String: [String: Any]] = [:]
+        var preserved: [String: Any] = [:]
+        for (key, value) in object {
+            guard let model = XiaomiRemoteModel(rawValue: key), model != .unknown,
+                  let valueData = try? JSONSerialization.data(withJSONObject: value),
+                  let learning = try? JSONDecoder().decode(
+                      StoredButtonGestureLearning.self,
+                      from: valueData
+                  )
+            else {
+                preserved[key] = value
+                continue
+            }
+            decoded[key] = learning
+            if let dictionary = value as? [String: Any] {
+                raw[key] = dictionary
+            }
+        }
+        rawValues = raw
+        preservedValues = preserved
+        return decoded
+    }
+
+    private static func encodedGestureTimings(
+        _ timings: [String: RemoteButtonGestureTiming],
+        rawValues: [String: [String: Any]],
+        preservedValues: [String: Any]
+    ) -> Data? {
+        var object = preservedValues
+        for (key, timing) in timings {
+            guard let data = try? JSONEncoder().encode(timing),
+                  let typed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                AppLogger.shared.write(
+                    "SETTINGS GESTURE_TIMINGS phase=skipped reason=encode_failed"
+                )
+                return nil
+            }
+            object[key] = overlayingJSONObject(
+                known: typed,
+                raw: rawValues[key],
+                knownKeys: knownGestureTimingJSONKeys
+            )
+        }
+        guard JSONSerialization.isValidJSONObject(object) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
+    private static func encodedGestureLearnings(
+        _ learnings: [String: StoredButtonGestureLearning],
+        rawValues: [String: [String: Any]],
+        preservedValues: [String: Any]
+    ) -> Data? {
+        var object = preservedValues
+        for (key, learning) in learnings {
+            guard let data = try? JSONEncoder().encode(learning),
+                  let typed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                AppLogger.shared.write(
+                    "SETTINGS GESTURE_LEARNINGS phase=skipped reason=encode_failed"
+                )
+                return nil
+            }
+            object[key] = overlayingJSONObject(
+                known: typed,
+                raw: rawValues[key],
+                knownKeys: knownGestureLearningJSONKeys
+            )
+        }
+        guard JSONSerialization.isValidJSONObject(object) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
+    private static func containsKnownModelKey(_ preserved: [String: Any]) -> Bool {
+        preserved.keys.contains { key in
+            guard let model = XiaomiRemoteModel(rawValue: key) else { return false }
+            return model != .unknown
+        }
+    }
+
+    private func saveUnifiedBaseBindings() {
+        guard !unifiedBaseBindingsStorageIsReadOnly else { return }
+        guard let data = Self.encodedUnifiedBaseBindings(
+            unifiedBaseBindings,
+            rawObjects: unifiedBaseBindingRawObjects,
+            preservedEntries: preservedRawUnifiedBaseBindings
+        ) else { return }
+        if unifiedBaseBindings.isEmpty && preservedRawUnifiedBaseBindings.isEmpty {
+            defaults.removeObject(forKey: Self.unifiedBaseBindingsPreviousBackupKey)
+        }
+        defaults.set(data, forKey: "unifiedBaseBindings")
+        defaults.set(
+            Self.currentUnifiedBaseBindingsSchemaVersion,
+            forKey: Self.unifiedBaseBindingsSchemaVersionKey
+        )
+    }
+
+    private static let knownUnifiedBindingJSONKeys: Set<String> = [
+        "remoteProfileID", "button", "trigger", "configured",
+    ]
+
+    private static func unifiedBindingIdentity(_ binding: UnifiedButtonBinding) -> String {
+        "\(binding.remoteProfileID?.uuidString ?? "global")|\(binding.button.rawValue)|\(binding.trigger.rawValue)"
+    }
+
+    private static func unifiedBindingIdentity(from object: [String: Any]) -> String? {
+        guard let button = object["button"] as? String,
+              RemoteButton(rawValue: button) != nil,
+              let trigger = object["trigger"] as? String,
+              ButtonTrigger(rawValue: trigger) != nil
+        else { return nil }
+        let profile: String
+        if let raw = object["remoteProfileID"] as? String {
+            guard let id = UUID(uuidString: raw) else { return nil }
+            profile = id.uuidString
+        } else if object["remoteProfileID"] == nil || object["remoteProfileID"] is NSNull {
+            profile = "global"
+        } else {
+            return nil
+        }
+        return "\(profile)|\(button)|\(trigger)"
+    }
+
+    private static func decodeUnifiedBaseBindingsPreservingUnknown(
+        _ data: Data,
+        rawObjects: inout [String: [String: Any]],
+        preservedEntries: inout [Any]
+    ) -> [UnifiedButtonBinding]? {
+        guard let elements = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return nil
+        }
+        var bindings: [UnifiedButtonBinding] = []
+        var preserved: [Any] = []
+        var objects: [String: [String: Any]] = [:]
+        for element in elements {
+            guard let object = element as? [String: Any],
+                  let identity = unifiedBindingIdentity(from: object),
+                  let elementData = try? JSONSerialization.data(withJSONObject: object),
+                  let binding = try? JSONDecoder().decode(
+                      UnifiedButtonBinding.self,
+                      from: elementData
+                  )
+            else {
+                preserved.append(element)
+                continue
+            }
+            bindings.append(binding)
+            objects[identity] = object
+        }
+        rawObjects = objects
+        preservedEntries = preserved
+        return bindings
+    }
+
+    private static func encodedUnifiedBaseBindings(
+        _ bindings: [UnifiedButtonBinding],
+        rawObjects: [String: [String: Any]],
+        preservedEntries: [Any]
+    ) -> Data? {
+        var elements: [Any] = []
+        for binding in bindings {
+            guard let data = try? JSONEncoder().encode(binding),
+                  let typed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                AppLogger.shared.write(
+                    "SETTINGS UNIFIED_BINDINGS phase=skipped reason=encode_failed"
+                )
+                return nil
+            }
+            elements.append(
+                overlayingUnifiedBinding(
+                    known: typed,
+                    raw: rawObjects[unifiedBindingIdentity(binding)]
+                )
+            )
+        }
+        elements.append(contentsOf: preservedEntries)
+        guard JSONSerialization.isValidJSONObject(elements) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: elements, options: [.sortedKeys])
+    }
+
+    private static func overlayingUnifiedBinding(
+        known: [String: Any],
+        raw: [String: Any]?
+    ) -> [String: Any] {
+        var merged = overlayingJSONObject(
+            known: known,
+            raw: raw,
+            knownKeys: knownUnifiedBindingJSONKeys
+        ) as? [String: Any] ?? known
+        if let raw, let configured = known["configured"], let rawConfigured = raw["configured"] {
+            merged["configured"] = overlayingConfiguredAction(
+                known: configured,
+                raw: rawConfigured
+            )
+        }
+        return merged
+    }
+
     private func saveCustomApplicationProfiles() {
-        guard let data = try? JSONEncoder().encode(customApplicationProfiles) else { return }
-        persistConfigData(data, forKey: Keys.customApplicationProfiles)
+        guard !isLoadingStoredSettings, !customApplicationProfilesStorageIsReadOnly else { return }
+        guard let data = Self.encodedApplicationProfiles(
+            customApplicationProfiles,
+            rawObjects: customApplicationProfileRawObjects,
+            preservedEntries: preservedRawApplicationProfiles
+        ) else { return }
+        if customApplicationProfiles.isEmpty && preservedRawApplicationProfiles.isEmpty {
+            defaults.removeObject(forKey: Self.customApplicationProfilesPreviousBackupKey)
+        }
+        defaults.set(data, forKey: Keys.customApplicationProfiles)
+        defaults.set(
+            Self.currentCustomApplicationProfilesSchemaVersion,
+            forKey: Self.customApplicationProfilesSchemaVersionKey
+        )
+    }
+
+    /// 当前 schema 的档案字段。已知字段由当前值决定，未知字段保留。
+    private static let knownApplicationProfileJSONKeys: Set<String> = [
+        "id", "displayName", "bundleIdentifier", "applicationPath",
+        "focusStrategy", "focusShortcut", "accessibilityTarget", "scrollRegionTarget",
+    ]
+    private static let knownAccessibilityTargetJSONKeys: Set<String> = [
+        "role", "identifier", "title", "description", "help",
+        "placeholder", "context", "windowTitle", "normalizedFrame",
+    ]
+    private static let knownScrollRegionTargetJSONKeys: Set<String> = [
+        "role", "identifier", "windowTitle", "context",
+        "normalizedFrame", "source", "strategy",
+    ]
+    private static let knownNormalizedFrameJSONKeys: Set<String> = ["x", "y", "width", "height"]
+
+    private static func decodeApplicationProfilesPreservingUnknown(
+        _ data: Data,
+        rawObjects: inout [String: [String: Any]],
+        preservedEntries: inout [Any]
+    ) -> [CustomApplicationProfile]? {
+        guard let elements = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return nil
+        }
+        var profiles: [CustomApplicationProfile] = []
+        var preserved: [Any] = []
+        var objects: [String: [String: Any]] = [:]
+        for element in elements {
+            guard let object = element as? [String: Any],
+                  let elementData = try? JSONSerialization.data(withJSONObject: object),
+                  let profile = try? JSONDecoder().decode(
+                      CustomApplicationProfile.self,
+                      from: elementData
+                  )
+            else {
+                preserved.append(element)
+                continue
+            }
+            profiles.append(profile)
+            objects[profile.id.uuidString] = object
+        }
+        rawObjects = objects
+        preservedEntries = preserved
+        return profiles
+    }
+
+    private static func encodedApplicationProfiles(
+        _ profiles: [CustomApplicationProfile],
+        rawObjects: [String: [String: Any]],
+        preservedEntries: [Any]
+    ) -> Data? {
+        var elements: [Any] = []
+        for profile in profiles {
+            guard let data = try? JSONEncoder().encode(profile),
+                  let typed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                AppLogger.shared.write(
+                    "SETTINGS CUSTOM_APPS phase=skipped reason=encode_failed"
+                )
+                return nil
+            }
+            elements.append(
+                overlayingApplicationProfile(known: typed, raw: rawObjects[profile.id.uuidString])
+            )
+        }
+        elements.append(contentsOf: preservedEntries)
+        guard JSONSerialization.isValidJSONObject(elements) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: elements, options: [.sortedKeys])
+    }
+
+    private static func overlayingApplicationProfile(
+        known: [String: Any],
+        raw: [String: Any]?
+    ) -> [String: Any] {
+        var merged = overlayingJSONObject(
+            known: known,
+            raw: raw,
+            knownKeys: knownApplicationProfileJSONKeys
+        ) as? [String: Any] ?? known
+        guard let raw else { return merged }
+        if let value = known["focusShortcut"], let rawValue = raw["focusShortcut"] {
+            merged["focusShortcut"] = overlayingJSONObject(
+                known: value,
+                raw: rawValue,
+                knownKeys: knownShortcutJSONKeys
+            )
+        }
+        for key in ["accessibilityTarget", "scrollRegionTarget"] {
+            guard let value = known[key], let rawValue = raw[key] else { continue }
+            let knownKeys = key == "accessibilityTarget"
+                ? knownAccessibilityTargetJSONKeys
+                : knownScrollRegionTargetJSONKeys
+            var nested = overlayingJSONObject(
+                known: value,
+                raw: rawValue,
+                knownKeys: knownKeys
+            )
+            if var nestedDictionary = nested as? [String: Any],
+               let rawDictionary = rawValue as? [String: Any],
+               let frame = nestedDictionary["normalizedFrame"],
+               let rawFrame = rawDictionary["normalizedFrame"] {
+                nestedDictionary["normalizedFrame"] = overlayingJSONObject(
+                    known: frame,
+                    raw: rawFrame,
+                    knownKeys: knownNormalizedFrameJSONKeys
+                )
+                nested = nestedDictionary
+            }
+            merged[key] = nested
+        }
+        return merged
+    }
+
+    private static func preserveUnreadableStore(
+        _ data: Data,
+        liveKey: String,
+        unreadableBackupKey: String,
+        defaults: UserDefaults
+    ) {
+        if defaults.data(forKey: "\(liveKey).corrupt") == nil {
+            defaults.set(data, forKey: "\(liveKey).corrupt")
+        }
+        if defaults.data(forKey: unreadableBackupKey) == nil {
+            defaults.set(data, forKey: unreadableBackupKey)
+        }
+    }
+
+    /// 空集合且存在上一份非空备份时视为丢失并恢复；显式清空会在保存时删除备份。
+    private static func collectionDataRestoringBackupIfNeeded(
+        forKey key: String,
+        previousBackupKey: String,
+        defaults: UserDefaults
+    ) -> Data? {
+        let live = defaults.data(forKey: key)
+        if let live {
+            guard let count = jsonCollectionCount(live) else { return live }
+            if count > 0 { return live }
+        }
+        guard let backup = defaults.data(forKey: previousBackupKey),
+              let backupCount = jsonCollectionCount(backup), backupCount > 0
+        else { return live }
+        defaults.set(backup, forKey: key)
+        AppLogger.shared.write("SETTINGS STORE_RECOVERY result=restored_from_backup key=\(key)")
+        return backup
+    }
+
+    private static func jsonCollectionCount(_ data: Data) -> Int? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        if let array = object as? [Any] { return array.count }
+        if let dictionary = object as? [String: Any] { return dictionary.count }
+        return nil
+    }
+
+    private static func refreshPreviousBackup(
+        _ data: Data,
+        previousBackupKey: String,
+        defaults: UserDefaults
+    ) {
+        guard defaults.data(forKey: previousBackupKey) == nil,
+              let count = jsonCollectionCount(data), count > 0
+        else { return }
+        defaults.set(data, forKey: previousBackupKey)
     }
 
     /// 第一次合并前快照用于追溯原始状态；每次合并前的最新快照用于恢复最近一次操作。
