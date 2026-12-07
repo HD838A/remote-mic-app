@@ -72,16 +72,17 @@
 5. 先让遥控器久置断开，直到连接页不再显示已连接；再让 Mac 完成一次真实休眠与唤醒。
 6. 按遥控器电源键恢复，直到方向键已经能控制 Mac。
    - 预期：即使蓝牙桥在睡前不是 Ready、唤醒后没有 ready 跃迁，也必须重新写入 `F5 → Fn`；日志出现 `VOICE FN MAPPING wake_recovery phase=scheduled` 与 `phase=applied ... matched>=1`。
+   - 预期：屏幕唤醒后选中设备未连接时，先出现 `SYSTEM AUDIO user_wake_voice_link recovery requested` 和 `BLE RECOVERY phase=requested ... recovery_trigger=screen_wake`，不得因 `wake_not_eligible` 或 `budget_paused` 跳过。
 7. 不点击“立即重新连接”，直接在目标输入框执行唤醒后的第一次语音。
    - 预期：第一次就触发目标语音输入并收到完整音频，不能以第二次或第三次成功作为通过。
 8. 检查本次 `runtime.log`。
-   - 预期：出现 `VOICE FN MAPPING wake_recovery phase=completed attempts=4`。
+   - 预期：出现 `VOICE FN MAPPING wake_recovery phase=completed attempts=4`；语音链路在第一次按键前已有 `recovery_trigger=screen_wake` 的恢复记录。
 
 ### 2B-2：睡前遥控器保持 Ready（唤醒重连）
 
 5. 保持遥控器 Ready（连接页显示已连接），让 Mac 完成一次真实休眠与唤醒。
 6. 按遥控器电源键恢复，直到方向键已经能控制 Mac。
-   - 预期：出现 `BLE RECOVERY ... trigger=system_wake`，并在 ready 跃迁时重新应用 Fn 和电源键映射；`VOICE FN MAPPING wake_recovery` 允许先写入。
+   - 预期：出现 `BLE RECOVERY ... trigger=system_wake` 或用户在场屏幕唤醒的 `recovery_trigger=screen_wake`，并在 ready 跃迁时重新应用 Fn 和电源键映射；`VOICE FN MAPPING wake_recovery` 允许先写入。
 7. 不点击“立即重新连接”，执行唤醒后的第一次语音。
    - 预期：第一次就触发目标语音输入并收到完整音频，不能以第二次或第三次成功作为通过。
 8. 检查本次 `runtime.log` 的先后顺序（2B-1 同样检查）。
@@ -90,7 +91,7 @@
 
 两条用例必须分别执行：2.0.10 起「睡前是否 Ready」走不同的重连路径，只跑其中一条覆盖不到另一条。
 
-失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变、唤醒后第一次语音触发系统听写或留下非预期字符；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
+失败判定：必须点击“立即重新连接”、出现 `HID MAPPING RECOVERY exhausted`、第二次或第三次才成功、第一次按键只建立连接、屏幕唤醒后选中设备未连接却没有 `recovery_trigger=screen_wake`、Fn 卡住、首段或尾音丢失、音频重复、稳定普通按键行为改变、唤醒后第一次语音触发系统听写或留下非预期字符；2B-1 出现 `wake_not_eligible` 后整场没有任何 `VOICE FN MAPPING` 行，或 `matched=0` 之后没有有限次数的 `HID MAPPING RECOVERY`，同样判失败。
 
 ### 2C：运行中映射被外部改写后的自愈（2026-12-03）
 

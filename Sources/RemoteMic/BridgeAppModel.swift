@@ -1422,6 +1422,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var pendingVirtualAudioRelease: (generation: UInt64, reason: String)?
     private var idleVirtualAudioReleaseWorkItem: DispatchWorkItem?
     private var systemAudioSuspensionState = SystemAudioSuspensionState()
+    /// A user-present wake can arrive while the session is still inactive.
+    /// Keep it until the last suspension reason clears instead of losing it
+    /// because the session-resume event itself is not a wake event.
+    private var pendingUserWakeVoiceLinkRecoveryEvent: SystemAudioLifecycleEvent?
     private var managedDefaultInputTransition: ManagedDefaultInputTransition?
     private lazy var audioHardwareListener: AudioObjectPropertyListenerBlock = { [weak self] count, addresses in
         let properties = Self.audioHardwarePropertyNames(count: count, addresses: addresses)
@@ -2732,6 +2736,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
+    /// A screen wake is user presence, not a connection failure. Recover the
+    /// selected remote's voice link before the first voice-key press can be
+    /// spent on reconnecting. This bypasses the automatic failure budget and
+    /// the dark-wake failure latch inside the bridge.
+    private func recoverSelectedBluetoothVoiceLinkAfterUserWake() {
+        guard let profile = settings.selectedRemoteProfile,
+              !profile.model.usesPrivateAdapter,
+              let identifier = profile.bluetoothIdentifier
+        else {
+            AppLogger.shared.write(
+                "SYSTEM AUDIO user_wake_voice_link recovery skipped reason=no_bluetooth_target"
+            )
+            return
+        }
+        AppLogger.shared.write(
+            "SYSTEM AUDIO user_wake_voice_link recovery requested " +
+                "selected_ready=\(isRemoteConnected(profile.id)) " +
+                "ready_bridges=\(readyBluetoothBridgeCount) " +
+                "configured_bridges=\(bluetoothBridges.count)"
+        )
+        connectBluetoothIdentifier(identifier, manual: false, recoveryTrigger: .screenWake)
+    }
+
     /// A voice-key press is explicit user intent. When the selected remote's
     /// voice link is down, spend one assisted attempt instead of silently
     /// ignoring the key. The HID event itself is never consumed here.
@@ -3655,12 +3682,82 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else if event.isSuspending {
             cancelVoiceFunctionMappingWakeRecovery(reason: event.rawValue)
         }
+        let selectedProfile = settings.selectedRemoteProfile
+        let selectedRemoteConfigured = selectedProfile.map {
+            !$0.model.usesPrivateAdapter && $0.bluetoothIdentifier != nil
+        } ?? false
+        let selectedRemoteConnected = selectedProfile.map { isRemoteConnected($0.id) } ?? false
+        let shouldRecoverUserWake = BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+            event: event,
+            started: started,
+            displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0,
+            selectedRemoteConfigured: selectedRemoteConfigured,
+            selectedRemoteConnected: selectedRemoteConnected,
+            voiceLinkActive: hasActiveVirtualAudioSource
+        )
+        if shouldRecoverUserWake {
+            if systemAudioSuspensionState.isSuspended {
+                // The display can wake before the user session becomes
+                // active. Keep this wake until the last suspension reason
+                // clears; session activation itself is not a wake event.
+                if pendingUserWakeVoiceLinkRecoveryEvent != event {
+                    pendingUserWakeVoiceLinkRecoveryEvent = event
+                    AppLogger.shared.write(
+                        "SYSTEM AUDIO user_wake_voice_link recovery deferred event=\(event.rawValue) " +
+                            "remaining_reasons=\(systemAudioSuspensionState.diagnostic)"
+                    )
+                }
+            } else if !changed {
+                // A wake can arrive without the paired sleep notification (for
+                // example during app startup). The bridge is not suspended in
+                // that case, so recover now instead of waiting for a transition
+                // that will never arrive.
+                pendingUserWakeVoiceLinkRecoveryEvent = nil
+                recoverSelectedBluetoothVoiceLinkAfterUserWake()
+            }
+        } else if event.isSuspending {
+            pendingUserWakeVoiceLinkRecoveryEvent = nil
+        }
         guard started, changed else { return }
         if event.isSuspending { macMicrophoneSession.stop(failure: .interrupted) }
         setBluetoothSystemSuspended(
             systemAudioSuspensionState.isSuspended,
             reason: event.rawValue
         )
+        // Consume the user-present wake before the audio-startup early
+        // return: the BLE voice link can recover while the virtual audio
+        // engine is still starting.
+        var didRecoverUserWake = false
+        if !systemAudioSuspensionState.isSuspended {
+            let pendingWakeEvent = pendingUserWakeVoiceLinkRecoveryEvent
+            pendingUserWakeVoiceLinkRecoveryEvent = nil
+            let shouldConsumePendingUserWake = pendingWakeEvent.map {
+                BluetoothWakeRecoveryPolicy.shouldRecoverSelectedVoiceLinkAfterUserWake(
+                    event: $0,
+                    started: started,
+                    displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0,
+                    selectedRemoteConfigured: selectedRemoteConfigured,
+                    selectedRemoteConnected: selectedRemoteConnected,
+                    voiceLinkActive: hasActiveVirtualAudioSource
+                )
+            } ?? false
+            if pendingWakeEvent != nil, !shouldConsumePendingUserWake {
+                AppLogger.shared.write(
+                    "SYSTEM AUDIO user_wake_voice_link recovery skipped " +
+                        "reason=target_unavailable deferred=true"
+                )
+            }
+            didRecoverUserWake = shouldRecoverUserWake || shouldConsumePendingUserWake
+            if didRecoverUserWake {
+                if shouldConsumePendingUserWake {
+                    AppLogger.shared.write(
+                        "SYSTEM AUDIO user_wake_voice_link recovery requested " +
+                            "deferred_consumed=true event=\(pendingWakeEvent?.rawValue ?? "none")"
+                    )
+                }
+                recoverSelectedBluetoothVoiceLinkAfterUserWake()
+            }
+        }
         guard !audioStartupPending else {
             AppLogger.shared.write(
                 "SYSTEM AUDIO lifecycle_deferred event=\(event.rawValue) cause=audio_startup_pending " +
@@ -3694,14 +3791,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         resumeVirtualAudioOutputIfNeeded(reason: "system_\(event.rawValue)")
+        // Keep the existing all-bridge system-wake recovery for other
+        // configured remotes. The selected bridge either already joined the
+        // user-present episode above or stays eligible for this path.
         if BluetoothWakeRecoveryPolicy.shouldForceReconnect(event: event, started: started) {
             recoverBluetoothVoiceLink(reason: "system_wake", trigger: .systemWake)
-        } else if BluetoothWakeRecoveryPolicy.shouldRecoverVoiceLinkAfterResume(
-            started: started,
-            configuredBridgeCount: bluetoothBridges.count,
-            readyBridgeCount: readyBluetoothBridgeCount,
-            voiceLinkActive: hasActiveVirtualAudioSource
-        ) {
+        } else if !didRecoverUserWake,
+                  BluetoothWakeRecoveryPolicy.shouldRecoverVoiceLinkAfterResume(
+                      started: started,
+                      configuredBridgeCount: bluetoothBridges.count,
+                      readyBridgeCount: readyBluetoothBridgeCount,
+                      voiceLinkActive: hasActiveVirtualAudioSource
+                  ) {
             AppLogger.shared.write(
                 "SYSTEM AUDIO voice_link_recovery event=\(event.rawValue) " +
                     "cause=no_ready_bridge ready_bridges=0 " +
@@ -5818,7 +5919,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         startBluetoothDiscoveryIfNeeded()
     }
 
-    private func connectBluetoothIdentifier(_ identifier: UUID, manual: Bool) {
+    private func connectBluetoothIdentifier(
+        _ identifier: UUID,
+        manual: Bool,
+        recoveryTrigger: RemoteConnectionRecoveryTrigger? = nil
+    ) {
         let reconciledProfileID = reconcileStaleRemoteIdentity(for: identifier)
         if let bridge = bluetoothBridges[identifier] {
             if reconciledProfileID != nil {
@@ -5827,8 +5932,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 _ = registerBluetoothBridgeIfNeeded(bridge)
                 refreshBluetoothPresentation()
             }
-            if manual { bridge.reconnectNow(manual: true) }
-            else { bridge.start() }
+            if let recoveryTrigger {
+                bridge.start(trigger: recoveryTrigger)
+            } else if manual {
+                bridge.reconnectNow(manual: true)
+            } else {
+                bridge.start()
+            }
             return
         }
         let budget = remoteRecoveryBudgets[identifier] ?? RemoteConnectionRecovery()
@@ -5836,7 +5946,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let bridge = XiaomiBluetoothBridge(delegate: self, targetIdentifier: identifier, recovery: budget)
         bluetoothBridges[identifier] = bridge
         bridge.setSystemSuspended(systemAudioSuspensionState.isSuspended, reason: "bridge_start")
-        bridge.start(manual: manual)
+        if let recoveryTrigger {
+            bridge.start(trigger: recoveryTrigger)
+        } else {
+            bridge.start(manual: manual)
+        }
     }
 
     /// 发现回调带来新的 BLE identifier 时，先用 HID 指纹确认它是不是已有档案的同一只
