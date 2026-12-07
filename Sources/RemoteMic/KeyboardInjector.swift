@@ -593,7 +593,7 @@ enum KeyboardInjector {
         customApplicationFocuser: @escaping CustomApplicationFocuser = focusCustomApplication,
         frontmostComposerFocuser: (@escaping (Bool) -> Void) -> Bool = focusFrontmostComposer,
         accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
-        keyPoster rawKeyPoster: KeyPoster = { postFlagsOnlyKey(code: $0, flags: $1) },
+        keyPoster rawKeyPoster: KeyPoster = { _ = postFlagsOnlyKey(code: $0, flags: $1) },
         keyStatePoster: KeyStatePoster = postKeyState,
         scrollPoster: ScrollPoster = { postScrollWheel(lines: $0) },
         mouseMovePoster: MouseMovePoster = { postMouseMove(direction: $0, distance: $1) },
@@ -1082,11 +1082,21 @@ enum KeyboardInjector {
                     return
                 case .keyboardShortcut:
                     if let shortcut = application.focusShortcut {
-                        postKey(code: CGKeyCode(shortcut.keyCode), flags: shortcut.cgEventFlags)
-                        AppLogger.shared.write(
-                            "APP FOCUS succeeded bundle=\(application.bundleIdentifier) " +
-                                "method=custom_shortcut"
+                        let submitted = postKey(
+                            code: CGKeyCode(shortcut.keyCode),
+                            flags: shortcut.cgEventFlags
                         )
+                        if submitted {
+                            AppLogger.shared.write(
+                                "APP FOCUS succeeded bundle=\(application.bundleIdentifier) " +
+                                    "method=custom_shortcut"
+                            )
+                        } else {
+                            AppLogger.shared.write(
+                                "APP FOCUS failed bundle=\(application.bundleIdentifier) " +
+                                    "method=custom_shortcut reason=shortcut_submission_failed"
+                            )
+                        }
                         return
                     }
                 case .recordedAccessibility:
@@ -1284,7 +1294,7 @@ enum KeyboardInjector {
                     }
                     return focusCmuxTerminal(
                         processIdentifier: processIdentifier,
-                        keyPoster: { postKey(code: $0, flags: $1) }
+                        keyPoster: { _ = postKey(code: $0, flags: $1) }
                     )
                 }
             )
@@ -2678,12 +2688,12 @@ enum KeyboardInjector {
         return submitted
     }
 
-    private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) {
+    @discardableResult
+    private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) -> Bool {
         guard !flags.isEmpty else {
-            postFlagsOnlyKey(code: code, flags: flags)
-            return
+            return postFlagsOnlyKey(code: code, flags: flags)
         }
-        _ = ShortcutEventSequence.send(
+        return ShortcutEventSequence.send(
             keyCode: code,
             modifiers: flags,
             hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
@@ -2692,17 +2702,19 @@ enum KeyboardInjector {
         )
     }
 
-    private static func postFlagsOnlyKey(code: CGKeyCode, flags: CGEventFlags = []) {
+    @discardableResult
+    private static func postFlagsOnlyKey(code: CGKeyCode, flags: CGEventFlags = []) -> Bool {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-        else { return }
+        else { return false }
         down.flags = flags
         up.flags = flags
         down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+        return true
     }
 
     static func postKeyState(
