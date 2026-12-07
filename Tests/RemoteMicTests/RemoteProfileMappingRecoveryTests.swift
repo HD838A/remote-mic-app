@@ -375,4 +375,134 @@ struct RemoteProfileMappingRecoveryTests {
         let active = try #require(settings.remoteDeviceProfiles.first { $0.id == activeID })
         #expect(active.mappings.parsedButtonBindings[.home] == .openCodex)
     }
+
+    /// 排除法只比较候选和实际目标；已恢复的设备不参与身份冲突判断。
+    @Test func eliminationComparesCandidateWithActualTarget() throws {
+        let (defaults, name) = try Self.isolatedDefaults("elimination-target")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let firstID = UUID()
+        let secondID = UUID()
+        let firstIdentity = "serial-first"
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: firstID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "first-hid",
+                    hardwareIdentity: firstIdentity,
+                    mappings: Self.mappings()
+                ),
+                RemoteDeviceProfile(
+                    id: secondID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "second-hid",
+                    hardwareIdentity: "serial-second",
+                    mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "first-hid",
+                    hardwareIdentity: firstIdentity,
+                    mappings: Self.mappings(shortcuts: [.down: Self.shortcut()])
+                ),
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "old-hid",
+                    hardwareIdentity: "serial-old",
+                    mappings: Self.mappings(bindings: [.home: .openCodex])
+                ),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let first = try #require(settings.remoteDeviceProfiles.first { $0.id == firstID })
+        let second = try #require(settings.remoteDeviceProfiles.first { $0.id == secondID })
+        #expect(first.mappings.parsedButtonShortcuts[.down] != nil)
+        #expect(second.mappings.parsedButtonBindings[.home] == AppSettings.defaultBindings[.home])
+    }
+
+    /// 身份匹配成功即占用目标，即使没有字段需要补写，也不阻塞另一台设备的恢复。
+    @Test func matchedDeviceWithoutWriteClaimsTarget() throws {
+        let (defaults, name) = try Self.isolatedDefaults("claim-without-write")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let firstID = UUID()
+        let secondID = UUID()
+        let firstIdentity = "serial-first"
+        let firstMappings = Self.mappings(bindings: [.home: .openCodex])
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: firstID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "first-hid",
+                    hardwareIdentity: firstIdentity, mappings: firstMappings
+                ),
+                RemoteDeviceProfile(
+                    id: secondID, model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "second-hid",
+                    hardwareIdentity: "serial-second", mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    bluetoothIdentifier: UUID(), hidFingerprint: "first-hid",
+                    hardwareIdentity: firstIdentity, mappings: firstMappings
+                ),
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    mappings: Self.mappings(bindings: [.menu: .openWeChat])
+                ),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let first = try #require(settings.remoteDeviceProfiles.first { $0.id == firstID })
+        let second = try #require(settings.remoteDeviceProfiles.first { $0.id == secondID })
+        #expect(first.mappings.parsedButtonBindings[.home] == .openCodex)
+        #expect(second.mappings.parsedButtonBindings[.menu] == .openWeChat)
+    }
+
+    /// 恢复鼠标移动动作时同时恢复移动距离。
+    @Test func recoveryRestoresMouseMoveDistance() throws {
+        let (defaults, name) = try Self.isolatedDefaults("mouse-distance")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let currentID = UUID()
+        let identity = "mouse-serial"
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: currentID, model: .rc001,
+                    hardwareIdentity: identity, mappings: Self.mappings()
+                ),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+        var recovered = Self.mappings(bindings: [.down: .mouseMoveDown])
+        recovered.buttonMouseMoveDistances = ["down": 88]
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(
+                    id: UUID(), model: .rc001,
+                    hardwareIdentity: identity, mappings: recovered
+                ),
+            ]),
+            forKey: "remoteDeviceProfilesMergeBackup"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        let profile = try #require(settings.remoteDeviceProfiles.first { $0.id == currentID })
+        #expect(profile.mappings.parsedButtonBindings[.down] == .mouseMoveDown)
+        #expect(profile.mappings.parsedButtonMouseMoveDistances[.down] == 88)
+    }
 }

@@ -1508,6 +1508,11 @@ final class AppSettings: ObservableObject {
                 component: "settings", action: "load", phase: "completed", result: "loaded",
                 reason: "remote_profiles", source: "app"
             ) { AppLogger.shared.record(event) }
+            if let savedID,
+               Self.preservedProfileIDs(in: preservedRawProfileEntries).contains(savedID) {
+                // 选中项属于当前构建读不出的条目：只临时显示可读档案，保留磁盘选择。
+                selectedRemoteProfileIsTransient = true
+            }
             selectedRemoteProfileID = deduplicated.profiles.contains {
                 $0.id == deduplicated.selectedProfileID
             } ? deduplicated.selectedProfileID : deduplicated.profiles.first?.id
@@ -4658,6 +4663,10 @@ final class AppSettings: ObservableObject {
             guard !claimedTargetIDs.contains(targetID),
                   let index = remoteDeviceProfiles.firstIndex(where: { $0.id == targetID })
             else { return false }
+            // 匹配成立就占用目标并记录已评估，与是否需要补写字段无关。
+            claimedTargetIDs.insert(targetID)
+            usedCandidateIDs.insert(recovered.id)
+            evaluated.insert(recovered.id.uuidString)
             var candidate = remoteDeviceProfiles[index]
             candidate.mappings = Self.mergingMissingRecoveredMappings(
                 candidate.mappings,
@@ -4671,9 +4680,6 @@ final class AppSettings: ObservableObject {
             let selected = targetID == selectedRemoteProfileID
             remoteDeviceProfiles[index] = candidate
             if selected { loadRemoteProfileMappings(candidate) }
-            claimedTargetIDs.insert(targetID)
-            usedCandidateIDs.insert(recovered.id)
-            evaluated.insert(recovered.id.uuidString)
             restoredCount += 1
             return true
         }
@@ -4717,7 +4723,7 @@ final class AppSettings: ObservableObject {
                   let active = activeByModel[model],
                   active.count == 1,
                   let candidate = modelCandidates.first,
-                  !Self.eliminationIdentityContradicts(candidate, active: remoteDeviceProfiles)
+                  !Self.eliminationIdentityContradicts(candidate, target: active[0])
             else { continue }
             // 唯一配对成立即视为已评估，即使当前没有缺失字段需要补写。
             evaluated.insert(candidate.id.uuidString)
@@ -4961,12 +4967,31 @@ final class AppSettings: ObservableObject {
                 rapidPressEnabled[button.rawValue] = true
                 merged.buttonRapidPressEnabled = rapidPressEnabled
             }
+            if merged.buttonMouseMoveDistances?[button.rawValue] == nil,
+               let distance = recovered.buttonMouseMoveDistances?[button.rawValue] {
+                var distances = merged.buttonMouseMoveDistances ?? [:]
+                distances[button.rawValue] = distance
+                merged.buttonMouseMoveDistances = distances
+            }
             guard let recoveredSecondary =
                 recovered.secondaryButtonBindings[button.rawValue] else { continue }
             var secondary = merged.secondaryButtonBindings[button.rawValue] ?? [:]
-            for (triggerKey, binding) in recoveredSecondary
-            where secondary[triggerKey] == nil {
-                secondary[triggerKey] = binding
+            for (triggerKey, binding) in recoveredSecondary {
+                if var existing = secondary[triggerKey] {
+                    if existing.action == binding.action {
+                        if existing.shortcut == nil { existing.shortcut = binding.shortcut }
+                        if existing.applicationProfileID == nil {
+                            existing.applicationProfileID = binding.applicationProfileID
+                        }
+                        if existing.macroID == nil { existing.macroID = binding.macroID }
+                        if existing.mouseMoveDistance == nil {
+                            existing.mouseMoveDistance = binding.mouseMoveDistance
+                        }
+                        secondary[triggerKey] = existing
+                    }
+                } else {
+                    secondary[triggerKey] = binding
+                }
             }
             if !secondary.isEmpty {
                 merged.secondaryButtonBindings[button.rawValue] = secondary
@@ -5133,26 +5158,20 @@ final class AppSettings: ObservableObject {
     /// 明确描述不同设备，不能按“剩下的那一台”配对。
     private static func eliminationIdentityContradicts(
         _ candidate: RemoteDeviceProfile,
-        active: [RemoteDeviceProfile]
+        target: RemoteDeviceProfile
     ) -> Bool {
         // 稳定硬件身份（序列号摘要）不同，说明两条档案属于不同设备，排除法必须放弃。
-        if let candidateIdentity = candidate.hardwareIdentity, !candidateIdentity.isEmpty {
-            let sameModel = active.filter { $0.model == candidate.model }
-            if sameModel.count == 1,
-               let activeIdentity = sameModel[0].hardwareIdentity,
-               !activeIdentity.isEmpty,
-               activeIdentity != candidateIdentity {
-                return true
-            }
+        if let candidateIdentity = candidate.hardwareIdentity, !candidateIdentity.isEmpty,
+           let targetIdentity = target.hardwareIdentity, !targetIdentity.isEmpty,
+           candidateIdentity != targetIdentity {
+            return true
         }
         guard let candidateHID = candidate.hidFingerprint, !candidateHID.isEmpty,
-              let identifier = candidate.bluetoothIdentifier
+              let candidateIdentifier = candidate.bluetoothIdentifier,
+              candidateIdentifier == target.bluetoothIdentifier,
+              let targetHID = target.hidFingerprint, !targetHID.isEmpty
         else { return false }
-        let sameBluetooth = active.filter { $0.bluetoothIdentifier == identifier }
-        return sameBluetooth.contains { profile in
-            guard let activeHID = profile.hidFingerprint, !activeHID.isEmpty else { return false }
-            return activeHID != candidateHID
-        }
+        return candidateHID != targetHID
     }
 
     /// Move scoped bindings from replaced profiles to the kept profile.
@@ -5289,6 +5308,15 @@ final class AppSettings: ObservableObject {
         )
     }
 
+    private static func preservedProfileIDs(in entries: [Any]) -> Set<UUID> {
+        Set(entries.compactMap { element in
+            guard let object = element as? [String: Any],
+                  let id = object["id"] as? String
+            else { return nil }
+            return UUID(uuidString: id)
+        })
+    }
+
     /// 逐条解码历史快照。当前构建不认识的条目跳过，不影响其他档案。
     private static func decodingProfilesAllowingUnknownEntries(
         _ data: Data
@@ -5359,6 +5387,14 @@ final class AppSettings: ObservableObject {
         "doubleClickMilliseconds", "longPressMilliseconds", "modes", "migratedRepeatButtons",
     ]
 
+    private static let knownConfiguredActionJSONKeys: Set<String> = [
+        "action", "shortcut", "applicationProfileID", "macroID", "mouseMoveDistance",
+    ]
+
+    private static let knownShortcutJSONKeys: Set<String> = [
+        "keyCode", "modifierFlagsRawValue", "keyLabel",
+    ]
+
     private static func overlayingUnknown(known: Any, onto raw: Any?) -> Any? {
         guard let rawDictionary = raw as? [String: Any],
               let knownDictionary = known as? [String: Any]
@@ -5382,7 +5418,7 @@ final class AppSettings: ObservableObject {
         var merged = raw.filter { !knownMappingJSONKeys.contains($0.key) }
         for (key, value) in known where knownMappingJSONKeys.contains(key) {
             switch key {
-            case "buttonBindings", "buttonShortcuts", "buttonApplicationProfileIDs",
+            case "buttonBindings", "buttonApplicationProfileIDs",
                  "buttonMouseMoveDistances", "buttonRapidPressEnabled":
                 guard let typed = value as? [String: Any] else {
                     merged[key] = value
@@ -5391,6 +5427,22 @@ final class AppSettings: ObservableObject {
                 merged[key] = overlayingButtonKeyedDictionary(
                     known: typed,
                     raw: raw[key] as? [String: Any]
+                )
+            case "buttonShortcuts":
+                guard let typed = value as? [String: Any] else {
+                    merged[key] = value
+                    continue
+                }
+                merged[key] = overlayingButtonKeyedDictionary(
+                    known: typed,
+                    raw: raw[key] as? [String: Any],
+                    mergingKnownValue: { knownValue, rawValue in
+                        overlayingJSONObject(
+                            known: knownValue,
+                            raw: rawValue,
+                            knownKeys: knownShortcutJSONKeys
+                        )
+                    }
                 )
             case "secondaryButtonBindings":
                 guard let typed = value as? [String: Any] else {
@@ -5414,16 +5466,40 @@ final class AppSettings: ObservableObject {
                 merged[key] = value
             }
         }
+        // 可选字典整个为 nil 时，只保留当前版本不认识的条目；已知条目按删除处理。
+        for key in knownMappingJSONKeys where known[key] == nil {
+            switch key {
+            case "buttonApplicationProfileIDs", "buttonMouseMoveDistances",
+                 "buttonRapidPressEnabled":
+                let preserved = (raw[key] as? [String: Any] ?? [:])
+                    .filter { RemoteButton(rawValue: $0.key) == nil }
+                if !preserved.isEmpty { merged[key] = preserved }
+            case "interactionSettings":
+                let preserved = (raw[key] as? [String: Any] ?? [:])
+                    .filter { !knownInteractionSettingJSONKeys.contains($0.key) }
+                if !preserved.isEmpty { merged[key] = preserved }
+            default:
+                break
+            }
+        }
         return merged
     }
 
-    /// 按键字典：当前版本认识的按键由当前值决定（含删除），不认识的按键原样保留。
+    /// 按键字典：当前版本认识的按键由当前值决定（含删除）；不认识的按键保留原始值，
+    /// 因为当前版本可能已经按自己的规则改写了同一个键。
     private static func overlayingButtonKeyedDictionary(
         known: [String: Any],
-        raw: [String: Any]?
+        raw: [String: Any]?,
+        mergingKnownValue: ((Any, Any) -> Any)? = nil
     ) -> [String: Any] {
         var merged = (raw ?? [:]).filter { RemoteButton(rawValue: $0.key) == nil }
-        merged.merge(known) { _, typed in typed }
+        for (key, value) in known where RemoteButton(rawValue: key) != nil {
+            if let mergingKnownValue, let rawValue = raw?[key] {
+                merged[key] = mergingKnownValue(value, rawValue)
+            } else {
+                merged[key] = value
+            }
+        }
         return merged
     }
 
@@ -5431,16 +5507,58 @@ final class AppSettings: ObservableObject {
         known: [String: Any],
         raw: [String: Any]?
     ) -> [String: Any] {
-        var merged = (raw ?? [:]).filter { RemoteButton(rawValue: $0.key) == nil }
-        for (button, triggers) in known {
-            guard let typed = triggers as? [String: Any] else {
-                merged[button] = triggers
-                continue
+        let rawButtons = raw ?? [:]
+        var merged = rawButtons.filter { RemoteButton(rawValue: $0.key) == nil }
+        let buttons = Set(known.keys).union(rawButtons.keys)
+            .filter { RemoteButton(rawValue: $0) != nil }
+        for button in buttons {
+            let rawTriggers = rawButtons[button] as? [String: Any] ?? [:]
+            let typedTriggers = known[button] as? [String: Any] ?? [:]
+            var inner: [String: Any] = [:]
+            for (trigger, value) in rawTriggers where ButtonTrigger(rawValue: trigger) == nil {
+                inner[trigger] = value
             }
-            var inner = (raw?[button] as? [String: Any] ?? [:])
-                .filter { ButtonTrigger(rawValue: $0.key) == nil }
-            inner.merge(typed) { _, value in value }
-            merged[button] = inner
+            for (trigger, value) in typedTriggers where ButtonTrigger(rawValue: trigger) != nil {
+                inner[trigger] = overlayingConfiguredAction(
+                    known: value,
+                    raw: rawTriggers[trigger]
+                )
+            }
+            if !inner.isEmpty { merged[button] = inner }
+        }
+        return merged
+    }
+
+    private static func overlayingConfiguredAction(known: Any, raw: Any?) -> Any {
+        guard let rawDictionary = raw as? [String: Any],
+              let knownDictionary = known as? [String: Any]
+        else { return known }
+        var merged = rawDictionary.filter { !knownConfiguredActionJSONKeys.contains($0.key) }
+        for (key, value) in knownDictionary where knownConfiguredActionJSONKeys.contains(key) {
+            if key == "shortcut", let nestedRaw = rawDictionary[key] {
+                merged[key] = overlayingJSONObject(
+                    known: value,
+                    raw: nestedRaw,
+                    knownKeys: knownShortcutJSONKeys
+                )
+            } else {
+                merged[key] = value
+            }
+        }
+        return merged
+    }
+
+    private static func overlayingJSONObject(
+        known: Any,
+        raw: Any?,
+        knownKeys: Set<String>
+    ) -> Any {
+        guard let rawDictionary = raw as? [String: Any],
+              let knownDictionary = known as? [String: Any]
+        else { return known }
+        var merged = rawDictionary.filter { !knownKeys.contains($0.key) }
+        for (key, value) in knownDictionary where knownKeys.contains(key) {
+            merged[key] = value
         }
         return merged
     }
@@ -5470,7 +5588,11 @@ final class AppSettings: ObservableObject {
                     guard let button = element as? String else { return true }
                     return RemoteButton(rawValue: button) == nil
                 }
-                merged[key] = typed + unknownRaw
+                var seen = Set<String>()
+                merged[key] = (typed + unknownRaw).compactMap { element -> String? in
+                    guard let text = element as? String else { return nil }
+                    return seen.insert(text).inserted ? text : nil
+                }
             default:
                 merged[key] = value
             }

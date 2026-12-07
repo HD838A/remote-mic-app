@@ -55,9 +55,11 @@ struct RemoteButtonInteractionSettings: Codable, Equatable {
         // Raw key-down came from an unshipped candidate design. "once" is retained as
         // an internal marker so a user-cleared hold choice does not regain a later default.
         modes = modes.filter { $0.value != "holdSingle" }
-        for (button, value) in modes where
-            RemoteButtonHoldMode(rawValue: value)?.isHoldDown == true &&
-            RemoteButton(rawValue: button)?.allowsKeyHold != true {
+        for (button, value) in modes {
+            guard let mode = RemoteButtonHoldMode(rawValue: value), mode.isHoldDown,
+                  let knownButton = RemoteButton(rawValue: button),
+                  !knownButton.allowsKeyHold
+            else { continue }
             modes[button] = RemoteButtonHoldMode.once.rawValue
         }
     }
