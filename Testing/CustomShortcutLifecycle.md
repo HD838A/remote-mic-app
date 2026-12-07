@@ -1,17 +1,13 @@
 # 自定义快捷键修饰键生命周期测试
 
-## 2026-12-06 普通组合键默认走完整物理按键序列（#918）
+## 2026-12-07 普通组合键统一走完整物理按键序列（#918）
 
-分支：`fix/screen-sharing-shortcuts`，同步基线 `origin/main`（`9e44536a`）。接续 #918（原 2026-11-09 草案曾在「设置 → 通用」提供默认关闭的“真实按键发送”开关），按维护者 Review 意见调整为 always-on 默认方案：
+分支：`fix/screen-sharing-shortcuts`，同步基线 `origin/main`（`ed85512f`）。接续 #918（原 2026-11-09 草案曾提供通用设置开关，2026-12-06 曾保留隐藏 `defaults` 回退键），按维护者 Review 意见最终收敛为纯 **always-on** 方案：
 
-- **移除通用设置 UI 开关**：不在「设置 → 通用」暴露“屏幕共享”或发送方式选项，不修改配置备份 schema，也不做基于前台 App / 显示器状态的自动检测（避免误判与跨应用边界问题）。注：PR 中最初提到的“两台 Mac 屏幕共享”仅为其中一个典型触发场景，同类依赖真实 `flagsChanged` 物理修饰键边沿的场景（如 VNC/远程桌面、跨屏键鼠协同、虚拟机及部分监听物理修饰键按下/松开的应用或全局热键）同样受益。
-- **内置普通组合键默认走完整物理序列**：`KeyboardInjector.send` 的局部 `keyPoster` 默认将带修饰键的普通内置动作（及未来新增同类预设）与 `postKey` 辅助组合键（自定义 App 键盘聚焦快捷键、cmux 终端焦点恢复快捷键）路由到 `ShortcutEventSequence.send`，按「修饰键按下 → 主键按下/松开 → 修饰键逆序松开」发送，保留实体仍按住的修饰键与 Caps Lock，过滤未验证的伪 `Fn` 与 `Help` 位，并在投递失败时尽力清理且通过返回值和 `completion` 如实报告失败。
-- **自定义组合键保持 `main` 行为不回退**：`.customShortcut` 始终直接调用 `ShortcutEventSequence.send`，不受隐藏回退键影响。
-- **隐藏兼容回退（`defaults`）**：默认关闭（即走完整物理序列）。如排查极端兼容性问题，可执行：
-  - 启用回退：`defaults write com.hd838a.RemoteMic keyboard.builtInShortcutsLegacyFlagsOnly -bool true`
-  - 恢复默认：`defaults delete com.hd838a.RemoteMic keyboard.builtInShortcutsLegacyFlagsOnly`
-  - 该键仅回退普通内置组合键与 `postKey` 辅助组合键到 `flags_only`，不影响自定义组合键；旧草案遗留键 `keyboard.physicalShortcutEventsEnabled` 已废弃且不会静默关闭默认物理序列，旧测试包导出的含该字段的 JSON 备份可正常忽略导入。
-- **保持既有路径边界**：裸键（Return/Escape/方向键/Delete/右键菜单）、`.showDesktop`（F11 携带固有 `Fn` 位，不合成 `virtualKey 63` 的 `flagsChanged` 边沿，避免误触发听写/输入法/语音工具）、独立修饰键、语音键、持续按住的 `AppSwitcherSession`、WindowServer 符号快捷键（`postSymbolicHotKey`）与系统媒体键均维持原有生命周期。
+- **无可见或隐藏全局开关**：不在「设置 → 通用」暴露选项，不新增 `UserDefaults` 回退键，不修改配置备份 schema，也不做基于前台 App / 显示器状态的自动检测（避免误判与跨应用边界问题）。如后续真机发现具体兼容问题，针对具体场景修复，不恢复全局开关。注：PR 中最初提到的“两台 Mac 屏幕共享”仅为其中一个典型触发场景，同类依赖真实 `flagsChanged` 物理修饰键边沿的场景（如 VNC/远程桌面、跨屏键鼠协同、虚拟机及部分监听物理修饰键按下/松开的应用或全局热键）同样受益。
+- **内置普通组合键直接走完整物理序列**：`KeyboardInjector.send` 的局部 `keyPoster` 将带修饰键的普通内置动作（及未来新增同类预设）与 `postKey` 辅助组合键（自定义 App 键盘聚焦快捷键、cmux 终端焦点恢复快捷键）统一直接调用 `ShortcutEventSequence.send`，按「修饰键按下 → 主键按下/松开 → 修饰键逆序松开」发送，保留实体仍按住的修饰键与 Caps Lock，过滤未验证的伪 `Fn` 与 `Help` 位，并在投递失败时尽力清理且通过返回值和 `completion` 如实报告失败。
+- **自定义组合键保持 `main` 行为**：`.customShortcut` 继续直接调用 `ShortcutEventSequence.send`。
+- **保持既有路径边界**：裸键（Escape/Return/方向键/Delete/右键菜单）、`.showDesktop`（F11 携带固有 `Fn` 位，不合成 `virtualKey 63` 的 `flagsChanged` 边沿，避免误触发听写/输入法/语音工具）、`.appSwitcher`（持续按住仍走 `AppSwitcherSession`）、独立修饰键、语音键、WindowServer 符号快捷键（`postSymbolicHotKey`）与系统媒体键均维持原有生命周期。
 
 ### 测试前准备
 
@@ -19,7 +15,7 @@
 
 ### 逐步操作与 always-on 验收矩阵
 
-1. **本机常用 App**：在未设置隐藏回退键的默认状态下，于文本编辑器、浏览器、Finder 中分别触发内置与自定义复制、粘贴、剪切、全选、撤销/重做、Shift+Return、新建/关闭/切换标签页、最小化、隐藏与全屏。预期：每次只执行一次对应动作，无仅输入字母或重复触发（菜单项不可用时不判为发送失败）。
+1. **本机常用 App**：在文本编辑器、浏览器、Finder 中分别触发内置与自定义复制、粘贴、剪切、全选、撤销/重做、Shift+Return、新建/关闭/切换标签页、最小化、隐藏与全屏。预期：每次只执行一次对应动作，无仅输入字母或重复触发（菜单项不可用时不判为发送失败）。
 2. **双 Mac 屏幕共享及同类远控/跨屏场景**：在两台 Mac 屏幕共享（及可用的 VNC/远程桌面/虚拟机/跨屏键鼠协同环境）中重复触发内置与自定义 `Command+C/V/X/A/Z`、`Command+Shift+Z`、`Shift+Return`。预期：远端正确识别组合键，不再只输入裸字母。
 3. **输入法**：分别在英文、简体中文拼音（含候选词展开态）及 Caps Lock 开启状态下触发内置与自定义组合键。预期：快捷键正常触发，Caps Lock 状态保留，输入法不冻结或乱序。
 4. **Karabiner 或键盘重映射**：在启用 Karabiner-Elements 或系统修饰键重映射的环境（如适用；未安装则标为未测）中触发内置与自定义组合键。预期：无意外双触发、错位或修饰键粘连。
@@ -28,32 +24,29 @@
 7. **实体按住修饰键**：实体键盘按住 `Command`（或 `Command+Option`）不放，再触发遥控器内置粘贴。预期：不提前释放实体修饰键；松开实体键后普通文字输入立即恢复。
 8. **快速连发**：连续快速交替触发内置复制/粘贴 20 轮（40 次）。预期：无粘键、无修饰键残留、无重复或异常丢动作（600 ms 稳定释放保护 `awaiting_stable_release` 单独统计）。
 9. **权限撤销与恢复**：在系统设置中撤销辅助功能权限，触发内置与自定义组合键；预期不发送任何事件并返回失败。重新授予权限并按既有方式重启 App 后复测；预期恢复正常。
-10. **隐藏 `defaults` 兼容回退**：执行 `defaults write com.hd838a.RemoteMic keyboard.builtInShortcutsLegacyFlagsOnly -bool true` 并重启，确认日志中内置组合键出现 `delivery_mode=flags_only fallback=legacy_defaults`，同时**自定义组合键仍走 `SHORTCUT SEQUENCE` 完整物理序列**；随后 `defaults delete` 恢复默认并确认日志回到 `delivery_mode=physical`。
-11. **稳定基线回归与多来源入口**：回归裸键（Escape/Return/方向键/Delete/右键菜单）、`.showDesktop`（确认不误触发系统 Fn 听写/输入法切换/语音会话）、媒体键、独立修饰键、`AppSwitcherSession` 持续按住确认/取消、语音键按下/松开低延迟与系统手势；分别在可用的蓝牙/HID 遥控器、手机/Web 入口和公开宿主组合动作入口核对（未提供来源标为不适用）。
+10. **稳定基线回归**：回归裸键（Escape/Return/方向键/Delete/右键菜单）、`.showDesktop`（确认不误触发系统 Fn 听写/输入法切换/语音会话）、媒体键、独立修饰键、`AppSwitcherSession` 持续按住确认/取消、语音键按下/松开低延迟与系统手势。
+11. **多来源入口**：分别在可用的蓝牙/HID 遥控器、手机/Web 入口和公开宿主组合动作入口核对内置与自定义组合键（未提供来源标为不适用）。
 
 ### 失败判定
 
 - 出现仅输入裸字母（在支持完整物理序列的目标中）、重复动作、修饰键残留/粘键、提前释放实体按住的修饰键；
 - `.showDesktop` 误触发 Fn 听写/输入法/语音工具；
-- 开启隐藏回退键后导致 `.customShortcut` 退回 `flags_only`；
 - 权限被拒绝时仍发送事件，或投递失败却回报成功（含 ActionFeedback HUD）；
 - 日志泄漏按键字符、原始 `key_code`、剪贴板或用户输入内容。
 
 ### 脱敏日志收集
 
-从 App 日志入口收集对应时段脱敏日志（不附带剪贴板或文档正文）：
-- 默认物理路径：`SHORTCUT SEQUENCE operation_id=... delivery_mode=physical`，保留唯一 `phase=completed` 终态、失败清理标记 `cleanup_failed` 与 `user_visible_result=unknown`。
-- 隐藏回退路径：`SHORTCUT DELIVERY operation_id=... delivery_mode=flags_only fallback=legacy_defaults`，终态包含 `result=invoked submission_result=unknown user_visible_result=unknown`（仅证明旧回调已调用，不代表目标 App 已执行）。
+从 App 日志入口收集对应时段脱敏日志（不附带剪贴板或文档正文）：普通内置与自定义组合键均复用 `SHORTCUT SEQUENCE operation_id=...`，保留 `phase=requested`、逐事件 `phase=event_submission`（如命中诊断分类）、唯一 `phase=completed` 终态、失败清理标记 `cleanup_failed` 与 `user_visible_result=unknown`。
 
 ### 验证边界与历史说明
 
-- 2026-11-09 历史草案记录了“设置 → 通用”开关方案及离线截图（当时基线 `97824e3b`）；本次已移除该 UI 开关，无设置页面 UI 改动（既有历史截图不再适用）。
-- 2026-12-06 本地公开模式自动化与构建结果（`SAYALL_PRIVATE_PLATFORM_MODE=public`，本机仅装 CommandLineTools、`MacOSX26.5.sdk`，无完整 Xcode `XCTest`）：
-  - `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`：`51 passed / 0 failed`（含隐藏回退键默认值、忽略已移除旧键与恢复默认校验）。
-  - 使用 CommandLineTools `Testing.framework` 直接链接并执行 18 个测试文件（17 个 Swift Testing suite，含 `Shortcut lifecycle`、`Remote buttons`、`Complete macOS configuration backup`、`Settings page regression`、`Action feedback`、`Keyboard event suppressor`、`Core voice input journeys`、`Voice input destination readiness`、`Bluetooth voice stop policy`、`Fn key diagnostics`、`Custom application launch plan` 等，跳过依赖本机中文输入源的 `resolvesCommaOnMainAfterReturningFromTheTapThread`）：**468 tests / 17 suites 全部通过**（`Shortcut lifecycle`、`Remote buttons`、`Complete macOS configuration backup` 单独无跳过运行 **250 tests / 3 suites 全部通过**）。
-  - 双架构 Release 构建通过：`arm64-apple-macosx14.0` 与 `x86_64-apple-macosx13.0` 均零新增警告通过。
-  - `git diff --check origin/main`、`./scripts/check-repository-boundaries.sh`、`./scripts/verify-localizations.sh`、`./scripts/verify-repository-governance.sh origin/main` 全部通过；完整 `swift test --disable-keychain --skip BuildSigningTests`（含 2 个 `import XCTest` 测试文件）以 GitHub Actions `macOS CI` 结果为准。
-- 待现场验收项：完整私有组件集成、Intel 真机与上方第 1–11 项 always-on 真实设备矩阵（此前用户日常使用约一个月的是双 Mac 屏幕共享场景下的旧变体/开关开启版本，不等同于本次默认方案的完整矩阵验收）。
+- 2026-11-09 历史草案记录了“设置 → 通用”开关方案及离线截图（当时基线 `97824e3b`）；2026-12-06 移除了 UI 开关并临时保留了隐藏 `defaults` 回退键（`29fff817`）；本次已一并移除隐藏回退键，无设置页面 UI 改动（既有历史截图不再适用）。
+- 2026-12-07 本地公开模式自动化与构建结果（`SAYALL_PRIVATE_PLATFORM_MODE=public`，本机仅装 CommandLineTools、`MacOSX26.5.sdk`，无完整 Xcode `XCTest`）：
+  - `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`：`50 passed / 0 failed`。
+  - 使用 CommandLineTools `Testing.framework` 直接链接并执行 18 个相关测试文件（17 个 Swift Testing suite，含 `Shortcut lifecycle`、`Remote buttons`、`Complete macOS configuration backup`、`Settings page regression`、`Action feedback`、`Keyboard event suppressor`、`Core voice input journeys`、`Voice input destination readiness`、`Bluetooth voice stop policy`、`Fn key diagnostics`、`Custom application launch plan` 等，跳过依赖本机中文输入源的 `resolvesCommaOnMainAfterReturningFromTheTapThread`）：**466 tests / 17 suites 全部通过**（`Shortcut lifecycle`、`Remote buttons`、`Complete macOS configuration backup` 单独无跳过运行 **248 tests / 3 suites 全部通过**）。
+  - 双架构 Release 构建通过：`arm64-apple-macosx14.0` 与 `x86_64-apple-macosx13.0` 均通过（`KeyboardInjector.swift` 与 `ShortcutLifecycleTests.swift` 零警告）。
+  - `git diff --check origin/main`、`./scripts/check-repository-boundaries.sh`、`./scripts/verify-localizations.sh`、`./scripts/verify-repository-governance.sh origin/main` 全部通过；完整 `swift test --disable-keychain --skip BuildSigningTests`（含 2 个 `import XCTest` 文件）以 GitHub Actions `macOS CI` 结果为准。
+- 待现场验收项：完整私有组件集成、Intel 真机与上方第 1–11 项 always-on 真实设备矩阵（此前历史版本的双 Mac 屏幕共享日常使用不等同于本次纯 always-on 版本的完整矩阵验收）。
 
 ## 2026-11-12 Caps Lock 与系统键事件解码
 

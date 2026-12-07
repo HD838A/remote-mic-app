@@ -58,69 +58,8 @@ struct ShortcutLifecycleTests {
             #expect(edges.last?.flags.isEmpty == true)
             #expect(logs.filter { $0.contains("phase=completed") }.count == 1)
             #expect(logs.last?.contains("result=submitted") == true)
-            #expect(logs.last?.contains("delivery_mode=physical") == true)
             #expect(logs.last?.contains("user_visible_result=unknown") == true)
             #expect(!logs.joined().contains("key_code"))
-        }
-    }
-
-    @Test func legacyDefaultsFallbackAffectsOnlyBuiltInsAndPreservesCustomShortcuts() throws {
-        let suite = "SayAll.ShortcutFallback.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        #expect(AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
-        // A leftover key from earlier draft builds must not silently turn off physical delivery.
-        defaults.set(false, forKey: "keyboard.physicalShortcutEventsEnabled")
-        #expect(AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
-
-        defaults.set(true, forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
-        #expect(!AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
-        defaults.set(false, forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
-        #expect(AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
-        defaults.set(true, forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
-        defaults.removeObject(forKey: AppSettings.builtInShortcutsLegacyFlagsOnlyKey)
-        #expect(AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
-
-        var legacy: [(CGKeyCode, CGEventFlags)] = []
-        var logs: [String] = []
-        #expect(KeyboardInjector.send(
-            .commandPaste,
-            usePhysicalBuiltInShortcuts: false,
-            accessibilityTrusted: { true },
-            keyPoster: { legacy.append(($0, $1)) },
-            shortcutEventPoster: { _ in Issue.record("Expected legacy flags-only fallback for built-in"); return true },
-            shortcutHardwareFlags: { [] },
-            logger: { logs.append($0) }
-        ))
-        #expect(legacy.count == 1)
-        #expect(legacy.first?.0 == 9)
-        #expect(legacy.first?.1 == .maskCommand)
-        #expect(logs.filter { $0.contains("phase=completed") }.count == 1)
-        #expect(logs.last?.contains("delivery_mode=flags_only") == true)
-        #expect(logs.last?.contains("fallback=legacy_defaults") == true)
-        #expect(logs.last?.contains("submission_result=unknown") == true)
-        #expect(logs.last?.contains("user_visible_result=unknown") == true)
-
-        // Custom shortcuts must retain main's full physical sequence even when fallback is enabled.
-        let customCases: [(CustomKeyboardShortcut, [CGKeyCode])] = [
-            (CustomKeyboardShortcut(keyCode: 9, modifierFlags: .command, keyLabel: "V"), [55, 9, 9, 55]),
-            (CustomKeyboardShortcut(keyCode: 6, modifierFlags: [.command, .shift], keyLabel: "Z"), [56, 55, 6, 6, 55, 56]),
-        ]
-        for (shortcut, expectedCodes) in customCases {
-            var edges: [Edge] = []
-            #expect(KeyboardInjector.send(
-                .customShortcut,
-                shortcut: shortcut,
-                usePhysicalBuiltInShortcuts: false,
-                accessibilityTrusted: { true },
-                keyPoster: { _, _ in Issue.record("Custom shortcut must not regress to flags-only") },
-                shortcutEventPoster: { edges.append(Edge($0)); return true },
-                shortcutHardwareFlags: { [] },
-                logger: { _ in }
-            ))
-            #expect(edges.map(\.code) == expectedCodes)
-            #expect(edges.last?.flags.isEmpty == true)
         }
     }
 
@@ -209,11 +148,9 @@ struct ShortcutLifecycleTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func specialActionsAndPermissionBoundariesStayUnchanged(_ usePhysical: Bool) {
+    @Test func specialActionsAndPermissionBoundariesStayUnchanged() {
         #expect(!KeyboardInjector.send(
             .commandPaste,
-            usePhysicalBuiltInShortcuts: usePhysical,
             accessibilityTrusted: { false },
             keyPoster: { _, _ in Issue.record("Permission denied") },
             shortcutEventPoster: { _ in Issue.record("Permission denied"); return true },
@@ -231,7 +168,6 @@ struct ShortcutLifecycleTests {
             var legacy: [(CGKeyCode, CGEventFlags)] = []
             #expect(KeyboardInjector.send(
                 action,
-                usePhysicalBuiltInShortcuts: usePhysical,
                 accessibilityTrusted: { true },
                 keyPoster: { legacy.append(($0, $1)) },
                 shortcutEventPoster: { _ in Issue.record("Bare built-in key \(action) changed"); return true }
@@ -245,7 +181,6 @@ struct ShortcutLifecycleTests {
         var showDesktopPosted: [(CGKeyCode, CGEventFlags)] = []
         #expect(KeyboardInjector.send(
             .showDesktop,
-            usePhysicalBuiltInShortcuts: usePhysical,
             accessibilityTrusted: { true },
             keyPoster: { showDesktopPosted.append(($0, $1)) },
             shortcutEventPoster: { _ in Issue.record("showDesktop must not emit synthetic Fn edges"); return true }
@@ -257,7 +192,6 @@ struct ShortcutLifecycleTests {
         var switcherPosted: [(CGKeyCode, CGEventFlags)] = []
         #expect(KeyboardInjector.send(
             .appSwitcher,
-            usePhysicalBuiltInShortcuts: usePhysical,
             accessibilityTrusted: { true },
             keyPoster: { switcherPosted.append(($0, $1)) },
             shortcutEventPoster: { _ in Issue.record("appSwitcher must retain its existing path"); return true }
@@ -265,21 +199,6 @@ struct ShortcutLifecycleTests {
         #expect(switcherPosted.count == 1)
         #expect(switcherPosted.first?.0 == 48)
         #expect(switcherPosted.first?.1 == .maskCommand)
-    }
-
-    @Test func legacyBackupWithRemovedPhysicalShortcutFieldStillImportsCleanly() throws {
-        let suite = "SayAll.ShortcutBackupCompat.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = AppSettings(defaults: defaults)
-        var snapshot = try #require(
-            JSONSerialization.jsonObject(with: settings.portableLocalSnapshot()) as? [String: Any]
-        )
-        var preferences = try #require(snapshot["preferences"] as? [String: Any])
-        preferences["physicalShortcutEventsEnabled"] = false
-        snapshot["preferences"] = preferences
-        try settings.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: snapshot))
-        #expect(AppSettings.usesPhysicalBuiltInShortcutEvents(in: defaults))
     }
 
     struct Edge: Equatable {
