@@ -518,4 +518,27 @@ struct ExtendedConfigurationSafetyTests {
         )
         #expect(defaults.data(forKey: "customApplicationProfiles") == backup)
     }
+
+    @Test func unifiedBindingBackupIsCreatedOnFirstLoadAndRestores() throws {
+        let (defaults, name) = try Self.isolatedDefaults("unified-first-backup")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let binding = UnifiedButtonBinding(
+            remoteProfileID: nil,
+            button: .home,
+            trigger: .singleClick,
+            configured: ConfiguredButtonAction(action: .openCodex, shortcut: nil)
+        )
+        defaults.set(try JSONEncoder().encode([binding]), forKey: "unifiedBaseBindings")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.unifiedBaseBindings.count == 1)
+        let backupData = try #require(defaults.data(forKey: "unifiedBaseBindingsPreviousBackup"))
+        let backup = try JSONDecoder().decode([UnifiedButtonBinding].self, from: backupData)
+        #expect(backup.count == 1)
+
+        defaults.set(Data("not json".utf8), forKey: "unifiedBaseBindings")
+        let recovered = AppSettings(defaults: defaults)
+        #expect(recovered.unifiedBaseBindings.count == 1)
+    }
 }

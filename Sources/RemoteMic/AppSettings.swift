@@ -1568,7 +1568,7 @@ final class AppSettings: ObservableObject {
                 Self.refreshPreviousBackup(
                     data,
                     previousBackupKey: Self.unifiedBaseBindingsPreviousBackupKey,
-                    shape: .dictionary,
+                    shape: .array,
                     defaults: defaults
                 )
             }
