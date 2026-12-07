@@ -401,6 +401,8 @@ final class AppSettings: ObservableObject {
     private var rawProfileObjects: [UUID: [String: Any]] = [:]
     /// 存储数据来自更高的 schema 版本。只读运行，不写回。
     private var remoteProfilesSchemaReadOnly = false
+    private static let remoteDeviceProfilesPreviousBackupKey =
+        "remoteDeviceProfilesPreviousBackup"
     static let remoteProfilesSchemaVersionKey = "remoteDeviceProfilesSchemaVersion"
     static let currentRemoteProfilesSchemaVersion = 1
     static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
@@ -679,7 +681,7 @@ final class AppSettings: ObservableObject {
 
     func migrateLegacyMacroBindings(_ bindings: [UnifiedButtonBinding]) throws {
         guard !defaults.bool(forKey: "unifiedBaseBindingsMigrated") else { return }
-        guard !corruptedSettingKeys.contains("unifiedBaseBindings") else { throw AppConfigurationError.invalidValues }
+        guard !unifiedBaseBindingsStorageIsReadOnly else { throw AppConfigurationError.invalidValues }
         // Keep the exact pre-migration host data, including per-device mappings.
         let backup = try exportedConfigurationData()
         defaults.set(backup, forKey: "unifiedBaseBindingsMigrationBackup")
@@ -1287,6 +1289,8 @@ final class AppSettings: ObservableObject {
         } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.customApplicationProfiles,
             previousBackupKey: Self.customApplicationProfilesPreviousBackupKey,
+            unreadableBackupKey: Self.customApplicationProfilesUnreadableBackupKey,
+            shape: .array,
             defaults: defaults
         ), let decoded = Self.decodeApplicationProfilesPreservingUnknown(
             data,
@@ -1311,6 +1315,7 @@ final class AppSettings: ObservableObject {
                 Self.refreshPreviousBackup(
                     data,
                     previousBackupKey: Self.customApplicationProfilesPreviousBackupKey,
+                    shape: .array,
                     defaults: defaults
                 )
             }
@@ -1538,6 +1543,8 @@ final class AppSettings: ObservableObject {
         } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: "unifiedBaseBindings",
             previousBackupKey: Self.unifiedBaseBindingsPreviousBackupKey,
+            unreadableBackupKey: Self.unifiedBaseBindingsUnreadableBackupKey,
+            shape: .array,
             defaults: defaults
         ), let decoded = Self.decodeUnifiedBaseBindingsPreservingUnknown(
             data,
@@ -1561,6 +1568,7 @@ final class AppSettings: ObservableObject {
                 Self.refreshPreviousBackup(
                     data,
                     previousBackupKey: Self.unifiedBaseBindingsPreviousBackupKey,
+                    shape: .array,
                     defaults: defaults
                 )
             }
@@ -1577,13 +1585,19 @@ final class AppSettings: ObservableObject {
         } else {
             unifiedBaseBindings = []
         }
-        let scopedBindingsReadable = !corruptedKeys.contains("unifiedBaseBindings")
-        let storedRemoteProfilesData = defaults.data(forKey: Keys.remoteDeviceProfiles)
+        let scopedBindingsReadable = !unifiedBaseBindingsStorageIsReadOnly
+        var storedRemoteProfilesData = defaults.data(forKey: Keys.remoteDeviceProfiles)
         let storedRemoteProfilesVersion = defaults.integer(
             forKey: Self.remoteProfilesSchemaVersionKey
         )
         remoteProfilesSchemaReadOnly =
             storedRemoteProfilesVersion > Self.currentRemoteProfilesSchemaVersion
+        if !remoteProfilesSchemaReadOnly {
+            Self.restorePreviousRemoteProfilesIfNeeded(
+                data: &storedRemoteProfilesData,
+                defaults: defaults
+            )
+        }
         if remoteProfilesSchemaReadOnly, let storedRemoteProfilesData {
             unreadableStoredRemoteProfiles = storedRemoteProfilesData
             if defaults.data(forKey: Self.unreadableRemoteProfilesBackupKey) == nil {
@@ -1711,6 +1725,8 @@ final class AppSettings: ObservableObject {
         } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.buttonGestureTimingsByModel,
             previousBackupKey: Self.buttonGestureTimingsPreviousBackupKey,
+            unreadableBackupKey: Self.buttonGestureTimingsUnreadableBackupKey,
+            shape: .dictionary,
             defaults: defaults
         ), let decoded = Self.decodeGestureTimingsPreservingUnknown(
             data,
@@ -1721,6 +1737,7 @@ final class AppSettings: ObservableObject {
             Self.refreshPreviousBackup(
                 data,
                 previousBackupKey: Self.buttonGestureTimingsPreviousBackupKey,
+                shape: .dictionary,
                 defaults: defaults
             )
             if Self.containsKnownModelKey(preservedRawGestureTimings) {
@@ -1761,6 +1778,8 @@ final class AppSettings: ObservableObject {
         } else if let data = Self.collectionDataRestoringBackupIfNeeded(
             forKey: Keys.buttonGestureLearningsByModel,
             previousBackupKey: Self.buttonGestureLearningsPreviousBackupKey,
+            unreadableBackupKey: Self.buttonGestureLearningsUnreadableBackupKey,
+            shape: .dictionary,
             defaults: defaults
         ), let decoded = Self.decodeGestureLearningsPreservingUnknown(
             data,
@@ -1771,6 +1790,7 @@ final class AppSettings: ObservableObject {
             Self.refreshPreviousBackup(
                 data,
                 previousBackupKey: Self.buttonGestureLearningsPreviousBackupKey,
+                shape: .dictionary,
                 defaults: defaults
             )
         } else if let data = defaults.data(forKey: Keys.buttonGestureLearningsByModel) {
@@ -1790,7 +1810,7 @@ final class AppSettings: ObservableObject {
         )
         corruptedSettingKeys = corruptedKeys
         isLoadingStoredSettings = false
-        persistRemoteProfiles()
+        persistRemoteProfiles(updatePreviousBackup: false)
         if let data = try? JSONEncoder().encode(interactionSettings) {
             persistConfigData(data, forKey: "buttonInteractionSettings")
         }
@@ -2888,7 +2908,7 @@ final class AppSettings: ObservableObject {
             preferredProfileIDs: preferredProfileIDs,
             protectedProfileIDs: protectedRemoteProfileIDs(
                 in: remoteDeviceProfiles,
-                scopedBindingsReadable: !corruptedSettingKeys.contains("unifiedBaseBindings")
+                scopedBindingsReadable: !unifiedBaseBindingsStorageIsReadOnly
             )
         )
         guard !result.replacements.isEmpty else { return [:] }
@@ -2933,7 +2953,7 @@ final class AppSettings: ObservableObject {
     ) -> [UUID: UUID] {
         let protectedProfileIDs = protectedRemoteProfileIDs(
             in: remoteDeviceProfiles,
-            scopedBindingsReadable: !corruptedSettingKeys.contains("unifiedBaseBindings")
+            scopedBindingsReadable: !unifiedBaseBindingsStorageIsReadOnly
         )
         var replacements: [UUID: UUID] = [:]
         for model in [XiaomiRemoteModel.rc001, .rc003] {
@@ -4660,14 +4680,16 @@ final class AppSettings: ObservableObject {
             rawValues: gestureTimingRawValues,
             preservedValues: preservedRawGestureTimings
         ) else { return }
-        if buttonGestureTimingsByModel.isEmpty && preservedRawGestureTimings.isEmpty {
-            defaults.removeObject(forKey: Self.buttonGestureTimingsPreviousBackupKey)
-        }
         defaults.set(data, forKey: Keys.buttonGestureTimingsByModel)
         defaults.set(
             Self.currentButtonGestureTimingsSchemaVersion,
             forKey: Self.buttonGestureTimingsSchemaVersionKey
         )
+        if buttonGestureTimingsByModel.isEmpty && preservedRawGestureTimings.isEmpty {
+            defaults.removeObject(forKey: Self.buttonGestureTimingsPreviousBackupKey)
+        } else {
+            defaults.set(data, forKey: Self.buttonGestureTimingsPreviousBackupKey)
+        }
     }
 
     private func saveButtonGestureLearnings() {
@@ -4677,14 +4699,16 @@ final class AppSettings: ObservableObject {
             rawValues: gestureLearningRawValues,
             preservedValues: preservedRawGestureLearnings
         ) else { return }
-        if buttonGestureLearningsByModel.isEmpty && preservedRawGestureLearnings.isEmpty {
-            defaults.removeObject(forKey: Self.buttonGestureLearningsPreviousBackupKey)
-        }
         defaults.set(data, forKey: Keys.buttonGestureLearningsByModel)
         defaults.set(
             Self.currentButtonGestureLearningsSchemaVersion,
             forKey: Self.buttonGestureLearningsSchemaVersionKey
         )
+        if buttonGestureLearningsByModel.isEmpty && preservedRawGestureLearnings.isEmpty {
+            defaults.removeObject(forKey: Self.buttonGestureLearningsPreviousBackupKey)
+        } else {
+            defaults.set(data, forKey: Self.buttonGestureLearningsPreviousBackupKey)
+        }
     }
 
     private static let knownGestureTimingJSONKeys: Set<String> = [
@@ -4824,14 +4848,16 @@ final class AppSettings: ObservableObject {
             rawObjects: unifiedBaseBindingRawObjects,
             preservedEntries: preservedRawUnifiedBaseBindings
         ) else { return }
-        if unifiedBaseBindings.isEmpty && preservedRawUnifiedBaseBindings.isEmpty {
-            defaults.removeObject(forKey: Self.unifiedBaseBindingsPreviousBackupKey)
-        }
         defaults.set(data, forKey: "unifiedBaseBindings")
         defaults.set(
             Self.currentUnifiedBaseBindingsSchemaVersion,
             forKey: Self.unifiedBaseBindingsSchemaVersionKey
         )
+        if unifiedBaseBindings.isEmpty && preservedRawUnifiedBaseBindings.isEmpty {
+            defaults.removeObject(forKey: Self.unifiedBaseBindingsPreviousBackupKey)
+        } else {
+            defaults.set(data, forKey: Self.unifiedBaseBindingsPreviousBackupKey)
+        }
     }
 
     private static let knownUnifiedBindingJSONKeys: Set<String> = [
@@ -4943,14 +4969,16 @@ final class AppSettings: ObservableObject {
             rawObjects: customApplicationProfileRawObjects,
             preservedEntries: preservedRawApplicationProfiles
         ) else { return }
-        if customApplicationProfiles.isEmpty && preservedRawApplicationProfiles.isEmpty {
-            defaults.removeObject(forKey: Self.customApplicationProfilesPreviousBackupKey)
-        }
         defaults.set(data, forKey: Keys.customApplicationProfiles)
         defaults.set(
             Self.currentCustomApplicationProfilesSchemaVersion,
             forKey: Self.customApplicationProfilesSchemaVersionKey
         )
+        if customApplicationProfiles.isEmpty && preservedRawApplicationProfiles.isEmpty {
+            defaults.removeObject(forKey: Self.customApplicationProfilesPreviousBackupKey)
+        } else {
+            defaults.set(data, forKey: Self.customApplicationProfilesPreviousBackupKey)
+        }
     }
 
     /// 当前 schema 的档案字段。已知字段由当前值决定，未知字段保留。
@@ -5071,47 +5099,77 @@ final class AppSettings: ObservableObject {
         unreadableBackupKey: String,
         defaults: UserDefaults
     ) {
-        if defaults.data(forKey: "\(liveKey).corrupt") == nil {
-            defaults.set(data, forKey: "\(liveKey).corrupt")
-        }
-        if defaults.data(forKey: unreadableBackupKey) == nil {
+        let corruptKey = "\(liveKey).corrupt"
+        if let previous = defaults.data(forKey: corruptKey), previous != data,
+           defaults.data(forKey: unreadableBackupKey) == nil {
+            defaults.set(previous, forKey: unreadableBackupKey)
+        } else if defaults.data(forKey: unreadableBackupKey) == nil {
             defaults.set(data, forKey: unreadableBackupKey)
         }
+        defaults.set(data, forKey: corruptKey)
     }
 
     /// 空集合且存在上一份非空备份时视为丢失并恢复；显式清空会在保存时删除备份。
+    private enum JSONCollectionShape {
+        case array
+        case dictionary
+    }
+
     private static func collectionDataRestoringBackupIfNeeded(
         forKey key: String,
         previousBackupKey: String,
+        unreadableBackupKey: String,
+        shape: JSONCollectionShape,
         defaults: UserDefaults
     ) -> Data? {
         let live = defaults.data(forKey: key)
         if let live {
-            guard let count = jsonCollectionCount(live) else { return live }
-            if count > 0 { return live }
+            if let count = jsonCollectionCount(live, shape: shape) {
+                if count > 0 { return live }
+            } else {
+                guard let backup = defaults.data(forKey: previousBackupKey),
+                      let backupCount = jsonCollectionCount(backup, shape: shape),
+                      backupCount > 0
+                else { return live }
+                preserveUnreadableStore(
+                    live,
+                    liveKey: key,
+                    unreadableBackupKey: unreadableBackupKey,
+                    defaults: defaults
+                )
+                defaults.set(backup, forKey: key)
+                AppLogger.shared.write(
+                    "SETTINGS STORE_RECOVERY result=restored_from_backup key=\(key)"
+                )
+                return backup
+            }
         }
         guard let backup = defaults.data(forKey: previousBackupKey),
-              let backupCount = jsonCollectionCount(backup), backupCount > 0
+              let backupCount = jsonCollectionCount(backup, shape: shape), backupCount > 0
         else { return live }
         defaults.set(backup, forKey: key)
         AppLogger.shared.write("SETTINGS STORE_RECOVERY result=restored_from_backup key=\(key)")
         return backup
     }
 
-    private static func jsonCollectionCount(_ data: Data) -> Int? {
+    private static func jsonCollectionCount(_ data: Data, shape: JSONCollectionShape) -> Int? {
         guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        if let array = object as? [Any] { return array.count }
-        if let dictionary = object as? [String: Any] { return dictionary.count }
-        return nil
+        switch shape {
+        case .array:
+            return (object as? [Any])?.count
+        case .dictionary:
+            return (object as? [String: Any])?.count
+        }
     }
 
     private static func refreshPreviousBackup(
         _ data: Data,
         previousBackupKey: String,
+        shape: JSONCollectionShape,
         defaults: UserDefaults
     ) {
         guard defaults.data(forKey: previousBackupKey) == nil,
-              let count = jsonCollectionCount(data), count > 0
+              let count = jsonCollectionCount(data, shape: shape), count > 0
         else { return }
         defaults.set(data, forKey: previousBackupKey)
     }
@@ -5186,7 +5244,7 @@ final class AppSettings: ObservableObject {
     private var canRecoverRemoteProfileData: Bool {
         unreadableStoredRemoteProfiles == nil &&
             !corruptedSettingKeys.contains(Keys.remoteDeviceProfiles) &&
-            !corruptedSettingKeys.contains("unifiedBaseBindings")
+            !unifiedBaseBindingsStorageIsReadOnly
     }
 
     /// Reattach custom data that older builds left under profile IDs that are no longer active.
@@ -5976,7 +6034,7 @@ final class AppSettings: ObservableObject {
 
     /// 保存设备档案。无法完整读取的原始数据绝不覆盖；当前构建不认识的条目和字段
     /// 原样写回。更高 schema 版本的数据只读运行。
-    private func persistRemoteProfiles() {
+    private func persistRemoteProfiles(updatePreviousBackup: Bool = true) {
         guard !remoteProfilesSchemaReadOnly else {
             AppLogger.shared.write(
                 "SETTINGS REMOTE_PROFILES phase=skipped reason=newer_schema"
@@ -6015,6 +6073,13 @@ final class AppSettings: ObservableObject {
             Self.currentRemoteProfilesSchemaVersion,
             forKey: Self.remoteProfilesSchemaVersionKey
         )
+        if updatePreviousBackup {
+            if remoteDeviceProfiles.isEmpty && preservedRawProfileEntries.isEmpty {
+                defaults.removeObject(forKey: Self.remoteDeviceProfilesPreviousBackupKey)
+            } else {
+                defaults.set(output, forKey: Self.remoteDeviceProfilesPreviousBackupKey)
+            }
+        }
     }
 
     private static func preservedProfileIDs(in entries: [Any]) -> Set<UUID> {
@@ -6039,6 +6104,38 @@ final class AppSettings: ObservableObject {
             else { return nil }
             return try? JSONDecoder().decode(RemoteDeviceProfile.self, from: elementData)
         }
+    }
+
+    /// 主档案缺失、为空或无法解析时，从上一份非空快照自愈。无法解析的原字节先备份。
+    private static func restorePreviousRemoteProfilesIfNeeded(
+        data: inout Data?,
+        defaults: UserDefaults
+    ) {
+        if let live = data,
+           let array = (try? JSONSerialization.jsonObject(with: live)) as? [Any],
+           !array.isEmpty {
+            if defaults.data(forKey: remoteDeviceProfilesPreviousBackupKey) == nil {
+                defaults.set(live, forKey: remoteDeviceProfilesPreviousBackupKey)
+            }
+            return
+        }
+        guard let backup = defaults.data(forKey: remoteDeviceProfilesPreviousBackupKey),
+              let backupArray = (try? JSONSerialization.jsonObject(with: backup)) as? [Any],
+              !backupArray.isEmpty
+        else { return }
+        if let live = data {
+            preserveUnreadableStore(
+                live,
+                liveKey: Keys.remoteDeviceProfiles,
+                unreadableBackupKey: unreadableRemoteProfilesBackupKey,
+                defaults: defaults
+            )
+        }
+        defaults.set(backup, forKey: Keys.remoteDeviceProfiles)
+        data = backup
+        AppLogger.shared.write(
+            "SETTINGS STORE_RECOVERY result=restored_from_backup key=remoteDeviceProfiles"
+        )
     }
 
     /// 逐条解码设备档案。无法解码的条目保留原始 JSON。顶层不是数组时返回 nil，
