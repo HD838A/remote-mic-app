@@ -259,4 +259,196 @@ struct RemoteProfileStorageSafetyTests {
         #expect(settings.selectedRemoteProfileID != secondID)
         #expect(defaults.string(forKey: "selectedRemoteProfileID") == secondID.uuidString)
     }
+
+    /// 未知按键的迁移标记不能每次保存都追加一次，未知模式值也不能被改写。
+    @Test func unknownRepeatMarkerDoesNotGrowOrChangeMode() throws {
+        let (defaults, name) = try Self.isolatedDefaults("repeat-marker")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let interaction = RemoteButtonInteractionSettings(
+            modes: ["futureButton": "singleHold"],
+            migratedRepeatButtons: ["futureButton"]
+        )
+        let mappings = RemoteDeviceMappings(
+            buttonBindings: AppSettings.defaultBindings,
+            buttonShortcuts: [:],
+            secondaryButtonBindings: [:],
+            interactionSettings: interaction
+        )
+        defaults.set(
+            try JSONEncoder().encode([
+                RemoteDeviceProfile(model: .rc001, mappings: mappings),
+            ]),
+            forKey: "remoteDeviceProfiles"
+        )
+
+        for _ in 0..<3 {
+            _ = AppSettings(defaults: defaults)
+            let storedData = try #require(defaults.data(forKey: "remoteDeviceProfiles"))
+            let stored = try #require(
+                try JSONSerialization.jsonObject(with: storedData) as? [[String: Any]]
+            )
+            let storedMappings = try #require(stored.first?["mappings"] as? [String: Any])
+            let storedInteraction = try #require(
+                storedMappings["interactionSettings"] as? [String: Any]
+            )
+            let markers = try #require(
+                storedInteraction["migratedRepeatButtons"] as? [String]
+            )
+            #expect(markers == ["futureButton"])
+            let modes = try #require(storedInteraction["modes"] as? [String: String])
+            #expect(modes["futureButton"] == "singleHold")
+        }
+    }
+
+    /// 只修改已知按键时，未知按键的连发设置和未知手势都要保留。
+    @Test func unknownRapidPressAndTriggerSurviveEditingHome() throws {
+        let (defaults, name) = try Self.isolatedDefaults("unknown-secondary")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = RemoteDeviceProfile(
+            model: .rc001,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [
+                    .down: [
+                        .doubleClick: ConfiguredButtonAction(action: .openCodex, shortcut: nil),
+                    ],
+                ]
+            )
+        )
+        var object = try Self.encodedObject(profile)
+        var mappings = try #require(object["mappings"] as? [String: Any])
+        mappings["buttonRapidPressEnabled"] = ["futureButton": true]
+        var secondary = try #require(mappings["secondaryButtonBindings"] as? [String: Any])
+        secondary["menu"] = [
+            "futureTrigger": try JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(
+                    ConfiguredButtonAction(action: .openCodex, shortcut: nil)
+                )
+            ),
+        ]
+        mappings["secondaryButtonBindings"] = secondary
+        object["mappings"] = mappings
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: [object]),
+            forKey: "remoteDeviceProfiles"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        settings.setAction(.commandCopy, for: .home, trigger: .singleClick)
+
+        let storedData = try #require(defaults.data(forKey: "remoteDeviceProfiles"))
+        let stored = try #require(
+            try JSONSerialization.jsonObject(with: storedData) as? [[String: Any]]
+        )
+        let storedMappings = try #require(stored.first?["mappings"] as? [String: Any])
+        let storedRapid = try #require(
+            storedMappings["buttonRapidPressEnabled"] as? [String: Any]
+        )
+        #expect(storedRapid["futureButton"] as? Bool == true)
+        let storedSecondary = try #require(
+            storedMappings["secondaryButtonBindings"] as? [String: Any]
+        )
+        let storedMenu = try #require(storedSecondary["menu"] as? [String: Any])
+        #expect(storedMenu["futureTrigger"] != nil)
+        let storedDown = try #require(storedSecondary["down"] as? [String: Any])
+        #expect(storedDown["doubleClick"] != nil)
+    }
+
+    /// 已知动作和快捷键中的新增参数不能因为编辑其他按键而消失。
+    @Test func unknownActionFieldsSurviveEditingHome() throws {
+        let (defaults, name) = try Self.isolatedDefaults("unknown-action-fields")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = RemoteDeviceProfile(
+            model: .rc001,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [
+                    .down: CustomKeyboardShortcut(
+                        keyCode: 40,
+                        modifierFlags: [.command],
+                        keyLabel: "K"
+                    ),
+                ],
+                secondaryButtonBindings: [
+                    .down: [
+                        .doubleClick: ConfiguredButtonAction(action: .openCodex, shortcut: nil),
+                    ],
+                ]
+            )
+        )
+        var object = try Self.encodedObject(profile)
+        var mappings = try #require(object["mappings"] as? [String: Any])
+        var secondary = try #require(mappings["secondaryButtonBindings"] as? [String: Any])
+        var down = try #require(secondary["down"] as? [String: Any])
+        var action = try #require(down["doubleClick"] as? [String: Any])
+        action["futureParameter"] = 7
+        down["doubleClick"] = action
+        secondary["down"] = down
+        mappings["secondaryButtonBindings"] = secondary
+        var shortcuts = try #require(mappings["buttonShortcuts"] as? [String: Any])
+        var shortcut = try #require(shortcuts["down"] as? [String: Any])
+        shortcut["futureShortcutField"] = "keep"
+        shortcuts["down"] = shortcut
+        mappings["buttonShortcuts"] = shortcuts
+        object["mappings"] = mappings
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: [object]),
+            forKey: "remoteDeviceProfiles"
+        )
+
+        let settings = AppSettings(defaults: defaults)
+        settings.setAction(.commandCopy, for: .home, trigger: .singleClick)
+
+        let storedData = try #require(defaults.data(forKey: "remoteDeviceProfiles"))
+        let stored = try #require(
+            try JSONSerialization.jsonObject(with: storedData) as? [[String: Any]]
+        )
+        let storedMappings = try #require(stored.first?["mappings"] as? [String: Any])
+        let storedSecondary = try #require(
+            storedMappings["secondaryButtonBindings"] as? [String: Any]
+        )
+        let storedDown = try #require(storedSecondary["down"] as? [String: Any])
+        let storedAction = try #require(storedDown["doubleClick"] as? [String: Any])
+        #expect(storedAction["futureParameter"] as? Int == 7)
+        let storedShortcuts = try #require(
+            storedMappings["buttonShortcuts"] as? [String: Any]
+        )
+        let storedShortcut = try #require(storedShortcuts["down"] as? [String: Any])
+        #expect(storedShortcut["futureShortcutField"] as? String == "keep")
+    }
+
+    /// 选中项属于无法解码的条目时，只临时显示可读档案，保留磁盘选择。
+    @Test func preservedStoredSelectionIsNotOverwritten() throws {
+        let (defaults, name) = try Self.isolatedDefaults("preserved-selection")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let readableID = UUID()
+        let unknownID = UUID()
+        let readable = try Self.encodedObject(
+            RemoteDeviceProfile(id: readableID, model: .rc001, mappings: Self.mappings())
+        )
+        let unknown: [String: Any] = [
+            "id": unknownID.uuidString,
+            "model": "future_model",
+            "mappings": [String: Any](),
+        ]
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: [readable, unknown]),
+            forKey: "remoteDeviceProfiles"
+        )
+        defaults.set(unknownID.uuidString, forKey: "selectedRemoteProfileID")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.remoteDeviceProfiles.map(\.id) == [readableID])
+        #expect(settings.selectedRemoteProfileID == readableID)
+        #expect(defaults.string(forKey: "selectedRemoteProfileID") == unknownID.uuidString)
+
+        let storedData = try #require(defaults.data(forKey: "remoteDeviceProfiles"))
+        let stored = try #require(try JSONSerialization.jsonObject(with: storedData) as? [Any])
+        #expect(stored.count == 2)
+    }
 }
