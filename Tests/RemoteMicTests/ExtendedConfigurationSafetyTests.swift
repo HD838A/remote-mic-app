@@ -370,4 +370,72 @@ struct ExtendedConfigurationSafetyTests {
         #expect(defaults.string(forKey: "voiceKeyMode") == "future_key_mode")
         #expect(defaults.data(forKey: "macMicrophoneShortcut") == garbageShortcut)
     }
+
+    // MARK: - 自愈
+
+    @Test func unreadableCustomApplicationProfilesSelfHealFromBackup() throws {
+        let (defaults, name) = try Self.isolatedDefaults("app-profiles-self-heal")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = CustomApplicationProfile(
+            displayName: "Editor",
+            bundleIdentifier: "com.example.editor",
+            applicationPath: "/Applications/Editor.app"
+        )
+        let backup = try JSONEncoder().encode([profile])
+        let garbage = Data("not json".utf8)
+        defaults.set(backup, forKey: "customApplicationProfilesPreviousBackup")
+        defaults.set(garbage, forKey: "customApplicationProfiles")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.customApplicationProfiles.map(\.id) == [profile.id])
+        #expect(defaults.data(forKey: "customApplicationProfiles") == backup)
+        #expect(defaults.data(forKey: "customApplicationProfiles.corrupt") == garbage)
+    }
+
+    @Test func unreadableRemoteProfilesSelfHealFromBackup() throws {
+        let (defaults, name) = try Self.isolatedDefaults("profiles-self-heal")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let profile = RemoteDeviceProfile(
+            model: .rc001,
+            mappings: RemoteDeviceMappings(
+                buttonBindings: AppSettings.defaultBindings,
+                buttonShortcuts: [:],
+                secondaryButtonBindings: [:]
+            )
+        )
+        let backup = try JSONEncoder().encode([profile])
+        let garbage = Data("not json".utf8)
+        defaults.set(backup, forKey: "remoteDeviceProfilesPreviousBackup")
+        defaults.set(garbage, forKey: "remoteDeviceProfiles")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.remoteDeviceProfiles.map(\.id) == [profile.id])
+        let storedData = try #require(defaults.data(forKey: "remoteDeviceProfiles"))
+        let stored = try JSONDecoder().decode([RemoteDeviceProfile].self, from: storedData)
+        #expect(stored.map(\.id) == [profile.id])
+        #expect(defaults.data(forKey: "remoteDeviceProfiles.corrupt") == garbage)
+    }
+
+    @Test func unreadableUnifiedBindingsSelfHealFromBackup() throws {
+        let (defaults, name) = try Self.isolatedDefaults("unified-self-heal")
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let binding = UnifiedButtonBinding(
+            remoteProfileID: nil,
+            button: .home,
+            trigger: .singleClick,
+            configured: ConfiguredButtonAction(action: .openCodex, shortcut: nil)
+        )
+        let backup = try JSONEncoder().encode([binding])
+        let garbage = Data("not json".utf8)
+        defaults.set(backup, forKey: "unifiedBaseBindingsPreviousBackup")
+        defaults.set(garbage, forKey: "unifiedBaseBindings")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.unifiedBaseBindings.count == 1)
+        #expect(defaults.data(forKey: "unifiedBaseBindings") == backup)
+        #expect(defaults.data(forKey: "unifiedBaseBindings.corrupt") == garbage)
+    }
 }

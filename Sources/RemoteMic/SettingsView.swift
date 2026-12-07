@@ -3369,7 +3369,6 @@ struct SettingsView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             configurationImportBanner
-                            corruptedSettingsBanner
                             mappingProfileUnavailableBanner
 
                             hardwareCanvas()
@@ -3578,40 +3577,6 @@ struct SettingsView: View {
                                 .font(.system(size: 12))
                         }
                         Text(localization.text(ConfigurationImportNoticeText.nextStepKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    /// Inline on purpose: a sheet or alert here would be dismissed once and never seen again,
-    /// and the repository's interface rules keep page-level notices flat inside the page.
-    /// Renders nothing at all when no key failed to decode, so a healthy launch keeps its layout.
-    @ViewBuilder
-    private var corruptedSettingsBanner: some View {
-        if let summary = CorruptedSettingsNotice.summary(
-            for: settings.corruptedSettingKeys,
-            localize: localization.text
-        ) {
-            GlassPanel {
-                HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(localization.text(CorruptedSettingsNotice.titleKey))
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(summary)
-                            .font(.system(size: 12))
-                        Text(localization.text(CorruptedSettingsNotice.recoveryKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                        Text(localization.text(CorruptedSettingsNotice.nextStepKey))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
@@ -9876,58 +9841,5 @@ enum ConfigurationImportNoticeText {
             format: localize(missingApplicationKey),
             applicationNames.joined(separator: localize(separatorKey))
         )
-    }
-}
-
-/// Turns the storage keys published by `AppSettings.corruptedSettingKeys` into the warning the
-/// button mapping page shows. Storage keys are an implementation detail, so they are collapsed
-/// onto the settings a user recognizes. An unrecognized key still surfaces under a generic item
-/// so that adding a decoded key later cannot silently drop the warning again.
-enum CorruptedSettingsNotice {
-    static let titleKey = "settings.corrupted.title"
-    static let summaryKey = "settings.corrupted.summary"
-    static let recoveryKey = "settings.corrupted.recovery"
-    static let nextStepKey = "settings.corrupted.next_step"
-    static let separatorKey = "settings.corrupted.separator"
-    static let buttonMappingItemKey = "settings.corrupted.item.button_mapping"
-    static let customApplicationItemKey = "settings.corrupted.item.custom_application"
-    static let remoteDeviceItemKey = "settings.corrupted.item.remote_device"
-    static let statisticsItemKey = "settings.corrupted.item.statistics"
-    static let otherItemKey = "settings.corrupted.item.other"
-
-    private static let itemKeyOrder = [
-        buttonMappingItemKey,
-        customApplicationItemKey,
-        remoteDeviceItemKey,
-        statisticsItemKey,
-        otherItemKey,
-    ]
-
-    private static let itemKeysByStorageKey: [String: String] = [
-        "buttonBindings": buttonMappingItemKey,
-        "buttonShortcuts": buttonMappingItemKey,
-        "buttonApplicationProfileIDs": buttonMappingItemKey,
-        "secondaryButtonBindings": buttonMappingItemKey,
-        "buttonRapidPressEnabled": buttonMappingItemKey,
-        "continuousRecordingPowerBindingBackup": buttonMappingItemKey,
-        "customApplicationProfiles": customApplicationItemKey,
-        "remoteDeviceProfiles": remoteDeviceItemKey,
-        "usage.dailyStatistics": statisticsItemKey,
-        "usage.voiceSessionRanking": statisticsItemKey,
-    ]
-
-    static func affectedItemKeys(for storageKeys: [String]) -> [String] {
-        let matched = Set(storageKeys.map { itemKeysByStorageKey[$0] ?? otherItemKey })
-        return itemKeyOrder.filter(matched.contains)
-    }
-
-    static func summary(
-        for storageKeys: [String],
-        localize: (String) -> String
-    ) -> String? {
-        let itemKeys = affectedItemKeys(for: storageKeys)
-        guard !itemKeys.isEmpty else { return nil }
-        let list = itemKeys.map(localize).joined(separator: localize(separatorKey))
-        return String(format: localize(summaryKey), list)
     }
 }
