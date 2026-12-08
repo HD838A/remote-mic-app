@@ -5448,8 +5448,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             guard let self, let monitor else {
                 return profileID.map { ($0, true) }
             }
-            let existingProfileID = profileID
-                ?? self.settings.profileID(forHIDFingerprint: fingerprint)
+            let existingProfileID = self.settings.hidRoutingProfileID(
+                reportedProfileID: profileID,
+                fingerprint: fingerprint
+            )
             let resolvedProfileID = existingProfileID
                 ?? self.settings.registerHIDRemote(fingerprint: fingerprint)
             if resolvedProfileID == self.settings.selectedRemoteProfileID,

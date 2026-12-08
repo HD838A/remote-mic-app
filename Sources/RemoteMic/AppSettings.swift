@@ -2412,7 +2412,10 @@ final class AppSettings: ObservableObject {
 
     @discardableResult
     func registerHIDRemote(fingerprint: String) -> UUID {
-        if let existing = remoteDeviceProfiles.first(where: { $0.hidFingerprint == fingerprint }) {
+        // Apple/Chromecast 档案使用私有链路，即使残留同一指纹也不能接管 HID 设备。
+        if let existing = remoteDeviceProfiles.first(where: {
+            $0.hidFingerprint == fingerprint && !$0.model.usesPrivateAdapter
+        }) {
             return existing.id
         }
         let matches = remoteDeviceProfiles.indices.filter { index in
@@ -2516,6 +2519,25 @@ final class AppSettings: ObservableObject {
         let matches = remoteDeviceProfiles.filter { $0.hidFingerprint == fingerprint }
         return matches.first(where: { $0.id == selectedRemoteProfileID })?.id
             ?? matches.first?.id
+    }
+
+    /// Resolve the profile that owns a HID report. The reporting device wins over the
+    /// monitor's previously assigned profile; a private-adapter profile can never be
+    /// the source of a HID report.
+    func hidRoutingProfileID(reportedProfileID: UUID?, fingerprint: String) -> UUID? {
+        let matches = remoteDeviceProfiles.filter {
+            $0.hidFingerprint == fingerprint && !$0.model.usesPrivateAdapter
+        }
+        if let matched = matches.first(where: { $0.id == selectedRemoteProfileID })?.id
+            ?? matches.first?.id {
+            return matched
+        }
+        guard let reportedProfileID,
+              let profile = remoteDeviceProfiles.first(where: { $0.id == reportedProfileID }),
+              !profile.model.usesPrivateAdapter,
+              profile.hidFingerprint == nil || profile.hidFingerprint == fingerprint
+        else { return nil }
+        return reportedProfileID
     }
 
     func bindHIDFingerprint(_ fingerprint: String, to profileID: UUID) {

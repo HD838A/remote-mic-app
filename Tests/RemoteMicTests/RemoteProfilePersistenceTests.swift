@@ -1628,4 +1628,21 @@ struct RemoteProfilePersistenceTests {
 
         #expect(scope.defaults.data(forKey: "remoteDeviceProfiles") == raw)
     }
+
+    @Test func privateProfileFingerprintDoesNotMergeWithHIDProfileOnReload() throws {
+        let scope = try Self.scopedSettings("private-hid-dedup")
+        defer { scope.tearDown() }
+        let privateID = scope.settings.registerChromecastRemote()
+        scope.settings.bindHIDFingerprint("shared-fingerprint", to: privateID)
+        let hidID = scope.settings.registerHIDRemote(fingerprint: "shared-fingerprint")
+        #expect(hidID != privateID)
+        scope.settings.selectRemoteProfile(hidID)
+        scope.settings.setAction(.scrollDown, for: .down)
+
+        let reloaded = AppSettings(defaults: scope.defaults)
+
+        #expect(reloaded.remoteDeviceProfiles.contains { $0.id == privateID })
+        #expect(reloaded.remoteDeviceProfiles.contains { $0.id == hidID })
+        #expect(reloaded.action(for: .down, profileID: hidID) == .scrollDown)
+    }
 }
