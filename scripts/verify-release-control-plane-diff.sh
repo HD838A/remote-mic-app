@@ -77,7 +77,7 @@ while IFS= read -r changed_path; do
   [[ -n "$changed_path" ]] || continue
   changed=true
   case "$changed_path" in
-    *.md|Screenshots/*) continue ;;
+    *.md|Screenshots/*|updates.json) continue ;;
     script/build_and_run.sh)
       docs_only=false
       repository_only=false
