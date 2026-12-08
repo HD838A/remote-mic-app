@@ -211,14 +211,18 @@ struct StatusItemPresentationTests {
         for state: StatusItemPresentation in [
             .disconnected, .connected, .streaming, .streamingWarning, .streamingCritical, .disconnected
         ] {
-            state.apply(to: button, description: "SayAll: \(state.rawValue)")
+            state.apply(
+                to: button,
+                description: "SayAll: \(state.rawValue)",
+                showsHoverTooltip: true
+            )
             #expect(button.appearsDisabled == (state == .disconnected))
             #expect(button.isEnabled)
             #expect(button.target === target)
             #expect(button.action == action)
             #expect(button.alphaValue == 1)
             #expect(button.toolTip == "SayAll: \(state.rawValue)")
-            #expect(button.accessibilityLabel() == button.toolTip)
+            #expect(button.accessibilityLabel() == "SayAll: \(state.rawValue)")
             #expect(button.contentTintColor == nil)
             let image = try #require(button.image)
             if state == .streamingWarning || state == .streamingCritical {
@@ -228,10 +232,34 @@ struct StatusItemPresentationTests {
             }
             #expect(image.size == NSSize(width: 18, height: 18))
         }
-        StatusItemPresentation.disconnected.apply(to: button, description: "无线麦：未连接设备")
+        StatusItemPresentation.connected.apply(
+            to: button,
+            description: "无线麦：设备已连接",
+            showsHoverTooltip: false
+        )
+        #expect(button.toolTip == nil)
+        #expect(button.accessibilityLabel() == "无线麦：设备已连接")
+        #expect(!button.appearsDisabled)
+        StatusItemPresentation.disconnected.apply(
+            to: button,
+            description: "无线麦：未连接设备",
+            showsHoverTooltip: true
+        )
         #expect(button.toolTip == "无线麦：未连接设备")
-        #expect(button.accessibilityLabel() == button.toolTip)
+        #expect(button.accessibilityLabel() == "无线麦：未连接设备")
         #expect(button.appearsDisabled)
+    }
+
+    @Test func hoverTooltipIsDisabledOnMacOS27AndLater() {
+        #expect(StatusItemPresentation.supportsHoverTooltip(
+            on: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+        ))
+        #expect(!StatusItemPresentation.supportsHoverTooltip(
+            on: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0)
+        ))
+        #expect(!StatusItemPresentation.supportsHoverTooltip(
+            on: OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0)
+        ))
     }
 
     @Test func allStatesHaveBilingualProductDescriptions() throws {

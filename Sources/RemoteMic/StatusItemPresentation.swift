@@ -79,8 +79,20 @@ enum StatusItemPresentation: String, Equatable {
         .eraseToAnyPublisher()
     }
 
+    /// macOS 27 leaves status item tooltips on screen after the pointer leaves.
+    /// Do not install a visible tooltip on affected systems; keep the accessibility label.
+    static func supportsHoverTooltip(
+        on version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) -> Bool {
+        version.majorVersion < 27
+    }
+
     @MainActor
-    func apply(to button: NSStatusBarButton, description: String) {
+    func apply(
+        to button: NSStatusBarButton,
+        description: String,
+        showsHoverTooltip: Bool = StatusItemPresentation.supportsHoverTooltip()
+    ) {
         let isStreaming = self == .streaming || self == .streamingWarning || self == .streamingCritical
         let resourceName = isStreaming ? "StatusIconActiveTemplate" : "StatusIconTemplate"
         let fallbackSymbol = isStreaming ? "mic.fill" : "dot.radiowaves.left.and.right"
@@ -103,7 +115,7 @@ enum StatusItemPresentation: String, Equatable {
         button.title = image == nil ? description : ""
         button.contentTintColor = nil
         button.appearsDisabled = self == .disconnected
-        button.toolTip = description
+        button.toolTip = showsHoverTooltip ? description : nil
         button.setAccessibilityLabel(description)
     }
 
