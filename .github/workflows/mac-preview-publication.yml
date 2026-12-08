@@ -66,24 +66,22 @@ jobs:
           GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
         run: node scripts/sync-update-feeds.mjs --preflight "$(jq -er .tag "$RUNNER_TEMP/preview-ui-attestation.json")"
 
-      - name: Publish and verify the staged Preview
+      - name: Publish, mirror feeds, and verify the staged Preview
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           REPOSITORY_ROOT: ${{ github.workspace }}
           GH_BIN: gh
+          SAYALL_FEED_SYNC_GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
+          PUBLISH_PUBLIC_HOOK: 'GH_TOKEN="$SAYALL_FEED_SYNC_GH_TOKEN" node scripts/sync-update-feeds.mjs "$(jq -er .tag "$RUNNER_TEMP/preview-ui-attestation.json")"'
         run: ./scripts/publish-preview-release.sh "$RUNNER_TEMP/preview-ui-attestation.json"
-
-      - name: Synchronize and verify all original update feed URLs
-        env:
-          GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
-        run: node scripts/sync-update-feeds.mjs "$(jq -er .tag "$RUNNER_TEMP/preview-ui-attestation.json")"
 
       - name: Retain Draft when publication or feed synchronization fails
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SAYALL_FEED_SYNC_GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
         run: |
           attestation="$RUNNER_TEMP/preview-ui-attestation.json"
           [[ -r "$attestation" ]] || exit 0
@@ -95,3 +93,11 @@ jobs:
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
             -F draft=true -f make_latest=false >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" | jq -e '.draft == true' >/dev/null
+          # A failed publication may have already switched the preview channel
+          # to the now-draft candidate. Re-sync after retraction restores the
+          # last public preview feed; failure here must not mask the release
+          # failure and is surfaced by the job log.
+          if [[ -n "${SAYALL_FEED_SYNC_GH_TOKEN:-}" ]]; then
+            GH_TOKEN="$SAYALL_FEED_SYNC_GH_TOKEN" node scripts/sync-update-feeds.mjs "$tag" >/dev/null \
+              || echo "Feed rollback after retraction failed; inspect the private feed workflow" >&2
+          fi

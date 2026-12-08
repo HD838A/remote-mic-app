@@ -659,14 +659,35 @@ class PublicationFlowTests(unittest.TestCase):
     def state(self):
         return json.loads((self.directory / "state.json").read_text())
 
-    def publish(self, mode="success"):
+    def publish(self, mode="success", extra_env=None):
+        environment = {**os.environ, "REPOSITORY_ROOT": str(self.repo), "FIXTURE": str(self.directory),
+                       "GH_BIN": str(self.directory / "gh"), "CURL_BIN": str(self.directory / "curl"),
+                       "GITHUB_REPOSITORY": "HD838A/remote-mic-app", "RELEASE_ALLOW_LOCAL_FIXTURE": "1",
+                       "FIXTURE_MODE": mode,
+                       "RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS": "1" if mode == "timeout" else "300"}
+        if extra_env:
+            environment.update(extra_env)
         return subprocess.run(["/bin/bash", str(self.repo / "scripts/publish-preview-release.sh"), str(self.attestation)],
-                              env={**os.environ, "REPOSITORY_ROOT": str(self.repo), "FIXTURE": str(self.directory),
-                                   "GH_BIN": str(self.directory / "gh"), "CURL_BIN": str(self.directory / "curl"),
-                                   "GITHUB_REPOSITORY": "HD838A/remote-mic-app", "RELEASE_ALLOW_LOCAL_FIXTURE": "1",
-                                   "FIXTURE_MODE": mode,
-                                   "RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS": "1" if mode == "timeout" else "300"},
-                              capture_output=True, text=True, timeout=30)
+                              env=environment, capture_output=True, text=True, timeout=30)
+
+    def test_public_hook_runs_after_publish_and_before_authenticated_downloads(self):
+        hook = self.directory / "public-hook.py"
+        hook.write_text(
+            "import json, pathlib\n"
+            f"state = pathlib.Path({str(self.directory / 'state.json')!r})\n"
+            "data = json.loads(state.read_text())\n"
+            "data['events'].append('hook')\n"
+            "state.write_text(json.dumps(data))\n"
+        )
+        result = self.publish(extra_env={"PUBLISH_PUBLIC_HOOK": f"/usr/bin/python3 {hook}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = self.state()["events"]
+        publish_index = events.index("publish")
+        public_cdn = [index for index, event in enumerate(events)
+                      if event == "cdn" and index > publish_index]
+        self.assertIn("hook", events)
+        self.assertGreater(events.index("hook"), publish_index)
+        self.assertLess(events.index("hook"), min(public_cdn))
 
     def test_draft_readback_precedes_publication_and_retry_preserves_ids(self):
         result = self.publish()
@@ -810,6 +831,9 @@ if Path(sys.argv[0]).name == "curl":
     url = next(value for value in args if value.startswith("https://"))
     name = url.rsplit("/", 1)[1]
     output = Path(args[args.index("--output") + 1])
+    if "download.sayall.app/mac/releases/" in url:
+        state["events"].append("cdn")
+        save()
     if mode in ("cdn", "retract") and "download.sayall.app/mac/releases/" in url:
         output.write_bytes(b"wrong CDN bytes")
     elif "/v1.0.0/" in url or "/channels/stable/" in url:
