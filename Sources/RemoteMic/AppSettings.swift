@@ -2534,7 +2534,8 @@ final class AppSettings: ObservableObject {
         }
         guard let reportedProfileID,
               let profile = remoteDeviceProfiles.first(where: { $0.id == reportedProfileID }),
-              !profile.model.usesPrivateAdapter
+              !profile.model.usesPrivateAdapter,
+              profile.hidFingerprint == nil || profile.hidFingerprint == fingerprint
         else { return nil }
         return reportedProfileID
     }

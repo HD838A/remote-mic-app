@@ -348,6 +348,11 @@ final class HIDRemoteMonitor {
     }
     private var activeDevice: IOHIDDevice?
     private var probedDevices: [IOHIDDevice] = []
+    /// 同一次语音按住的按下与松开必须记在同一个来源档案上。
+    /// 按住期间方向键可能把 monitor 纠正到另一台设备，不能因此把松开记到新档案。
+    private var voicePressProfileID: UUID?
+    private var voicePressActive = false
+
     private(set) var deviceFingerprint: String? {
         didSet { refreshPrearmRouting() }
     }
@@ -1657,11 +1662,18 @@ final class HIDRemoteMonitor {
                 )
             }
         }
-        if pressed.contains(UInt16(0x3E)) || pressed.contains(UInt16(0x0C)) {
+        let voicePressed = pressed.contains(UInt16(0x3E)) || pressed.contains(UInt16(0x0C))
+        let voiceReleased = released.contains(UInt16(0x3E)) || released.contains(UInt16(0x0C))
+        if voicePressed {
+            voicePressActive = true
+            voicePressProfileID = profileID
             onVoiceUsageDown?(profileID)
         }
-        if released.contains(UInt16(0x3E)) || released.contains(UInt16(0x0C)) {
-            onVoiceUsageUp?(profileID)
+        if voiceReleased {
+            let releasedProfileID = voicePressActive ? voicePressProfileID : profileID
+            voicePressActive = false
+            voicePressProfileID = nil
+            onVoiceUsageUp?(releasedProfileID)
         }
         activeUsages = usages
         onActiveButtons?(profileID, RemoteButton.buttons(for: usages))
@@ -3023,6 +3035,8 @@ final class HIDRemoteMonitor {
     }
 
     private func resetInputState(preservingPhysicalEdges: Bool = false) {
+        voicePressActive = false
+        voicePressProfileID = nil
         onMouseMotionStop?("input_reset")
         onInputReset?(profileID)
         if appSwitcherSession.isActive {
