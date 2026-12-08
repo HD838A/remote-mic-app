@@ -208,6 +208,7 @@ BuildSigningTests 按相关源码、资源、构建、安装、依赖或 workflo
 - 创建或复用与 source SHA 完全一致的轻量 Tag；
 - 创建或恢复同一 Draft，上传 manifest 中的完整 payload 加 candidate-provenance.json；
 - 对已有资产做大小和 GitHub digest 比较，只补缺失项；完整集合通过后，通过认证 asset API 下载每项并与 staged 原件逐字节比较，全部通过才将同一 Release 公开为 Pre-release；
+- 公开为 Pre-release 后，先执行受控 feed/mirror hook，再下载固定 Tag CDN 字节。hook 使用最小权限 feed token 调用私有同步，镜像内容寻址资产并部署频道；同步失败在总超时内最多有界重试 3 次。这样 CDN 验证看到的是已镜像字节，而不是与后续 feed job 竞速，也不需要在发布后人工补 R2；
 - 若远端 Tag 尚不存在，创建 Tag 前最后一次确认该版本的 10 个 CDN 固定路径全部返回 HTTP 404；任一已占用或未知响应都不创建 Tag。已有 Tag 的幂等恢复跳过占用检查，继续执行固定 Tag/CDN 字节复验；
 - candidate-provenance.json 的 `stagedAt`/`publishedAt` 固定取受保护 staging 的时间戳；重试同一 staging 身份不会因当前时间变化而生成不同字节；
 - 从 GitHub 固定 Tag URL 和 download.sayall.app 固定 Tag URL 下载每项公开资产并逐字节比较；

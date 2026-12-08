@@ -442,6 +442,18 @@ fetch_public_asset() {
 "$GH_BIN" api "repos/$REPOSITORY/releases/$release_id" | jq -e --argjson id "$release_id" \
   '.id == $id and .draft == false and .prerelease == true' >/dev/null
 
+# The public Release must exist before the private mirror/feed workflow can run.
+# Keep that workflow inside the same protected publication step so CDN
+# verification observes the mirrored bytes instead of racing a separate job.
+if [[ -n "${PUBLISH_PUBLIC_HOOK:-}" ]]; then
+  echo "PUBLIC RELEASE HOOK STARTED"
+  if ! /bin/bash -c "$PUBLISH_PUBLIC_HOOK"; then
+    echo "PUBLIC RELEASE HOOK FAILED" >&2
+    exit 1
+  fi
+  echo "PUBLIC RELEASE HOOK PASS"
+fi
+
 github_dir="$work_dir/github"
 cdn_dir="$work_dir/cdn"
 /bin/mkdir -p "$github_dir" "$cdn_dir"

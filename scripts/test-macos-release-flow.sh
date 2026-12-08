@@ -893,6 +893,8 @@ REPOSITORY_ROOT="$ROOT" "$ROOT/scripts/verify-release-dependency-pins.sh" tokens
 
 publication_source="$ROOT/scripts/publish-preview-release.sh"
 recovery_source="$ROOT/scripts/recover-preview-stage.sh"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_source"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_workflow"
 attestation_source="$ROOT/scripts/record-preview-ui-attestation.sh"
 ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/stage-macos-preview.sh"
