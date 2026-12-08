@@ -6644,6 +6644,69 @@ struct RemoteButtonsTests {
                 $0.contains("monitor_retained=true")
         })
     }
+
+    @Test func hidFingerprintNeverResolvesToPrivateAdapterProfile() throws {
+        let suiteName = "RemoteButtonsTests.privateFingerprint.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let chromecastID = settings.registerChromecastRemote()
+        settings.bindHIDFingerprint("shared-hid", to: chromecastID)
+        settings.selectRemoteProfile(chromecastID)
+
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: chromecastID,
+            fingerprint: "shared-hid"
+        ) == nil)
+
+        let hidID = settings.registerHIDRemote(fingerprint: "shared-hid")
+        #expect(hidID != chromecastID)
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: chromecastID,
+            fingerprint: "shared-hid"
+        ) == hidID)
+    }
+
+    @Test func hidReportUsesSourceProfileOverStaleMonitorProfile() throws {
+        let suiteName = "RemoteButtonsTests.sourceRouting.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+
+        let staleID = settings.registerHIDRemote(fingerprint: "stale-device")
+        settings.selectRemoteProfile(staleID)
+        settings.setAction(.scrollDown, for: .down)
+        let sourceID = settings.registerHIDRemote(fingerprint: "source-device")
+        #expect(settings.action(for: .down, profileID: staleID) == .scrollDown)
+        #expect(settings.action(for: .down, profileID: sourceID) == .arrowDown)
+
+        var performed: [ButtonAction] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: staleID,
+            ownsEventSuppressor: false,
+            scheduler: RemoteButtonsTestScheduler(),
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performed.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onButtonPressed = { _, _, _ in (sourceID, true) }
+        #expect(monitor.connectSimulatedDevice(fingerprint: "source-device", profileID: staleID))
+        defer { monitor.disconnectSimulatedDevice() }
+
+        let press = Data([UInt8(RemoteButton.down.hidUsage), 0, 0, 0, 0, 0])
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+
+        #expect(monitor.profileID == sourceID)
+        #expect(performed.first == .arrowDown)
+    }
+
 }
 
 private final class RemoteButtonsTestScheduler: HIDRemoteScheduling {

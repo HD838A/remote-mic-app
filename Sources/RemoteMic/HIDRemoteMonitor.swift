@@ -1714,7 +1714,12 @@ final class HIDRemoteMonitor {
             var shouldPerformAction = true
             if let deviceFingerprint,
                let routing = onButtonPressed?(profileID, deviceFingerprint, button) {
-                if profileID == nil {
+                // 报告来自哪台设备，就使用哪台设备的档案。monitor 之前绑定的档案
+                // 可能是上一次连接或页面选择留下的，不能用来解析本次按键动作。
+                if profileID != routing.profileID {
+                    if profileID != nil {
+                        diagnosticLogger("HID ROUTE profile_reassigned reason=source_device_changed")
+                    }
                     profileID = routing.profileID
                 }
                 shouldPerformAction = routing.shouldPerformAction
