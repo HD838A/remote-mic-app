@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "mac",
-  "updatedAt": "2026-12-05",
+  "updatedAt": "2026-12-08",
   "entries": [
     {
       "id": "2026-11-29-mac-fn-onboarding",
@@ -96,6 +96,30 @@
       "summary": {
         "zh": "沿用 2.0.15 更新内容，并支持支付宝支付。",
         "en": "Carries forward the 2.0.15 notes and adds Alipay payment support."
+      },
+      "href": "/history/mac/"
+    },
+    {
+      "id": "2026-12-08-mac-2-0-20",
+      "order": 7,
+      "date": "2026-12-08",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "预览版",
+        "en": "Preview"
+      },
+      "version": "2.0.20",
+      "channel": "preview",
+      "featured": false,
+      "title": {
+        "zh": "2.0.20 预览版",
+        "en": "2.0.20 Preview"
+      },
+      "summary": {
+        "zh": "沿用 2.0.18 更新内容，并支持 SayAll iOS App 触摸移动鼠标。",
+        "en": "Carries forward the 2.0.18 notes and adds touch-to-move pointer control in the SayAll iOS App."
       },
       "href": "/history/mac/"
     }
