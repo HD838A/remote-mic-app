@@ -698,6 +698,12 @@ class PublicationFlowTests(unittest.TestCase):
         self.assertTrue(self.state()["release"]["isPrerelease"])
         self.assertEqual(self.state()["events"].count("upload"), 11)
 
+    def test_untagged_draft_is_bound_before_upload_and_publication(self):
+        result = self.publish("untagged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state()["release"]["tagName"], "v9.9.9")
+        self.assertFalse(self.state()["release"]["isDraft"])
+
     def test_bad_count_digest_and_authenticated_bytes_never_become_public(self):
         for mode in ("count", "digest", "authenticated"):
             with self.subTest(mode=mode):
@@ -836,20 +842,26 @@ if args[0] == "api":
         print(json.dumps(release))
     elif endpoint.endswith("releases/123"):
         if "--method" in args:
-            if mode == "retract" and fields["draft"] == "true" and "publish" in state["events"]:
-                sys.exit(1)
-            release["isDraft"] = fields["draft"] == "true"
-            if "prerelease" in fields:
-                release["isPrerelease"] = fields["prerelease"] == "true"
-            state["events"].append("draft" if release["isDraft"] else "publish")
+            if "draft" in fields:
+                if mode == "retract" and fields["draft"] == "true" and "publish" in state["events"]:
+                    sys.exit(1)
+                release["isDraft"] = fields["draft"] == "true"
+                if "prerelease" in fields:
+                    release["isPrerelease"] = fields["prerelease"] == "true"
+                state["events"].append("draft" if release["isDraft"] else "publish")
+            else:
+                assert fields["tag_name"] == "v9.9.9"
+                release["tagName"] = fields["tag_name"]
             save()
-        print(json.dumps({"id": 123, "draft": release["isDraft"], "prerelease": release["isPrerelease"]}))
+        print(json.dumps({"id": 123, "draft": release["isDraft"], "prerelease": release["isPrerelease"],
+                          "tag_name": release["tagName"]}))
     else:
         raise AssertionError(args)
 elif args[:2] == ["release", "create"]:
     assert "--draft" in args
     assert release is None
-    state["release"] = {"databaseId": 123, "isDraft": True, "isPrerelease": True, "tagName": "v9.9.9",
+    state["release"] = {"databaseId": 123, "isDraft": True, "isPrerelease": True,
+                        "tagName": "untagged-fixture" if mode == "untagged" else "v9.9.9",
                         "name": args[args.index("--title") + 1], "body": Path(args[args.index("--notes-file") + 1]).read_text(), "assets": []}
     state["events"].append("create-draft")
     save()
