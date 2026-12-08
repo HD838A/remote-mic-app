@@ -57,6 +57,17 @@ final class PhonePointerInjectorTests: XCTestCase {
         XCTAssertEqual(recorder.posted[1].point, CGPoint(x: 0, y: 0))
     }
 
+    func testPressedStateFollowsButtonEvents() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+
+        XCTAssertFalse(injector.isPressed)
+        XCTAssertEqual(injector.handle(.button(.left, .press)), .applied)
+        XCTAssertTrue(injector.isPressed)
+        XCTAssertEqual(injector.handle(.button(.left, .release)), .applied)
+        XCTAssertFalse(injector.isPressed)
+    }
+
     func testNegativeDisplayOriginUsesMultiDisplayUnion() {
         let recorder = Recorder()
         let injector = makeInjector(
@@ -276,9 +287,12 @@ final class PhonePointerInjectorTests: XCTestCase {
 
         XCTAssertTrue(source.contains("phoneRemoteServer.onPointerEvent"))
         XCTAssertTrue(source.contains("phoneRemoteServer.onPointerReleaseAll"))
-        XCTAssertTrue(source.contains("phonePointerInjector.releaseAll(reason: \"app_stop\")"))
-        XCTAssertTrue(source.contains("phonePointerInjector.releaseAll(reason: \"environment_changed\")"))
-        XCTAssertTrue(source.contains("phonePointerInjector.releaseAll(reason: \"app_hidden\")"))
+        XCTAssertTrue(source.contains("siriRemoteCursorFeedback.showPhonePointer"))
+        XCTAssertTrue(source.contains("siriRemoteCursorFeedback.hidePhonePointer"))
+        XCTAssertTrue(source.contains("private func releasePhonePointer"))
+        XCTAssertTrue(source.contains("releasePhonePointer(reason: \"app_stop\")"))
+        XCTAssertTrue(source.contains("releasePhonePointer(reason: \"environment_changed\")"))
+        XCTAssertTrue(source.contains("releasePhonePointer(reason: \"app_hidden\")"))
         XCTAssertTrue(source.contains("NSWorkspace.screensDidSleepNotification"))
         XCTAssertTrue(source.contains("phonePointerInjector.retryPendingRelease(reason: \"permission_restored\")"))
     }
