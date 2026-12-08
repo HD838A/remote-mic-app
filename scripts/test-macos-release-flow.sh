@@ -916,6 +916,7 @@ ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq '.stagedAt == $stage[0].stagedAt' "$attestation_source"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/prepare-preview-release.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'verify-installer-privacy-policy.py' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$publication_source"
 /usr/bin/grep -Fq 'refusing to overwrite Release Notes' "$publication_source"
 /usr/bin/grep -Fq 'actions/runs/$source_run_id/attempts/$source_run_attempt' "$ROOT/scripts/promote-preview-release.sh"
@@ -1318,7 +1319,8 @@ for test_case in \
   'Sources/RemoteMic/BridgeAppModel.swift:true:true' \
   'Sources/RemoteMic/FutureFeature.swift:true:false' \
   'scripts/unknown-future-tool.sh:true:true' \
-  'Testing/Manual.md:false:false'; do
+  'Testing/Manual.md:false:false' \
+  'updates.json:false:false'; do
   IFS=: read -r changed_path expected_product expected_release expected_repository <<< "$test_case"
   expected_repository="${expected_repository:-false}"
   (( case_number += 1 ))

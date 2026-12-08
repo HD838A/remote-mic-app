@@ -1174,7 +1174,8 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             "UI STATUS_ITEM operation_id=\(statusItemOperationID) phase=completed result=applied " +
                 "from=\(appliedStatusItemPresentation?.rawValue ?? "none") " +
                 "to=\(statusItemPresentation.rawValue) " +
-                "rendering=\(button.image == nil ? "text" : "image")"
+                "rendering=\(button.image == nil ? "text" : "image") " +
+                "tooltip=\(button.toolTip == nil ? "disabled" : "enabled")"
         )
         appliedStatusItemPresentation = statusItemPresentation
     }
