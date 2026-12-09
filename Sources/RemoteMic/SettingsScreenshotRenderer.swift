@@ -354,7 +354,11 @@ enum SettingsScreenshotRenderer {
             model.configureRemoteRecoveryForSettingsScreenshot(scenario)
         }
         if let scenario = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_CARD_SCENARIO"] {
-            model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            if scenario == "connection-page-offline-selection" {
+                model.configureConnectionPageOfflineSelectionForSettingsScreenshot()
+            } else {
+                model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            }
         }
         if let state = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_APPLE_REMOTE_COMPONENT"

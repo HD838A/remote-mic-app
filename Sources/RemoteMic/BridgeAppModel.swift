@@ -6386,6 +6386,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         applyConnectedRemoteFallback(trigger: "connection")
     }
 
+    /// 连接页只展示当前在线的设备。
+    ///
+    /// 选中的档案离线时，配图和三行状态必须回退到实际在线的那台；否则同一面板会出现
+    /// 「苹果遥控器卡片 + Chromecast 配图」。按键页有 5 秒重连窗口，连接页没有编辑上下文；
+    /// 但页面出现或连接状态变化时，仍要尊重用户当前会话的手动选择和待重连窗口。
+    func selectConnectedRemoteForConnectionPage() {
+        guard !remoteSelectionWasManual, !isWaitingForPreviousRemote else { return }
+        if let selectedID = settings.selectedRemoteProfileID, isRemoteConnected(selectedID) {
+            return
+        }
+        applyConnectedRemoteFallback(trigger: "connection_page")
+    }
+
     /// 以「上次选中的那台」为起点安排一次重连窗口。
     private func beginWaitingForPreviousRemote(trigger: String) {
         finishWaitingForPreviousRemote()
@@ -9591,6 +9604,36 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             isAudioOutputReady = true
         }
         connectionStatus = LocalizedMessage(isConnected ? "common.status.connected" : "connection.history.empty")
+        voiceShortcutStatus = LocalizedMessage("connection.history.voice_key_ready")
+    }
+
+    /// 连接页配图回归夹具：在线苹果遥控器 + 离线的 Chromecast 选中项。
+    /// 修复前连接页会显示苹果卡片配 Chromecast 图片；修复后页面回退到在线苹果遥控器。
+    func configureConnectionPageOfflineSelectionForSettingsScreenshot() {
+        guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] != nil else { return }
+        let apple = settings.registerAppleSiriRemote(fingerprint: "settings-connection-page-apple")
+        settings.updateRemoteProfileModel(apple, model: .appleSiriRemoteA2854)
+        let chromecast = settings.registerChromecastRemote()
+        remoteSystemDeviceNames = [
+            apple: "TEST-SERIAL-0001",
+            chromecast: settings.applicationLanguage == .english
+                ? "Chromecast Voice Remote"
+                : "Chromecast 语音遥控器",
+        ]
+        remoteBatteryLevels = [apple: 98]
+        remotePowerStates = [apple: .onBattery]
+        connectedRemoteProfileIDs = [apple]
+        connectedAppleRemoteProfileIDs = [apple]
+        screenshotCardStatuses = [apple: .connected]
+        screenshotSiriActivationNeeded = false
+        settings.siriRemoteEnabled = true
+        settings.selectRemoteProfile(chromecast)
+        isConnected = true
+        settings.selectedAudioDeviceUID = "screenshot-output"
+        audioDevices = [AudioDeviceInfo(id: 0, uid: "screenshot-output", name: "SayAll")]
+        audioStatus = LocalizedMessage("audio.output.current_format", arguments: ["SayAll"])
+        isAudioOutputReady = true
+        connectionStatus = LocalizedMessage("connection.status.apple_remote_connected")
         voiceShortcutStatus = LocalizedMessage("connection.history.voice_key_ready")
     }
 
