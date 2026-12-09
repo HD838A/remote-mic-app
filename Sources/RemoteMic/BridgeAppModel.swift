@@ -1037,7 +1037,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.stopPhoneVoice(source: source)
             }
 #if SAYALL_PHONE_POINTER_EVENTS
-            self.phonePointerInjector.releaseAll(reason: "nearby_remote_stop")
+            self.releasePhonePointer(reason: "nearby_remote_stop")
 #endif
             self.phoneRemoteServer.stop()
             self.watchBluetoothServer.stop()
@@ -1766,12 +1766,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             guard let self else { return .unavailable }
             let generation = self.nearbyRemoteLifecycle.generation
             guard self.nearbyRemoteLifecycle.acceptsEvents(generation: generation) else {
+                self.updatePhonePointerFeedback(for: event, result: .unavailable)
                 return .unavailable
             }
-            return self.phonePointerInjector.handle(event)
+            let result = self.phonePointerInjector.handle(event)
+            self.updatePhonePointerFeedback(for: event, result: result)
+            return result
         }
         phoneRemoteServer.onPointerReleaseAll = { [weak self] in
-            self?.phonePointerInjector.releaseAll(reason: "remote_session_closed")
+            self?.releasePhonePointer(reason: "remote_session_closed")
         }
 #endif
         phoneRemoteServer.onVoiceStartResult = { [weak self] completion in
@@ -2015,7 +2018,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 if event.name != NSWorkspace.didActivateApplicationNotification {
                     self.chromecastAppSwitcher.cancel(reason: "environment_changed")
 #if SAYALL_PHONE_POINTER_EVENTS
-                    self.phonePointerInjector.releaseAll(reason: "environment_changed")
+                    self.releasePhonePointer(reason: "environment_changed")
 #endif
                 }
             })
@@ -2035,7 +2038,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.mousePointerMotion.stopAll(reason: "display_changed")
             self?.mouseCursorIndicator.hide(reason: "display_changed")
 #if SAYALL_PHONE_POINTER_EVENTS
-            self?.phonePointerInjector.releaseAll(reason: "display_changed")
+            self?.releasePhonePointer(reason: "display_changed")
 #endif
         }
 #if SAYALL_PHONE_POINTER_EVENTS
@@ -2044,7 +2047,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.phonePointerInjector.releaseAll(reason: "app_hidden")
+            self?.releasePhonePointer(reason: "app_hidden")
         }
 #endif
         let version = Bundle.main.object(
@@ -2064,7 +2067,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         mousePointerMotion.stopAll(reason: "app_stop")
         mouseCursorIndicator.stop()
 #if SAYALL_PHONE_POINTER_EVENTS
-        phonePointerInjector.releaseAll(reason: "app_stop")
+        releasePhonePointer(reason: "app_stop")
 #endif
         // 退出、断连或映射关闭都必须抬起被按住的键，绝不让它在系统里留到下次启动。
         KeyboardHoldExecution.shared.end(reason: "app_stop")
@@ -2861,6 +2864,50 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             reason: reason
         )
     }
+
+#if SAYALL_PHONE_POINTER_EVENTS
+    /// 手机指针事件在指针串行队列上到达；光圈只能回主线程更新。
+    private func updatePhonePointerFeedback(
+        for event: PhonePointerEvent,
+        result: PhonePointerEventResult
+    ) {
+        guard result == .applied else {
+            hidePhonePointerFeedback(reason: "pointer_unavailable")
+            return
+        }
+        switch event {
+        case let .move(dx, dy):
+            let speed = min(72, max(2, hypot(dx, dy)))
+            let isPressed = phonePointerInjector.isPressed
+            DispatchQueue.main.async { [weak self] in
+                self?.siriRemoteCursorFeedback.showPhonePointer(
+                    speed: speed,
+                    isPressed: isPressed
+                )
+            }
+        case .button(.left, .press):
+            DispatchQueue.main.async { [weak self] in
+                self?.siriRemoteCursorFeedback.showPhonePointer(
+                    speed: 2,
+                    isPressed: true
+                )
+            }
+        case .button(.left, .release):
+            hidePhonePointerFeedback(reason: "pointer_release")
+        }
+    }
+
+    private func hidePhonePointerFeedback(reason: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.siriRemoteCursorFeedback.hidePhonePointer(reason: reason)
+        }
+    }
+
+    private func releasePhonePointer(reason: String) {
+        phonePointerInjector.releaseAll(reason: reason)
+        hidePhonePointerFeedback(reason: reason)
+    }
+#endif
 
     private func deliverNearbyRemoteEvent(
         onIgnored: @escaping () -> Void = {},

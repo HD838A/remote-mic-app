@@ -31,6 +31,12 @@ final class PhonePointerInjector: @unchecked Sendable {
         self.dependencies = dependencies
     }
 
+    var isPressed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isLeftButtonDown
+    }
+
     @discardableResult
     func handle(_ event: PhonePointerEvent) -> PhonePointerEventResult {
         lock.lock()

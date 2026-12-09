@@ -1,5 +1,6 @@
 # Bug 记录
 
+- [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
 - [测试偏好耗尽 cfprefsd 文件描述符，2.0.19 安装后误显示 Onboarding](./2026-12-08-test-preferences-cfprefsd-exhaustion.md)
 - [唤醒后第一次按语音键只重连，不启动语音（Intel 与 Apple Silicon 均复现）](./2026-12-06-voice-key-first-press-after-wake.md)
