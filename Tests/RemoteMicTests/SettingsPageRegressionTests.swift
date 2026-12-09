@@ -1127,6 +1127,46 @@ struct SettingsPageRegressionTests {
         ).count == 2)
     }
 
+    @Test func connectionPageFallsBackToAnOnlineRemoteWhenSelectionIsOffline() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let connectionPage = try #require(settingsSource.range(of: "private var connectionPage"))
+        let componentInstallation = try #require(settingsSource.range(
+            of: "private var showsAppleRemoteComponentInstallation",
+            range: connectionPage.upperBound..<settingsSource.endIndex
+        ))
+        let connectionSource = settingsSource[
+            connectionPage.lowerBound..<componentInstallation.lowerBound
+        ]
+        #expect(connectionSource.contains("model.selectConnectedRemoteForConnectionPage()"))
+        #expect(connectionSource.contains(".onChange(of: model.connectedRemoteProfileIDs)"))
+
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let fallbackMethod = try #require(modelSource.range(
+            of: "func selectConnectedRemoteForConnectionPage()"
+        ))
+        let fallbackMethodEnd = try #require(modelSource.range(
+            of: "\n    }",
+            range: fallbackMethod.upperBound..<modelSource.endIndex
+        ))
+        let fallbackSource = modelSource[
+            fallbackMethod.lowerBound..<fallbackMethodEnd.lowerBound
+        ]
+        #expect(fallbackSource.contains("!remoteSelectionWasManual"))
+        #expect(fallbackSource.contains("!isWaitingForPreviousRemote"))
+        #expect(fallbackSource.contains("isRemoteConnected(selectedID)"))
+        #expect(fallbackSource.contains("applyConnectedRemoteFallback(trigger: \"connection_page\")"))
+    }
+
     @Test func mappingVoiceSettingsPanelUsesCompactLayoutAtMinimumWindowWidth() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
