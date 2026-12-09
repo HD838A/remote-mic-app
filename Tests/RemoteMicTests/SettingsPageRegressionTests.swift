@@ -2059,6 +2059,23 @@ struct SettingsPageRegressionTests {
         ))
     }
 
+    @Test func remoteCardBatteryTrailsActionButtonsForEveryModel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteDeviceCard.swift"),
+            encoding: .utf8
+        )
+        let membership = try #require(source.range(of: "if let membershipTitle {"))
+        let connection = try #require(source.range(of: "if let connectionTitle {"))
+        let battery = try #require(source.range(of: "if showsBattery { batteryLabel }"))
+        #expect(membership.lowerBound < battery.lowerBound)
+        #expect(connection.lowerBound < battery.lowerBound)
+        #expect(source.components(separatedBy: "if showsBattery { batteryLabel }").count - 1 == 1)
+    }
+
     @Test func remoteSelectorsKeepAppleActivationCardsAndDiscoveryFallback() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
