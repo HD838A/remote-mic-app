@@ -3,6 +3,13 @@ import Foundation
 struct RuntimePermissionSnapshot: Equatable {
     let inputMonitoringGranted: Bool
     let accessibilityTrusted: Bool
+    let secureInputEnabled: Bool?
+
+    init(inputMonitoringGranted: Bool, accessibilityTrusted: Bool, secureInputEnabled: Bool? = nil) {
+        self.inputMonitoringGranted = inputMonitoringGranted
+        self.accessibilityTrusted = accessibilityTrusted
+        self.secureInputEnabled = secureInputEnabled
+    }
 
     var hidInputAvailable: Bool {
         inputMonitoringGranted && accessibilityTrusted
@@ -15,20 +22,24 @@ final class RuntimePermissionReader {
     private let queue = DispatchQueue(label: "RemoteMic.runtimePermissions", qos: .utility)
     private let inputMonitoring: () -> Bool
     private let accessibility: () -> Bool
+    private let secureInput: () -> Bool
 
     init(
         inputMonitoring: @escaping () -> Bool = { HIDRemoteMonitor.isInputMonitoringGranted },
-        accessibility: @escaping () -> Bool = { KeyboardInjector.isAccessibilityTrusted }
+        accessibility: @escaping () -> Bool = { KeyboardInjector.isAccessibilityTrusted },
+        secureInput: @escaping () -> Bool = SecureInputMonitor.isEnabled
     ) {
         self.inputMonitoring = inputMonitoring
         self.accessibility = accessibility
+        self.secureInput = secureInput
     }
 
     func query(needsAccessibility: Bool, completion: @escaping (RuntimePermissionSnapshot) -> Void) {
         queue.async {
             let snapshot = RuntimePermissionSnapshot(
                 inputMonitoringGranted: self.inputMonitoring(),
-                accessibilityTrusted: needsAccessibility ? self.accessibility() : false
+                accessibilityTrusted: needsAccessibility ? self.accessibility() : false,
+                secureInputEnabled: needsAccessibility ? self.secureInput() : nil
             )
             DispatchQueue.main.async { completion(snapshot) }
         }
@@ -80,6 +91,7 @@ final class RuntimePermissionPoll {
     private var generation: UInt64 = 0
     // Kept across stop/start: a slow old query must not permit overlapping queries.
     private var queryInFlight = false
+    private var lastSecureInputEnabled: Bool?
 
     init(
         scheduler: HIDRemoteScheduling = DispatchHIDRemoteScheduler(),
@@ -137,7 +149,10 @@ final class RuntimePermissionPoll {
 
     private func unsubscribe(_ token: UUID) {
         lock.lock()
-        guard subscribers.removeValue(forKey: token) != nil else { lock.unlock(); return }
+        guard let removed = subscribers.removeValue(forKey: token) else { lock.unlock(); return }
+        if removed.needsAccessibility && !subscribers.values.contains(where: \.needsAccessibility) {
+            lastSecureInputEnabled = nil
+        }
         let subscriberCount = subscribers.count
         var taskToCancel: HIDRemoteScheduledTask?
         if subscribers.isEmpty {
@@ -181,12 +196,24 @@ final class RuntimePermissionPoll {
     private func deliver(_ snapshot: RuntimePermissionSnapshot, tokens: Set<UUID>, generation: UInt64) {
         lock.lock()
         queryInFlight = false
-        let isCurrent = self.generation == generation
-        lock.unlock()
-        guard isCurrent else {
+        guard self.generation == generation else {
+            lock.unlock()
             logger("RUNTIME PERMISSION POLL phase=ignored reason=stale_generation generation=\(generation)")
             return
         }
+        let secureInputLog: String?
+        // Secure Input is diagnostic context. Only TCC changes can revoke permissions.
+        if let enabled = snapshot.secureInputEnabled,
+           enabled != lastSecureInputEnabled,
+           tokens.contains(where: { subscribers[$0]?.needsAccessibility == true }) {
+            let phase = lastSecureInputEnabled == nil ? "initial" : "changed"
+            secureInputLog = "HID SECURE INPUT phase=\(phase) enabled=\(enabled)"
+            lastSecureInputEnabled = enabled
+        } else {
+            secureInputLog = nil
+        }
+        lock.unlock()
+        if let secureInputLog { logger(secureInputLog) }
         for token in tokens {
             lock.lock()
             guard self.generation == generation, var subscriber = subscribers[token] else {

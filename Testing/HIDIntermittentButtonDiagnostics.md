@@ -31,7 +31,7 @@
 
 ## 故障日志判读
 
-- 没有任何新的 `HID REPORT`：报告未进入 App 的 IOHID 回调范围，优先检查真实设备、系统 HID/权限和监听生命周期。
+- 没有任何新的 `HID REPORT`：报告未进入 App 的 IOHID 回调范围。先对照故障时间最近的 `HID SECURE INPUT`，再检查设备、系统 HID/权限和监听生命周期。
 - `HID REPORT callback_rejected`：查看 `reason` 与系统错误码。
 - `HID REPORT rejected reason=...`：按原因检查监听状态、权限、位置或设备路由。
 - `parse_failed`：报告到达但格式未被当前解析器接受。
@@ -39,6 +39,17 @@
 - 有 `HID EDGE pressed=ok`，没有 `HID GESTURE`：检查手势等待、释放事件和辅助动作配置。
 - 有 `HID GESTURE`，没有 `HID BUTTON`：检查动作执行前置条件或 `HID ACTION failed`。
 - 有 `HID BUTTON button=ok` 但界面无结果：HID 链路已执行到动作层，应转查目标 App、辅助功能注入和前台焦点。
+
+## 运行期安全输入真机对照
+
+适用于含 [运行期安全输入诊断](../Bugs/2026-12-09-hid-runtime-secure-input.md) 的构建。
+
+1. 在输入监控和辅助功能已授权、普通按键映射开启的情况下，先在普通窗口测试 OK 和已配置的 TV 键，建立日志和动作基准。
+2. 在能启用 macOS 安全输入的密码框中停留几秒，避免输入真实密码。观察 `HID SECURE INPUT phase=changed enabled=true`。如果启动监听时安全输入已开启，应为 `phase=initial enabled=true`。状态保持时不重复记同一条，多个监听共用同一份状态。
+3. 离开或关闭该窗口，确认日志出现 `phase=changed enabled=false`。安全输入关闭后分别短按 OK 和 TV，确认均执行配置动作。配置了电源键自定义动作时也短按一次，检查目标 App 打开并且屏幕没有熄灭。若动作缺失，保留释放后的现有 `HID REPORT` 和 `HID BUTTON` 阶段结果。
+4. 分别在蓝牙重连和 Mac 重启后重复普通按键基准。语音键仍按既有方式完成一次录音。切换安全输入状态不应出现 `HID RELEASED permission_revoked`。另行撤销真实系统权限，确认既有释放流程仍执行。
+
+`enabled` 仅表示采样时的系统保护状态。它本身无法证明报告是何原因丢失，也无法证明释放后动作已经执行。短于轮询周期的变化可能未被采到。提交日志时只需相关时间窗口的脱敏行。
 
 ## 稳定功能回归
 
