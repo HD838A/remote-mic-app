@@ -1029,6 +1029,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case toggleLongRecording
     case openCommonPhrases
     case openFunctionPanel
+    case mouseMode
+    case clickMode
     case openRemoteMic
     case openCodex
     case openWorkBuddy
@@ -1111,6 +1113,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .openCustomApplication: return localization.text("action.open_custom_application")
         case .openCommonPhrases: return localization.text("action.open_common_phrases")
         case .openFunctionPanel: return localization.text("action.open_function_panel")
+        case .mouseMode: return localization.text("action.mouse_mode")
+        case .clickMode: return localization.text("action.click_mode")
         case .toggleLongRecording: return localization.text("action.toggle_long_recording")
         case .openRemoteMic: return localization.text("action.open_remote_mic")
         case .openCodex: return localization.text("action.open_codex")
@@ -1299,7 +1303,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return .combinations
         case .openCommonPhrases:
             return .commonPhrases
-        case .openFunctionPanel:
+        case .openFunctionPanel, .mouseMode, .clickMode:
             return .panels
         case .openCustomApplication:
             return .applications
@@ -1318,6 +1322,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             .scrollToTop,
             .scrollToBottom,
             .openCustomApplication,
+            .mouseMode,
+            .clickMode,
             .commandReturn,
             .shiftReturn,
             .commandCopy,
@@ -1380,7 +1386,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     }
 
     var isAppInternal: Bool {
-        self == .toggleLongRecording || self == .openCommonPhrases || self == .openFunctionPanel
+        self == .toggleLongRecording || self == .openCommonPhrases
+            || self == .openFunctionPanel || self == .mouseMode || self == .clickMode
     }
 
     func isEnabled(experimentalContinuousRecordingEnabled: Bool) -> Bool {
@@ -1390,9 +1397,15 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     static func pickerActions(
         installedBundleIdentifiers: Set<String>,
         current: ButtonAction,
-        experimentalContinuousRecordingEnabled: Bool
+        experimentalContinuousRecordingEnabled: Bool,
+        includeRemoteModes: Bool = false
     ) -> [ButtonAction] {
         let actions = allCases.filter { action in
+            if (action == .mouseMode || action == .clickMode),
+               !includeRemoteModes,
+               action != current {
+                return false
+            }
             guard action.isEnabled(
                 experimentalContinuousRecordingEnabled: experimentalContinuousRecordingEnabled
             ) else {

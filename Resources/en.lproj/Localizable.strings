@@ -1367,6 +1367,8 @@
 /* Common phrases */
 "action.open_common_phrases" = "Open Common Phrases";
 "action.open_function_panel" = "Open Function Panel";
+"action.mouse_mode" = "Mouse Mode";
+"action.click_mode" = "Click Mode";
 "common_phrases.title" = "Common Phrases";
 "common_phrases.adjust" = "Edit Common Phrases";
 "common_phrases.example" = "Common Phrases Example";

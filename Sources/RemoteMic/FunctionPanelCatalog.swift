@@ -51,6 +51,8 @@ struct FunctionPanelText {
 struct FunctionPanelAvailability {
     var accessibilityTrusted: Bool
     var membershipAvailable: Bool
+    var remoteModesVisible: Bool
+    var remoteModeAvailable: Bool
     var experimentalRecordingEnabled: Bool
     var installedBundleIdentifiers: Set<String>
     var customApplicationExists: (UUID?) -> Bool
@@ -62,6 +64,12 @@ struct FunctionPanelAvailability {
         let action = configured.action
         if action == .disabled || action == .openFunctionPanel {
             return "function_panel.unavailable.disabled"
+        }
+        if action == .mouseMode || action == .clickMode {
+            guard remoteModesVisible else { return "function_panel.unavailable.disabled" }
+            guard remoteModeAvailable else { return "function_panel.unavailable.membership" }
+            guard accessibilityTrusted else { return "function_panel.unavailable.accessibility" }
+            return nil
         }
         if action == .combinationAction {
             guard let macroID = configured.macroID else {
@@ -153,7 +161,7 @@ enum FunctionPanelCatalog {
         ButtonAction.allCases.filter { action in
             switch action {
             case .disabled, .combinationAction, .customShortcut,
-                 .openCustomApplication, .openFunctionPanel:
+                 .openCustomApplication, .openFunctionPanel, .mouseMode, .clickMode:
                 return false
             case .toggleLongRecording:
                 return experimentalRecordingEnabled
@@ -168,6 +176,8 @@ enum FunctionPanelCatalog {
         case .combinationAction: return "square.stack.3d.up"
         case .openCommonPhrases: return "text.quote"
         case .openFunctionPanel: return "rectangle.3.group"
+        case .mouseMode: return "computermouse"
+        case .clickMode: return "rectangle.dashed"
         case .customShortcut: return "keyboard"
         case .openCustomApplication: return "app.badge"
         case .focusInput: return "scope"
@@ -301,6 +311,21 @@ enum FunctionPanelCatalog {
                 text: text,
                 availability: availability
             ))
+        }
+
+        if availability.remoteModesVisible {
+            for action in [ButtonAction.mouseMode, ButtonAction.clickMode] {
+                let id = actionID(action)
+                guard seen.insert(id).inserted else { continue }
+                result.append(item(
+                    id: id,
+                    title: text.actionTitle(action),
+                    systemImage: systemImage(for: action),
+                    configured: ConfiguredButtonAction(action: action, shortcut: nil),
+                    text: text,
+                    availability: availability
+                ))
+            }
         }
 
         // A favorite can outlive its macro. Keep it visible and explain the

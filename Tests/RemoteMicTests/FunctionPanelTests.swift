@@ -36,11 +36,54 @@ struct FunctionPanelTests {
         #expect(items.map(\.id) == [
             FunctionPanelCatalog.actionID(.showDesktop),
             FunctionPanelCatalog.macroID("macro-2"),
+            FunctionPanelCatalog.actionID(.mouseMode),
+            FunctionPanelCatalog.actionID(.clickMode),
             FunctionPanelCatalog.actionID(.openCommonPhrases),
             FunctionPanelCatalog.macroID("macro-1"),
         ])
-        #expect(items.map(\.isAvailable) == [true, true, true, true])
+        #expect(items.map(\.isAvailable) == [true, true, true, true, true, true])
         #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openFunctionPanel) })
+    }
+
+    @Test func remoteModesAreBuiltInAndLockedWithoutMembership() {
+        let unlocked = FunctionPanelCatalog.items(
+            favoriteIDs: [],
+            configuredActions: [],
+            macros: [],
+            text: makeText(),
+            availability: makeAvailability()
+        )
+        #expect(unlocked.map(\.id) == [
+            FunctionPanelCatalog.actionID(.mouseMode),
+            FunctionPanelCatalog.actionID(.clickMode),
+        ])
+        #expect(unlocked.allSatisfy { $0.isAvailable })
+
+        let locked = FunctionPanelCatalog.items(
+            favoriteIDs: [],
+            configuredActions: [],
+            macros: [],
+            text: makeText(),
+            availability: makeAvailability(remoteModeAvailable: false)
+        )
+        #expect(locked.map(\.id) == [
+            FunctionPanelCatalog.actionID(.mouseMode),
+            FunctionPanelCatalog.actionID(.clickMode),
+        ])
+        #expect(locked.allSatisfy {
+            $0.unavailableReasonKey == "function_panel.unavailable.membership"
+        })
+    }
+
+    @Test func remoteModesAreHiddenWithoutPrivateComponent() {
+        let items = FunctionPanelCatalog.items(
+            favoriteIDs: [],
+            configuredActions: [],
+            macros: [],
+            text: makeText(),
+            availability: makeAvailability(remoteModesVisible: false)
+        )
+        #expect(items.isEmpty)
     }
 
     @Test func staleMacroFavoriteStaysVisibleButRejected() {
@@ -49,7 +92,10 @@ struct FunctionPanelTests {
             configuredActions: [],
             macros: [],
             text: makeText(),
-            availability: makeAvailability(macroAvailable: { _ in false })
+            availability: makeAvailability(
+                remoteModesVisible: false,
+                macroAvailable: { _ in false }
+            )
         )
 
         #expect(items.count == 1)
@@ -94,6 +140,7 @@ struct FunctionPanelTests {
         let availability = makeAvailability(
             accessibilityTrusted: false,
             membershipAvailable: false,
+            remoteModeAvailable: false,
             experimentalRecordingEnabled: false,
             installedBundleIdentifiers: []
         )
@@ -106,6 +153,12 @@ struct FunctionPanelTests {
         ) == "function_panel.unavailable.disabled")
         #expect(availability.reasonKey(
             for: ConfiguredButtonAction(action: .openCommonPhrases, shortcut: nil)
+        ) == "function_panel.unavailable.membership")
+        #expect(availability.reasonKey(
+            for: ConfiguredButtonAction(action: .clickMode, shortcut: nil)
+        ) == "function_panel.unavailable.membership")
+        #expect(availability.reasonKey(
+            for: ConfiguredButtonAction(action: .mouseMode, shortcut: nil)
         ) == "function_panel.unavailable.membership")
         #expect(availability.reasonKey(
             for: ConfiguredButtonAction(action: .openWeChat, shortcut: nil)
@@ -150,6 +203,8 @@ struct FunctionPanelTests {
     private func makeAvailability(
         accessibilityTrusted: Bool = true,
         membershipAvailable: Bool = true,
+        remoteModesVisible: Bool = true,
+        remoteModeAvailable: Bool = true,
         experimentalRecordingEnabled: Bool = true,
         installedBundleIdentifiers: Set<String> = Set(
             PresetApplication.allCases.map(\.bundleIdentifier)
@@ -159,6 +214,8 @@ struct FunctionPanelTests {
         FunctionPanelAvailability(
             accessibilityTrusted: accessibilityTrusted,
             membershipAvailable: membershipAvailable,
+            remoteModesVisible: remoteModesVisible,
+            remoteModeAvailable: remoteModeAvailable,
             experimentalRecordingEnabled: experimentalRecordingEnabled,
             installedBundleIdentifiers: installedBundleIdentifiers,
             customApplicationExists: { _ in true },

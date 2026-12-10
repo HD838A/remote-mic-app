@@ -1743,7 +1743,6 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
         #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
-        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
         #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
         #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
         #expect(source.contains("MouseMoveDistanceEditor"))

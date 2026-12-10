@@ -74,16 +74,28 @@ struct MembershipFeatureConfiguration: Equatable {
     }
 }
 
+struct RemoteModeHostCapabilities {
+    let accessibilityTrusted: () -> Bool
+    let frontmostPID: () -> pid_t?
+    let postLeftClick: (CGPoint?) -> Bool
+    let beginMouseMove: (String, Int) -> String?
+    let endMouseMove: (String) -> Void
+    let stopMouseMove: () -> Void
+    let clearRecentMouseMoveWindow: () -> Void
+}
+
 final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable {
     @Published private(set) var isFeatureVisible = false
     @Published private(set) var isEnvironmentSettingsVisible = false
     @Published private(set) var buttonProfilesAccessDecision: HostButtonProfilesAccessDecision = .unavailable
     @Published private(set) var canUseCompanionConnections = false
     @Published private(set) var canUseCommonPhrases = false
+    @Published private(set) var canUseClickMode = false
     @Published private(set) var accountDisplayName: String? = nil
     @Published private(set) var serviceEnvironmentForDiagnostics = "unavailable"
 
     private var localeIdentifier: String
+    private var remoteModeHost: RemoteModeHostCapabilities?
     #if canImport(SayAllHostBridge)
     /// 把私有侧的展示请求翻译成公开仓气泡；只在私有桥存在时编译。
     /// 一致性继承了 `@MainActor`，所以只能惰性创建，不能在属性初始化阶段构造。
@@ -218,6 +230,92 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     func closeCommonPhrases(reason: String = "host_close") {
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
         MainActor.assumeIsolated { adapter?.closeCommonPhrases(reason: reason) }
+        #endif
+    }
+
+    var supportsClickMode: Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        true
+        #else
+        false
+        #endif
+    }
+
+    func installRemoteModeHost(_ capabilities: RemoteModeHostCapabilities) {
+        remoteModeHost = capabilities
+        Task { @MainActor [weak self] in
+            self?.applyRemoteModeHostIfReady()
+        }
+    }
+
+    func openClickMode(source: String = "host_action") -> Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.openClickMode(source: source) ?? false }
+        #else
+        false
+        #endif
+    }
+
+    func openMouseMode(source: String = "host_action") -> Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.openMouseMode(source: source) ?? false }
+        #else
+        false
+        #endif
+    }
+
+    func claimsRemoteMode(button: String, source: String) -> Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.claimsRemoteMode(button: button, source: source) ?? false }
+        #else
+        false
+        #endif
+    }
+
+    func handleRemoteMode(button: String, phase: String, source: String) -> Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.handleRemoteMode(button: button, phase: phase, source: source) ?? false }
+        #else
+        false
+        #endif
+    }
+
+    func resetRemoteModes(source: String) {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.resetRemoteModes(source: source) }
+        #endif
+    }
+
+    func closeRemoteModes(reason: String = "host_close") {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.closeRemoteModes(reason: reason) }
+        #endif
+    }
+
+    @MainActor
+    private func applyRemoteModeHostIfReady() {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        guard let adapter, let capabilities = remoteModeHost else { return }
+        adapter.installRemoteModeServices(MembershipHostRemoteModeServices(
+            accessibilityTrusted: capabilities.accessibilityTrusted,
+            frontmostPID: capabilities.frontmostPID,
+            postLeftClick: { capabilities.postLeftClick($0) },
+            beginMouseMove: { direction, distance in
+                capabilities.beginMouseMove(direction, distance)
+            },
+            endMouseMove: { capabilities.endMouseMove($0) },
+            stopMouseMove: { capabilities.stopMouseMove() },
+            clearRecentMouseMoveWindow: { capabilities.clearRecentMouseMoveWindow() },
+            showNotice: { message in
+                NoticeCenter.shared.show(Notice(
+                    tier: .warning,
+                    title: message,
+                    dismissal: .automatic(3.5),
+                    position: .bottom
+                ))
+            },
+            log: { line in AppLogger.shared.write(line) }
+        ))
         #endif
     }
 
@@ -370,6 +468,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             })
         #endif
         self.adapter = adapter
+        applyRemoteModeHostIfReady()
         adapter.$isFeatureVisible.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.isFeatureVisible = $0 }.store(in: &subscriptions)
         adapter.$isEnvironmentSettingsVisible.removeDuplicates().receive(on: RunLoop.main)
@@ -386,6 +485,8 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             .sink { [weak self] in self?.canUseCompanionConnections = $0 }.store(in: &subscriptions)
         adapter.$canUseCommonPhrases.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.canUseCommonPhrases = $0 }.store(in: &subscriptions)
+        adapter.$canUseClickMode.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canUseClickMode = $0 }.store(in: &subscriptions)
         adapter.$accountDisplayName.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] account in
                 self?.accountDisplayName = account

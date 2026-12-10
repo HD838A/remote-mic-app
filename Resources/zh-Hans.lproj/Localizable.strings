@@ -1366,6 +1366,8 @@
 /* Common phrases */
 "action.open_common_phrases" = "打开常用语";
 "action.open_function_panel" = "打开功能面板";
+"action.mouse_mode" = "移动鼠标";
+"action.click_mode" = "点击模式";
 "common_phrases.title" = "常用语";
 "common_phrases.adjust" = "调整常用语";
 "common_phrases.example" = "常用语示例";
