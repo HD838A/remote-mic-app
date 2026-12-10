@@ -38,10 +38,11 @@ struct FunctionPanelTests {
             FunctionPanelCatalog.macroID("macro-2"),
             FunctionPanelCatalog.actionID(.mouseMode),
             FunctionPanelCatalog.actionID(.clickMode),
+            FunctionPanelCatalog.actionID(.focusInput),
             FunctionPanelCatalog.actionID(.openCommonPhrases),
             FunctionPanelCatalog.macroID("macro-1"),
         ])
-        #expect(items.map(\.isAvailable) == [true, true, true, true, true, true])
+        #expect(items.map(\.isAvailable) == [true, true, true, true, true, true, true])
         #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openFunctionPanel) })
     }
 
@@ -56,6 +57,7 @@ struct FunctionPanelTests {
         #expect(unlocked.map(\.id) == [
             FunctionPanelCatalog.actionID(.mouseMode),
             FunctionPanelCatalog.actionID(.clickMode),
+            FunctionPanelCatalog.actionID(.focusInput),
         ])
         #expect(unlocked.allSatisfy { $0.isAvailable })
 
@@ -69,9 +71,11 @@ struct FunctionPanelTests {
         #expect(locked.map(\.id) == [
             FunctionPanelCatalog.actionID(.mouseMode),
             FunctionPanelCatalog.actionID(.clickMode),
+            FunctionPanelCatalog.actionID(.focusInput),
         ])
         #expect(locked[0].isAvailable)
         #expect(locked[1].unavailableReasonKey == "function_panel.unavailable.membership")
+        #expect(locked[2].isAvailable)
     }
 
     @Test func remoteModesAreHiddenWithoutPrivateComponent() {
@@ -82,7 +86,7 @@ struct FunctionPanelTests {
             text: makeText(),
             availability: makeAvailability(remoteModesVisible: false)
         )
-        #expect(items.isEmpty)
+        #expect(items.map(\.id) == [FunctionPanelCatalog.actionID(.focusInput)])
     }
 
     @Test func staleMacroFavoriteStaysVisibleButRejected() {
@@ -97,11 +101,12 @@ struct FunctionPanelTests {
             )
         )
 
-        #expect(items.count == 1)
-        #expect(items[0].id == FunctionPanelCatalog.macroID("deleted"))
-        #expect(items[0].title == "combination")
-        #expect(items[0].unavailableReasonKey == "function_panel.unavailable.macro_deleted")
-        #expect(!items[0].isAvailable)
+        #expect(items.count == 2)
+        #expect(items[0].id == FunctionPanelCatalog.actionID(.focusInput))
+        #expect(items[1].id == FunctionPanelCatalog.macroID("deleted"))
+        #expect(items[1].title == "combination")
+        #expect(items[1].unavailableReasonKey == "function_panel.unavailable.macro_deleted")
+        #expect(!items[1].isAvailable)
     }
 
     @Test func favoritesSheetUsesCatalogOrderAndKeepsUnknownFavoritesAsTail() {
@@ -116,6 +121,7 @@ struct FunctionPanelTests {
         #expect(ids.contains(FunctionPanelCatalog.macroID("macro-1")))
         #expect(ids.contains(FunctionPanelCatalog.actionID(.showDesktop)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.openFunctionPanel)))
+        #expect(!ids.contains(FunctionPanelCatalog.actionID(.focusInput)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.customShortcut)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.openCustomApplication)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.combinationAction)))

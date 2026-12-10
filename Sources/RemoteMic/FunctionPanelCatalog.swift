@@ -166,7 +166,8 @@ enum FunctionPanelCatalog {
         ButtonAction.allCases.filter { action in
             switch action {
             case .disabled, .combinationAction, .customShortcut,
-                 .openCustomApplication, .openFunctionPanel, .mouseMode, .clickMode:
+                 .openCustomApplication, .openFunctionPanel, .mouseMode, .clickMode,
+                 .focusInput:
                 return false
             case .toggleLongRecording:
                 return experimentalRecordingEnabled
@@ -318,19 +319,21 @@ enum FunctionPanelCatalog {
             ))
         }
 
+        var builtInActions: [ButtonAction] = [.focusInput]
         if availability.remoteModesVisible {
-            for action in [ButtonAction.mouseMode, ButtonAction.clickMode] {
-                let id = actionID(action)
-                guard seen.insert(id).inserted else { continue }
-                result.append(item(
-                    id: id,
-                    title: text.actionTitle(action),
-                    systemImage: systemImage(for: action),
-                    configured: ConfiguredButtonAction(action: action, shortcut: nil),
-                    text: text,
-                    availability: availability
-                ))
-            }
+            builtInActions = [.mouseMode, .clickMode, .focusInput]
+        }
+        for action in builtInActions {
+            let id = actionID(action)
+            guard seen.insert(id).inserted else { continue }
+            result.append(item(
+                id: id,
+                title: text.actionTitle(action),
+                systemImage: systemImage(for: action),
+                configured: ConfiguredButtonAction(action: action, shortcut: nil),
+                text: text,
+                availability: availability
+            ))
         }
 
         // A favorite can outlive its macro. Keep it visible and explain the
