@@ -102,6 +102,6 @@
 
 - `https://www.pgyer.com/sayall-android` 返回 HTTP 200，页面标题为 `SayAll Android 版本 APK 下载 - PGYER.COM`。这只证明下载页可访问，不证明 APK 安装或连接能力。
 - 公开 `swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。
-- 带固定私有 `2.22.3` 构件的集成构建通过，仅用于生产视图截图，使用 ad-hoc 签名，不代表可分发候选。设置页 4 张 PNG 为 `2134 × 1520`，向导 36 张完整流程 PNG 为 `2040 × 1600`，覆盖中文/英文、浅色/深色；设置页入口和 `04-remote.png` 已逐张查看。
-- 完整 40 张证据的尺寸、SHA-256、附件 URL 和已查看范围见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。
+- 带固定私有 `2.22.3` 构件的集成构建通过，仅用于生产视图截图，使用 ad-hoc 签名，不代表可分发候选。设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态），覆盖中文/英文、浅色/深色；设置页入口、下载降级态和动态二维码等待态的 `04-remote.png` 已逐张查看。
+- 完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，不能代替真实扫码。
 - 截图使用公开/非会员下载降级态；共享动态二维码由唯一源码路径和自动化覆盖，不能替代真实扫码。真实 Android 安装、扫码、会员、批准、按键、触控、断网和升级验收仍待完成。在完成前不得把本项标记为已验收。

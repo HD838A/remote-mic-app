@@ -2376,9 +2376,22 @@ struct OnboardingFlowTests {
             range: illustrationStart.upperBound..<source.endIndex
         ))
         let illustrationBody = String(source[illustrationStart.lowerBound..<illustrationEnd.lowerBound])
-        #expect(illustrationBody.contains("PhoneRemoteInvitationQRCode.image"))
+        #expect(illustrationBody.contains("displayedPhoneRemoteInvitation"))
         #expect(illustrationBody.contains("mobileAppDownloadEntry()"))
         #expect(illustrationBody.contains("androidAppCapabilityNote"))
+
+        let invitationStart = try #require(illustrationBody.range(
+            of: "displayedPhoneRemoteInvitation"
+        ))
+        let invitationFallback = try #require(illustrationBody.range(
+            of: "} else {",
+            range: invitationStart.upperBound..<illustrationBody.endIndex
+        ))
+        let invitationBranch = String(
+            illustrationBody[invitationStart.lowerBound..<invitationFallback.lowerBound]
+        )
+        #expect(invitationBranch.contains("PhoneRemoteInvitationQRCode.image"))
+        #expect(invitationBranch.contains("androidDownloadEntry()"))
 
         let downloadStart = try #require(source.range(of: "private func mobileAppDownloadEntry"))
         let downloadEnd = try #require(source.range(
@@ -2394,6 +2407,15 @@ struct OnboardingFlowTests {
         ))
         #expect(qrStart.lowerBound < qrLabel.lowerBound)
         #expect(qrLabel.lowerBound < qrFallback.lowerBound)
+        #expect(downloadBody.contains("androidDownloadEntry()"))
+
+        let rendererSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingScreenshotRenderer.swift"),
+            encoding: .utf8
+        )
+        #expect(rendererSource.contains(
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION"
+        ))
 
         let invitationSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/PhoneRemoteInvitationView.swift"),
@@ -2484,7 +2506,7 @@ struct OnboardingFlowTests {
             range: illustrationStart.upperBound..<source.endIndex
         ))
         let body = String(source[illustrationStart.lowerBound..<illustrationEnd.lowerBound])
-        let gateIndex = try #require(body.range(of: "model.phoneRemoteState == .membershipRequired"))
+        let gateIndex = try #require(body.range(of: "displayedPhoneRemoteState == .membershipRequired"))
         let downloadIndex = try #require(body.range(of: "mobileAppDownloadEntry()"))
         #expect(gateIndex.lowerBound < downloadIndex.lowerBound)
         // 门禁视图不能再被「私有会员模块在不在」挡住。
@@ -2606,7 +2628,7 @@ struct OnboardingFlowTests {
         #expect(content.contains("appleCompanionConnectionDetail"))
         #expect(!content.contains("onboarding.apple_companion.connection_detail"))
         // 第二张卡（请在已连接的设备上按一个控制键）在门禁态下也是做不到的指引。
-        #expect(content.contains("model.phoneRemoteState != .membershipRequired"))
+        #expect(content.contains("displayedPhoneRemoteState != .membershipRequired"))
         // 门禁态下左栏留一个重新发起连接的按钮，做法与小程序页的 `web.retry` 一致。
         #expect(content.contains("id: \"phone.retry\""))
         #expect(content.contains("model.enablePhoneRemoteConnection()"))
@@ -2627,7 +2649,7 @@ struct OnboardingFlowTests {
         // 门禁文案要同时看「连接状态」和「会员权益」：只看状态的话，
         // 权益开通后回到这页仍会写「此连接是会员功能」。
         #expect(title.contains("appleCompanionConnectionIsBlocked"))
-        #expect(title.contains("model.phoneRemoteState == .membershipRequired && !appleCompanionAccessReady"))
+        #expect(title.contains("displayedPhoneRemoteState == .membershipRequired && !appleCompanionAccessReady"))
 
         // 参考的小程序页面本身仍然是「会员态换标题」那套写法。
         #expect(source.contains("connection.web.plus_required_title"))
@@ -2859,7 +2881,7 @@ struct OnboardingFlowTests {
         ))
         let body = String(source[start.lowerBound..<end.lowerBound])
         #expect(body.contains("onboardingControlMethod == .iPhoneApp"))
-        #expect(body.contains("model.phoneRemoteState == .membershipRequired"))
+        #expect(body.contains("displayedPhoneRemoteState == .membershipRequired"))
         // 物理遥控器那条既有判断不能被顺手改掉。
         #expect(body.contains("onboardingControlMethod == .physicalRemote"))
     }

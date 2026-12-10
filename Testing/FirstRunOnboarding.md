@@ -11,7 +11,7 @@
 1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，覆盖中文/英文、浅色/深色。预期：移动端仍为三行；第一行显示“无线麦 SayAll App”和 `iOS / Android` 标识；操作依次为“打开 App Store”“下载 Android App”“复制链接”菜单。不得新增独立 Android 连接行。
 2. 检查英文 `Download Android App`、平台标识、帮助文案和复制菜单。预期：按钮完整显示，不截断、不重叠，不挤压右侧状态和连接按钮；中文最终字号不小于 12pt。
 3. 分别打开两个下载入口并粘贴复制菜单的两项结果。预期：iOS 使用对应语言的 App Store 正式链接；Android 使用 `https://www.pgyer.com/sayall-android`。
-4. 使用生产离屏入口在 `1020 × 772` 生成手机 App 路径的 `04-remote.png`，覆盖中文/英文、浅色/深色。预期：App Store 静态二维码和徽章仍只表示 iOS 下载；Android 下载按钮完整；能力说明写明“按键与触控，暂不支持语音输入”。
+4. 使用生产离屏入口在 `1020 × 772` 分别生成下载降级态和等待连接态，覆盖中文/英文、浅色/深色。等待连接态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 注入一次性测试邀请。预期：下载降级态保留 App Store 静态二维码和徽章；等待连接态只显示唯一动态连接二维码；两种状态都必须保留 Android 下载按钮，能力说明写明“按键与触控，暂不支持语音输入”。
 5. 检查会员门禁和动态二维码分支。预期：会员门禁先于二维码；用户开启手机连接后，iOS 与 Android 使用同一个 `PhoneRemoteInvitationQRCode.image(for:)` 动态邀请，不生成 Android 专用二维码；扫码说明同时提到 iOS 和 Android。
 6. 覆盖下载降级、等待、已连接、会员阻断和连接恢复状态。预期：下载入口、二维码和状态卡均不使用内部测试术语；静态 App Store 二维码不被描述为连接二维码。
 7. 使用真实 Android 真机执行 [AndroidAppConnection.md](AndroidAppConnection.md)：蒲公英安装、会员门禁、电脑页或扫码、首次批准、按键、触控、取消等待、断网重连和升级回归。
@@ -21,7 +21,7 @@
 
 验证范围：自动化覆盖正式 URL、设置页合并行、两个下载入口、复制菜单、唯一动态二维码路径、平台中立文案和 Android 能力说明。生产截图只证明静态布局与文案；真实 Android 安装、会员、扫码、批准、按键、触控、断网恢复和升级仍须真机验收。
 
-本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 36 张完整流程 PNG 为 `2040 × 1600`；设置页第一行、两个下载按钮、复制菜单和英文长文案均完整显示。完整 40 张证据的尺寸、SHA-256、附件 URL 和已查看范围见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。当前截图使用公开/非会员分支的 App Store 下载降级态，动态二维码共用路径由源码/自动化覆盖；真实 Android 与已登录会员动态码现场截图仍待完成。
+本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态）；设置页第一行、两个下载按钮、复制菜单、动态二维码和 Android 下载入口均完整显示。完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，只证明静态布局；真实 Android 安装、会员权益、动态码扫码和共享连接现场验收仍待完成。
 
 ## 连接页右栏去重、遥控器放大、配对动画与文案收紧（2026-11-20）
 
