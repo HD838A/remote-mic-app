@@ -21,7 +21,7 @@
 
 验证范围：自动化覆盖正式 URL、设置页合并行、两个下载入口、复制菜单、唯一动态二维码路径、平台中立文案和 Android 能力说明。生产截图只证明静态布局与文案；真实 Android 安装、会员、扫码、批准、按键、触控、断网恢复和升级仍须真机验收。
 
-本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 36 张完整流程 PNG 为 `2040 × 1600`；设置页第一行、两个下载按钮、复制菜单和英文长文案均完整显示。当前截图使用公开/非会员分支的 App Store 下载降级态，动态二维码共用路径由源码/自动化覆盖；真实 Android 与已登录会员动态码现场截图仍待完成。
+本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 36 张完整流程 PNG 为 `2040 × 1600`；设置页第一行、两个下载按钮、复制菜单和英文长文案均完整显示。完整 40 张证据的尺寸、SHA-256、附件 URL 和已查看范围见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。当前截图使用公开/非会员分支的 App Store 下载降级态，动态二维码共用路径由源码/自动化覆盖；真实 Android 与已登录会员动态码现场截图仍待完成。
 
 ## 连接页右栏去重、遥控器放大、配对动画与文案收紧（2026-11-20）
 
