@@ -183,6 +183,21 @@ let artifactMacroInputFocusAvailable = privateArtifactPackagePath.map { path in
     }
 } ?? false
 let macroInputFocusAvailable = sourceMacroInputFocusAvailable || artifactMacroInputFocusAvailable
+/// 用户学习输入框档案从私有平台 2.23.0 起提供。旧构件继续走内置记录/启发式扫描。
+let macroLearnedFocusSince: (Int, Int, Int) = (2, 23, 0)
+let sourceMacroLearnedFocusAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path)
+        .appendingPathComponent("Sources/SayAllMacroRemoteMic/SayAllMacroRemoteMicFeature.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?
+        .contains("func focusLearnedTarget(bundleIdentifier:") == true
+}
+let artifactMacroLearnedFocusAvailable: Bool = {
+    guard privateArtifactsAvailable else { return false }
+    return privatePlatformManifestVersion.map { $0 >= macroLearnedFocusSince } ?? false
+}()
+let macroLearnedFocusAvailable = sourceMacroLearnedFocusAvailable || artifactMacroLearnedFocusAvailable
 let sourceMacroHostShortcutsAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
     URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
 } : nil]
@@ -381,6 +396,9 @@ if macroCapabilitiesAvailable {
 }
 if macroInputFocusAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_INPUT_FOCUS"))
+}
+if macroLearnedFocusAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_MACRO_LEARNED_FOCUS"))
 }
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))

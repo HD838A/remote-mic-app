@@ -10267,6 +10267,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return false
         }
 
+#if SAYALL_MACRO_LEARNED_FOCUS && canImport(SayAllMacroRemoteMic)
+        if configured.action == .focusInput,
+           Thread.isMainThread,
+           let bundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+           MainActor.assumeIsolated({
+               macroFeature.focusLearnedTarget(bundleIdentifier: bundleIdentifier)
+           }) {
+            report(.success)
+            return true
+        }
+#endif
+
         if configured.action == .combinationAction {
             if macroFeature.hasLoadedMacroLibrary,
                !macroFeature.hasMacro(id: configured.macroID) {
