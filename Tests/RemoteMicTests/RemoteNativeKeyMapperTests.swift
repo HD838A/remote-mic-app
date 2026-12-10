@@ -291,7 +291,10 @@ struct RemoteNativeKeyMapperTests {
         let originalPower = HIDUsageMapping(source: 0x0000_0007_0000_0066, destination: 0x0000_0007_0000_006e)
         let device = NativeServiceBox(id: 1, mappings: [unrelated, originalPower])
         let native = RemoteNativeKeyMapper(serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a")
-        let voice = RemoteVoiceFunctionMapper(serviceProvider: { [device.service] })
+        let voice = RemoteVoiceFunctionMapper(
+            canWrite: { true },
+            serviceProvider: { [device.service] }
+        )
         #expect(voice.apply(preservePowerKeyMapping: true))
         #expect(device.mappings.contains(originalPower))
         #expect(native.prepare())

@@ -94,6 +94,7 @@ enum AppEntryPointVisibilityPolicy {
 struct ButtonProfileImportRequest: Equatable {
     let url: URL
     let operationID: UInt
+    let source: String
 }
 
 final class ButtonProfileImportRequestStore: ObservableObject {
@@ -101,9 +102,13 @@ final class ButtonProfileImportRequestStore: ObservableObject {
     private var nextOperationID: UInt = 0
 
     @discardableResult
-    func enqueue(url: URL) -> ButtonProfileImportRequest {
+    func enqueue(url: URL, source: String = "finder_file") -> ButtonProfileImportRequest {
         nextOperationID += 1
-        let request = ButtonProfileImportRequest(url: url, operationID: nextOperationID)
+        let request = ButtonProfileImportRequest(
+            url: url,
+            operationID: nextOperationID,
+            source: source
+        )
         pendingRequest = request
         return request
     }
@@ -123,6 +128,30 @@ enum RemoteMicApp {
         }
         if ProcessInfo.processInfo.environment["REMOTE_MIC_FUNCTION_PANEL_PREVIEW"] == "1" {
             FunctionPanelPreview.run()
+        }
+        if let screenshotDirectory = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_SCREENSHOT_DIR"
+        ] {
+            do {
+                try ActionFeedbackScreenshotRenderer.renderAll(
+                    to: URL(fileURLWithPath: screenshotDirectory, isDirectory: true)
+                )
+            } catch {
+                fputs("Action feedback screenshot rendering failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
+        }
+        if let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PANEL_PREVIEW"
+        ], preview == "success" || preview == "failure" {
+            do {
+                try ActionFeedbackScreenshotRenderer.presentPanelPreview(preview)
+            } catch {
+                fputs("Action feedback panel preview failed: \(error)\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return
         }
         if let screenshotDirectory = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"
@@ -180,6 +209,7 @@ enum RemoteMicApp {
             switch ApplicationInstanceLock.acquire(at: lockURL) {
             case let .acquired(lock):
                 instanceLock = lock
+                HardwareMappingWriteAuthorization.authorize()
             case .alreadyLocked:
                 AppLogger.shared.write(
                     "APP INSTANCE phase=blocked result=existing_instance reason=lock_held"
@@ -193,12 +223,17 @@ enum RemoteMicApp {
                     "APP INSTANCE phase=warning result=lock_unavailable reason=\(reason)"
                 )
                 fputs("Single-instance lock unavailable: \(reason)\n", stderr)
+                // The lock failed for a reason other than another live instance.
+                // Keep the established single-process behavior instead of
+                // silently disabling voice-key mapping.
+                HardwareMappingWriteAuthorization.authorize()
             }
         } else {
             AppLogger.shared.write(
                 "APP INSTANCE phase=warning result=lock_unavailable reason=application_support_missing"
             )
             fputs("Single-instance lock unavailable: application_support_missing\n", stderr)
+            HardwareMappingWriteAuthorization.authorize()
         }
 
         if let existingApplication = ApplicationInstanceGuard.existingApplication(
@@ -269,6 +304,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     /// 因此这里必须保存最新引用，供 `validateMenuItem` 判断。
     private var findMenuItem: NSMenuItem?
     private let settingsNavigation = SettingsNavigationStore()
+    private let actionFeedbackWindow = ActionFeedbackWindowCoordinator()
     /// 「前往」菜单。`configureApplicationMenu()` 在语言切换后会重建菜单，
     /// 因此保存最新引用，供 `menuNeedsUpdate` 识别。
     private var goMenu: NSMenu?
@@ -314,6 +350,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         configureUpdater()
         installTerminationSignalHandlers()
         configureApplicationMenu()
+        configureActionFeedback()
         installApplicationKeyboardShortcuts()
         applyStatusBarIconVisibility(
             model.settings.showStatusBarIcon,
@@ -395,6 +432,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         )
         model.privateFeature.hideHUDImmediately()
         model.stop()
+        actionFeedbackWindow.stop()
         FnKeyDiagnostics.logSnapshot(
             source: "terminate_end",
             voiceKeyMode: model.settings.voiceKeyMode.rawValue,
@@ -446,7 +484,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             let request = buttonProfileImportRequests.enqueue(url: buttonProfileURL)
             AppLogger.shared.write(
                 "BUTTON_PROFILE_IMPORT phase=requested result=accepted " +
-                    "source=finder_file operation_id=button_profile_import_\(request.operationID)"
+                    "source=\(request.source) operation_id=button_profile_import_\(request.operationID)"
             )
             showSettingsWindow()
         }
@@ -1139,7 +1177,8 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             "UI STATUS_ITEM operation_id=\(statusItemOperationID) phase=completed result=applied " +
                 "from=\(appliedStatusItemPresentation?.rawValue ?? "none") " +
                 "to=\(statusItemPresentation.rawValue) " +
-                "rendering=\(button.image == nil ? "text" : "image")"
+                "rendering=\(button.image == nil ? "text" : "image") " +
+                "tooltip=\(button.toolTip == nil ? "disabled" : "enabled")"
         )
         appliedStatusItemPresentation = statusItemPresentation
     }
@@ -1206,6 +1245,60 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
     @objc private func showSettingsFromStatusMenu() {
         showSettingsWindow()
+    }
+
+    private func configureActionFeedback() {
+        ActionFeedbackCenter.shared.configureStandardActions(
+            openSystemSettings: {
+                guard let url = URL(
+                    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                ) else { return }
+                NSWorkspace.shared.open(url)
+            },
+            reselectAction: { [weak self] in
+                self?.showSettingsWindow(initialSection: .mapping)
+            }
+        )
+        actionFeedbackWindow.start()
+        showActionFeedbackPreviewIfRequested()
+    }
+
+    private func showActionFeedbackPreviewIfRequested() {
+        guard let preview = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ACTION_FEEDBACK_PREVIEW"
+        ], preview == "success" || preview == "failure" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            let localization = LocalizationStore(
+                settings: model.settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+            )
+            let strings = ActionFeedbackStrings(localization: localization)
+            let event: ActionFeedbackEvent
+            if preview == "success" {
+                event = ActionFeedbackEvent(
+                    operationID: "preview-success",
+                    actionID: "openWeChat",
+                    actionName: localization.text("action.open_wechat"),
+                    result: .success,
+                    elapsedMilliseconds: 96
+                )
+            } else {
+                event = ActionFeedbackEvent(
+                    operationID: "preview-failure",
+                    actionID: "combinationAction",
+                    actionName: localization.text("action.combination_action"),
+                    result: .failure(.shortcutNotDelivered),
+                    elapsedMilliseconds: 128,
+                    stepCount: 3
+                )
+            }
+            ActionFeedbackCenter.shared.record(
+                event,
+                strings: strings,
+                handlers: ActionFeedbackActionHandlers(retry: {})
+            )
+        }
     }
 
     private func showSettingsWindow(initialSection: SettingsSection? = nil) {

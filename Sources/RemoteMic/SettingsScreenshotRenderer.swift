@@ -113,6 +113,9 @@ enum SettingsScreenshotRenderer {
         ] == "1"
         let onlySection = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION"]
         let interactive = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_INTERACTIVE"] == "1"
+        let showsConfigurationDropTarget = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_DROP_TARGET"
+        ] == "1"
         let mappingScenario = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_MAPPING_SCENARIO"]
         let membershipAccess = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MEMBERSHIP_ACCESS"
@@ -131,13 +134,11 @@ enum SettingsScreenshotRenderer {
         )
 
         let suiteName = "RemoteMic.SettingsScreenshot.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = InMemoryUserDefaults(suiteName: suiteName) else {
             throw RenderingError.bitmapCreationFailed
         }
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            _ = defaults.synchronize()
-            TemporaryUserDefaults.removeSuite(suiteName)
         }
 
         let settings = AppSettings(defaults: defaults)
@@ -149,6 +150,31 @@ enum SettingsScreenshotRenderer {
                 FunctionPanelCatalog.actionID(.commandCopy),
                 FunctionPanelCatalog.actionID(.showDesktop),
             ]
+        }
+        // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CLICK_ON_OK"
+        ] {
+            settings.mouseClickOnOKEnabled = value != "off"
+            // 鼠标动作只有在按键映射开启时才可编辑；截图夹具同时打开映射，
+            // 避免把开关渲染成只读的灰色状态。
+            settings.customMappingEnabled = true
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CURSOR_INDICATOR"
+        ] {
+            settings.mouseCursorIndicatorEnabled = value != "off"
+            settings.customMappingEnabled = true
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_ACTION_FEEDBACK"
+        ] {
+            settings.showActionFeedback = value != "off"
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_ACTION_FEEDBACK_SUCCESS"
+        ] {
+            settings.showActionSuccessFeedback = value != "off"
         }
         if let modelName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
@@ -301,6 +327,23 @@ enum SettingsScreenshotRenderer {
             settings.updateRemoteProfileModel(profileID, model: remoteModel)
             model.selectRemoteProfile(profileID)
         }
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_MOVE"
+        ] == "1" {
+            // 鼠标移动动作与距离输入的生产截图夹具。必须在最终设备选择之后写入，
+            // 否则后续 selectRemoteProfile 会切到另一台档案。
+            settings.setBaseBinding(
+                ConfiguredButtonAction(
+                    action: .mouseMoveRight,
+                    shortcut: nil,
+                    mouseMoveDistance: 42
+                ),
+                for: .right,
+                trigger: .singleClick,
+                profileID: settings.selectedRemoteProfileID
+            )
+            settings.setHoldMode(.repeatSingle, for: .right)
+        }
         if let state = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_MAC_MICROPHONE"] {
             model.configureMacMicrophoneForSettingsScreenshot(state)
         }
@@ -321,7 +364,11 @@ enum SettingsScreenshotRenderer {
             model.configureRemoteRecoveryForSettingsScreenshot(scenario)
         }
         if let scenario = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_CARD_SCENARIO"] {
-            model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            if scenario == "connection-page-offline-selection" {
+                model.configureConnectionPageOfflineSelectionForSettingsScreenshot()
+            } else {
+                model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            }
         }
         if let state = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_APPLE_REMOTE_COMPONENT"
@@ -473,6 +520,7 @@ enum SettingsScreenshotRenderer {
                 initialFunctionPanelFavoritesPresented: opensFunctionPanelFavorites,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
                 initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
+                initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName
             ).environmentObject(localization).noticeHost())
@@ -494,6 +542,13 @@ enum SettingsScreenshotRenderer {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             showNoticeFixtureIfNeeded(noticeFixture, section: section, localization: localization)
+            if ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_SCROLL_BOTTOM"
+            ] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    scrollContentToBottom(in: window)
+                }
+            }
             NSApp.run()
             return
         }
@@ -517,6 +572,7 @@ enum SettingsScreenshotRenderer {
                 initialFunctionPanelFavoritesPresented: opensFunctionPanelFavorites,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
                 initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
+                initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName,
                 minimumContentSize: .zero
@@ -548,6 +604,12 @@ enum SettingsScreenshotRenderer {
                 }
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            if ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_SCROLL_BOTTOM"
+            ] == "1" {
+                scrollContentToBottom(in: window)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
             window.contentView?.layoutSubtreeIfNeeded()
             window.contentView?.displayIfNeeded()
 
@@ -783,6 +845,23 @@ enum SettingsScreenshotRenderer {
         case "zh-hans", "zh", "chinese": return .simplifiedChinese
         case "en", "english": return .english
         case let value: throw RenderingError.invalidLanguage(value)
+        }
+    }
+
+    private static func scrollContentToBottom(in window: NSWindow) {
+        guard let contentView = window.contentView else { return }
+        let scrollViews = descendants(of: contentView).compactMap { $0 as? NSScrollView }
+        guard let scrollView = scrollViews.max(by: { $0.frame.width < $1.frame.width }),
+              let documentView = scrollView.documentView
+        else { return }
+        let maximumY = max(0, documentView.frame.height - scrollView.contentView.bounds.height)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: maximumY))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.reduce(into: view.subviews) { result, child in
+            result.append(contentsOf: descendants(of: child))
         }
     }
 }

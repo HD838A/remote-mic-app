@@ -394,7 +394,7 @@ check(
 )
 var transactionalFirstMappings = [unrelatedMapping]
 var transactionalFirstWrites = 0
-let transactionalMapper = RemoteVoiceFunctionMapper {
+let transactionalMapper = RemoteVoiceFunctionMapper(canWrite: { true }) {
     [
         RemoteVoiceMappingService(
             registryID: 1,
@@ -416,7 +416,7 @@ check(
     !transactionalMapper.apply(neutralizeVoiceKey: true) &&
         !transactionalMapper.isVoiceKeyNeutralized &&
         transactionalFirstMappings == [unrelatedMapping] &&
-        transactionalFirstWrites == 2,
+        transactionalFirstWrites == 3,
     "Xiaomi RC001/RC003 neutralization rolls back partial HID mapping success"
 )
 let changedUnrelatedMapping = HIDUsageMapping(
@@ -479,16 +479,8 @@ check(
     "test tone safety gate rejects missing device, active Xiaomi RC001/RC003 voice stream, or in-flight playback"
 )
 
-func removeSelfTestPreferences(_ defaults: UserDefaults, suiteName: String) {
-    defaults.removePersistentDomain(forName: suiteName)
-    _ = defaults.synchronize()
-    let url = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Preferences/\(suiteName).plist")
-    try? FileManager.default.removeItem(at: url)
-}
-
 let suiteName = "RemoteMicSelfTest.\(UUID().uuidString)"
-if let defaults = UserDefaults(suiteName: suiteName) {
+if let defaults = TestUserDefaults(suiteName: suiteName) {
     let saved = try JSONEncoder().encode([
         RemoteButton.back.rawValue: ButtonAction.disabled,
     ])
@@ -510,13 +502,13 @@ if let defaults = UserDefaults(suiteName: suiteName) {
             settings.customMappingEnabled,
         "unavailable continuous recording experiment cannot replace power binding"
     )
-    removeSelfTestPreferences(defaults, suiteName: suiteName)
+    defaults.removePersistentDomain(forName: suiteName)
 } else {
     check(false, "saved bindings merge with defaults")
 }
 
 let scrollSuiteName = "RemoteMicSelfTest.scroll.\(UUID().uuidString)"
-if let defaults = UserDefaults(suiteName: scrollSuiteName) {
+if let defaults = TestUserDefaults(suiteName: scrollSuiteName) {
     let settings = AppSettings(defaults: defaults)
     settings.setAction(.scrollUp, for: .up)
     settings.setAction(.scrollDown, for: .down)
@@ -532,7 +524,7 @@ if let defaults = UserDefaults(suiteName: scrollSuiteName) {
             reloaded.action(for: .down) == .scrollDown,
         "scroll actions repeat, stay in the basic keys and keep their stored identifiers"
     )
-    removeSelfTestPreferences(defaults, suiteName: scrollSuiteName)
+    defaults.removePersistentDomain(forName: scrollSuiteName)
 } else {
     check(false, "scroll actions keep their stored identifiers")
 }

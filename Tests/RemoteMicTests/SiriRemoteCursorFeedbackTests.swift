@@ -136,6 +136,32 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(controller.isFeedbackCurrentlyVisible)
     }
 
+    @MainActor
+    @Test func phonePointerReusesTheCursorHaloAndHidesImmediately() {
+        let controller = SiriRemoteCursorFeedbackController()
+        defer { controller.stop() }
+
+        controller.showPhonePointer(speed: 12, isPressed: true)
+        #expect(controller.isFeedbackCurrentlyVisible)
+
+        controller.hidePhonePointer(reason: "pointer_release")
+        #expect(!controller.isFeedbackCurrentlyVisible)
+    }
+
+    @MainActor
+    @Test func phonePointerHaloHonorsVisualFeedbackSetting() {
+        let controller = SiriRemoteCursorFeedbackController()
+        defer { controller.stop() }
+
+        controller.setVisualFeedbackEnabled(false)
+        controller.showPhonePointer(speed: 12, isPressed: true)
+        #expect(!controller.isFeedbackCurrentlyVisible)
+
+        controller.setVisualFeedbackEnabled(true)
+        controller.showPhonePointer(speed: 12, isPressed: false)
+        #expect(controller.isFeedbackCurrentlyVisible)
+    }
+
     @Test func scrollArrowSettingHasCompleteLocalizedCopy() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -282,10 +308,10 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(model.contains("siriRemoteCursorFeedback.cancelInteraction(reason: \"device_reset\")"))
         #expect(model.contains("APPLE REMOTE HOVER_CLICK phase=ended result=consumed"))
         #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE"))
-        #expect(settingsView.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
-        #expect(settingsView.contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
-        ))
+        #expect(settingsView.contains("hardwareMappingPage {"))
+        #expect(settingsView.contains("mappingVoiceSettingsPanel()"))
+        #expect(settingsView.contains("mappingTouchSettingsPanel"))
+        #expect(settingsView.contains("button_mapping.action_filter.touch"))
         let directionControl = try #require(settingsView.range(
             of: "private var siriRemoteScrollArrowControl"
         ))

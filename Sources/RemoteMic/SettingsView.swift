@@ -307,6 +307,10 @@ enum SettingsPageBehavior {
         }
     }
 
+    static let bluetoothPrivacyAction = SettingsPermissionAction.openSystemSettings(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+    )
+
     static func perform(
         _ action: SettingsPermissionAction,
         requestPermission: () -> Void,
@@ -437,7 +441,7 @@ private struct ConfigurationStatus {
     let tier: NoticeTier
 }
 
-private enum MappingActionFilter: String, CaseIterable, Identifiable {
+enum MappingActionFilter: String, CaseIterable, Identifiable {
     case all
     /// 按住和按键速度不是动作分类：它们各自渲染一整块设置面板，
     /// 因此不参与 `includes(_:)` 的候选过滤。
@@ -449,6 +453,9 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     case commonPhrases
     case panels
     case applications
+    /// Apple Remote 的触摸面设置，替换鼠标动作分类。
+    case touch
+    case mouse
     case hold
     case buttonSpeed
 
@@ -460,6 +467,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         case .basicKeys: self = .basicKeys
         case .customShortcuts: self = .customShortcuts
         case .systemAndMedia: self = .systemAndMedia
+        case .mouse: self = .mouse
         case .custom: self = .custom
         case .combinations: self = .combinations
         case .commonPhrases: self = .commonPhrases
@@ -470,12 +478,17 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
 
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
-    static func visibleCases(macroFeatureVisible: Bool) -> [Self] {
+    static func visibleCases(
+        macroFeatureVisible: Bool,
+        touchSurfaceVisible: Bool = false
+    ) -> [Self] {
         var cases: [Self] = [.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]
         if macroFeatureVisible {
             cases.append(.combinations)
         }
-        cases.append(contentsOf: [.commonPhrases, .panels, .applications, .hold, .buttonSpeed])
+        cases.append(contentsOf: [.commonPhrases, .panels, .applications])
+        cases.append(touchSurfaceVisible ? .touch : .mouse)
+        cases.append(contentsOf: [.hold, .buttonSpeed])
         return cases
     }
 
@@ -487,6 +500,8 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         case .basicKeys: return "button_mapping.action_filter.basic_keys"
         case .customShortcuts: return "button_mapping.action_filter.custom_shortcuts"
         case .systemAndMedia: return "button_mapping.action_filter.system_and_media"
+        case .touch: return "button_mapping.action_filter.touch"
+        case .mouse: return "button_mapping.action_filter.mouse"
         case .custom: return "button_mapping.action_filter.custom"
         case .combinations: return "button_mapping.action_filter.combinations"
         case .commonPhrases: return "button_mapping.action_filter.common_phrases"
@@ -501,7 +516,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all:
             return true
-        case .hold, .buttonSpeed:
+        case .touch, .hold, .buttonSpeed:
             // 这几块是整块设置面板，不是动作候选的过滤器。
             return false
         case .basicKeys:
@@ -510,6 +525,8 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
             return category == .customShortcuts
         case .systemAndMedia:
             return category == .systemAndMedia
+        case .mouse:
+            return category == .mouse
         case .custom:
             return category == .custom
         case .combinations:
@@ -520,6 +537,123 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
             return category == .panels
         case .applications:
             return category == .applications
+        }
+    }
+}
+
+private struct MouseMoveDistanceEditor: View {
+    @EnvironmentObject private var localization: LocalizationStore
+    let distance: Int
+    let onSave: (Int) -> Void
+
+    @State private var draft: String
+    @State private var errorKey: String?
+    @FocusState private var focused: Bool
+
+    init(distance: Int, onSave: @escaping (Int) -> Void) {
+        self.distance = distance
+        self.onSave = onSave
+        _draft = State(initialValue: String(distance))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(localization.text("button_mapping.mouse_distance.label"))
+                    .font(.system(size: 12))
+                TextField("", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .frame(width: 64)
+                    .focused($focused)
+                    .onSubmit(save)
+                    .accessibilityLabel(localization.text("button_mapping.mouse_distance.label"))
+                Text(localization.text("button_mapping.mouse_distance.unit"))
+                    .font(.system(size: 12))
+            }
+            if let errorKey {
+                Text(localization.text(errorKey))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red)
+            } else {
+                Text(localization.text("button_mapping.mouse_distance.hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text(localization.text("button_mapping.mouse_distance.acceleration_hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: focused) { isFocused in
+            if !isFocused { save() }
+        }
+        .onChange(of: distance) { value in
+            guard !focused else { return }
+            draft = String(value)
+            errorKey = nil
+        }
+    }
+
+    private func save() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed),
+              ConfiguredButtonAction.mouseMoveDistanceRange.contains(value)
+        else {
+            errorKey = "button_mapping.mouse_distance.error"
+            return
+        }
+        errorKey = nil
+        if value != distance {
+            onSave(value)
+        } else {
+            draft = String(distance)
+        }
+    }
+}
+
+private struct MouseHoldGuidance: View {
+    @EnvironmentObject private var localization: LocalizationStore
+    let onSet: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "hand.tap")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 20, height: 20)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localization.text("button_mapping.mouse_hold_guidance.title"))
+                    .font(.system(size: 12, weight: .semibold))
+                Text(localization.text("button_mapping.mouse_hold_guidance.detail"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 6) {
+                Button(localization.text("button_mapping.mouse_hold_guidance.set")) {
+                    onSet()
+                }
+                .compatibilityButtonStyle(.prominent)
+                .controlSize(.small)
+                .frame(minWidth: 96)
+                Button(localization.text("button_mapping.mouse_hold_guidance.keep")) {
+                    onKeep()
+                }
+                .compatibilityButtonStyle(.standard)
+                .controlSize(.small)
+                .frame(minWidth: 96)
+            }
+        }
+        .padding(12)
+        .background(
+            Color.accentColor.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.accentColor.opacity(0.14), lineWidth: 1)
         }
     }
 }
@@ -642,6 +776,7 @@ struct SettingsView: View {
     private let sidebarAccountDisplayName: String?
 
     @State private var supplementalSettings = SupplementalSettingsIntegration()
+    @State private var supplementalPagesRevision = 0
     @State private var selectedSection: SettingsSection
     /// 「按键」页组合动作搜索框的焦点。⌘F 由宿主广播，这里只响应，
     /// 不改 `selectedSection` 或任何既有页面状态。
@@ -666,6 +801,10 @@ struct SettingsView: View {
     @State private var shortcutEditorNavigationID = UUID()
     /// 点胶囊后请求把内容区滚到视口顶部。
     @State private var mappingFilterScrollRequest = 0
+    /// 鼠标动作的按住引导请求把内容区滚到「按住」面板。
+    @State private var mappingHoldScrollRequest = 0
+    /// 用户选择「保持单次」后，同一按键/触发器的引导不再反复出现。
+    @State private var dismissedMouseHoldGuidance: Set<String> = []
     @State private var gestureTimingDraft = RemoteButtonGestureTiming()
     @State private var gestureTimingDraftModel: XiaomiRemoteModel?
     @State private var gestureTimingSaveConfirmed = false
@@ -689,8 +828,10 @@ struct SettingsView: View {
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
     @State private var configurationStatus: ConfigurationStatus?
+    @State private var isConfigurationDropTargeted = false
     @State private var isClearTrustedPhonesConfirmationPresented = false
     @State private var isWebRemoteSessionPresented = false
+    @State private var isCommunityHelpPresented = false
     @State private var isAppStoreLinkCopied = false
     @State private var isMappingPermissionAlertPresented = false
     @State private var isWaitingForMappingPermissions = false
@@ -723,6 +864,7 @@ struct SettingsView: View {
         initialFunctionPanelFavoritesPresented: Bool = false,
         initialMappingScrollsToGestureTiming: Bool = false,
         initialMappingVoiceSettingsPresented: Bool = false,
+        initialConfigurationDropTargeted: Bool = false,
         supplementalSettings: SupplementalSettingsIntegration? = nil,
         sidebarAccountDisplayName: String? = nil,
         minimumContentSize: CGSize = CGSize(width: 980, height: 732)
@@ -798,17 +940,50 @@ struct SettingsView: View {
         _mappingPageStateDeviceID = State(initialValue: model.settings.selectedRemoteProfileID)
         _mappingHoldEditingButton = State(initialValue: initialMappingHoldEditingButton)
         _isMappingVoiceSettingsPresented = State(initialValue: initialMappingVoiceSettingsPresented)
+        _isConfigurationDropTargeted = State(initialValue: initialConfigurationDropTargeted)
+    }
+
+    private var hideAllActionFeedback: Binding<Bool> {
+        Binding(
+            get: { !settings.showActionFeedback },
+            set: { isOff in
+                settings.showActionFeedback = !isOff
+                if isOff {
+                    Task { @MainActor in
+                        ActionFeedbackCenter.shared.dismiss()
+                    }
+                }
+            }
+        )
+    }
+
+    private var hideActionSuccessFeedback: Binding<Bool> {
+        Binding(
+            get: { !settings.showActionSuccessFeedback },
+            set: { settings.showActionSuccessFeedback = !$0 }
+        )
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: sidebarWidth)
-            Color(nsColor: .separatorColor)
-                .frame(width: 1)
-                .frame(maxHeight: .infinity)
-                .ignoresSafeArea(.container, edges: .top)
-            selectedPage
+        ZStack {
+            HStack(spacing: 0) {
+                sidebar
+                    .frame(width: sidebarWidth)
+                Color(nsColor: .separatorColor)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
+                    .ignoresSafeArea(.container, edges: .top)
+                selectedPage
+            }
+            .accessibilityHidden(isCommunityHelpPresented)
+
+            if isCommunityHelpPresented {
+                CommunityHelpOverlay(
+                    localization: localization,
+                    source: .settings,
+                    onClose: { isCommunityHelpPresented = false }
+                )
+            }
         }
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
         .environment(\.locale, localization.locale)
@@ -822,6 +997,16 @@ struct SettingsView: View {
             minWidth: minimumContentSize.width,
             minHeight: minimumContentSize.height
         )
+        .overlay {
+            if isConfigurationDropTargeted {
+                ConfigurationFileDropOverlay(localization: localization)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: isConfigurationDropTargeted)
+        .onDrop(of: [UTType.fileURL], isTargeted: $isConfigurationDropTargeted) { providers in
+            handleConfigurationFileDrop(providers)
+        }
         .onAppear {
             // onChange 不对初始值触发，首次出现时也要把当前页签与可见页签上报给 AppKit 菜单。
             settingsNavigation.update(section: selectedSection, visible: visibleSections)
@@ -843,6 +1028,9 @@ struct SettingsView: View {
             // 复用既有方法，保留「标记更新已读」等副作用；不绕过 selectedSection 的写入路径。
             selectSidebarSection(section)
             settingsNavigation.consumeRequestedSection()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sayAllSupplementalSettingsPagesDidChange)) { _ in
+            supplementalPagesRevision &+= 1
         }
         .onChange(of: visibleSections) { sections in
             settingsNavigation.update(section: selectedSection, visible: sections)
@@ -973,10 +1161,7 @@ struct SettingsView: View {
             SettingsPageBehavior.sidebarTextWidth(
                 sidebarTitleString(section),
                 size: SettingsPageBehavior.sidebarRowFontSize
-            ) + (SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? 12 : 0)
+            ) + (showsSidebarBadge(for: section) ? 12 : 0)
         }
         return SettingsPageBehavior.sidebarWidth(
             headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
@@ -1056,7 +1241,28 @@ struct SettingsView: View {
     }
 
     private var supplementalPages: [SupplementalSettingsPage] {
-        supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+        _ = supplementalPagesRevision
+        return supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalGeneralSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.generalSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalFeedbackSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.feedbackSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private func showsSupplementalBadge(for section: SettingsSection) -> Bool {
+        guard let id = section.supplementalID else { return false }
+        return supplementalPages.first { $0.id == id }?.showsBadge ?? false
+    }
+
+    private func showsSidebarBadge(for section: SettingsSection) -> Bool {
+        SettingsPageBehavior.showsUpdateBadge(for: section, hasUnseenUpdate: updateInformation.hasUnseenUpdate)
+            || showsSupplementalBadge(for: section)
     }
 
     private var visibleSections: [SettingsSection] {
@@ -1071,16 +1277,15 @@ struct SettingsView: View {
 
     private func sidebarButton(_ section: SettingsSection) -> some View {
         let isSelected = (selectedSection == .commonPhrases ? .mapping : selectedSection) == section
+        let showsBadge = showsSidebarBadge(for: section)
+        let showsSupplementalBadge = showsSupplementalBadge(for: section)
         return Button {
             selectSidebarSection(section)
         } label: {
             SettingsSidebarRow(
                 title: sidebarTitle(section),
                 systemImage: sectionSystemImage(section),
-                showsUpdateBadge: SettingsPageBehavior.showsUpdateBadge(
-                    for: section,
-                    hasUnseenUpdate: updateInformation.hasUnseenUpdate
-                )
+                showsUpdateBadge: showsBadge
             )
             .background {
                 RoundedRectangle(cornerRadius: 7)
@@ -1094,10 +1299,9 @@ struct SettingsView: View {
         .padding(.horizontal, 6)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
-            SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? Text("settings.update_badge.accessibility_value") : Text("")
+            showsBadge
+                ? Text(showsSupplementalBadge ? "settings.supplemental_badge.accessibility_value" : "settings.update_badge.accessibility_value")
+                : Text("")
         )
     }
 
@@ -1343,6 +1547,10 @@ struct SettingsView: View {
         .onAppear {
             model.refreshRemoteDiscovery()
             model.refreshVoiceKeyCompatibilityWarning()
+            model.selectConnectedRemoteForConnectionPage()
+        }
+        .onChange(of: model.connectedRemoteProfileIDs) { _ in
+            model.selectConnectedRemoteForConnectionPage()
         }
     }
 
@@ -1480,41 +1688,38 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 34)
-
-                        VStack(alignment: .leading, spacing: 3) {
+                        SettingsRowHeader(systemName: "iphone", spacing: 12, detailSpacing: 3, title: {
                             Text("connection.phone.ios_title")
                                 .font(.subheadline.weight(.semibold))
-                            Text("connection.phone.ios_help")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        }, detail: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("connection.phone.ios_help")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
 
-                            HStack(spacing: 8) {
-                                Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
-                                    Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
-                                }
-                                .compatibilityButtonStyle(.standard)
+                                HStack(spacing: 8) {
+                                    Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
+                                        Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
+                                    }
+                                    .compatibilityButtonStyle(.standard)
 
-                                Button {
-                                    copyIOSAppStoreLink()
-                                } label: {
-                                    Label(
-                                        localization.text(
-                                            isAppStoreLinkCopied
-                                                ? "common.status.copied"
-                                                : "common.action.copy_link"
-                                        ),
-                                        systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
-                                    )
+                                    Button {
+                                        copyIOSAppStoreLink()
+                                    } label: {
+                                        Label(
+                                            localization.text(
+                                                isAppStoreLinkCopied
+                                                    ? "common.status.copied"
+                                                    : "common.action.copy_link"
+                                            ),
+                                            systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
+                                        )
+                                    }
+                                    .compatibilityButtonStyle(.standard)
                                 }
-                                .compatibilityButtonStyle(.standard)
                             }
-                        }
-
+                        })
                         Spacer(minLength: 8)
 
                         Text(localization.text(
@@ -1556,20 +1761,15 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "applewatch")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "applewatch", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.watch.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.watch.help")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-
+                    })
                     Spacer(minLength: 8)
 
                     Text(localization.text(
@@ -1605,19 +1805,14 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "globe", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.web.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.web.help_short")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-
+                    })
                     Spacer(minLength: 8)
                     Text(webRemoteStatusText)
                         .font(.caption)
@@ -2073,7 +2268,7 @@ struct SettingsView: View {
 
     #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
     private var siriRemoteMappingPage: some View {
-        hardwareMappingPage(includeSiriScrollArrow: true) {
+        hardwareMappingPage {
             siriRemoteMappingCanvas
         }
     }
@@ -2365,12 +2560,18 @@ struct SettingsView: View {
         guard action != .disabled else { return .all }
         let filter = MappingActionFilter(category: action.category)
         return MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         ).contains(filter) ? filter : .all
     }
 
     private func requestMappingEditorScroll(focusHold: Bool) {
         mappingEditorScrollTarget = focusHold ? "mapping-hold-editor" : "mapping-action-editor"
+        mappingEditorScrollRequest &+= 1
+    }
+
+    private func requestMouseHoldGuidanceScroll() {
+        mappingEditorScrollTarget = "mapping-mouse-hold-guidance"
         mappingEditorScrollRequest &+= 1
     }
 
@@ -3146,7 +3347,6 @@ struct SettingsView: View {
     }
 
     private func hardwareMappingPage<HardwareCanvas: View>(
-        includeSiriScrollArrow: Bool = false,
         @ViewBuilder hardwareCanvas: @escaping () -> HardwareCanvas
     ) -> some View {
         VStack(spacing: 0) {
@@ -3190,7 +3390,6 @@ struct SettingsView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             configurationImportBanner
-                            corruptedSettingsBanner
                             mappingProfileUnavailableBanner
 
                             hardwareCanvas()
@@ -3204,10 +3403,15 @@ struct SettingsView: View {
                                         .id("mapping-action-filter")
                                     // 选中「按住」或「按键速度」时整块不显示动作编辑面板：
                                     // 否则会同时出现两层边框和两个「主键键」标题。
-                                    if mappingActionFilter != .hold,
+                                    if mappingActionFilter != .touch,
+                                       mappingActionFilter != .hold,
                                        mappingActionFilter != .buttonSpeed {
                                         mappingEditorPanel(target)
                                             .id("mapping-action-editor")
+                                    }
+                                    if mappingActionFilter == .touch {
+                                        mappingTouchSettingsPanel
+                                            .id("mapping-touch-settings")
                                     }
                                     if mappingActionFilter == .all || mappingActionFilter == .hold {
                                         mappingHoldEditorPanel(target.button)
@@ -3228,7 +3432,7 @@ struct SettingsView: View {
                             // 选普通按键会收起它，点它会收起普通按键的编辑器。
                             if mappingInteractionBelongsToSelectedRemote,
                                isMappingVoiceSettingsPresented {
-                                mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)
+                                mappingVoiceSettingsPanel()
                                     .id("mapping-voice-settings")
                             }
 
@@ -3318,6 +3522,15 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .onChange(of: mappingHoldScrollRequest) { _ in
+                    // 鼠标按住引导先切到按住胶囊；面板要等下一轮布局才存在。
+                    guard mappingInteractionBelongsToSelectedRemote else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            proxy.scrollTo("mapping-hold-tab", anchor: .top)
+                        }
+                    }
+                }
                 .onChange(of: mappingVoiceSettingsRequest) { _ in
                     guard mappingInteractionBelongsToSelectedRemote else { return }
                     // 面板是这一刻才插进视图树的，锚点要等下一轮布局完成才可滚动。
@@ -3385,40 +3598,6 @@ struct SettingsView: View {
                                 .font(.system(size: 12))
                         }
                         Text(localization.text(ConfigurationImportNoticeText.nextStepKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    /// Inline on purpose: a sheet or alert here would be dismissed once and never seen again,
-    /// and the repository's interface rules keep page-level notices flat inside the page.
-    /// Renders nothing at all when no key failed to decode, so a healthy launch keeps its layout.
-    @ViewBuilder
-    private var corruptedSettingsBanner: some View {
-        if let summary = CorruptedSettingsNotice.summary(
-            for: settings.corruptedSettingKeys,
-            localize: localization.text
-        ) {
-            GlassPanel {
-                HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(localization.text(CorruptedSettingsNotice.titleKey))
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(summary)
-                            .font(.system(size: 12))
-                        Text(localization.text(CorruptedSettingsNotice.recoveryKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                        Text(localization.text(CorruptedSettingsNotice.nextStepKey))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
@@ -3606,6 +3785,63 @@ struct SettingsView: View {
         !isMappingProfilePreviewOnly
     }
 
+    /// 定位圈开关属于鼠标分类的全局视觉设置，不随当前按键的可写状态变灰。
+    @ViewBuilder
+    private func mouseCursorIndicatorSetting(
+        for button: RemoteButton,
+        trigger: ButtonTrigger
+    ) -> some View {
+        if mappingActionFilter == .mouse ||
+            (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_cursor_indicator.label",
+                hintKey: "button_mapping.mouse_cursor_indicator.hint",
+                isOn: Binding(
+                    get: { settings.mouseCursorIndicatorEnabled },
+                    set: { model.setMouseCursorIndicatorEnabled($0) }
+                )
+            )
+        }
+    }
+
+    /// 鼠标分类的全局辅助开关不随当前按键的可写状态变灰；
+    /// 它影响所有鼠标移动，不能混在某个动作的禁用状态里。
+    @ViewBuilder
+    private func mouseClickOnOKSetting(for button: RemoteButton, trigger: ButtonTrigger) -> some View {
+        if mappingActionFilter == .mouse ||
+            (mappingActionFilter == .all && mappingConfiguration(for: button, trigger: trigger).action.isMouseMove) {
+            mouseToggleRow(
+                labelKey: "button_mapping.mouse_click_on_ok.label",
+                hintKey: "button_mapping.mouse_click_on_ok.hint",
+                isOn: Binding(
+                    get: { settings.mouseClickOnOKEnabled },
+                    set: { settings.mouseClickOnOKEnabled = $0 }
+                )
+            )
+        }
+    }
+
+    /// 开关紧跟标签，不让一行说明把控件推到面板最右侧。
+    private func mouseToggleRow(
+        labelKey: String,
+        hintKey: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(isOn: isOn) {
+                Text(localization.text(labelKey))
+                    .font(.system(size: 13))
+            }
+            .toggleStyle(.switch)
+            .accessibilityHint(localization.text(hintKey))
+            .help(localization.text(hintKey))
+            Text(localization.text(hintKey))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func mappingEditorPanel(_ target: ShortcutEditingTarget) -> some View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 14) {
@@ -3664,6 +3900,10 @@ struct SettingsView: View {
 
                 // 只读预览下只禁用会写入的部分；编辑区由下一次按键或手势选择替换。
                 mappingProfileBindingControl(button: target.button, trigger: target.trigger)
+                VStack(alignment: .leading, spacing: 10) {
+                    mouseCursorIndicatorSetting(for: target.button, trigger: target.trigger)
+                    mouseClickOnOKSetting(for: target.button, trigger: target.trigger)
+                }
                 mappingTriggerEditor(target.button, trigger: target.trigger)
                     .disabled(!canWriteMappingBinding(button: target.button, trigger: target.trigger))
             }
@@ -3672,7 +3912,7 @@ struct SettingsView: View {
 
     /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
     /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
-    private func mappingVoiceSettingsPanel(includeSiriScrollArrow: Bool = false) -> some View {
+    private func mappingVoiceSettingsPanel() -> some View {
         // 能力一律取自「链路自报优先、型号默认兜底」的判定结果（见 RemoteVoiceCapabilities）。
         let capabilities = model.selectedRemoteVoiceCapabilities
         let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
@@ -3698,20 +3938,24 @@ struct SettingsView: View {
                     Divider()
                     mappingVoiceFnTapControl
                 }
-                // 触摸面（滑动箭头/光标反馈）只有具备触摸面的遥控器才显示，页面请求之外再加一道能力门禁。
-                if TouchSurfaceControlApplicability.isApplicable(
-                    capabilities: capabilities,
-                    pageRequestsControl: includeSiriScrollArrow
-                ) {
-                    Divider()
-                    HStack(alignment: .top, spacing: 28) {
-                        siriRemoteScrollArrowControl
-                        siriRemoteCursorFeedbackControl
-                    }
-                }
                 HStack {
                     Spacer(minLength: 0)
                     mappingRestoreDefaultsButton
+                }
+            }
+        }
+    }
+
+    /// 触摸面设置从语音键面板移到独立的「触摸」分类。
+    private var mappingTouchSettingsPanel: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(localization.text("button_mapping.action_filter.touch"))
+                    .font(.system(size: 13, weight: .semibold))
+                Divider()
+                HStack(alignment: .top, spacing: 28) {
+                    siriRemoteScrollArrowControl
+                    siriRemoteCursorFeedbackControl
                 }
             }
         }
@@ -4251,6 +4495,9 @@ struct SettingsView: View {
                                     return
                                 }
                                 setMappingAction(action, for: button, trigger: trigger)
+                                if action.isMouseMove {
+                                    requestMouseHoldGuidanceScroll()
+                                }
                                 shortcutCaptureTarget = nil
                             }
                         )
@@ -4268,6 +4515,34 @@ struct SettingsView: View {
                         )
                         .disabled(isManagedPowerAction)
                     }
+                }
+            }
+
+            // 鼠标移动的每次距离属于当前绑定，放在动作网格下方就地编辑。
+            if configured.action.isMouseMove,
+               mappingActionFilter == .all || mappingActionFilter == .mouse {
+                MouseMoveDistanceEditor(
+                    distance: configured.resolvedMouseMoveDistance,
+                    onSave: { distance in
+                        var updated = configured
+                        updated.mouseMoveDistance = distance
+                        saveMappingBinding(updated, button: button, trigger: trigger)
+                    }
+                )
+                if let suggestedHoldMode = mouseHoldGuidanceMode(
+                    for: button, trigger: trigger, configured: configured
+                ) {
+                    MouseHoldGuidance(
+                        onSet: {
+                            applyMouseHoldGuidance(suggestedHoldMode, for: button)
+                        },
+                        onKeep: {
+                            dismissedMouseHoldGuidance.insert(
+                                mouseHoldGuidanceKey(button: button, trigger: trigger)
+                            )
+                        }
+                    )
+                    .id("mapping-mouse-hold-guidance")
                 }
             }
 
@@ -4303,10 +4578,24 @@ struct SettingsView: View {
         }
     }
 
+    /// Apple Remote 的触摸面用「触摸」分类代替「鼠标」动作分类。
+    private var showsTouchSurfaceTab: Bool {
+        #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
+        guard settings.selectedRemoteProfile?.model.isAppleSiriRemote == true else { return false }
+        return TouchSurfaceControlApplicability.isApplicable(
+            capabilities: model.selectedRemoteVoiceCapabilities,
+            pageRequestsControl: true
+        )
+        #else
+        return false
+        #endif
+    }
+
     /// 胶囊筛选行：始终单行，放不下时左右滚动。
     private var mappingActionFilterControl: some View {
         let filters = MappingActionFilter.visibleCases(
-            macroFeatureVisible: macroFeature.isFeatureVisible
+            macroFeatureVisible: macroFeature.isFeatureVisible,
+            touchSurfaceVisible: showsTouchSurfaceTab
         )
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -4353,6 +4642,42 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// 鼠标动作默认只执行一次；用户选择后，在同一张卡片里给出按住连续移动的
+    /// 可操作提示。只在建议模式可写、无冲突且用户没有选择“保持单次”时显示。
+    private func mouseHoldGuidanceMode(
+        for button: RemoteButton,
+        trigger: ButtonTrigger,
+        configured: ConfiguredButtonAction
+    ) -> RemoteButtonHoldMode? {
+        guard configured.action.isMouseMove else { return nil }
+        guard trigger == .singleClick || trigger == .longPress else { return nil }
+        guard editingMappingProfileID == nil || macroFeature.supportsProfileHoldModes else { return nil }
+        guard canWriteMappingHold(button) else { return nil }
+        let suggested: RemoteButtonHoldMode = trigger == .longPress ? .repeatLong : .repeatSingle
+        guard mappingHoldMode(for: button) != suggested else { return nil }
+        guard !dismissedMouseHoldGuidance.contains(
+            mouseHoldGuidanceKey(button: button, trigger: trigger)
+        ) else { return nil }
+        guard mappingHoldSnapshot(for: button).blockers(for: suggested).isEmpty else { return nil }
+        return suggested
+    }
+
+    private func mouseHoldGuidanceKey(button: RemoteButton, trigger: ButtonTrigger) -> String {
+        let profile = editingMappingProfileID?.uuidString ?? "base"
+        let device = settings.selectedRemoteProfileID?.uuidString ?? "none"
+        return "\(profile):\(device):\(button.rawValue):\(trigger.rawValue)"
+    }
+
+    private func applyMouseHoldGuidance(
+        _ mode: RemoteButtonHoldMode,
+        for button: RemoteButton
+    ) {
+        _ = setMappingHoldMode(mode, for: button)
+        // 即使写入失败也把用户带到按住面板，让冲突原因和可恢复选项可见。
+        mappingActionFilter = .hold
+        mappingHoldScrollRequest &+= 1
     }
 
     private func mappingHoldMode(for button: RemoteButton) -> RemoteButtonHoldMode {
@@ -4717,8 +5042,14 @@ struct SettingsView: View {
     private func mappingHoldOptionDescription(_ mode: RemoteButtonHoldMode, button: RemoteButton) -> String {
         switch mode {
         case .repeatSingle:
+            if mappingConfiguration(for: button, trigger: .singleClick).isMouseMove {
+                return localization.text("button_mapping.hold.repeat_single.mouse_move_description")
+            }
             return localization.text("button_mapping.hold.repeat_single.description")
         case .repeatLong:
+            if mappingConfiguration(for: button, trigger: .longPress).isMouseMove {
+                return localization.text("button_mapping.hold.repeat_long.mouse_move_description")
+            }
             return localization.text("button_mapping.hold.repeat_long.description")
         case .singleHold:
             return String(
@@ -6809,29 +7140,41 @@ struct SettingsView: View {
         return configured.action.displayName(using: localization)
     }
 
+    private var supportsProfileMouseActions: Bool {
+        #if SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE
+        true
+        #else
+        false
+        #endif
+    }
+
     private var buttonProfileHostActionSections: [ButtonProfileHostActionSection] {
         let availableActions = ButtonAction.pickerActions(
             installedBundleIdentifiers: PresetApplication.installedBundleIdentifiers,
             current: .disabled,
             experimentalContinuousRecordingEnabled: settings.experimentalContinuousRecordingEnabled
         ).filter {
-            $0 != .disabled && $0 != .customShortcut && $0 != .openCustomApplication && $0 != .combinationAction
+            $0 != .disabled && $0 != .customShortcut && $0 != .openCustomApplication &&
+                $0 != .combinationAction && (!$0.isMouseMove || supportsProfileMouseActions)
         }
         return ButtonActionCategory.allCases.compactMap { category in
             let actions: [ButtonProfileHostAction] = availableActions
                 .filter { $0.category == category }
                 .compactMap { action in
-                guard let payload = try? JSONEncoder().encode(ConfiguredButtonAction(
+                let configured = ConfiguredButtonAction(
                     action: action,
-                    shortcut: nil
-                )) else { return nil }
+                    shortcut: nil,
+                    mouseMoveDistance: action.isMouseMove ? ConfiguredButtonAction.defaultMouseMoveDistance : nil
+                )
+                guard let payload = try? JSONEncoder().encode(configured) else { return nil }
                 return ButtonProfileHostAction(
                     id: "host.action.\(action.rawValue)",
                     title: action.displayName(using: localization),
                     detail: nil,
                     systemImage: buttonProfileSystemImage(for: action),
                     payload: payload,
-                    isAvailable: true
+                    isAvailable: true,
+                    mouseMoveDistance: configured.mouseMoveDistance
                 )
                 }
             guard !actions.isEmpty else { return nil }
@@ -7209,7 +7552,11 @@ struct SettingsView: View {
                 title: localization.text("permission.bluetooth.title"),
                 detail: localization.text("permission.bluetooth.description"),
                 state: bluetoothPermissionState,
-                actionTitle: localization.text("permission.bluetooth.open_settings")
+                actionTitle: localization.text("permission.bluetooth.open_connection"),
+                secondaryActionTitle: localization.text("permission.bluetooth.open_privacy"),
+                secondaryAction: {
+                    performPermissionAction(SettingsPageBehavior.bluetoothPrivacyAction) {}
+                }
             ) {
                 performPermissionAction(bluetoothAction) {}
             }
@@ -7245,7 +7592,7 @@ struct SettingsView: View {
             if settings.isOnboardingComplete,
                !inputMonitoringGranted || !accessibilityGranted {
                 Divider().padding(.leading, 48)
-                Label("permissions.upgrade_identity_help", systemImage: "arrow.triangle.2.circlepath")
+                Text("permissions.upgrade_identity_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -7265,20 +7612,19 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 34)
-                VStack(alignment: .leading, spacing: 2) {
+                SettingsRowHeader(systemName: "doc.text", spacing: 12, title: {
                     Text("diagnostics.logs.title")
                         .font(.subheadline.weight(.semibold))
-                    Text("diagnostics.logs.last_entry")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text(model.diagnosticUploadStatus.text(using: localization))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                }, detail: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("diagnostics.logs.last_entry")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text(model.diagnosticUploadStatus.text(using: localization))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                })
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
                     Button("diagnostics.logs.send") { model.sendDiagnosticLogs() }
@@ -7301,18 +7647,15 @@ struct SettingsView: View {
         )
 
         return HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "app.badge")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "app.badge", title: {
                 Text("about.preferences.app_icon")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.preferences.app_icon_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
             Spacer(minLength: 16)
             HStack(spacing: 8) {
                 ForEach(appIconCatalog.options) { option in
@@ -7467,19 +7810,16 @@ struct SettingsView: View {
                         Group {
                             VStack(spacing: 0) {
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.up.arrow.down")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.up.arrow.down", title: {
                                     Text("about.configuration.title")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(LocalizedStringKey(macroFeature.isFeatureVisible
                                         ? "about.configuration.backup_description"
                                         : "about.configuration.export_description"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 16)
                                 Button("about.configuration.export", action: exportConfiguration)
                                     .compatibilityButtonStyle(.standard)
@@ -7511,18 +7851,15 @@ struct SettingsView: View {
 
                             HStack(spacing: 24) {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "menubar.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "menubar.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_status_bar_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_status_bar_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("", isOn: Binding(
                                         get: { settings.showStatusBarIcon },
@@ -7533,18 +7870,15 @@ struct SettingsView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 HStack(spacing: 10) {
-                                    Image(systemName: "dock.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "dock.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_dock_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_dock_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("about.preferences.show_dock_icon", isOn: Binding(
                                         get: { settings.showDockIcon },
@@ -7560,18 +7894,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "power")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 3) {
+                                SettingsRowHeader(systemName: "power", detailSpacing: 3, title: {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("settings.general.launch_behavior_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 12)
                                 HStack(spacing: 10) {
                                     VStack(alignment: .trailing, spacing: 4) {
@@ -7621,20 +7952,64 @@ struct SettingsView: View {
                                     .padding(.bottom, 8)
                             }
 
+                            if !supplementalGeneralSettingsRows.isEmpty {
+                                Divider()
+                                ForEach(supplementalGeneralSettingsRows) { row in
+                                    if let rowView = supplementalSettings.generalSettingsView(
+                                        rowID: row.id,
+                                        localeIdentifier: localization.locale.identifier
+                                    ) {
+                                        rowView
+                                    }
+                                }
+                            }
+
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "globe")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "bell", title: {
+                                    Text(localization.text(
+                                        "settings.general.action_feedback.title"
+                                    ))
+                                    .font(.subheadline.weight(.semibold))
+                                }, detail: {
+                                    Text(localization.text(
+                                        "settings.general.action_feedback.help"
+                                    ))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                })
+                                Spacer(minLength: 12)
+                                Toggle(isOn: hideAllActionFeedback) {
+                                    Text(localization.text(
+                                        "settings.general.hide_all_action_feedback"
+                                    ))
+                                    .font(.system(size: 12))
+                                }
+                                .toggleStyle(.switch)
+                                Toggle(isOn: hideActionSuccessFeedback) {
+                                    Text(localization.text(
+                                        "settings.general.hide_action_success_feedback"
+                                    ))
+                                    .font(.system(size: 12))
+                                }
+                                .toggleStyle(.switch)
+                                .disabled(!settings.showActionFeedback)
+                            }
+                            .padding(.vertical, 8)
+
+                            Divider()
+
+                            HStack(spacing: 14) {
+                                SettingsRowHeader(systemName: "globe", title: {
                                     Text("about.preferences.language")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.language_description")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Picker("about.preferences.language", selection: Binding(
                                     get: { localization.language },
@@ -7654,18 +8029,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.counterclockwise.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.counterclockwise.circle", title: {
                                     Text("about.preferences.restart_onboarding")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.restart_onboarding_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
                                     settings.restartOnboarding()
@@ -7673,6 +8045,31 @@ struct SettingsView: View {
                                 .compatibilityButtonStyle(.standard)
                             }
                             .padding(.vertical, 8)
+
+                            Button {
+                                CommunityHelpLog.write("requested", source: .settings)
+                                isCommunityHelpPresented = true
+                            } label: {
+                                SettingsRowHeader(
+                                    systemName: "qrcode",
+                                    detailSpacing: 0,
+                                    title: {
+                                        Text(verbatim: localization.text("community.help.entry"))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    },
+                                    detail: {
+                                        EmptyView()
+                                    }
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .focusable(false)
+                            .padding(.vertical, 6)
+                            .accessibilityIdentifier("settings.community_help")
                             }
                         }
                     }
@@ -7704,18 +8101,31 @@ struct SettingsView: View {
     }
 
     private var settingsSupportSection: some View {
+        VStack(spacing: 0) {
+            ForEach(supplementalFeedbackSettingsRows) { row in
+                if let rowView = supplementalSettings.feedbackSettingsView(
+                    rowID: row.id,
+                    localeIdentifier: localization.locale.identifier
+                ) {
+                    rowView
+                    Divider()
+                }
+            }
+            feedbackRow
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var feedbackRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "bubble.left.and.bubble.right", spacing: 12, title: {
                 Text("about.support.feedback")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.support.feedback_description")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
+            })
             Spacer(minLength: 16)
             Link(destination: localization.localizedWebsiteURL) {
                 Label("about.support.website", systemImage: "globe")
@@ -7731,7 +8141,6 @@ struct SettingsView: View {
             .compatibilityButtonStyle(.standard)
         }
         .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder
@@ -7739,18 +8148,15 @@ struct SettingsView: View {
         ForEach(hardwareAnnouncements.announcements) { announcement in
             GlassPanel {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 5) {
+                    SettingsRowHeader(systemName: "sparkles", detailSpacing: 5, title: {
                         Text(announcement.title(for: localization.locale))
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text(announcement.message(for: localization.locale))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
+                    })
                     Spacer(minLength: 12)
                     Link(destination: announcement.downloadURL) {
                         Label("about.hardware.download", systemImage: "arrow.down.circle")
@@ -7768,17 +8174,14 @@ struct SettingsView: View {
         return ProfilePanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "square.and.arrow.up", detailSpacing: 3, title: {
                         Text("share.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("share.description")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                    }
+                    })
                     Spacer(minLength: 20)
                     Button {
                         expandedShareSection = isExpanded ? nil : section
@@ -8141,6 +8544,59 @@ struct SettingsView: View {
         }
     }
 
+    private func handleConfigurationFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        isConfigurationDropTargeted = false
+        guard !providers.isEmpty else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_unsupported"),
+                reason: "no_file"
+            )
+            return true
+        }
+        guard providers.count == 1, let provider = providers.first else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_multiple"),
+                reason: "multiple_files"
+            )
+            return true
+        }
+        Task { @MainActor in
+            guard let url = await ConfigurationFileDropLoader.fileURL(from: provider) else {
+                showConfigurationDropFailure(
+                    message: LocalizedMessage("configuration.import.drop_unsupported"),
+                    reason: "file_url_unavailable"
+                )
+                return
+            }
+            routeDroppedConfigurationFile(url)
+        }
+        return true
+    }
+
+    private func routeDroppedConfigurationFile(_ url: URL) {
+        guard ConfigurationFileDropPolicy.accepts(url) else {
+            showConfigurationDropFailure(
+                message: LocalizedMessage("configuration.import.drop_unsupported"),
+                reason: "unsupported_type"
+            )
+            return
+        }
+        let request = buttonProfileImportRequests.enqueue(url: url, source: "settings_drop")
+        AppLogger.shared.write(
+            "CONFIGURATION DROP phase=requested source=settings_drop result=queued " +
+                "extension=\(url.pathExtension.lowercased()) " +
+                "operation_id=button_profile_import_\(request.operationID)"
+        )
+    }
+
+    private func showConfigurationDropFailure(message: LocalizedMessage, reason: String) {
+        selectedSection = .about
+        configurationStatus = ConfigurationStatus(message: message, tier: .error)
+        AppLogger.shared.write(
+            "CONFIGURATION DROP phase=failed source=settings_drop result=no_write reason=\(reason)"
+        )
+    }
+
     private func importConfiguration() {
         configurationStatus = nil
         guard let url = ConfigurationFilePanel.importURL(
@@ -8148,13 +8604,13 @@ struct SettingsView: View {
             prompt: localization.text("configuration.import.prompt"),
             includesPortableConfiguration: true
         ) else { return }
-        importConfiguration(from: url)
+        importConfiguration(from: url, source: "settings_panel")
     }
 
-    private func importConfiguration(from url: URL) {
+    private func importConfiguration(from url: URL, source: String) {
         configurationImportSequence += 1
         let operationID = configurationImportSequence
-        AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=requested source=settings_or_finder")
+        AppLogger.shared.write("CONFIGURATION IMPORT operation_id=\(operationID) phase=requested source=\(source)")
         do {
             let data = try MacConfigurationBackup.read(url)
             let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -8230,7 +8686,10 @@ struct SettingsView: View {
             buttonProfileImportRequests.clear()
             configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.invalid_file"),
                 tier: .error)
-            AppLogger.shared.write("CONFIGURATION IMPORT phase=failed result=no_write reason=unreadable_or_unknown_type")
+            AppLogger.shared.write(
+                "CONFIGURATION IMPORT phase=failed source=\(request.source) " +
+                    "result=no_write reason=unreadable_or_unknown_type"
+            )
         }
     }
 
@@ -8240,19 +8699,30 @@ struct SettingsView: View {
             let destination = try ConfigurationImportDestination.detect(MacConfigurationBackup.read(request.url))
             buttonProfileImportRequests.clear()
             if destination == .settings {
-                importConfiguration(from: request.url)
+                importConfiguration(from: request.url, source: request.source)
             } else if macroFeature.requestButtonProfileImport(from: request.url) {
-                AppLogger.shared.write("BUTTON_PROFILE_IMPORT phase=started result=accepted source=finder_file operation_id=button_profile_import_\(request.operationID)")
+                AppLogger.shared.write(
+                    "BUTTON_PROFILE_IMPORT phase=started result=accepted " +
+                        "source=\(request.source) " +
+                        "operation_id=button_profile_import_\(request.operationID)"
+                )
             } else {
                 configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.feature_unavailable"),
                     tier: .error)
-                AppLogger.shared.write("BUTTON_PROFILE_IMPORT phase=completed result=rejected source=finder_file reason=feature_unavailable operation_id=button_profile_import_\(request.operationID)")
+                AppLogger.shared.write(
+                    "BUTTON_PROFILE_IMPORT phase=completed result=rejected " +
+                        "source=\(request.source) reason=feature_unavailable " +
+                        "operation_id=button_profile_import_\(request.operationID)"
+                )
             }
         } catch {
             buttonProfileImportRequests.clear()
             configurationStatus = ConfigurationStatus(message: LocalizedMessage("configuration.import.invalid_file"),
                 tier: .error)
-            AppLogger.shared.write("CONFIGURATION IMPORT phase=failed result=no_write reason=unreadable_or_unknown_type")
+            AppLogger.shared.write(
+                "CONFIGURATION IMPORT phase=failed source=\(request.source) " +
+                    "result=no_write reason=unreadable_or_unknown_type"
+            )
         }
     }
 
@@ -8262,22 +8732,20 @@ struct SettingsView: View {
         detail: String,
         state: PermissionVisualState,
         actionTitle: String,
+        secondaryActionTitle: String? = nil,
+        secondaryAction: (() -> Void)? = nil,
         action: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-
-            VStack(alignment: .leading, spacing: 3) {
+            SettingsRowHeader(systemName: symbol, spacing: 12, detailSpacing: 3, title: {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
 
             Spacer(minLength: 16)
             HStack(spacing: 7) {
@@ -8289,9 +8757,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(width: 78, alignment: .leading)
-            Button(actionTitle, action: action)
-                .compatibilityButtonStyle(.standard)
-                .frame(width: 126)
+            HStack(spacing: 7) {
+                Button(actionTitle, action: action)
+                    .compatibilityButtonStyle(.standard)
+                    .frame(minWidth: 126)
+                if let secondaryActionTitle, let secondaryAction {
+                    Button(secondaryActionTitle, action: secondaryAction)
+                        .compatibilityButtonStyle(.standard)
+                        .frame(minWidth: 126)
+                }
+            }
         }
         .padding(.vertical, 8)
     }

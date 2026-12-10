@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "updated": "2026-11-16",
+  "updated": "2026-12-04",
   "policy_url": "https://sayall.app/privacy/",
   "policy_json_url": "https://sayall.app/privacy/policy.json",
-  "source_commit": "485accf92c2201e267f43e967a10540d22a18cac",
+  "source_commit": "unknown",
   "languages": {
     "zh-Hans": {
       "title": "隐私政策",
       "file": "zh-Hans.lproj/License.txt",
-      "sha256": "9295695b6a1883fd1ba1ee21dcf03106c4adbde25e218dd96e25cf002df1fab0"
+      "sha256": "914e2187ad83f7e3eac43d62c78abe91b90e168755f104d8495ba9cb5247b695"
     },
     "en": {
       "title": "Privacy policy",
       "file": "en.lproj/License.txt",
-      "sha256": "bb1188b76358ed12339a2f17cc717b969f2ff2efb622e1c3f72f99d9605a8073"
+      "sha256": "b04164fbce70d48d3ae861674fce8c5288c328ffca0aedefd63a641cd292a408"
     }
   }
 }

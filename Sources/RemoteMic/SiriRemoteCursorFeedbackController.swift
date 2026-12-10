@@ -174,6 +174,7 @@ final class SiriRemoteCursorFeedbackController {
     private var window: NSPanel?
     private var hideWorkItem: DispatchWorkItem?
     private var lastRenderUptime: TimeInterval = 0
+    private var lastPhonePointerRenderUptime: TimeInterval = 0
     private var isFeedbackVisible = false
     private var visualFeedbackEnabled = true
     private var interactionState = SiriRemoteCursorFeedbackInteractionState()
@@ -202,6 +203,50 @@ final class SiriRemoteCursorFeedbackController {
 
     /// 供回归测试确认关闭视觉反馈后不会创建或保留反馈窗口。
     var isFeedbackCurrentlyVisible: Bool { isFeedbackVisible }
+
+    /// 手机触控板只复用现有光圈；不参与 Apple Remote 的悬停点击状态。
+    /// 按下/拖动期间保持显示，未按下的移动在短暂空闲后自动收起。
+    func showPhonePointer(speed: Double, isPressed: Bool) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.showPhonePointer(speed: speed, isPressed: isPressed)
+            }
+            return
+        }
+        if isPressed {
+            hideWorkItem?.cancel()
+            hideWorkItem = nil
+        }
+        guard visualFeedbackEnabled else {
+            hide(reason: "feedback_hidden")
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastPhonePointerRenderUptime >= 1.0 / 120.0 else { return }
+        lastPhonePointerRenderUptime = now
+        view.presentation = .pointer(scale: SiriRemoteCursorFeedbackState.indicatorScale(
+            forSpeed: speed
+        ))
+        show(
+            at: NSEvent.mouseLocation,
+            mode: isPressed ? "phone_pointer_pressed" : "phone_pointer"
+        )
+        if !isPressed {
+            scheduleHide(after: 0.55)
+        }
+    }
+
+    func hidePhonePointer(reason: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.hidePhonePointer(reason: reason)
+            }
+            return
+        }
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
+        hide(reason: reason)
+    }
 
     func handle(
         _ feedback: SiriRemoteTouchFeedbackKind,
@@ -366,7 +411,8 @@ final class SiriRemoteCursorFeedbackController {
             panel.hasShadow = false
             panel.ignoresMouseEvents = true
             panel.hidesOnDeactivate = false
-            panel.level = .floating
+            // 触摸光环也要能显示在 Dock 和菜单栏区域上。
+            panel.level = .statusBar
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.contentView = view
             window = panel

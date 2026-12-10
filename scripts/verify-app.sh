@@ -128,6 +128,7 @@ if (( ${#FORBIDDEN_ICON_RESOURCES} > 0 )); then
   exit 1
 fi
 SAYALL_SIRI_REMOTE_INCLUDED="$(plutil -extract SayAllSiriRemoteIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_SIRI_REMOTE_INCLUDED" == *"Could not extract value"* ]] && SAYALL_SIRI_REMOTE_INCLUDED=""
 SAYALL_SIRI_REMOTE_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
 SAYALL_CHROMECAST_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllChromecast_SayAllChromecast.bundle"
 case "$SAYALL_SIRI_REMOTE_INCLUDED" in
@@ -162,6 +163,7 @@ test -x "$SPARKLE_FRAMEWORK/Versions/B/Sparkle"
 test -x "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
 test -x "$SPARKLE_FRAMEWORK/Versions/B/Updater.app/Contents/MacOS/Updater"
 SAYALL_CHROMECAST_INCLUDED="$(plutil -extract SayAllChromecastIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_CHROMECAST_INCLUDED" == *"Could not extract value"* ]] && SAYALL_CHROMECAST_INCLUDED=""
 case "$SAYALL_CHROMECAST_INCLUDED" in
   true)
     test -d "$SAYALL_CHROMECAST_RESOURCE_BUNDLE"
@@ -304,6 +306,7 @@ test "$(plutil -extract CFBundleName raw -o - "$PLIST")" = "SayAll"
 test "$(plutil -extract CFBundleExecutable raw -o - "$PLIST")" = "RemoteMic"
 test "$(plutil -extract CFBundleIconFile raw -o - "$PLIST")" = "AppIcon"
 SAYALL_BUILD_CHANNEL="$(plutil -extract SayAllBuildChannel raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUILD_CHANNEL" == *"Could not extract value"* ]] && SAYALL_BUILD_CHANNEL=""
 if [[ "$REQUIRE_RELEASE_BUILD_CHANNEL" == "1" && "$SAYALL_BUILD_CHANNEL" != "release" ]]; then
   print -u2 "Protected release App must declare SayAllBuildChannel=release"
   exit 1
@@ -386,6 +389,7 @@ if [[ -n "$SAYALL_CLIENT_PROOF_KEY" && ${#SAYALL_CLIENT_PROOF_KEY} -ne 43 ]]; th
   exit 1
 fi
 SAYALL_AI_INCLUDED="$(plutil -extract SayAllAIIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_AI_INCLUDED" == *"Could not extract value"* ]] && SAYALL_AI_INCLUDED=""
 if [[ "$SAYALL_AI_INCLUDED" == "true" ]]; then
   SAYALL_AI_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllAI_SayAllAI.bundle"
   test -d "$SAYALL_AI_RESOURCE_BUNDLE"
@@ -409,6 +413,7 @@ if [[ "$REQUIRE_SAYALL_AI_PACKAGE" == "1" && "$SAYALL_AI_INCLUDED" != "true" ]];
   exit 1
 fi
 SAYALL_COMBINATION_ACTIONS_INCLUDED="$(plutil -extract SayAllCombinationActionsIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_COMBINATION_ACTIONS_INCLUDED" == *"Could not extract value"* ]] && SAYALL_COMBINATION_ACTIONS_INCLUDED=""
 SAYALL_MACRO_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllCombinationActions_SayAllMacroRemoteMic.bundle"
 if [[ "$SAYALL_COMBINATION_ACTIONS_INCLUDED" == "true" ]]; then
   test -d "$SAYALL_MACRO_RESOURCE_BUNDLE"
@@ -437,13 +442,16 @@ if [[ "$REQUIRE_SAYALL_COMBINATION_ACTIONS" == "1" && \
   exit 1
 fi
 SAYALL_PRIVATE_ARTIFACT_INCLUDED="$(plutil -extract SayAllPrivateArtifactsIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" == *"Could not extract value"* ]] && SAYALL_PRIVATE_ARTIFACT_INCLUDED=""
 SAYALL_PRIVATE_PLATFORM_VERSION="$(plutil -extract SayAllPrivatePlatformVersion raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_PRIVATE_PLATFORM_VERSION" == *"Could not extract value"* ]] && SAYALL_PRIVATE_PLATFORM_VERSION=""
 if [[ -n "$SAYALL_PRIVATE_PLATFORM_VERSION" ]] && \
    [[ ! "$SAYALL_PRIVATE_PLATFORM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   print -u2 "App declares an invalid SayAllPrivatePlatformVersion: $SAYALL_PRIVATE_PLATFORM_VERSION"
   exit 1
 fi
 SAYALL_BUTTON_PROFILES_INCLUDED="$(plutil -extract SayAllButtonProfilesIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == *"Could not extract value"* ]] && SAYALL_BUTTON_PROFILES_INCLUDED=""
 SAYALL_BUTTON_PROFILES_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllButtonProfiles_SayAllButtonProfiles.bundle"
 SAYALL_MEMBERSHIP_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllMembership_SayAllMembershipUI.bundle"
 SAYALL_COMMON_PHRASES_RESOURCE_BUNDLE="$APP/Contents/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle"
@@ -499,6 +507,7 @@ if [[ "$REQUIRE_SAYALL_BUTTON_PROFILES" == "1" && \
   exit 1
 fi
 SAYALL_BUTTON_PROFILES_TEST_ACCESS="$(plutil -extract SayAllButtonProfilesTestAccess raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_BUTTON_PROFILES_TEST_ACCESS" == *"Could not extract value"* ]] && SAYALL_BUTTON_PROFILES_TEST_ACCESS=""
 case "$SAYALL_BUTTON_PROFILES_TEST_ACCESS" in
   true|false) ;;
   "") SAYALL_BUTTON_PROFILES_TEST_ACCESS=false ;;
@@ -549,11 +558,13 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
 fi
 if [[ "$REQUIRE_DEVELOPER_ID_SIGNING" == "1" ]]; then
   RELAY_URL="$(plutil -extract RemoteWebRelayURL raw -o - "$PLIST" 2>/dev/null || true)"
+  [[ "$RELAY_URL" == *"Could not extract value"* ]] && RELAY_URL=""
   if [[ "$RELAY_URL" != wss://?*/ws ]]; then
     print -u2 "Developer ID app is missing a production Web Remote relay URL"
     exit 1
   fi
   EARLY_ACCESS_URL="$(plutil -extract EarlyAccessServiceURL raw -o - "$PLIST" 2>/dev/null || true)"
+  [[ "$EARLY_ACCESS_URL" == *"Could not extract value"* ]] && EARLY_ACCESS_URL=""
   if ! print -r -- "$EARLY_ACCESS_URL" | rg -q '^https://[^/?#]+/?$'; then
     print -u2 "Developer ID app is missing a production root HTTPS Early Access URL"
     exit 1

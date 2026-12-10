@@ -163,6 +163,8 @@ final class XiaomiBluetoothBridge: NSObject {
         selectedCodec: 0x02,
         sampleRate: 16_000
     )
+    /// `screensDidWake` and `didWake` can arrive as a pair for one user wake.
+    private static let screenWakeRecoveryCooldown: TimeInterval = 10
 
     private weak var delegate: XiaomiBluetoothBridgeDelegate?
     private let targetIdentifier: UUID?
@@ -231,6 +233,15 @@ final class XiaomiBluetoothBridge: NSObject {
     /// burn one handshake on every subsequent 40-second sleep/wake until a real
     /// observation, manual request or voice-key intent clears this latch.
     private var wakeRecoveryFailed = false
+    /// A user-present screen wake earns its own episode even when a maintenance
+    /// dark wake already spent, and failed, the system-wake attempt. The short
+    /// cooldown collapses duplicate screen/system notification pairs without
+    /// blocking the next real wake.
+    private var lastScreenWakeRecoveryAt: TimeInterval?
+    /// The system suspension cancels the queued reconnect work item; the
+    /// recovery episode itself stays active. Resume must schedule a fresh
+    /// connection cycle, otherwise wake only joins an episode with no work.
+    private var recoveryInterruptedBySuspension = false
     private var capabilities = XiaomiBluetoothBridge.defaultCapabilities
     private var decoder = IMAADPCMDecoder()
     private var accumulator = FrameAccumulator()
@@ -326,13 +337,25 @@ final class XiaomiBluetoothBridge: NSObject {
     }
 
     func start(manual: Bool = false) {
+        start(trigger: manual ? .manual : .automatic)
+    }
+
+    func start(trigger: RemoteConnectionRecoveryTrigger) {
         shouldRun = true
         wakeRecoveryFailed = false
         if targetIdentifier == nil {
-            refreshDiscovery(manual: manual)
+            refreshDiscovery(manual: trigger == .manual)
             return
         }
-        let trigger: RemoteConnectionRecoveryTrigger = manual ? .manual : .automatic
+        if trigger == .screenWake {
+            AppLogger.shared.write(
+                "BLE RECOVERY phase=requested trigger=screen_wake " +
+                    "recovery_trigger=screen_wake source=bridge_start " +
+                    "state=\(lifecycle.logName) lifecycle=\(String(describing: lifecycle))"
+            )
+            _ = reconnectNow(trigger: .screenWake)
+            return
+        }
         let admission = recovery.begin(
             trigger: trigger,
             at: ProcessInfo.processInfo.systemUptime
@@ -362,6 +385,8 @@ final class XiaomiBluetoothBridge: NSObject {
         wasReadyBeforeSuspension = false
         wakeRecoveryConsumed = false
         wakeRecoveryFailed = false
+        lastScreenWakeRecoveryAt = nil
+        recoveryInterruptedBySuspension = false
         recoveryDeadlineWorkItem?.cancel()
         discoveryWindowWorkItem?.cancel()
         discoveryWindowStartedAt = nil
@@ -387,7 +412,8 @@ final class XiaomiBluetoothBridge: NSObject {
     /// Latch a failed assisted wake so a 40-second sleep loop cannot keep
     /// spending one handshake on every wake while the remote is unreachable.
     private func noteTerminalRecoveryOutcome() {
-        guard recovery.lastTerminalTrigger == .systemWake,
+        guard recovery.lastTerminalTrigger == .systemWake ||
+                recovery.lastTerminalTrigger == .screenWake,
               recovery.status == .paused
         else { return }
         wakeRecoveryFailed = true
@@ -397,7 +423,8 @@ final class XiaomiBluetoothBridge: NSObject {
     func reconnectNow(
         manual: Bool = false,
         trigger requestedTrigger: RemoteConnectionRecoveryTrigger? = nil
-    ) -> Bool {        guard shouldRun, !lifecycle.isReady, !streaming, !microphoneOpened else {
+    ) -> Bool {
+        guard shouldRun, !lifecycle.isReady, !streaming, !microphoneOpened else {
             return false
         }
         if targetIdentifier == nil {
@@ -409,19 +436,35 @@ final class XiaomiBluetoothBridge: NSObject {
             return false
         }
         let trigger = requestedTrigger ?? (manual ? .manual : .automatic)
-        if trigger == .voiceKey || trigger == .manual {
+        if trigger == .voiceKey || trigger == .manual || trigger == .screenWake {
             // Explicit user intent may retry even after an earlier wake attempt
             // already failed and a real device observation has not arrived.
             wakeRecoveryFailed = false
         }
-        if trigger == .systemWake {
+        if trigger == .screenWake {
+            let now = ProcessInfo.processInfo.systemUptime
+            if let lastScreenWakeRecoveryAt,
+               now - lastScreenWakeRecoveryAt < Self.screenWakeRecoveryCooldown {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=skipped trigger=screen_wake reason=cooldown"
+                )
+                return false
+            }
+            lastScreenWakeRecoveryAt = now
+            // A user-present wake replaces the dark-wake attempt: even when the
+            // bridge was offline before sleep or the dark-wake handshake failed,
+            // this wake gets one assisted episode.
+            wakeRecoveryConsumed = false
+        }
+        if trigger == .systemWake || trigger == .screenWake {
             guard RemoteWakeRecoveryPolicy.shouldAttempt(
                 wasReadyBeforeSuspension: wasReadyBeforeSuspension,
                 wakeAttemptConsumed: wakeRecoveryConsumed,
-                wakeRecoveryFailed: wakeRecoveryFailed
+                wakeRecoveryFailed: wakeRecoveryFailed,
+                userPresent: trigger == .screenWake
             ) else {
                 AppLogger.shared.write(
-                    "BLE RECOVERY phase=skipped trigger=system_wake " +
+                    "BLE RECOVERY phase=skipped trigger=\(trigger.rawValue) " +
                         "reason=wake_not_eligible ready_before=\(wasReadyBeforeSuspension) " +
                         "failed=\(wakeRecoveryFailed) consumed=\(wakeRecoveryConsumed)"
                 )
@@ -454,7 +497,7 @@ final class XiaomiBluetoothBridge: NSObject {
             armRecoveryDeadline()
         } else if wasActive {
             // User/system intent joins the already running bounded episode.
-            if trigger == .voiceKey || trigger == .systemWake {
+            if trigger == .voiceKey || trigger == .systemWake || trigger == .screenWake {
                 return true
             }
             if trigger == .manual {
@@ -479,6 +522,7 @@ final class XiaomiBluetoothBridge: NSObject {
 
     func cancelRecovery() {
         guard recovery.isActive else { return }
+        recoveryInterruptedBySuspension = false
         recovery.finish(at: ProcessInfo.processInfo.systemUptime, cancelled: true)
         endRecovery()
     }
@@ -579,6 +623,9 @@ final class XiaomiBluetoothBridge: NSObject {
             AppLogger.shared.write("BLE RECOVERY phase=skipped cause=bridge_stopped trigger=\(reason)")
             return
         }
+        // A user-present wake may have already started an assisted episode;
+        // do not turn its retry into a noisy ineligible system-wake check.
+        if trigger == .systemWake, recovery.isActive { return }
         guard !systemSuspension.isSuspended else {
             systemSuspension.markConnectionCycleNeeded()
             AppLogger.shared.write(
@@ -593,6 +640,8 @@ final class XiaomiBluetoothBridge: NSObject {
                 "central_state=\(centralState) generation=\(generationCounter)"
         )
         if lifecycle.isReady {
+            // A screen wake is proactive: never tear down a healthy link.
+            guard trigger != .screenWake else { return }
             // A real OS wake can leave a stale voice link marked Ready. Preserve active audio,
             // but keep the existing idle-link rebuild on that explicit lifecycle event.
             guard !streaming, !microphoneOpened else { return }
@@ -640,6 +689,13 @@ final class XiaomiBluetoothBridge: NSObject {
             guard systemSuspension.suspend(phase: lifecycle) else { return }
             wasReadyBeforeSuspension = wasReady
             wakeRecoveryConsumed = false
+            lastScreenWakeRecoveryAt = nil
+            if BluetoothSuspendedRecoveryPolicy.shouldMarkInterrupted(
+                isReady: wasReady,
+                recoveryActive: recovery.isActive
+            ) {
+                recoveryInterruptedBySuspension = true
+            }
             if targetIdentifier == nil { endDiscovery(cancelled: true) }
             stopBatteryPolling(reason: "system_suspended")
             central?.stopScan()
@@ -667,6 +723,42 @@ final class XiaomiBluetoothBridge: NSObject {
         }
 
         guard systemSuspension.resume() else { return }
+        let wasRecoveryInterrupted = recoveryInterruptedBySuspension
+        recoveryInterruptedBySuspension = false
+        if BluetoothSuspendedRecoveryPolicy.shouldReschedule(
+            interrupted: wasRecoveryInterrupted,
+            shouldRun: shouldRun,
+            isReady: lifecycle.isReady,
+            recoveryActive: recovery.isActive
+        ) {
+            let now = ProcessInfo.processInfo.systemUptime
+            if recovery.canResumeInterruptedAttempt(at: now) {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=resumed result=scheduled " +
+                        "reason=suspension_interrupted " +
+                        "trigger=\(recovery.activeTrigger?.rawValue ?? "none")"
+                )
+                finishAttempt(reconnectAfter: 0)
+            } else {
+                // The interrupted handshake already spent the last attempt.
+                // Finish this episode so the user-present wake can start a
+                // fresh bounded one instead of joining a dead claim.
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=resumed result=exhausted " +
+                        "reason=suspension_interrupted " +
+                        "trigger=\(recovery.activeTrigger?.rawValue ?? "none") " +
+                        "attempts=\(recovery.attemptCount)"
+                )
+                recovery.finish(at: now)
+                endRecovery()
+            }
+        } else if wasRecoveryInterrupted {
+            AppLogger.shared.write(
+                "BLE RECOVERY phase=resumed result=skipped " +
+                    "reason=suspension_interrupted ready=\(lifecycle.isReady) " +
+                    "active=\(recovery.isActive) running=\(shouldRun)"
+            )
+        }
         if let generation = currentGeneration(), lifecycle.isReady {
             updateBatteryPollingSchedule(generation: generation)
         }
@@ -680,6 +772,15 @@ final class XiaomiBluetoothBridge: NSObject {
     func resumeConnectionCycleIfNeeded(reason: String) {
         guard systemSuspension.consumeConnectionCycleNeeded() else { return }
         guard shouldRun, !lifecycle.isReady else { return }
+        // A user-present wake may have already started an assisted episode.
+        // Do not let the generic resume cancel it and spend its retry budget.
+        guard !recovery.isActive else {
+            AppLogger.shared.write(
+                "BLE SYSTEM_SUSPENSION phase=recovering result=skipped " +
+                    "reason=recovery_active trigger=\(recovery.activeTrigger?.rawValue ?? "none")"
+            )
+            return
+        }
         AppLogger.shared.write(
             "BLE SYSTEM_SUSPENSION phase=recovering result=requested reason=\(reason) " +
                 "lifecycle=\(String(describing: lifecycle))"
@@ -1161,6 +1262,15 @@ final class XiaomiBluetoothBridge: NSObject {
                 "delay_ms=\(Int((delay * 1_000).rounded())) " +
                 "cached_identifier_bypassed=\(cachedIdentifierBypassed)"
         )
+        if let trigger = recovery.activeTrigger, trigger.isAssisted {
+            // This line announces the attempt that will run after the delay,
+            // not the attempt that just failed.
+            AppLogger.shared.write(
+                "BLE RECOVERY_RETRY trigger=\(trigger.rawValue) " +
+                    "attempt=\(recovery.attemptCount + 1) " +
+                    "delay_ms=\(Int((delay * 1_000).rounded()))"
+            )
+        }
         return delay
     }
 
@@ -1378,6 +1488,8 @@ final class XiaomiBluetoothBridge: NSObject {
             wasReadyBeforeSuspension = false
             wakeRecoveryConsumed = false
             wakeRecoveryFailed = false
+            lastScreenWakeRecoveryAt = nil
+            recoveryInterruptedBySuspension = false
             recoveryDeadlineWorkItem?.cancel()
             recoveryDeadlineWorkItem = nil
             lifecycle = .ready(generation)

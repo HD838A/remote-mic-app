@@ -94,13 +94,11 @@ enum OnboardingScreenshotRenderer {
         )
 
         let suiteName = "RemoteMic.OnboardingScreenshot.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = InMemoryUserDefaults(suiteName: suiteName) else {
             throw RenderingError.bitmapCreationFailed
         }
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            _ = defaults.synchronize()
-            TemporaryUserDefaults.removeSuite(suiteName)
         }
 
         let settings = AppSettings(defaults: defaults)
@@ -145,6 +143,16 @@ enum OnboardingScreenshotRenderer {
             )
         default:
             FirstUseRemoteInputDiagnostic()
+        }
+        let hidStatusOverride: LocalizedMessage? = switch ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_HID_BUSY"
+        ] {
+        case "karabiner":
+            LocalizedMessage("button_mapping.error.exclusive_access.karabiner")
+        case "other":
+            LocalizedMessage("button_mapping.error.exclusive_access")
+        default:
+            nil
         }
         let controlMethod = requestedControlMethod ?? .physicalRemote
         let controlSource = requestedControlSource ?? .migrated(from: controlMethod)
@@ -245,9 +253,8 @@ enum OnboardingScreenshotRenderer {
                 initialInputMethodGuideStep: requestedGuideStep,
                 initialGuideImageZoomResource: requestedGuideZoom,
                 remoteInputDiagnosticOverride: remoteInputDiagnostic,
-                siriRemoteComponentAvailableOverride: ProcessInfo.processInfo.environment[
-                    "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_INSTALLED"
-                ].map { $0 == "1" },
+                hidStatusOverride: hidStatusOverride,
+                remoteConnectedOverride: hidStatusOverride == nil ? nil : true,
                 siriRemoteComponentInstalledOverride: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED"
                 ].map { $0 == "1" },

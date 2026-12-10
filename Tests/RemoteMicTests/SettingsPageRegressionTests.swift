@@ -387,6 +387,9 @@ struct SettingsPageRegressionTests {
         #expect(SettingsPageBehavior.permissionAction(for: .bluetooth, isGranted: false) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.BluetoothSettings"
         ))
+        #expect(SettingsPageBehavior.bluetoothPrivacyAction == .openSystemSettings(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+        ))
         #expect(SettingsPageBehavior.permissionAction(for: .inputMonitoring, isGranted: true) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         ))
@@ -695,7 +698,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("func disablePhoneRemoteConnection()"))
         #expect(source.contains("phoneRemoteServer.stop()"))
         #expect(source.contains("watchBluetoothServer.stop()"))
-        #expect(source.contains("watchBluetoothServer.updateButtonTitles(titles)"))
+        // 手机 / 网页收全量标题；Watch 走 BLE 通知、只看自定义键的小字典。
+        #expect(source.contains("phoneRemoteServer.updateButtonTitles(titles)"))
+        #expect(source.contains("webRemoteClient.updateButtonTitles(titles)"))
+        #expect(source.contains("watchBluetoothServer.updateButtonTitles(watchTitles)"))
         #expect(source.contains("func togglePhoneRemoteConnection()"))
         #expect(source.contains("localization.text(\"connection.phone.cancel_waiting\")"))
         #expect(source.contains("response == .alertThirdButtonReturn"))
@@ -807,8 +813,8 @@ struct SettingsPageRegressionTests {
         #expect(mappingSource.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
         #expect(mappingSource.contains(".fixedSize(horizontal: true, vertical: false)"))
 
-        #expect(settingsSource.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
         #expect(settingsSource.contains("hardwareMappingPage {"))
+        #expect(settingsSource.contains("mappingTouchSettingsPanel"))
     }
 
     /// 保存入口必须落在横向滚动区域之外，否则方案一多，它就会跟着方案左右漂移而不是右对齐。
@@ -1121,6 +1127,46 @@ struct SettingsPageRegressionTests {
         ).count == 2)
     }
 
+    @Test func connectionPageFallsBackToAnOnlineRemoteWhenSelectionIsOffline() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let connectionPage = try #require(settingsSource.range(of: "private var connectionPage"))
+        let componentInstallation = try #require(settingsSource.range(
+            of: "private var showsAppleRemoteComponentInstallation",
+            range: connectionPage.upperBound..<settingsSource.endIndex
+        ))
+        let connectionSource = settingsSource[
+            connectionPage.lowerBound..<componentInstallation.lowerBound
+        ]
+        #expect(connectionSource.contains("model.selectConnectedRemoteForConnectionPage()"))
+        #expect(connectionSource.contains(".onChange(of: model.connectedRemoteProfileIDs)"))
+
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let fallbackMethod = try #require(modelSource.range(
+            of: "func selectConnectedRemoteForConnectionPage()"
+        ))
+        let fallbackMethodEnd = try #require(modelSource.range(
+            of: "\n    }",
+            range: fallbackMethod.upperBound..<modelSource.endIndex
+        ))
+        let fallbackSource = modelSource[
+            fallbackMethod.lowerBound..<fallbackMethodEnd.lowerBound
+        ]
+        #expect(fallbackSource.contains("!remoteSelectionWasManual"))
+        #expect(fallbackSource.contains("!isWaitingForPreviousRemote"))
+        #expect(fallbackSource.contains("isRemoteConnected(selectedID)"))
+        #expect(fallbackSource.contains("applyConnectedRemoteFallback(trigger: \"connection_page\")"))
+    }
+
     @Test func mappingVoiceSettingsPanelUsesCompactLayoutAtMinimumWindowWidth() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -1183,7 +1229,7 @@ struct SettingsPageRegressionTests {
             range: canvas.upperBound..<pageSource.endIndex
         ))
         #expect(pageSource[gate.upperBound...].contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
+            "mappingVoiceSettingsPanel()"
         ))
         // 旧的常驻页脚（含 ID）必须完全消失，否则内容会在没点语音键时就出现。
         #expect(!settingsSource.contains("mapping-footer"))
@@ -1686,10 +1732,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
         #expect(source.contains("button_mapping.rapid_press_help"))
-        #expect(source.contains("hardwareMappingPage(includeSiriScrollArrow: true)"))
-        #expect(source.contains(
-            "mappingVoiceSettingsPanel(includeSiriScrollArrow: includeSiriScrollArrow)"
-        ))
+        #expect(source.contains("hardwareMappingPage {"))
+        #expect(source.contains("mappingVoiceSettingsPanel()"))
         #expect(source.contains("ScrollView(.horizontal, showsIndicators: false)"))
         #expect(source.contains("siriRemoteScrollArrowControl"))
         #expect(RemoteMappingLayout.remoteSize.height == 510)
@@ -1699,6 +1743,14 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
         #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
+        #expect(source.contains("MouseMoveDistanceEditor"))
+        #expect(source.contains("button_mapping.mouse_distance.label"))
+        #expect(source.contains("settings.mouseClickOnOKEnabled"))
+        #expect(source.contains("button_mapping.mouse_click_on_ok.label"))
+        #expect(source.contains("button_mapping.action_filter.mouse"))
         #expect(source.contains("cases.append(.combinations)"))
         #expect(source.contains("mappingActionFilter = .customShortcuts"))
         #expect(source.contains("if category == .customShortcuts,"))
@@ -1706,13 +1758,17 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("source=basic_keys_header"))
         #expect(source.contains("result=editor_presented"))
         #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
-        // 顺序：打开 App → 按住 → 按键速度。
-        #expect(source.contains("[.commonPhrases, .panels, .applications, .hold, .buttonSpeed]"))
+        // 顺序：面板 → 打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .panels, .applications])"))
+        #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
         #expect(source.contains("if actions.contains(.openFunctionPanel)"))
         #expect(source.contains("functionPanelActionControls("))
         #expect(source.contains("FunctionPanelFavoritesView("))
         #expect(source.contains("function-panel-manage-favorites"))
-        #expect(source.contains("case .hold, .buttonSpeed:"))
+        #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
+        #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
+        #expect(source.contains("mappingTouchSettingsPanel"))
+        #expect(source.contains("button_mapping.action_filter.touch"))
         #expect(source.contains("mappingActionFilter == .hold"))
         #expect(source.contains("mapping-hold-tab"))
         // 点按键只打开动作编辑器，不能顺带把「按住」面板带出来。
@@ -1758,6 +1814,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("mappingActionFilter == .buttonSpeed"))
         #expect(source.contains("mapping-hold-tab"))
         #expect(source.contains("mapping-button-speed-tab"))
+        #expect(source.contains("mapping-touch-settings"))
+        #expect(source.contains("mappingActionFilter != .touch"))
         #expect(source.contains("mappingActionFilter != .hold"))
         #expect(source.contains("mappingActionFilter != .buttonSpeed"))
         // 语音键不再是胶囊：它只在点击画布上的语音键卡片时出现。
@@ -2046,6 +2104,23 @@ struct SettingsPageRegressionTests {
         ))
     }
 
+    @Test func remoteCardBatteryTrailsActionButtonsForEveryModel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteDeviceCard.swift"),
+            encoding: .utf8
+        )
+        let membership = try #require(source.range(of: "if let membershipTitle {"))
+        let connection = try #require(source.range(of: "if let connectionTitle {"))
+        let battery = try #require(source.range(of: "if showsBattery { batteryLabel }"))
+        #expect(membership.lowerBound < battery.lowerBound)
+        #expect(connection.lowerBound < battery.lowerBound)
+        #expect(source.components(separatedBy: "if showsBattery { batteryLabel }").count - 1 == 1)
+    }
+
     @Test func remoteSelectorsKeepAppleActivationCardsAndDiscoveryFallback() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -2151,8 +2226,17 @@ struct SettingsPageRegressionTests {
         #expect(languageSection.contains(".frame(width: 300)"))
         #expect(languageSection.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
         let languageRowIcon = settingsPage[..<languageSectionStart.lowerBound].suffix(200)
-        #expect(languageRowIcon.contains(".foregroundStyle(Color.accentColor)"))
+        #expect(languageRowIcon.contains("SettingsRowHeader(systemName: \"globe\""))
         #expect(!languageRowIcon.contains(".foregroundStyle(.green)"))
+        let rowIconSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsRowIcon.swift"),
+            encoding: .utf8
+        )
+        #expect(rowIconSource.contains(".resizable()"))
+        #expect(rowIconSource.contains(".frame(width: 18, height: 18)"))
+        #expect(rowIconSource.contains(".frame(width: 34, height: 18)"))
+        #expect(rowIconSource.contains("HStack(alignment: .center"))
+        #expect(rowIconSource.contains("VStack(alignment: .leading, spacing: detailSpacing)"))
         #expect(!settingsPage.contains("help.glossary.open"))
         #expect(!settingsPage.contains("openGlossary"))
 
@@ -2879,7 +2963,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("statistics.ranking.view_all"))
     }
 
-    @Test func corruptedSettingsBannerIsInlineAndNeverShrinksChineseBelowTwelvePoints() throws {
+
+    @Test func corruptedSettingsBannerIsNotShown() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2888,60 +2973,7 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
-
-        // The two interface rules this banner has to satisfy are a rendered-pixel property and
-        // a presentation-style property. Neither is observable from the notice's return value,
-        // and asserting them by snapshot would need a running window, so this is the one part
-        // of the feature that has to be checked against the declaration itself. The wording and
-        // the show/hide decision are covered behaviourally in CorruptedSettingsNoticeTests.
-        let bannerStart = try #require(
-            settingsSource.range(of: "private var corruptedSettingsBanner: some View {")
-        )
-        let bannerEnd = try #require(settingsSource.range(
-            of: "private var mappingHeaderToggle",
-            range: bannerStart.upperBound..<settingsSource.endIndex
-        ))
-        let banner = settingsSource[bannerStart.upperBound..<bannerEnd.lowerBound]
-
-        // Semantic styles are banned here: .caption and .caption2 render at 10pt and
-        // .subheadline at 11pt, all of which break the 12pt floor for Chinese text.
-        for bannedStyle in [
-            ".font(.caption)",
-            ".font(.caption2)",
-            ".font(.subheadline)",
-            ".font(.footnote)",
-            "minimumScaleFactor",
-        ] {
-            #expect(!banner.contains(bannedStyle), Comment(rawValue: bannedStyle))
-        }
-
-        // Every font must be an explicit size, and no explicit size may be below 12.
-        let sizes = try NSRegularExpression(pattern: #"\.system\(size: (\d+)"#)
-        let bannerText = String(banner)
-        let range = NSRange(bannerText.startIndex..., in: bannerText)
-        let matches = sizes.matches(in: bannerText, range: range)
-        #expect(matches.count == banner.components(separatedBy: ".font(").count - 1)
-        #expect(!matches.isEmpty)
-        for match in matches {
-            let digits = try #require(Range(match.range(at: 1), in: bannerText))
-            let size = try #require(Int(bannerText[digits]))
-            #expect(size >= 12, Comment(rawValue: "font size \(size)"))
-        }
-
-        // Inline on the page: a dismissible container would hide the warning after one look.
-        for bannedContainer in [".popover(", ".sheet(", ".alert(", ".confirmationDialog("] {
-            #expect(!banner.contains(bannedContainer), Comment(rawValue: bannedContainer))
-        }
-        // ... and it has to be mounted on the mapping page, where the lost mappings live.
-        let mappingPage = try #require(settingsSource.range(of: "private var mappingPage"))
-        let mappingPageEnd = try #require(settingsSource.range(
-            of: "private var corruptedSettingsBanner",
-            range: mappingPage.upperBound..<settingsSource.endIndex
-        ))
-        #expect(
-            settingsSource[mappingPage.upperBound..<mappingPageEnd.lowerBound]
-                .contains("corruptedSettingsBanner")
-        )
+        #expect(!settingsSource.contains("corruptedSettingsBanner"))
     }
 
     @Test func mappingPageResetsAllDeviceScopedStateAtStableParentLevel() throws {

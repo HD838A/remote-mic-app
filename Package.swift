@@ -129,6 +129,33 @@ let sourceMacroCapabilitiesAvailable = privateSwiftPMEnabled ||
         )
     } ?? false)
 let privateArtifactsAvailable = !(privateArtifactPackagePath ?? "").isEmpty
+/// 契约边界用版本号表达（docs/release/packaging-governance.md §4），不探测私有源码特征。
+/// 只有走 artifact 时才需要判断版本；本地指向私有源码即视为最新。
+let privatePlatformManifestVersion: (Int, Int, Int)? = {
+    let manifest = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .appendingPathComponent("config/release-dependencies.json")
+    guard let data = try? Data(contentsOf: manifest),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let dependencies = root["dependencies"] as? [String: Any],
+          let entry = dependencies["sayAllPrivatePlatform"] as? [String: Any],
+          let version = entry["version"] as? String
+    else { return nil }
+    let parts = version.split(separator: ".").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return (parts[0], parts[1], parts[2])
+}()
+/// 指针事件从私有平台 2.22.0 起提供。旧构件不编译指针接入，
+/// 公开构建继续使用兼容层；不得用文件是否存在判断契约边界。
+let phonePointerEventsSince: (Int, Int, Int) = (2, 22, 0)
+let phonePointerEventsAvailable: Bool
+if privateArtifactsAvailable {
+    phonePointerEventsAvailable = privatePlatformManifestVersion.map {
+        $0 >= phonePointerEventsSince
+    } ?? false
+} else {
+    phonePointerEventsAvailable = true
+}
 let unifiedButtonConfigurationAvailable = privateSwiftPMEnabled || privateArtifactsAvailable || (combinationActionsPackagePath.map {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0)
         .appendingPathComponent("Sources/SayAllMacroRemoteMic/UnifiedButtonConfiguration.swift").path)
@@ -335,6 +362,9 @@ if chromecastEnabled {
 if macRemoteEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
 }
+if phonePointerEventsAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
+}
 if macroCapabilitiesAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_REMOTE_CAPABILITIES"))
 }
@@ -396,22 +426,6 @@ let buttonProfileMacroReloadAvailable = [buttonProfilesPackagePath, privateSwift
 if buttonProfileMacroReloadAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MACRO_RELOAD"))
 }
-/// 契约边界用版本号表达（docs/release/packaging-governance.md §4），不探测私有源码特征。
-/// 只有走 artifact 时才需要判断版本；本地指向私有源码即视为最新。
-let privatePlatformManifestVersion: (Int, Int, Int)? = {
-    let manifest = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .appendingPathComponent("config/release-dependencies.json")
-    guard let data = try? Data(contentsOf: manifest),
-          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let dependencies = root["dependencies"] as? [String: Any],
-          let entry = dependencies["sayAllPrivatePlatform"] as? [String: Any],
-          let version = entry["version"] as? String
-    else { return nil }
-    let parts = version.split(separator: ".").compactMap { Int($0) }
-    guard parts.count == 3 else { return nil }
-    return (parts[0], parts[1], parts[2])
-}()
 /// 私有包从这个版本起提供 `resolvedBindingText` / `shortcutLabel`。
 let bindingTextSince: (Int, Int, Int) = (2, 6, 2)
 let bindingTextAvailable = privateSwiftPMEnabled
@@ -419,6 +433,36 @@ let bindingTextAvailable = privateSwiftPMEnabled
     || (privateArtifactsAvailable
         && (privatePlatformManifestVersion.map { $0 >= bindingTextSince } ?? false))
 if bindingTextAvailable { remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_BINDING_TEXT")) }
+/// 私有按键方案页从该 API 起支持鼠标距离编辑；旧构件继续隐藏该分类。
+let profileMouseDistanceAvailable = [buttonProfilesPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-button-profiles").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllButtonProfiles/RemoteMicButtonProfiles.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllButtonProfiles.xcframework/macos-arm64_x86_64/SayAllButtonProfiles.framework/Modules/SayAllButtonProfiles.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+    }
+} ?? false)
+if profileMouseDistanceAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE"))
+}
+/// Portable Transfer 从该字段起承载鼠标距离；旧构件继续拒绝导出。
+let portableMouseDistanceAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path).appendingPathComponent("Sources/SayAllMacroCore/PortableTransfer.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+} || (privateArtifactPackagePath.map { path in
+    ["arm64", "x86_64"].allSatisfy { architecture in
+        let api = URL(fileURLWithPath: path).appendingPathComponent("Artifacts/SayAllMacroCore.xcframework/macos-arm64_x86_64/SayAllMacroCore.framework/Modules/SayAllMacroCore.swiftmodule/\(architecture)-apple-macos.swiftinterface")
+        return (try? String(contentsOf: api, encoding: .utf8))?.contains("mouseMoveDistance") == true
+    }
+} ?? false)
+if portableMouseDistanceAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_PORTABLE_MOUSE_DISTANCE"))
+}
 if profileResolvedHoldAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_RESOLVED_HOLD"))
 }
@@ -441,6 +485,12 @@ if directionalProfileHoldAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_DIRECTIONAL_HOLD"))
 }
 if bindingTextAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_BINDING_TEXT")) }
+if profileMouseDistanceAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MOUSE_DISTANCE"))
+}
+if portableMouseDistanceAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_PORTABLE_MOUSE_DISTANCE"))
+}
 if screenshotProfileSeedAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_SCREENSHOT_PROFILE_SEED")) }
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))
@@ -460,6 +510,9 @@ if chromecastEnabled {
 }
 if macRemoteEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
+}
+if phonePointerEventsAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
 }
 
 if let privateFeaturePath = ProcessInfo.processInfo.environment[

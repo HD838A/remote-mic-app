@@ -293,6 +293,16 @@ printf 'candidate-provenance.json\t%s\t%s\n' "$provenance_size" "$provenance_sha
 
 release_json="$($GH_BIN release view "$tag" --repo "$REPOSITORY" --json databaseId,isDraft,isPrerelease,tagName,name,body,assets)"
 release_id="$(printf '%s\n' "$release_json" | jq -er '.databaseId | select(type == "number" and . > 0)')"
+bind_release_tag() {
+  local candidate_id="$1" bound_tag
+  "$GH_BIN" api --method PATCH "repos/$REPOSITORY/releases/$candidate_id" \
+    -f tag_name="$tag" -f target_commitish="$source_commit" >/dev/null
+  bound_tag="$("$GH_BIN" api "repos/$REPOSITORY/releases/$candidate_id" | jq -r '.tag_name // empty')"
+  [[ "$bound_tag" == "$tag" ]] || {
+    echo "Unable to bind GitHub Release $candidate_id to Tag $tag" >&2
+    return 1
+  }
+}
 retraction_required=1
 retract_failed_publication() {
   local exit_status=$?
@@ -304,6 +314,8 @@ retract_failed_publication() {
        ! "$GH_BIN" api "repos/$REPOSITORY/releases/$release_id" | \
         jq -e --argjson id "$release_id" '.id == $id and .draft == true' >/dev/null; then
       echo "DRAFT RETRACTION FAILED; check this Release immediately: $release_id" >&2
+    elif ! bind_release_tag "$release_id"; then
+      echo "DRAFT TAG REBIND FAILED; check this Release immediately: $release_id" >&2
     fi
   fi
   exit "$exit_status"
@@ -317,6 +329,10 @@ if [[ "$(printf '%s\n' "$release_json" | jq -r '.isDraft')" == false ]]; then
   "$GH_BIN" api --method PATCH "repos/$REPOSITORY/releases/$release_id" \
     -F draft=true -f make_latest=false >/dev/null
 fi
+# GitHub may expose a new/retracted Draft under an untagged placeholder even
+# when the lightweight tag already exists. Bind the exact tag before upload and
+# readback so the fixed-tag URL and publication identity are stable.
+bind_release_tag "$release_id"
 release_name="$(printf '%s\n' "$release_json" | jq -r '.name // ""')"
 expected_release_body="$(<"$recovered/bundle/release-notes.md")"
 actual_release_body="$(printf '%s\n' "$release_json" | jq -r '.body // ""')"
@@ -425,6 +441,18 @@ fetch_public_asset() {
   -F draft=false -F prerelease=true -f make_latest=false >/dev/null
 "$GH_BIN" api "repos/$REPOSITORY/releases/$release_id" | jq -e --argjson id "$release_id" \
   '.id == $id and .draft == false and .prerelease == true' >/dev/null
+
+# The public Release must exist before the private mirror/feed workflow can run.
+# Keep that workflow inside the same protected publication step so CDN
+# verification observes the mirrored bytes instead of racing a separate job.
+if [[ -n "${PUBLISH_PUBLIC_HOOK:-}" ]]; then
+  echo "PUBLIC RELEASE HOOK STARTED"
+  if ! /bin/bash -c "$PUBLISH_PUBLIC_HOOK"; then
+    echo "PUBLIC RELEASE HOOK FAILED" >&2
+    exit 1
+  fi
+  echo "PUBLIC RELEASE HOOK PASS"
+fi
 
 github_dir="$work_dir/github"
 cdn_dir="$work_dir/cdn"

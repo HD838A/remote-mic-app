@@ -39,6 +39,12 @@ enum RemoteIdentityReconciliationPolicy {
         let previousIdentifier: UUID
     }
 
+    /// HID 协议不携带遥控器型号，HID-only 档案在 BLE 识别前只能保持 `.unknown`。
+    /// 首次绑定只允许未知型号或已验证的小米型号；旧 identifier 替换仍只对已验证型号开放。
+    private static func canLink(_ profile: RemoteDeviceProfile) -> Bool {
+        profile.model == .unknown || profile.model == .rc001 || profile.model == .rc003
+    }
+
     static func replacement(
         for currentIdentifier: UUID,
         hidFingerprints: Set<String>,
@@ -57,6 +63,26 @@ enum RemoteIdentityReconciliationPolicy {
             $0.id != profile.id && $0.bluetoothIdentifier == currentIdentifier
         }) else { return nil }
         return Match(profileID: profile.id, previousIdentifier: previousIdentifier)
+    }
+
+    /// 把还没有 BLE identifier 的 HID-only 档案绑定到当前发现的 BLE identifier。
+    ///
+    /// 返回档案 ID 表示可以安全写入；重复指纹、identifier 已归属其他档案、或档案已有
+    /// BLE 字段时都返回 nil。Apple 和 Chromecast 使用私有适配器，不参与小米 BLE 绑定。
+    static func linkCandidate(
+        for currentIdentifier: UUID,
+        hidFingerprints: Set<String>,
+        profiles: [RemoteDeviceProfile]
+    ) -> UUID? {
+        guard !profiles.contains(where: { $0.bluetoothIdentifier == currentIdentifier }) else {
+            return nil
+        }
+        let matches = profiles.filter { profile in
+            guard let fingerprint = profile.hidFingerprint, canLink(profile) else { return false }
+            return profile.bluetoothIdentifier == nil && hidFingerprints.contains(fingerprint)
+        }
+        guard matches.count == 1 else { return nil }
+        return matches[0].id
     }
 }
 
@@ -550,19 +576,73 @@ enum BluetoothWakeRecoveryPolicy {
         guard started, !voiceLinkActive, configuredBridgeCount > 0 else { return false }
         return readyBridgeCount == 0
     }
+
+    /// A real screen wake means the user is back at the machine. If the
+    /// selected remote's voice link is down, recover it before the first voice
+    /// key press instead of letting that press pay for the reconnect.
+    ///
+    /// This deliberately does not look at the automatic failure budget or at
+    /// `wasReadyBeforeSuspension`: both are exactly what keep the link down in
+    /// issue #1311. Maintenance dark wakes must not qualify; `displayAsleep`
+    /// and the event type keep the recovery user-present only.
+    static func shouldRecoverSelectedVoiceLinkAfterUserWake(
+        event: SystemAudioLifecycleEvent,
+        started: Bool,
+        displayAsleep: Bool,
+        selectedRemoteConfigured: Bool,
+        selectedRemoteConnected: Bool,
+        voiceLinkActive: Bool
+    ) -> Bool {
+        guard started, !voiceLinkActive,
+              selectedRemoteConfigured, !selectedRemoteConnected
+        else { return false }
+        switch event {
+        case .screenDidWake:
+            // The display wake notification itself is the user-present signal;
+            // querying the display state here can still report the old value.
+            return true
+        case .systemDidWake:
+            // A system wake while the display stays dark is a maintenance wake.
+            return !displayAsleep
+        default:
+            return false
+        }
+    }
 }
 
-/// A system wake only earns one assisted reconnect for a bridge that was Ready
-/// before the machine slept. It is not a connection failure and must not spend
-/// the automatic failure budget; a bridge that was already offline stays
-/// offline until a real device observation or explicit user intent.
+/// A recovery episode that was waiting for a queued reconnect when the system
+/// suspended must be rescheduled after resume. The suspension cancels the
+/// work item but leaves the budget active; without this handoff the wake path
+/// joins an episode with no handshake in flight and waits for its deadline.
+enum BluetoothSuspendedRecoveryPolicy {
+    static func shouldMarkInterrupted(isReady: Bool, recoveryActive: Bool) -> Bool {
+        !isReady && recoveryActive
+    }
+
+    static func shouldReschedule(
+        interrupted: Bool,
+        shouldRun: Bool,
+        isReady: Bool,
+        recoveryActive: Bool
+    ) -> Bool {
+        interrupted && shouldRun && !isReady && recoveryActive
+    }
+}
+
+/// A wake earns at most one assisted reconnect episode. A system wake is only
+/// eligible when the bridge was Ready before the machine slept; a user-present
+/// screen wake is also eligible when the bridge was already offline, because
+/// the automatic failure budget may be exactly what kept it there.
 enum RemoteWakeRecoveryPolicy {
     static func shouldAttempt(
         wasReadyBeforeSuspension: Bool,
         wakeAttemptConsumed: Bool,
-        wakeRecoveryFailed: Bool
+        wakeRecoveryFailed: Bool,
+        userPresent: Bool = false
     ) -> Bool {
-        wasReadyBeforeSuspension && !wakeAttemptConsumed && !wakeRecoveryFailed
+        guard !wakeAttemptConsumed else { return false }
+        if userPresent { return true }
+        return wasReadyBeforeSuspension && !wakeRecoveryFailed
     }
 }
 

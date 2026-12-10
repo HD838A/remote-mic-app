@@ -21,6 +21,14 @@ struct RemoteButtonsTests {
         ) == nil)
     }
 
+    @Test func ioReturnCodesAreNamedInDiagnostics() {
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPermitted) == "not_permitted")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnNotPrivileged) == "not_privileged")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnExclusiveAccess) == "exclusive_access")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(kIOReturnSuccess) == "success")
+        #expect(HIDRemoteMonitor.ioReturnSymbol(-12345) == "unknown")
+    }
+
     @Test func karabinerInstallationDetectionIsBestEffortAndDoesNotRequireItToBeRunning() {
         #expect(HIDRemoteMonitor.isKarabinerElementsInstalled(
             applicationURL: URL(fileURLWithPath: "/custom/Karabiner-Elements.app"),
@@ -369,6 +377,27 @@ struct RemoteButtonsTests {
         #expect(Set(ButtonAction.allCases.map(\.category)) == Set(ButtonActionCategory.allCases))
     }
 
+    @Test func mouseMoveActionsHaveTheirOwnCategoryAndRepeat() throws {
+        let actions: [ButtonAction] = [
+            .mouseMoveUp, .mouseMoveDown, .mouseMoveLeft, .mouseMoveRight,
+        ]
+        #expect(actions.allSatisfy { $0.category == .mouse })
+        #expect(ButtonActionCategory.allCases.last == .mouse)
+        #expect(actions.allSatisfy { $0.allowsRepeat })
+        #expect(actions.allSatisfy { $0.mouseMoveDirection != nil })
+        #expect(ButtonAction.arrowUp.mouseMoveDirection == nil)
+
+        let configured = ConfiguredButtonAction(
+            action: .mouseMoveRight,
+            shortcut: nil,
+            mouseMoveDistance: 33
+        )
+        let data = try JSONEncoder().encode(configured)
+        let decoded = try JSONDecoder().decode(ConfiguredButtonAction.self, from: data)
+        #expect(decoded == configured)
+        #expect(decoded.resolvedMouseMoveDistance == 33)
+    }
+
     @Test func customShortcutsRepeatOnlyForUnmodifiedBackspaceAndDirections() {
         #expect(!ButtonAction.customShortcut.allowsRepeat)
         #expect(!ButtonAction.commandReturn.allowsRepeat)
@@ -534,6 +563,22 @@ struct RemoteButtonsTests {
 
         #expect(handled)
         #expect(called)
+    }
+
+    @Test func focusInputReportsFinalComposerResultThroughCompletion() {
+        var results: [Bool] = []
+        let handled = KeyboardInjector.send(
+            .focusInput,
+            frontmostComposerFocuser: { completion in
+                completion(false)
+                return true
+            },
+            accessibilityTrusted: { true },
+            completion: { results.append($0) }
+        )
+
+        #expect(handled)
+        #expect(results == [false])
     }
 
     @Test func focusInputRequiresAccessibilityPermission() {
@@ -3402,6 +3447,34 @@ struct RemoteButtonsTests {
         #expect(!didPost)
     }
 
+    @Test func mouseMoveActionSendsConfiguredDistance() {
+        var moves: [(MouseMoveDirection, Int)] = []
+        let handled = KeyboardInjector.send(
+            .mouseMoveRight,
+            mouseMoveDistance: 37,
+            accessibilityTrusted: { true },
+            mouseMovePoster: { direction, distance in
+                moves.append((direction, distance))
+                return true
+            }
+        )
+        #expect(handled)
+        #expect(moves.count == 1)
+        #expect(moves.first?.0 == .right)
+        #expect(moves.first?.1 == 37)
+
+        var defaultDistance = 0
+        _ = KeyboardInjector.send(
+            .mouseMoveUp,
+            accessibilityTrusted: { true },
+            mouseMovePoster: { _, distance in
+                defaultDistance = distance
+                return true
+            }
+        )
+        #expect(defaultDistance == ConfiguredButtonAction.defaultMouseMoveDistance)
+    }
+
     @Test func unconfiguredCustomShortcutDoesNotReportPermissionFailure() {
         #expect(KeyboardInjector.send(
             .customShortcut,
@@ -3412,6 +3485,58 @@ struct RemoteButtonsTests {
     @Test func missingApplicationIsHandledWithoutPermissionFailure() {
         #expect(KeyboardInjector.send(.openCodex, applicationURL: { _ in nil }))
         #expect(KeyboardInjector.send(.openCustomApplication))
+    }
+
+    @Test func reportsFinalResultThroughCompletion() {
+        struct LaunchFailure: Error {}
+        let appURL = URL(fileURLWithPath: "/Applications/Codex.app")
+        var failedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in appURL },
+            applicationOpener: { _, _, completion in
+                completion(nil, LaunchFailure())
+            },
+            frontmostApplication: { nil },
+            completion: { failedResults.append($0) }
+        )
+        #expect(failedResults == [false])
+
+        var openedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in appURL },
+            applicationOpener: { _, _, completion in
+                completion(4_242, nil)
+            },
+            frontmostApplication: { nil },
+            completion: { openedResults.append($0) }
+        )
+        #expect(openedResults == [true])
+
+        var missingResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .openCodex,
+            applicationURL: { _ in nil },
+            completion: { missingResults.append($0) }
+        )
+        #expect(missingResults == [false])
+
+        var keyResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            keyPoster: { _, _ in true },
+            completion: { keyResults.append($0) }
+        )
+        #expect(keyResults == [true])
+
+        var deniedResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            accessibilityTrusted: { false },
+            completion: { deniedResults.append($0) }
+        )
+        #expect(deniedResults == [false])
     }
 
     @Test func customApplicationLaunchUsesTheSelectedProfileAndFocusStrategy() {
@@ -6519,6 +6644,195 @@ struct RemoteButtonsTests {
                 $0.contains("monitor_retained=true")
         })
     }
+
+    @Test func hidFingerprintNeverResolvesToPrivateAdapterProfile() throws {
+        let suiteName = "RemoteButtonsTests.privateFingerprint.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let chromecastID = settings.registerChromecastRemote()
+        settings.bindHIDFingerprint("shared-hid", to: chromecastID)
+        settings.selectRemoteProfile(chromecastID)
+
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: chromecastID,
+            fingerprint: "shared-hid"
+        ) == nil)
+
+        let hidID = settings.registerHIDRemote(fingerprint: "shared-hid")
+        #expect(hidID != chromecastID)
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: chromecastID,
+            fingerprint: "shared-hid"
+        ) == hidID)
+    }
+
+    @Test func hidReportUsesSourceProfileOverStaleMonitorProfile() throws {
+        let suiteName = "RemoteButtonsTests.sourceRouting.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+
+        let staleID = settings.registerHIDRemote(fingerprint: "stale-device")
+        settings.selectRemoteProfile(staleID)
+        settings.setAction(.scrollDown, for: .down)
+        let sourceID = settings.registerHIDRemote(fingerprint: "source-device")
+        #expect(settings.action(for: .down, profileID: staleID) == .scrollDown)
+        #expect(settings.action(for: .down, profileID: sourceID) == .arrowDown)
+
+        var performed: [ButtonAction] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: staleID,
+            ownsEventSuppressor: false,
+            scheduler: RemoteButtonsTestScheduler(),
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in
+                performed.append(configured.action)
+                return true
+            },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onButtonPressed = { _, _, _ in (sourceID, true) }
+        #expect(monitor.connectSimulatedDevice(fingerprint: "source-device", profileID: staleID))
+        defer { monitor.disconnectSimulatedDevice() }
+
+        let press = Data([UInt8(RemoteButton.down.hidUsage), 0, 0, 0, 0, 0])
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+
+        #expect(monitor.profileID == sourceID)
+        #expect(performed.first == .arrowDown)
+    }
+
+
+    @Test func hidRoutingDoesNotFallBackToAnotherDevicesFingerprint() throws {
+        let suiteName = "RemoteButtonsTests.fingerprintFallback.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+
+        let first = settings.registerHIDRemote(fingerprint: "fingerprint-a")
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: first,
+            fingerprint: "fingerprint-a"
+        ) == first)
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: first,
+            fingerprint: "fingerprint-b"
+        ) == nil)
+
+        let second = settings.registerHIDRemote(fingerprint: "fingerprint-b")
+        #expect(second != first)
+        #expect(settings.hidRoutingProfileID(
+            reportedProfileID: first,
+            fingerprint: "fingerprint-b"
+        ) == second)
+    }
+
+    @Test func hidReportLinksConnectedBLEProfileAfterPrivateProfile() throws {
+        let suiteName = "RemoteButtonsTests.bleLink.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+
+        let identifier = UUID()
+        let bleID = settings.registerBluetoothRemote(identifier: identifier)
+        settings.updateRemoteProfileModel(bleID, model: .rc001)
+        let privateID = settings.registerChromecastRemote()
+        settings.bindHIDFingerprint("residual-chromecast", to: privateID)
+        settings.selectRemoteProfile(privateID)
+        let fingerprint = RemoteIdentityFingerprint.fingerprint(for: identifier)
+
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: privateID,
+            ownsEventSuppressor: false,
+            scheduler: RemoteButtonsTestScheduler(),
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in true },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onButtonPressed = { reportedProfileID, fingerprint, _ in
+            let resolved = settings.hidRoutingProfileID(
+                reportedProfileID: reportedProfileID,
+                fingerprint: fingerprint
+            ) ?? settings.registerHIDRemote(fingerprint: fingerprint)
+            if settings.selectedRemoteProfileID != resolved {
+                settings.selectRemoteProfile(resolved)
+            }
+            return (resolved, true)
+        }
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: fingerprint,
+            profileID: privateID
+        ))
+        defer { monitor.disconnectSimulatedDevice() }
+
+        monitor.handleSimulatedReport(
+            reportID: 1,
+            data: Data([UInt8(RemoteButton.down.hidUsage), 0, 0, 0, 0, 0])
+        )
+
+        #expect(monitor.profileID == bleID)
+        #expect(settings.remoteDeviceProfiles.first(where: { $0.id == bleID })?
+            .hidFingerprint == fingerprint)
+        #expect(settings.selectedRemoteProfileID == bleID)
+    }
+
+    @Test func voiceReleaseUsesTheSameProfileAsVoiceDown() throws {
+        let suiteName = "RemoteButtonsTests.voiceEdges.\\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let first = settings.registerHIDRemote(fingerprint: "voice-a")
+        let second = settings.registerHIDRemote(fingerprint: "voice-b")
+
+        var downProfiles: [UUID?] = []
+        var upProfiles: [UUID?] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: first,
+            ownsEventSuppressor: false,
+            scheduler: RemoteButtonsTestScheduler(),
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in true },
+            frontmostBundleIdentifier: { "com.example.other" },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onVoiceUsageDown = { downProfiles.append($0) }
+        monitor.onVoiceUsageUp = { upProfiles.append($0) }
+        monitor.onButtonPressed = { _, _, _ in (second, true) }
+        #expect(monitor.connectSimulatedDevice(fingerprint: "voice-b", profileID: first))
+        defer { monitor.disconnectSimulatedDevice() }
+
+        monitor.handleSimulatedReport(
+            reportID: 1,
+            data: Data([0x3E, 0, 0, 0, 0, 0])
+        )
+        monitor.handleSimulatedReport(
+            reportID: 1,
+            data: Data([
+                0x3E, 0,
+                UInt8(RemoteButton.down.hidUsage), 0,
+                0, 0
+            ])
+        )
+        #expect(monitor.profileID == second)
+        monitor.handleSimulatedReport(
+            reportID: 1,
+            data: Data([UInt8(RemoteButton.down.hidUsage), 0, 0, 0, 0, 0])
+        )
+
+        #expect(downProfiles == [first])
+        #expect(upProfiles == [first])
+    }
+
 }
 
 private final class RemoteButtonsTestScheduler: HIDRemoteScheduling {

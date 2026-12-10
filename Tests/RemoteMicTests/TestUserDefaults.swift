@@ -1,62 +1,23 @@
+#if canImport(RemoteMic)
+@testable import RemoteMic
+#endif
 import Foundation
 
-/// Test-only UserDefaults that removes its on-disk plist when the suite is cleaned up.
+/// Test-only `UserDefaults` backed by an in-process store.
 ///
-/// `removePersistentDomain(forName:)` clears the in-memory domain but does not delete
-/// the corresponding plist in `~/Library/Preferences`. Repeated test runs therefore
-/// accumulated hundreds of thousands of test plists and eventually broke `cfprefsd`
-/// for the real app. Every test suite must be created through this class so the
-/// file is removed on cleanup, with an exit sweep as a safety net for missed cleanup.
-final class TestUserDefaults: UserDefaults {
-    private static let lock = NSLock()
-    private static var registeredSuites = Set<String>()
-    private static let registerExitCleanup: Void = {
-        atexit { TestUserDefaults.cleanupAll() }
-    }()
-
-    override init?(suiteName: String?) {
-        guard let suiteName else { return nil }
-        super.init(suiteName: suiteName)
-        _ = Self.registerExitCleanup
-        Self.lock.lock()
-        Self.registeredSuites.insert(suiteName)
-        Self.lock.unlock()
-    }
-
-    /// Isolated test suites only need in-process readback; force a real sync so
-    /// cfprefsd does not recreate a deleted plist after the test process exits.
-    override func synchronize() -> Bool {
-        _ = super.synchronize()
-        return true
-    }
-
-    override func removePersistentDomain(forName domainName: String) {
-        super.removePersistentDomain(forName: domainName)
-        _ = super.synchronize()
-        Self.removePlist(for: domainName)
-        // Keep the suite registered so the exit sweep also deletes a plist that
-        // cfprefsd writes after this immediate cleanup.
-    }
-
+/// Creating a real `UserDefaults(suiteName:)` makes cfprefsd open a preference
+/// domain. cfprefsd flushes those domains when the test process exits, after
+/// `removePersistentDomain(forName:)` has already deleted the plist. Thousands
+/// of suites therefore leave plist files in `~/Library/Preferences` and exhaust
+/// cfprefsd's file descriptors, which makes the real app read its preferences
+/// as empty and show first-run onboarding again.
+///
+/// Tests must not create real preference domains. This class keeps values in
+/// memory, keyed by suite name so a later instance with the same suite name can
+/// see values written earlier in the same test process. It never touches
+/// `~/Library/Preferences`.
+final class TestUserDefaults: InMemoryUserDefaults {
     static func cleanupForTesting(_ suiteName: String) {
-        lock.lock()
-        registeredSuites.remove(suiteName)
-        lock.unlock()
-        removePlist(for: suiteName)
-    }
-
-    private static func removePlist(for suiteName: String) {
-        let url = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences/\(suiteName).plist")
-        try? FileManager.default.removeItem(at: url)
-    }
-
-    private static func cleanupAll() {
-        Thread.sleep(forTimeInterval: 1)
-        lock.lock()
-        let suites = registeredSuites
-        registeredSuites.removeAll()
-        lock.unlock()
-        for suite in suites { removePlist(for: suite) }
+        removeStore(for: suiteName)
     }
 }

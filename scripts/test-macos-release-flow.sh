@@ -575,6 +575,21 @@ test "$(/usr/bin/git -C "$BRANCH" diff --name-only | LC_ALL=C /usr/bin/sort)" = 
 /usr/bin/grep -Fq '## 1.9.11（预发布）' "$BRANCH/Resources/zh-Hans.lproj/ReleaseHistory.md"
 /usr/bin/grep -Fq '## 1.9.11 (Pre-release)' "$BRANCH/Resources/en.lproj/ReleaseHistory.md"
 
+print -r -- 'bundle base' > "$CHECKOUT/bundle-extra.txt"
+/usr/bin/git -C "$CHECKOUT" add bundle-extra.txt
+/usr/bin/git -C "$CHECKOUT" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m 'bundle extra base'
+/usr/bin/git -C "$CHECKOUT" push -q origin main
+BUNDLE_BRANCH="$WORK_DIR/bundle-branch"
+/usr/bin/git clone -q "$ORIGIN" "$BUNDLE_BRANCH"
+/usr/bin/git -C "$BUNDLE_BRANCH" checkout -q -b codex/release-bundle origin/main
+print -r -- 'bundle fixture changed' > "$BUNDLE_BRANCH/bundle-extra.txt"
+PATH="$FAKE_BIN:$PATH" REPOSITORY_ROOT="$BUNDLE_BRANCH" GH_BIN="$FAKE_GH" PREVIEW_RELEASE_BUNDLE=1 PREVIEW_RELEASE_EXTRA_PATHS=bundle-extra.txt "$BUNDLE_BRANCH/scripts/prepare-preview-release.sh" 1.9.12 1 "$zh_notes" "$en_notes" > "$WORK_DIR/bundle-result.txt"
+/usr/bin/grep -Fq 'SELECTED_VERSION: 1.9.12' "$WORK_DIR/bundle-result.txt"
+/usr/bin/grep -Fq 'PREVIEW_RELEASE_BUNDLE: 1' "$WORK_DIR/bundle-result.txt"
+test "$(/usr/bin/git -C "$BUNDLE_BRANCH" diff --name-only | LC_ALL=C /usr/bin/sort)" = \
+  $'Resources/Info.plist\nResources/en.lproj/ReleaseHistory.md\nResources/zh-Hans.lproj/ReleaseHistory.md\nbundle-extra.txt'
+/usr/bin/grep -Fq '## 1.9.12（预发布）' "$BUNDLE_BRANCH/Resources/zh-Hans.lproj/ReleaseHistory.md"
+
 ERROR_BRANCH="$WORK_DIR/error-branch"
 ERROR_GH="$WORK_DIR/error-gh"
 /usr/bin/git clone -q "$ORIGIN" "$ERROR_BRANCH"
@@ -618,6 +633,10 @@ fi
   "$WORK_DIR/remote-error-stderr.txt"
 test "$(/usr/bin/git -C "$REMOTE_ERROR_BRANCH" status --porcelain)" = ""
 
+test -x "$ROOT/scripts/prepare-preview-release-bundle.sh"
+/usr/bin/grep -Fq 'sync-installer-privacy-policy.py' "$ROOT/scripts/prepare-preview-release-bundle.sh"
+/usr/bin/grep -Fq 'private-platform-version' "$ROOT/scripts/prepare-preview-release-bundle.sh"
+/usr/bin/grep -Fq 'PREVIEW_RELEASE_BUNDLE=1' "$ROOT/scripts/prepare-preview-release-bundle.sh"
 print "PREVIEW RELEASE PREPARATION FIXTURE PASS"
 
 )
@@ -805,9 +824,12 @@ macos_tool_setup="$(print -r -- "$public_job" | /usr/bin/awk '
 ')"
 [[ -n "$macos_tool_setup" ]]
 print -r -- "$macos_tool_setup" | /usr/bin/grep -Fq \
-  "if: needs.classify_changes.outputs.product_change == 'true' || (needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true')"
+  "if: (needs.classify_changes.outputs.product_change == 'true' || (needs.classify_changes.outputs.release_checks == 'true' && needs.classify_changes.outputs.release_metadata_only != 'true')) && steps.reusable_proof.outputs.reuse != 'true'"
 print -r -- "$macos_tool_setup" | /usr/bin/grep -Fq \
   'command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep'
+/usr/bin/grep -Fq 'Resolve reusable exact-tree product proof' "$ci_workflow"
+/usr/bin/grep -Fq 'Run release metadata checks for release bundles' "$ci_workflow"
+/usr/bin/grep -Fq "steps.reusable_proof.outputs.reuse != 'true'" "$ci_workflow"
 for package_path in SAYALL_AI_PACKAGE_PATH SAYALL_PRIVATE_PLATFORM_PACKAGE_PATH SAYALL_COMBINATION_ACTIONS_PATH SAYALL_BUTTON_PROFILES_PACKAGE_PATH SAYALL_MAC_REMOTE_PACKAGE_PATH; do
   print -r -- "$public_job" | /usr/bin/grep -Fq "$package_path: \"\""
 done
@@ -871,6 +893,8 @@ REPOSITORY_ROOT="$ROOT" "$ROOT/scripts/verify-release-dependency-pins.sh" tokens
 
 publication_source="$ROOT/scripts/publish-preview-release.sh"
 recovery_source="$ROOT/scripts/recover-preview-stage.sh"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_source"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_workflow"
 attestation_source="$ROOT/scripts/record-preview-ui-attestation.sh"
 ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/stage-macos-preview.sh"
@@ -894,6 +918,7 @@ ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq '.stagedAt == $stage[0].stagedAt' "$attestation_source"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/prepare-preview-release.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'verify-installer-privacy-policy.py' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$publication_source"
 /usr/bin/grep -Fq 'refusing to overwrite Release Notes' "$publication_source"
 /usr/bin/grep -Fq 'actions/runs/$source_run_id/attempts/$source_run_attempt' "$ROOT/scripts/promote-preview-release.sh"
@@ -1296,7 +1321,8 @@ for test_case in \
   'Sources/RemoteMic/BridgeAppModel.swift:true:true' \
   'Sources/RemoteMic/FutureFeature.swift:true:false' \
   'scripts/unknown-future-tool.sh:true:true' \
-  'Testing/Manual.md:false:false'; do
+  'Testing/Manual.md:false:false' \
+  'updates.json:false:false'; do
   IFS=: read -r changed_path expected_product expected_release expected_repository <<< "$test_case"
   expected_repository="${expected_repository:-false}"
   (( case_number += 1 ))
@@ -1499,12 +1525,13 @@ for parallel_mode in 0 1; do
   fi
 done
 
-# Private Draft fast path: Apple Silicon only by default, Intel only on request.
-for private_mode in default include-intel; do
+# Private Draft fast path: both architectures are built by default; the old
+# --include-intel flag remains accepted for compatibility.
+for private_mode in default legacy-include-intel; do
   private_log="$WORK_DIR/private-$private_mode.log"
   private_lane_dir="$WORK_DIR/private-$private_mode-lanes"
   private_args=(--private-draft)
-  if [[ "$private_mode" == "include-intel" ]]; then
+  if [[ "$private_mode" == "legacy-include-intel" ]]; then
     private_args+=(--include-intel)
   fi
   RELEASE_BASELINE_CHECK=0 \
@@ -1514,13 +1541,11 @@ for private_mode in default include-intel; do
     "$ROOT/scripts/notarize-release.sh" "${private_args[@]}" \
     > "$WORK_DIR/private-$private_mode.output"
   /usr/bin/grep -Fxq 'apple-silicon' "$private_log"
-  if [[ "$private_mode" == "include-intel" ]]; then
-    /usr/bin/grep -Fxq 'intel' "$private_log"
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
-  else
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "1" ]]
-  fi
+  /usr/bin/grep -Fxq 'intel' "$private_log"
+  [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
 done
+/usr/bin/grep -Fq 'PRIVATE_DRAFT_SKIP_DMG="${PRIVATE_DRAFT_SKIP_DMG:-1}"' "$ROOT/scripts/notarize-release.sh"
+/usr/bin/grep -Fq 'PRIVATE DRAFT: skipped DMG build' "$ROOT/scripts/notarize-release.sh"
 if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
     RELEASE_VARIANT_RUNNER="$fake_runner" VARIANT_LOG="$WORK_DIR/private-invalid.log" \
     "$ROOT/scripts/notarize-release.sh" --include-intel \
@@ -1596,9 +1621,9 @@ print "LOCALIZATION GATE FIXTURE PASS"
 )
 
 case "${1:-all}" in
-  all) test_ci_classification; test_flow; test_localizations; test_metadata; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
+  all) test_ci_classification; test_flow; test_localizations; test_metadata; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh"; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
   flow) test_ci_classification; test_flow; test_localizations; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
   metadata) test_metadata ;;
-  ready-ci) test_ready_ci; test_metadata_ready_ci ;;
+  ready-ci) test_ready_ci; test_metadata_ready_ci; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh" ;;
   *) print -u2 "usage: $0 [all|flow|metadata|ready-ci]"; exit 2 ;;
 esac

@@ -42,15 +42,18 @@ enum RemoteDeviceIdentity {
 
     /// 去重键。稳定身份优先，其次才是 fingerprint；两者都没有的档案按自身 ID 独占。
     static func key(for profile: RemoteDeviceProfile) -> String {
+        // Chromecast 只走私有链路，不可能同时是 HID 设备。它的残留指纹
+        // 不能把通用 HID 档案并吞；Apple 档案仍保留与 HID 副本合并的兼容路径。
+        let transport = profile.model.isChromecastRemote ? "chromecast" : "hid"
         if let identity = profile.hardwareIdentity, !identity.isEmpty {
-            return "serial:\(identity)"
+            return "\(transport):serial:\(identity)"
         }
         if let legacy = legacyToken(storedName: profile.customName) {
-            return "serial:\(legacy)"
+            return "\(transport):serial:\(legacy)"
         }
         if let fingerprint = profile.hidFingerprint, !fingerprint.isEmpty {
-            return "fingerprint:\(fingerprint)"
+            return "\(transport):fingerprint:\(fingerprint)"
         }
-        return "profile:\(profile.id.uuidString.lowercased())"
+        return "\(transport):profile:\(profile.id.uuidString.lowercased())"
     }
 }
