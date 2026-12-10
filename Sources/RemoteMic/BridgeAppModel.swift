@@ -10743,8 +10743,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         FunctionPanelAvailability(
             accessibilityTrusted: KeyboardInjector.isAccessibilityTrusted,
             membershipAvailable: membershipFeature.canUseCommonPhrases,
-            remoteModesVisible: membershipFeature.supportsClickMode,
-            remoteModeAvailable: membershipFeature.canUseClickMode,
+            remoteModesVisible: membershipFeature.supportsRemoteModes,
+            clickModeAvailable: membershipFeature.canUseClickMode,
             experimentalRecordingEnabled: settings.experimentalContinuousRecordingEnabled,
             installedBundleIdentifiers: PresetApplication.installedBundleIdentifiers,
             customApplicationExists: {

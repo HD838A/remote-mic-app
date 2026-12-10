@@ -52,7 +52,7 @@ struct FunctionPanelAvailability {
     var accessibilityTrusted: Bool
     var membershipAvailable: Bool
     var remoteModesVisible: Bool
-    var remoteModeAvailable: Bool
+    var clickModeAvailable: Bool
     var experimentalRecordingEnabled: Bool
     var installedBundleIdentifiers: Set<String>
     var customApplicationExists: (UUID?) -> Bool
@@ -65,9 +65,14 @@ struct FunctionPanelAvailability {
         if action == .disabled || action == .openFunctionPanel {
             return "function_panel.unavailable.disabled"
         }
-        if action == .mouseMode || action == .clickMode {
+        if action == .mouseMode {
             guard remoteModesVisible else { return "function_panel.unavailable.disabled" }
-            guard remoteModeAvailable else { return "function_panel.unavailable.membership" }
+            guard accessibilityTrusted else { return "function_panel.unavailable.accessibility" }
+            return nil
+        }
+        if action == .clickMode {
+            guard remoteModesVisible else { return "function_panel.unavailable.disabled" }
+            guard clickModeAvailable else { return "function_panel.unavailable.membership" }
             guard accessibilityTrusted else { return "function_panel.unavailable.accessibility" }
             return nil
         }

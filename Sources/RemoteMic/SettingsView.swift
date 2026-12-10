@@ -4461,7 +4461,7 @@ struct SettingsView: View {
             installedBundleIdentifiers: installedBundleIdentifiers,
             current: configured.action,
             experimentalContinuousRecordingEnabled: settings.experimentalContinuousRecordingEnabled,
-            includeRemoteModes: membershipFeature.supportsClickMode
+            includeRemoteModes: membershipFeature.supportsRemoteModes
         ).filter { $0 != .disabled && $0 != .combinationAction }
         let isManagedPowerAction = button == .power &&
             trigger == .singleClick &&
@@ -7154,7 +7154,7 @@ struct SettingsView: View {
             installedBundleIdentifiers: PresetApplication.installedBundleIdentifiers,
             current: .disabled,
             experimentalContinuousRecordingEnabled: settings.experimentalContinuousRecordingEnabled,
-            includeRemoteModes: membershipFeature.supportsClickMode
+            includeRemoteModes: membershipFeature.supportsRemoteModes
         ).filter {
             $0 != .disabled && $0 != .customShortcut && $0 != .openCustomApplication &&
                 $0 != .combinationAction && (!$0.isMouseMove || supportsProfileMouseActions)

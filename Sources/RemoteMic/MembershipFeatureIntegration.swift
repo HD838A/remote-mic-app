@@ -233,7 +233,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         #endif
     }
 
-    var supportsClickMode: Bool {
+    var supportsRemoteModes: Bool {
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
         true
         #else
