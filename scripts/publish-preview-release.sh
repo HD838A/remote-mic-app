@@ -7,7 +7,12 @@ REPOSITORY="${GITHUB_REPOSITORY:-HD838A/remote-mic-app}"
 GH_BIN="${GH_BIN:-gh}"
 CURL_BIN="${CURL_BIN:-curl}"
 ATTESTATION="${1:-}"
-publication_deadline=$(( SECONDS + 600 ))
+PUBLICATION_DEADLINE_SECONDS="${PREVIEW_PUBLICATION_DEADLINE_SECONDS:-1200}"
+[[ "$PUBLICATION_DEADLINE_SECONDS" =~ ^[1-9][0-9]*$ ]] || {
+  echo "PREVIEW_PUBLICATION_DEADLINE_SECONDS must be a positive integer" >&2
+  exit 2
+}
+publication_deadline=$(( SECONDS + PUBLICATION_DEADLINE_SECONDS ))
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   echo "Preview publication is restricted to HD838A/remote-mic-app" >&2

@@ -86,13 +86,15 @@ jobs:
           attestation="$RUNNER_TEMP/preview-ui-attestation.json"
           [[ -r "$attestation" ]] || exit 0
           tag="$(jq -er .tag "$attestation" 2>/dev/null)" || exit 0
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          source_commit="$(jq -er .sourceCommit "$attestation" 2>/dev/null)" || exit 0
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$source_commit" =~ ^[0-9a-f]{40}$ ]] || exit 0
           release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq ".[] | select(.tag_name == \"$tag\") | .id" | head -n 1)"
           [[ "$release_id" =~ ^[0-9]+$ ]] || exit 0
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
-            -F draft=true -f make_latest=false >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" | jq -e '.draft == true' >/dev/null
+            -F draft=true -f tag_name="$tag" -f target_commitish="$source_commit" -f make_latest=false >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" | \
+            jq -e --arg tag "$tag" '.draft == true and .tag_name == $tag' >/dev/null
           # A failed publication may have already switched the preview channel
           # to the now-draft candidate. Re-sync after retraction restores the
           # last public preview feed; failure here must not mask the release
