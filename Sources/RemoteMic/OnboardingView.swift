@@ -3105,7 +3105,7 @@ struct OnboardingView: View {
                 // 会员入口全 App 只有这一个（私有会员模块提供的那个），仓库不再另画一个。
                 // App Store 下载入口同时保留，「先装 App、再开会员、最后重连」这条路是通的。
                 companionMembershipRequiredView
-                appStoreDownloadEntry()
+                mobileAppDownloadEntry()
             } else if let invitation = model.phoneRemoteInvitation,
                       let qrCode = PhoneRemoteInvitationQRCode.image(for: invitation) {
                 Image(nsImage: qrCode)
@@ -3117,21 +3117,19 @@ struct OnboardingView: View {
                 Text(verbatim: localization.text("onboarding.iphone_remote.scan"))
                     .font(.system(size: 15, weight: .semibold))
                     .multilineTextAlignment(.center)
-            } else if appStoreDownloadQRCode != nil {
-                appStoreDownloadEntry()
             } else {
-                Image(systemName: "iphone.gen3")
-                    .font(.system(size: 150, weight: .light))
-                    .foregroundStyle(Color.accentColor)
+                mobileAppDownloadEntry()
             }
+            androidAppCapabilityNote
             sideStatusPanel
         }
         .padding(28)
     }
 
-    /// 官方 App Store 下载二维码与徽章。
+    /// 官方 App Store 下载二维码、徽章和 Android 下载入口。
+    /// iOS 与 Android 共用同一个连接和动态二维码；这里的静态 App Store 码只用于下载。
     @ViewBuilder
-    private func appStoreDownloadEntry() -> some View {
+    private func mobileAppDownloadEntry() -> some View {
         if let storeQRCode = appStoreDownloadQRCode {
             Image(nsImage: storeQRCode)
                 .interpolation(.none)
@@ -3149,7 +3147,27 @@ struct OnboardingView: View {
             Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr"))
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
+        } else {
+            Image(systemName: "iphone.gen3")
+                .font(.system(size: 150, weight: .light))
+                .foregroundStyle(Color.accentColor)
         }
+        onboardingLink(id: "iphone.android.download", destination: AppLinks.androidDownload) {
+            Label(
+                localization.text("onboarding.iphone_remote.android_download"),
+                systemImage: "arrow.down.circle"
+            )
+            .font(.system(size: 13, weight: .semibold))
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var androidAppCapabilityNote: some View {
+        Text(verbatim: localization.text("onboarding.iphone_remote.android_capability"))
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// 全 App 唯一的会员入口：私有会员模块提供的那个「会员功能，点击开通」按钮。

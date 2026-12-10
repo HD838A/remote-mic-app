@@ -57,7 +57,7 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | ONB-01 | 首次进入不可跳过；退出后从正确步骤续接；完成后进入设置；关于页可重跑；旧用户升级不重复进入；重跑不覆盖正式配置。 | `Testing/FirstRunOnboarding.md` 用例 0、1；`Testing/FirstUseSuccess.md` 用例 3 | `OnboardingFlowTests` 的导航/门禁/迁移用例；真实首次启动、Sparkle 升级和偏好迁移需人工 |
-| ONB-02 | 控制来源只显示当前包实际支持的入口；蓝牙、输入监控、辅助功能真实状态正确；权限拖动卡按系统设置窗口、屏幕和安全区定位，拖入真实 bundle 后完成授权并关闭；实体遥控器、iPhone、Watch 或网页版按所选路径完成真实连接和普通按键。 | `Testing/FirstRunOnboarding.md` 用例 2B–4C；`Testing/PermissionDragHelper.md` 用例 1–9 | `OnboardingFlowTests` 的来源可见性/门禁、`PermissionDragHelperTests`；真实 TCC、BLE、第三方 HID、系统设置窗口和多屏必须人工 |
+| ONB-02 | 控制来源只显示当前包实际支持的入口；蓝牙、输入监控、辅助功能真实状态正确；权限拖动卡按系统设置窗口、屏幕和安全区定位，拖入真实 bundle 后完成授权并关闭；实体遥控器、手机 App（iOS/Android）、Watch 或网页版按所选路径完成真实连接和普通按键；Android 只声明按键与触控，不得完成语音门禁。 | `Testing/FirstRunOnboarding.md` 用例 2B–4C；`Testing/AndroidAppConnection.md`；`Testing/PermissionDragHelper.md` 用例 1–9 | `OnboardingFlowTests` 的来源可见性/门禁、`PermissionDragHelperTests`；真实 TCC、BLE、Android、第三方 HID、系统设置窗口和多屏必须人工 |
 | ONB-03 | 音频回环设备可用；真实语音测试产生首个 PCM、松键尾音排空、目标工具真实文字上屏；三个普通按键完成；不可手动输入冒充语音。 | `Testing/FirstRunOnboarding.md` 用例 5–7；`Testing/HardwareVoiceAudioContract.md` | `OnboardingFlowTests` 的音频/文字策略；真实权限、音频、遥控器和豆包/微信/Typeless/Vokie 必须人工 |
 | ONB-04 | Onboarding `1020 × 772` 下中英文、浅色/深色页面、标题、导航、状态卡、右栏、底部按钮无裁切；中文最终字号不小于 12pt；生产截图清单与实际页面一致。 | `Testing/FirstRunOnboarding.md` 用例 8、9 及生产页面与场景清单 | `OnboardingScreenshotRenderer`、`LocalizationTests`、`verify-localizations.sh`；截图只证明静态 UI |
 
@@ -125,6 +125,7 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | MOBILE-01 | iPhone 二维码按需生成/失效、Bonjour/P2P 自动兜底、等待取消、Watch 零行为变化和 Web 邀请隔离正确；移动端连接后第一次按键/语音成功。 | `Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/NearbyMobileWaitingCancellation.md` 用例一–八；`Testing/CloudPhoneRemote.md` 语音与稳定回归 | `NearbyRemoteLifecycleTests`、`MobileVoiceLifecycleTests`、`WatchBluetoothVoiceJourneyTests`；真实 iPhone/Watch/Web 和局域网必须人工 |
+| MOBILE-02 | 设置页和向导可打开正式 iOS 与 Android 下载入口；Android 会员门禁、共享二维码、首次批准、按键、触控、取消等待、断网重连和升级正常；Android 不宣称或完成语音；iOS/Watch 语音及二维码失效不回退。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五 | `LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员和局域网必须人工 |
 
 ## G. 分享与反馈
 
@@ -155,7 +156,7 @@
 - Onboarding：`FirstRunOnboarding.md`；权限拖动卡：`PermissionDragHelper.md`；首次成功恢复：`FirstUseSuccess.md` 只保留失败恢复、安装和升级。
 - 配置：完整备份 `CompleteConfigurationBackup.md`；逐条导入 `ConfigurationImportValidation.md`；对象包 `PortableConfigurationTransfer.html`；设备档案升级、重复档案合并与自定义配置保留 `RemoteProfileUpgrade.md`。
 - 回眸文字：`LocalTranscriptHistory.md`；原始录音：`LocalRecordingAssets.md`；个人中心统计：`ProfileStatistics.md`。
-- 移动端附近连接：`iPhoneQRDirectConnection.md`、`NearbyMobileWaitingCancellation.md`。
+- 移动端附近连接：`AndroidAppConnection.md`、`iPhoneQRDirectConnection.md`、`NearbyMobileWaitingCancellation.md`。
 - 分享与社区入口：`MacAppSharing.md`、`IssueFeedbackLink.md`、`CommunityHelpEntries.md`。
 - MCP/Agent：`SayAllMCPIntegration.md`；WorkBuddy 平台包：`WorkBuddyConnector.md`。
 - 发布：`RELEASING.md`；资产：`MacReleaseAssetMatrix.md`；生命周期：`MacReleaseBranchLifecycle.md`；SLO：`MacReleaseSLO.md`；超时/并发：`MacSignedReleaseTimeout.md`；安装：`MacInstallerUninstaller.md`；Apple Remote helper 升级：`AppleRemoteHelperUpgrade.am.md`；升级后权限：`MacPreviewPermissionContinuity.md`；许可：`InstallerPrivacyConsent.md`；更新：`AboutUpdateCenter.md`；CDN：`CloudflareDownloadCDN.md`；发布后记录：`updates.json`。

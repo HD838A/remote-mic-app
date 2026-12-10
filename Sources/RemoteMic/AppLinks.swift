@@ -12,6 +12,9 @@ enum AppLinks {
     static let englishIOSAppStore = URL(
         string: "https://apps.apple.com/app/sayall/id6797208067"
     )!
+    static let androidDownload = URL(
+        string: "https://www.pgyer.com/sayall-android"
+    )!
     static let feedback = URL(
         string: "https://my.sayall.app/api/guest-entry?source=mac"
     )!
