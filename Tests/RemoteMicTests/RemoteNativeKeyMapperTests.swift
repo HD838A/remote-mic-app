@@ -239,6 +239,78 @@ struct RemoteNativeKeyMapperTests {
         #expect(next.mappings.isEmpty)
     }
 
+    @Test func lateDeviceCanActivateSavedPowerAndTVActionsAfterLaunchAndReconnect() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let settings = AppSettings(defaults: store.defaults)
+        settings.customMappingEnabled = true
+        let applicationID = UUID()
+        let tab = CustomKeyboardShortcut(keyCode: 48, modifierFlags: [], keyLabel: "Tab")
+        settings.setAction(.openCustomApplication, for: .power)
+        settings.setApplicationProfileID(applicationID, for: .power, trigger: .singleClick)
+        settings.setAction(.customShortcut, for: .tv)
+        settings.setShortcut(tab, for: .tv)
+        let profileID = try #require(settings.selectedRemoteProfileID)
+
+        var targets: [RemoteVoiceMappingService] = []
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { targets }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        let power = RemoteVoiceFunctionMappingPolicy.suppressedRemotePowerKey.source
+        var actions: [ConfiguredButtonAction] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings, profileID: profileID, ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, action in
+                #expect(mapper.isPrepared)
+                #expect(targets.allSatisfy { service in
+                    service.readMappings().contains(HIDUsageMapping(source: power, destination: 0))
+                })
+                actions.append(action)
+                return true
+            },
+            diagnosticLogger: { _ in }, prepareNativeKeys: { mapper.prepare() }
+        )
+        #expect(!mapper.prepare())
+        #expect(HIDPermissionGate.canMonitor(
+            mappingEnabled: true,
+            inputMonitoringGranted: true,
+            accessibilityGranted: true,
+            powerKeySuppressed: false,
+            verifiesPowerSuppressionOnActivation: true
+        ))
+        #expect(!HIDPermissionGate.canMonitor(
+            mappingEnabled: true,
+            inputMonitoringGranted: false,
+            accessibilityGranted: true,
+            powerKeySuppressed: false,
+            verifiesPowerSuppressionOnActivation: true
+        ))
+        #expect(!monitor.connectSimulatedDevice(fingerprint: "remote", profileID: profileID))
+        #expect(actions.isEmpty)
+
+        for id: UInt64 in [1, 2] {
+            let device = NativeServiceBox(id: id, mappings: [], ignoreWrites: true)
+            targets = [device.service]
+            #expect(!monitor.connectSimulatedDevice(fingerprint: "remote", profileID: profileID))
+            #expect(monitor.deviceFingerprint == nil)
+            device.ignoreWrites = false
+            try #require(monitor.connectSimulatedDevice(fingerprint: "remote", profileID: profileID))
+            for button: RemoteButton in [.power, .tv] {
+                monitor.handleSimulatedReport(
+                    reportID: 1, data: Data([UInt8(button.hidUsage), 0, 0, 0, 0, 0])
+                )
+                monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+            }
+            monitor.disconnectSimulatedDevice()
+        }
+        let expected = [
+            ConfiguredButtonAction(action: .openCustomApplication, shortcut: nil, applicationProfileID: applicationID),
+            ConfiguredButtonAction(action: .customShortcut, shortcut: tab)
+        ]
+        #expect(actions == expected + expected)
+    }
+
     @Test func addingNewCollectionSourcesPreservesAnOriginalZeroMapping() throws {
         let store = try testDefaults()
         defer { store.cleanup() }

@@ -64,6 +64,109 @@ struct HIDPermissionPollTests {
         #expect(accessibilityCalls == 1)
     }
 
+    @Test @MainActor func secureInputIsReadOncePerHIDTickAndOffMain() async {
+        let scheduler = HIDPermissionPollTestScheduler()
+        var secureInputCalls = 0
+        let reader = RuntimePermissionReader(
+            inputMonitoring: { true },
+            accessibility: { true },
+            secureInput: {
+                #expect(!Thread.isMainThread)
+                secureInputCalls += 1
+                return true
+            }
+        )
+        var completed: (() -> Void)?
+        let poll = RuntimePermissionPoll(scheduler: scheduler, permissionQuery: { needsAX, completion in
+            reader.query(needsAccessibility: needsAX) { snapshot in
+                completion(snapshot)
+                completed?()
+            }
+        }, logger: { _ in })
+        let input = poll.subscribeInputMonitoring { _ in }
+        let firstHID = poll.subscribe { _ in }
+        let secondHID = poll.subscribe { _ in }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            completed = { continuation.resume() }
+            scheduler.fire()
+        }
+        firstHID.cancel()
+        secondHID.cancel()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            completed = { continuation.resume() }
+            scheduler.fire()
+        }
+
+        #expect(secureInputCalls == 1)
+        #expect(scheduler.scheduleCount == 1)
+        input.cancel()
+    }
+
+    @Test func secureInputTransitionsLogOnceWithoutChangingPermissionDelivery() {
+        let scheduler = HIDPermissionPollTestScheduler()
+        var enabled = false
+        var logs: [String] = []
+        var firstResults: [Bool] = []
+        var secondResults: [Bool] = []
+        let poll = RuntimePermissionPoll(scheduler: scheduler, permissionQuery: { _, completion in
+            completion(RuntimePermissionSnapshot(
+                inputMonitoringGranted: true,
+                accessibilityTrusted: true,
+                secureInputEnabled: enabled
+            ))
+        }, logger: { logs.append($0) })
+        let firstHID = poll.subscribe { firstResults.append($0) }
+        let secondHID = poll.subscribe { secondResults.append($0) }
+
+        for sample in [false, false, true, true, false, false] {
+            enabled = sample
+            scheduler.fire()
+        }
+
+        #expect(logs.filter { $0.hasPrefix("HID SECURE INPUT") } == [
+            "HID SECURE INPUT phase=initial enabled=false",
+            "HID SECURE INPUT phase=changed enabled=true",
+            "HID SECURE INPUT phase=changed enabled=false"
+        ])
+        #expect(firstResults == [true])
+        #expect(secondResults == [true])
+        firstHID.cancel()
+        secondHID.cancel()
+    }
+
+    @Test func disconnectedHIDObserversDoNotLogAnInFlightSecureInputSample() {
+        let scheduler = HIDPermissionPollTestScheduler()
+        var completions: [(RuntimePermissionSnapshot) -> Void] = []
+        var logs: [String] = []
+        let poll = RuntimePermissionPoll(scheduler: scheduler, permissionQuery: { _, completion in
+            completions.append(completion)
+        }, logger: { logs.append($0) })
+        let input = poll.subscribeInputMonitoring { _ in }
+        let firstHID = poll.subscribe { _ in }
+
+        scheduler.fire()
+        completions[0](RuntimePermissionSnapshot(
+            inputMonitoringGranted: true, accessibilityTrusted: true, secureInputEnabled: true
+        ))
+        scheduler.fire()
+        firstHID.cancel()
+        let secondHID = poll.subscribe { _ in }
+        completions[1](RuntimePermissionSnapshot(
+            inputMonitoringGranted: true, accessibilityTrusted: true, secureInputEnabled: false
+        ))
+        scheduler.fire()
+        completions[2](RuntimePermissionSnapshot(
+            inputMonitoringGranted: true, accessibilityTrusted: true, secureInputEnabled: true
+        ))
+
+        #expect(logs.filter { $0.hasPrefix("HID SECURE INPUT") } == [
+            "HID SECURE INPUT phase=initial enabled=true",
+            "HID SECURE INPUT phase=initial enabled=true"
+        ])
+        secondHID.cancel()
+        input.cancel()
+    }
+
     @Test func slowQueriesDoNotAccumulateOrDeliverOldResultsToNewSubscribers() {
         let scheduler = HIDPermissionPollTestScheduler()
         var completions: [(RuntimePermissionSnapshot) -> Void] = []

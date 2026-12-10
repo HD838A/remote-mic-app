@@ -31,7 +31,7 @@
 
 ## 故障日志判读
 
-- 没有任何新的 `HID REPORT`：报告未进入 App 的 IOHID 回调范围，优先检查真实设备、系统 HID/权限和监听生命周期。
+- 没有任何新的 `HID REPORT`：报告未进入 App 的 IOHID 回调范围。先对照故障时间最近的 `HID SECURE INPUT`，再检查设备、系统 HID/权限和监听生命周期。
 - `HID REPORT callback_rejected`：查看 `reason` 与系统错误码。
 - `HID REPORT rejected reason=...`：按原因检查监听状态、权限、位置或设备路由。
 - `parse_failed`：报告到达但格式未被当前解析器接受。
@@ -39,6 +39,29 @@
 - 有 `HID EDGE pressed=ok`，没有 `HID GESTURE`：检查手势等待、释放事件和辅助动作配置。
 - 有 `HID GESTURE`，没有 `HID BUTTON`：检查动作执行前置条件或 `HID ACTION failed`。
 - 有 `HID BUTTON button=ok` 但界面无结果：HID 链路已执行到动作层，应转查目标 App、辅助功能注入和前台焦点。
+
+## 运行期安全输入真机对照
+
+适用于含 [运行期安全输入诊断](../Bugs/2026-12-09-hid-runtime-secure-input.md) 的构建。
+
+1. 在输入监控和辅助功能已授权、普通按键映射开启的情况下，先在普通窗口测试 OK 和已配置的 TV 键，建立日志和动作基准。
+2. 在能启用 macOS 安全输入的密码框中停留几秒，避免输入真实密码。观察 `HID SECURE INPUT phase=changed enabled=true`。如果启动监听时安全输入已开启，应为 `phase=initial enabled=true`。状态保持时不重复记同一条，多个监听共用同一份状态。
+3. 离开或关闭该窗口，确认日志出现 `phase=changed enabled=false`。安全输入关闭后分别短按 OK 和 TV，确认均执行配置动作。配置了电源键自定义动作时也短按一次，检查目标 App 打开并且屏幕没有熄灭。若动作缺失，保留释放后的现有 `HID REPORT` 和 `HID BUTTON` 阶段结果。
+4. 分别在蓝牙重连和 Mac 重启后重复普通按键基准。语音键仍按既有方式完成一次录音。切换安全输入状态不应出现 `HID RELEASED permission_revoked`。另行撤销真实系统权限，确认既有释放流程仍执行。
+
+`enabled` 仅表示采样时的系统保护状态。它本身无法证明报告是何原因丢失，也无法证明释放后动作已经执行。短于轮询周期的变化可能未被采到。提交日志时只需相关时间窗口的脱敏行。
+
+## 设备晚于应用上线
+
+适用于含 [设备晚于 SayAll 启动的修复](../Bugs/2026-12-10-hid-monitor-start-before-remote.md) 的候选构建。准备已保存的普通按键映射，电源短按打开自选 App，TV 短按为 Tab。确认辅助功能和输入监控已授权，并确保安全输入关闭。
+
+1. 在遥控器未连时启动 SayAll。准备未通过时应看到 `HID START phase=waiting reason=native_mapping_not_verified`，并保持等待设备状态。
+2. 连接遥控器，等待 `HID NATIVE MAPPING phase=prepare result=verified` 和 `HID CONNECTED`。连接过程中暂勿按电源键。
+3. 在可观察焦点的窗口短按一次 TV，只应前进一次焦点。让目标 App 退到后台，短按一次电源，目标 App 应进入前台，屏幕保持点亮。并检查 OK、方向和一段语音录制。
+4. 断开并重新连接现有配对的遥控器，重复步骤 2–3。然后在遥控器离线时重启 Mac，保持原按键配置，待 SayAll 启动后再连接并重复步骤 2–3。分别记录两类结果，无需重配或重开 SayAll。
+5. 在测试机上模拟服务写入校验失败，确认尚未接管按键，日志记录失败。恢复合法服务后让它重新匹配，确认第一轮按键基线恢复。
+
+系统安全输入开启、映射准备失败、连接成功和动作执行分别记录。另测缺少输入监控或辅助功能时仍拒绝监听。
 
 ## 稳定功能回归
 

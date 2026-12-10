@@ -1423,9 +1423,11 @@ enum HIDPermissionGate {
         mappingEnabled: Bool,
         inputMonitoringGranted: Bool,
         accessibilityGranted: Bool,
-        powerKeySuppressed: Bool
+        powerKeySuppressed: Bool,
+        verifiesPowerSuppressionOnActivation: Bool = false
     ) -> Bool {
-        mappingEnabled && inputMonitoringGranted && accessibilityGranted && powerKeySuppressed
+        mappingEnabled && inputMonitoringGranted && accessibilityGranted &&
+            (powerKeySuppressed || verifiesPowerSuppressionOnActivation)
     }
 
     static func nextPermissionRequest(

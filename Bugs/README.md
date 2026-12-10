@@ -1,5 +1,7 @@
 # Bug 记录
 
+- [遥控器晚于 SayAll 启动时普通按键无法接管](./2026-12-10-hid-monitor-start-before-remote.md)
+- [遥控器普通按键无响应时缺少运行期安全输入记录](./2026-12-09-hid-runtime-secure-input.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
 - [测试偏好耗尽 cfprefsd 文件描述符，2.0.19 安装后误显示 Onboarding](./2026-12-08-test-preferences-cfprefsd-exhaustion.md)
