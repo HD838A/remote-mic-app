@@ -636,11 +636,15 @@ final class HIDRemoteMonitor {
         AppLogger.shared.write(
             "HID PERMISSIONS input=\(inputGranted) accessibility=\(accessibilityGranted)"
         )
+        // The HID service may not exist yet if the remote is asleep at launch.
+        // Keep listening for a match when activation itself verifies the key map.
+        let verifiesPowerSuppressionOnActivation = prepareNativeKeys != nil && !backOnlyMode
         guard HIDPermissionGate.canMonitor(
             mappingEnabled: settings.customMappingEnabled || backOnlyMode,
             inputMonitoringGranted: inputGranted,
             accessibilityGranted: accessibilityGranted,
-            powerKeySuppressed: powerKeySuppressed || backOnlyMode
+            powerKeySuppressed: powerKeySuppressed || backOnlyMode,
+            verifiesPowerSuppressionOnActivation: verifiesPowerSuppressionOnActivation
         ) else {
             if !inputGranted {
                 updateStatus(LocalizedMessage("button_mapping.permission.input_monitoring_required"))
@@ -655,6 +659,9 @@ final class HIDRemoteMonitor {
         // 报告线程不能直接查 TCC：两个查询都是同步 IPC。这里在主线程记录一次，
         // 之后由权限轮询线程更新，报告线程只读这份快照。
         permissionsGranted = inputGranted && accessibilityGranted
+        if !powerKeySuppressed && verifiesPowerSuppressionOnActivation {
+            diagnosticLogger("HID START phase=waiting reason=native_mapping_not_verified")
+        }
 
         if settings.customMappingEnabled {
             let suppressionReady = eventSuppressor.start()
@@ -1375,7 +1382,7 @@ final class HIDRemoteMonitor {
     /// 只读取主线程已经记录的状态：不做 TCC 查询、不触碰界面。
     private func makePrearmRouting() -> PrearmRouting {
         var routing = PrearmRouting()
-        routing.enabled = settings.customMappingEnabled
+        routing.enabled = settings.customMappingEnabled && (prepareNativeKeys == nil || nativeKeysNeutralized)
         routing.activeFingerprint = deviceFingerprint
         routing.targetFingerprint = targetFingerprint
         routing.excludedFingerprints = excludedFingerprints()
