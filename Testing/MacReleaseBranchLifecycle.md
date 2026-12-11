@@ -73,10 +73,11 @@
 1. 选择已发布且已验证的 Pre-release Tag。
 2. 运行 promote-preview-release.sh。
 3. 比较晋升前后的全部资产名称、大小和 digest。
+4. 在 mac-stable-promote.yml 中检查步骤顺序为 preflight → promote/verify → sync → stable feed verify；确认 promote 脚本不再等待 Cloudflare stable 频道。
 
-预期：当前 schema 6（兼容 schema 5）普通候选 Commit 已进入 `origin/main`，Hotfix 候选仍是对应远端 Hotfix HEAD 且稳定基线一致；历史 schema 4 候选包含在冻结的 `origin/release-main`。通过 GitHub API 核对 provenance 对应的 staging Run/attempt、payload artifact 和 `mode=preview` stage record 后，只修改 Release 的 prerelease/latest 分类；资产、Tag、appcast 和 provenance 字节不变，并等待 Cloudflare stable 两架构通道逐字节切换到该 Tag。
+预期：当前 schema 6（兼容 schema 5）普通候选 Commit 已进入 `origin/main`，Hotfix 候选仍是对应远端 Hotfix HEAD 且稳定基线一致；历史 schema 4 候选包含在冻结的 `origin/release-main`。通过 GitHub API 核对 provenance 对应的 staging Run/attempt、payload artifact 和 `mode=preview` stage record 后，只修改 Release 的 prerelease/latest 分类；资产、Tag、appcast 和 provenance 字节不变。promote 脚本只校验 GitHub 固定 Tag 与 `releases/latest` 的 appcast 逐字节一致；workflow 在 sync 成功后由 verify-stable-update-feed.mjs 在有界重试内校验 Cloudflare stable 两份 appcast 与固定 Tag 资产一致。Release 已 Stable 且仅 feed 待同步时，重试仍通过同一顺序完成只读复验、sync 和 feed 验证。
 
-失败判定：选择 Draft/不存在的 Release、来源为未被支持 provenance schema 绑定的分支、Hotfix 基线或远端 HEAD 不匹配、历史候选不再包含于冻结 `release-main`、触发构建/签名/上传或替换资产。
+失败判定：选择 Draft/不存在的 Release、来源为未被支持 provenance schema 绑定的分支、Hotfix 基线或远端 HEAD 不匹配、历史候选不再包含于冻结 `release-main`、触发构建/签名/上传或替换资产、promote 阶段在 sync 前等待 stable 频道，或 sync 后 stable 频道字节仍不一致。
 
 ## 用例 8：同 SHA 故障恢复
 

@@ -1,5 +1,6 @@
 # Bug 记录
 
+- [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
 - [测试偏好耗尽 cfprefsd 文件描述符，2.0.19 安装后误显示 Onboarding](./2026-12-08-test-preferences-cfprefsd-exhaustion.md)
