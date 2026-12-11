@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "product": "mac",
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-11",
   "entries": [
     {
       "id": "2026-11-29-mac-fn-onboarding",
@@ -140,6 +140,30 @@
       "title": {
         "zh": "2.0.21 预览版",
         "en": "2.0.21 Preview"
+      },
+      "summary": {
+        "zh": "沿用 2.0.20 更新内容。",
+        "en": "Carries forward the 2.0.20 notes."
+      },
+      "href": "/history/mac/"
+    },
+    {
+      "id": "2026-12-11-mac-2-0-21-stable",
+      "order": 9,
+      "date": "2026-12-11",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "正式版",
+        "en": "Stable"
+      },
+      "version": "2.0.21",
+      "channel": "release",
+      "featured": false,
+      "title": {
+        "zh": "2.0.21 正式版",
+        "en": "2.0.21 Stable"
       },
       "summary": {
         "zh": "沿用 2.0.20 更新内容。",
