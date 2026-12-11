@@ -870,7 +870,16 @@ struct BuildSigningTests {
         #expect(publicationSource.contains("HD838A/remote-mic-app"))
         #expect(publicationSource.contains("/mac/channels/$channel/$appcast"))
         #expect(promotionSource.contains("--prerelease=false"))
-        #expect(promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(!promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(promotionSource.contains("releases/download/$TAG/$appcast"))
+        #expect(promotionSource.contains("releases/latest/download/$appcast"))
+        #expect(stableWorkflow.contains("verify-stable-update-feed.mjs"))
+        if let sync = stableWorkflow.range(of: "node scripts/sync-update-feeds.mjs \""),
+           let verify = stableWorkflow.range(of: "node scripts/verify-stable-update-feed.mjs") {
+            #expect(sync.lowerBound < verify.lowerBound)
+        } else {
+            Issue.record("stable workflow must synchronize feeds before verifying them")
+        }
         #expect(promotionSource.contains("candidate-provenance.json"))
         #expect(promotionSource.contains("needs_promotion=0"))
         #expect(promotionSource.contains("already Stable"))
