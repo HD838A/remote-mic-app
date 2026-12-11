@@ -888,6 +888,22 @@ if /usr/bin/grep -Eq 'package-macos|codesign|notary|xcrun stapler|upload-artifac
   print -u2 "Stable promotion workflow still rebuilds or uploads assets"
   exit 1
 fi
+preflight_line="$(/usr/bin/grep -n -m1 'sync-update-feeds.mjs --preflight' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+promote_line="$(/usr/bin/grep -n -m1 'promote-preview-release.sh' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+sync_line="$(/usr/bin/grep -n -m1 'sync-update-feeds.mjs "\${{ inputs.tag }}"' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+verify_line="$(/usr/bin/grep -n -m1 'verify-stable-update-feed.mjs' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+[[ -n "$preflight_line" && -n "$promote_line" && -n "$sync_line" && -n "$verify_line" &&
+   "$preflight_line" -lt "$promote_line" && "$promote_line" -lt "$sync_line" && "$sync_line" -lt "$verify_line" ]] || {
+  print -u2 "Stable promotion must run preflight, promote, sync, then verify the stable feed"
+  exit 1
+}
+if /usr/bin/grep -Fq 'download.sayall.app/mac/channels/stable' "$ROOT/scripts/promote-preview-release.sh"; then
+  print -u2 "Stable promotion must not wait for the channel sync before the workflow sync step"
+  exit 1
+fi
+/usr/bin/grep -Fq 'releases/download/$TAG/$appcast' "$ROOT/scripts/promote-preview-release.sh"
+/usr/bin/grep -Fq 'releases/latest/download/$appcast' "$ROOT/scripts/promote-preview-release.sh"
+node --check "$ROOT/scripts/verify-stable-update-feed.mjs"
 
 REPOSITORY_ROOT="$ROOT" "$ROOT/scripts/verify-release-dependency-pins.sh" tokens >/dev/null
 
@@ -1622,8 +1638,8 @@ print "LOCALIZATION GATE FIXTURE PASS"
 )
 
 case "${1:-all}" in
-  all) test_ci_classification; test_flow; test_localizations; test_metadata; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh"; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
-  flow) test_ci_classification; test_flow; test_localizations; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
+  all) test_ci_classification; test_flow; test_localizations; test_metadata; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh"; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" "$SCRIPT_ROOT/scripts/test-stable-update-feed.mjs" ;;
+  flow) test_ci_classification; test_flow; test_localizations; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" "$SCRIPT_ROOT/scripts/test-stable-update-feed.mjs" ;;
   metadata) test_metadata ;;
   ready-ci) test_ready_ci; test_metadata_ready_ci; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh" ;;
   *) print -u2 "usage: $0 [all|flow|metadata|ready-ci]"; exit 2 ;;

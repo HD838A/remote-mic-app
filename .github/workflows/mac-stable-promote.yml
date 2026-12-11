@@ -67,3 +67,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
         run: node scripts/sync-update-feeds.mjs "${{ inputs.tag }}"
+
+      - name: Verify the synchronized stable update feeds
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/verify-stable-update-feed.mjs "${{ inputs.tag }}"
