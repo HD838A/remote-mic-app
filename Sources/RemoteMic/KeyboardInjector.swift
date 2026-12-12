@@ -593,7 +593,7 @@ enum KeyboardInjector {
         customApplicationFocuser: @escaping CustomApplicationFocuser = focusCustomApplication,
         frontmostComposerFocuser: (@escaping (Bool) -> Void) -> Bool = focusFrontmostComposer,
         accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
-        keyPoster: KeyPoster = { postKey(code: $0, flags: $1) },
+        keyPoster rawKeyPoster: KeyPoster = { _ = postFlagsOnlyKey(code: $0, flags: $1) },
         keyStatePoster: KeyStatePoster = postKeyState,
         scrollPoster: ScrollPoster = { postScrollWheel(lines: $0) },
         mouseMovePoster: MouseMovePoster = { postMouseMove(direction: $0, distance: $1) },
@@ -692,6 +692,26 @@ enum KeyboardInjector {
             return finish(submitted)
         }
         guard accessibilityTrusted() else { return finish(false) }
+
+        // Route ordinary built-in combinations through ShortcutEventSequence
+        // so current and future built-ins emit full physical modifier edges.
+        // Bare keys, showDesktop (F11 carries an intrinsic Fn flag; avoid emitting
+        // synthetic Fn flagsChanged edges that can trigger dictation or voice tools),
+        // and the held app switcher keep their existing paths.
+        var keySubmissionSucceeded = true
+        func keyPoster(_ code: CGKeyCode, _ flags: CGEventFlags) {
+            guard !flags.isEmpty, action != .appSwitcher, action != .showDesktop else {
+                rawKeyPoster(code, flags)
+                return
+            }
+            keySubmissionSucceeded = ShortcutEventSequence.send(
+                keyCode: code,
+                modifiers: flags,
+                hardwareFlags: shortcutHardwareFlags,
+                eventPoster: shortcutEventPoster,
+                logger: logger
+            ) && keySubmissionSucceeded
+        }
 
         switch action {
         case .disabled:
@@ -845,7 +865,8 @@ enum KeyboardInjector {
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
-                    eventPoster: shortcutEventPoster
+                    eventPoster: shortcutEventPoster,
+                    logger: logger
                 ))
             }
         case .focusInput:
@@ -858,7 +879,7 @@ enum KeyboardInjector {
              .openSlack, .openWeCom, .openNeteaseMusic, .openChrome, .openSafari, .openZed, .openDimAgent:
             break
         }
-        return finish(true)
+        return finish(keySubmissionSucceeded)
     }
 
     private static func open(
@@ -1061,11 +1082,21 @@ enum KeyboardInjector {
                     return
                 case .keyboardShortcut:
                     if let shortcut = application.focusShortcut {
-                        postKey(code: CGKeyCode(shortcut.keyCode), flags: shortcut.cgEventFlags)
-                        AppLogger.shared.write(
-                            "APP FOCUS succeeded bundle=\(application.bundleIdentifier) " +
-                                "method=custom_shortcut"
+                        let submitted = postKey(
+                            code: CGKeyCode(shortcut.keyCode),
+                            flags: shortcut.cgEventFlags
                         )
+                        if submitted {
+                            AppLogger.shared.write(
+                                "APP FOCUS succeeded bundle=\(application.bundleIdentifier) " +
+                                    "method=custom_shortcut"
+                            )
+                        } else {
+                            AppLogger.shared.write(
+                                "APP FOCUS failed bundle=\(application.bundleIdentifier) " +
+                                    "method=custom_shortcut reason=shortcut_submission_failed"
+                            )
+                        }
                         return
                     }
                 case .recordedAccessibility:
@@ -1263,7 +1294,7 @@ enum KeyboardInjector {
                     }
                     return focusCmuxTerminal(
                         processIdentifier: processIdentifier,
-                        keyPoster: { postKey(code: $0, flags: $1) }
+                        keyPoster: { _ = postKey(code: $0, flags: $1) }
                     )
                 }
             )
@@ -2657,17 +2688,33 @@ enum KeyboardInjector {
         return submitted
     }
 
-    private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) {
+    @discardableResult
+    private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) -> Bool {
+        guard !flags.isEmpty else {
+            return postFlagsOnlyKey(code: code, flags: flags)
+        }
+        return ShortcutEventSequence.send(
+            keyCode: code,
+            modifiers: flags,
+            hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
+            eventPoster: ShortcutEventSequence.post,
+            logger: { AppLogger.shared.write($0) }
+        )
+    }
+
+    @discardableResult
+    private static func postFlagsOnlyKey(code: CGKeyCode, flags: CGEventFlags = []) -> Bool {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-        else { return }
+        else { return false }
         down.flags = flags
         up.flags = flags
         down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+        return true
     }
 
     static func postKeyState(
