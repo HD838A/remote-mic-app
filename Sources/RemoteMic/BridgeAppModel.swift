@@ -1097,13 +1097,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         setFunctionKeyPressed: { KeyboardInjector.setFunctionKeyPressed($0) },
         performCustomTrigger: { [weak self] in
-            // Read the stored trigger rather than `effectiveVoiceTriggerShortcut`:
-            // turning Fn tap mode off mid-session clears the effective gate, but
-            // the closing trigger must stay the one that opened the target.
-            guard let self,
-                  let shortcut = self.settings.voiceTriggerShortcut,
-                  shortcut.isValidVoiceTriggerShortcut
-            else { return nil }
+            guard let self else { return nil }
+            let plan = self.settings.voiceInputTool.triggerPlan(
+                mode: self.settings.voiceInputMode,
+                customShortcut: self.settings.voiceTriggerShortcut
+            )
+            guard let shortcut = plan.startShortcut else { return nil }
             AppLogger.shared.write(
                 "VOICE FN TAP trigger=custom phase=requested " +
                     "has_function=\(shortcut.modifierFlags.contains(.function)) " +
@@ -1116,6 +1115,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "result=\(submitted ? "submitted" : "failed") target_response=unknown"
             )
             return submitted
+        },
+        customTriggerStopsWithFunctionKey: { [weak self] in
+            guard let self else { return true }
+            return self.settings.voiceInputTool.triggerPlan(
+                mode: self.settings.voiceInputMode,
+                customShortcut: self.settings.voiceTriggerShortcut
+            ).stopsWithFunctionKey
         },
         enqueueAudio: { [weak self] samples in
             self?.enqueueVoiceFnTapAudio(samples)
@@ -5706,6 +5712,51 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     var isVoiceTriggerShortcutEditingBlocked: Bool {
         isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping
+    }
+
+    func setVoiceInputTool(_ tool: VoiceInputTool) {
+        guard !isVoiceTriggerShortcutEditingBlocked else {
+            AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
+            return
+        }
+        guard tool != settings.voiceInputTool else { return }
+        settings.voiceInputTool = tool
+        if let onboarding = tool.onboardingTool {
+            settings.setOnboardingVoiceTool(onboarding)
+        }
+        if tool.requiresFunctionTap {
+            settings.voiceInputMode = .dictation
+        }
+        applyVoiceInputToolRuntime(tool)
+        AppLogger.shared.write(
+            "VOICE INPUT tool_change completed tool=\(tool.rawValue) mode=\(settings.voiceInputMode.rawValue)"
+        )
+    }
+
+    func setVoiceInputMode(_ mode: VoiceInputMode) {
+        guard settings.voiceInputTool.requiresFunctionTap else { return }
+        guard !isVoiceTriggerShortcutEditingBlocked else {
+            AppLogger.shared.write("VOICE INPUT mode_change_rejected reason=voice_active")
+            return
+        }
+        guard mode != settings.voiceInputMode else { return }
+        settings.voiceInputMode = mode
+        applyVoiceInputToolRuntime(settings.voiceInputTool)
+        AppLogger.shared.write(
+            "VOICE INPUT mode_change completed tool=\(settings.voiceInputTool.rawValue) mode=\(mode.rawValue)"
+        )
+    }
+
+    private func applyVoiceInputToolRuntime(_ tool: VoiceInputTool) {
+        if tool.requiresFunctionTap, settings.voiceKeyMode == .function {
+            settings.voiceFnTapModeEnabled = true
+            enableVoiceFnTapMode()
+            return
+        }
+        settings.voiceFnTapModeEnabled = false
+        voiceFnTapSession.setEnabled(false) { [weak self] in
+            self?.applyHIDSettings(restartSiriRemote: false)
+        }
     }
 
     @discardableResult

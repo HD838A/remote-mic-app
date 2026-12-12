@@ -8,7 +8,7 @@ Typeless 的普通听写可以使用 Fn 点按。翻译等模式可能要求 Fn 
 
 ## 可见行为
 
-- 仅当语音键模式为 Fn/地球键且“语音键模拟 Fn 点按”已开启时，按键映射页的语音设置区显示“自定义语音触发”。关闭 Fn 点按或切换语音键模式后，该行隐藏。
+- 仅当语音键模式为 Fn/地球键且“语音键模拟 Fn 点按”已开启时，语音输入页的 Typeless「自定义」模式显示“自定义语音触发”。关闭 Fn 点按或切换语音键模式后，模式禁用并隐藏录制按钮。
 - 默认未设置。未设置时继续发送现有 Fn 点按，已有用户行为不变。设置后，每次语音开始发送一次自定义快捷键，结束时再发送一次；同一次会话不混发 Fn。
 - 用户可按一次录制快捷键，显示当前组合；可重新录入或清除。录制沿用设置页现有快捷键录入交互和失败提示。
 - 组合键至少包含一个修饰键（Control、Option、Shift、Command 或 Fn）；单独普通字符被拒绝并提示，避免向目标 App 输入文字。支持普通键组合（如 Fn + Shift + S），也支持纯修饰键组合（如 Fn + Shift）；纯修饰键组合只发送修饰键按下/释放，不额外发送主键。示例为 Typeless 翻译的 Fn + Shift。
@@ -49,7 +49,7 @@ Typeless 的普通听写可以使用 Fn 点按。翻译等模式可能要求 Fn 
 - `Sources/RemoteMic/ShortcutEventSequence.swift`、`KeyboardInjector.swift`：纯修饰键组合只发送修饰键边沿，普通组合继续走完整快捷键。
 - `Sources/RemoteMic/VoiceFnTapSessionController.swift`：自定义触发、会话内触发类型固定，以及失败、禁用、挂起和退出时的匹配关闭。
 - `Sources/RemoteMic/BridgeAppModel.swift`：注入接线、录音中拒绝修改和脱敏日志。
-- `Sources/RemoteMic/SettingsView.swift`：按键映射页语音设置区的录入、清除、错误和禁用状态。
+- `Sources/RemoteMic/VoiceInputSettingsView.swift`：语音输入页自定义模式的录入、清除、错误和禁用状态。
 - `Resources/*.lproj/Localizable.strings`：中英文文案。
 - `Sources/RemoteMic/SettingsScreenshotRenderer.swift`：生产设置页截图 fixture。
 

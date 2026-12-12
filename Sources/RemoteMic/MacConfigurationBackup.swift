@@ -110,4 +110,6 @@ struct CompleteConfigurationPreferences: Codable {
     var localTranscriptHistoryEnabled: Bool
     var localOriginalAudioRecordingEnabled: Bool
     var voiceTool: OnboardingVoiceTool?
+    var voiceInputTool: String?
+    var voiceInputMode: String?
 }

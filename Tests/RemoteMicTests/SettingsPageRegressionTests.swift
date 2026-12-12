@@ -798,7 +798,7 @@ struct SettingsPageRegressionTests {
         #expect(title.lowerBound < subtitle.lowerBound)
         #expect(subtitle.lowerBound < toggle.lowerBound)
         #expect(headerSource.contains("VStack(alignment: .leading, spacing: 6)"))
-        #expect(!headerSource.contains("HStack"))
+        #expect(!headerSource.contains("HStack(spacing: 16)"))
         // 卡片按底边对齐页头：底边固定后，页头到工具行的间距不再随控制器卡片高度变化。
         #expect(mappingSource.contains("HStack(alignment: .bottom, spacing: 14)"))
         #expect(!mappingSource.contains("HStack(alignment: .top, spacing: 14)"))
@@ -1167,7 +1167,7 @@ struct SettingsPageRegressionTests {
         #expect(fallbackSource.contains("applyConnectedRemoteFallback(trigger: \"connection_page\")"))
     }
 
-    @Test func mappingVoiceSettingsPanelUsesCompactLayoutAtMinimumWindowWidth() throws {
+    @Test func voiceInputPageOwnsTheVoiceControlsWithoutFooterActions() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -1176,36 +1176,35 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
 
-        let panel = try #require(settingsSource.range(of: "private func mappingVoiceSettingsPanel"))
-        let selector = try #require(settingsSource.range(
-            of: "private func remoteDeviceSelector",
-            range: panel.upperBound..<settingsSource.endIndex
-        ))
-        let panelSource = settingsSource[panel.lowerBound..<selector.lowerBound]
-
-        #expect(panelSource.contains("VStack(alignment: .leading, spacing: 12)"))
-        #expect(!panelSource.contains("HStack(spacing: 16)"))
-        // 面板左上角标明是哪颗键，不再显示「按键功能已连接」这类连接状态。
-        #expect(!panelSource.contains("mappingHIDStatus"))
-        #expect(panelSource.contains("button_mapping.action_filter.voice_key"))
-        #expect(panelSource.contains("mappingVoiceKeyModeControl"))
-        #expect(!panelSource.contains("\"connection.voice_key_mode.unverified\""))
-        #expect(panelSource.contains("connection.voice_key_mode.unverified_detail"))
-        // 非 Fn 触发键要目标工具配同一个键，SayAll 读不到对方设置；提示必须带可执行动作，
-        // 不能只是一行灰色说明，否则用户会当成介绍直接跳过。
-        #expect(panelSource.contains("NoticeInline("))
-        #expect(panelSource.contains("connection.voice_key_mode.mismatch.title"))
-        // 标题必须点名当前键名，不能用“配成同一个”这种看不出配哪个键的说法。
-        #expect(panelSource.contains("localization.text(settings.voiceKeyMode.localizationKey)"))
-        #expect(panelSource.contains("model.setVoiceKeyMode(.function)"))
-        #expect(panelSource.contains("mappingVoiceFnTapControl"))
-        #expect(!panelSource.contains("mappingVoiceShortTapFocusControl"))
-        #expect(panelSource.contains("mappingRestoreDefaultsButton"))
+        #expect(SettingsPageBehavior.sidebarSections(
+            privateFeatureVisible: false,
+            macroFeatureVisible: false,
+            buttonProfilesVisible: false,
+            membershipVisible: false
+        ).prefix(2) == [.mapping, .voiceInput])
+        #expect(settingsSource.contains("case .voiceInput:"))
+        #expect(settingsSource.contains("VoiceInputSettingsView(model: model, settings: settings)"))
+        #expect(voiceSource.contains("voice_input.voice_key.title"))
+        #expect(voiceSource.contains("voice_input.fn_tap.title"))
+        #expect(voiceSource.contains("voice_input.custom.title"))
+        #expect(voiceSource.contains("chromecastVoiceModeControl"))
+        #expect(voiceSource.contains("selectedRemoteProfile?.model.isChromecastRemote == true"))
+        // 模式在 Fn 点按关闭时禁用；说明区保留开关，用户先开启再选择模式。
+        #expect(voiceSource.contains("let enabled = fnTapReadyForVoiceInput && !model.isVoiceTriggerShortcutEditingBlocked"))
+        #expect(voiceSource.contains("disabled(!enabled)"))
+        #expect(voiceSource.contains("disabled(blocked)"))
+        #expect(voiceSource.contains("disabled(model.isVoiceTriggerShortcutEditingBlocked || !fnTapReadyForVoiceInput)"))
+        #expect(!voiceSource.contains("copySummary"))
+        #expect(!voiceSource.contains("resetButton"))
     }
 
-    /// 语音键没有可映射动作，它的设置面板只能在点击语音键之后出现，而且出现时是页面上唯一的编辑区。
-    @Test func voiceKeySettingsPanelOnlyAppearsAfterClickingTheVoiceKey() throws {
+    /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
+    @Test func voiceKeyCardNavigatesToTheDedicatedVoiceInputPage() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -1214,58 +1213,19 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
 
-        let page = try #require(settingsSource.range(of: "private func hardwareMappingPage"))
-        let pageEnd = try #require(settingsSource.range(
-            of: "private var configurationImportBanner",
-            range: page.upperBound..<settingsSource.endIndex
-        ))
-        let pageSource = settingsSource[page.lowerBound..<pageEnd.lowerBound]
-
-        // 面板由状态门控，并且排在画布之后：页面加载时不存在这份内容。
-        let canvas = try #require(pageSource.range(of: "hardwareCanvas()"))
-        let gate = try #require(pageSource.range(
-            of: "isMappingVoiceSettingsPresented {",
-            range: canvas.upperBound..<pageSource.endIndex
-        ))
-        #expect(pageSource[gate.upperBound...].contains(
-            "mappingVoiceSettingsPanel()"
-        ))
-        // 旧的常驻页脚（含 ID）必须完全消失，否则内容会在没点语音键时就出现。
-        #expect(!settingsSource.contains("mapping-footer"))
-        #expect(!settingsSource.contains("private func mappingFooter"))
-
-        // 三个遥控器画布都走同一个入口，不允许任一页面绕过面板直接展开。
-        // Siri 画布保留新旧私有组件的互斥初始化分支，因此源码里有四个入口、三个运行时画布。
-        #expect(!settingsSource.contains("onVoiceSettings: { mappingVoiceSettingsRequest += 1 }"))
-        #expect(settingsSource.components(separatedBy: "onVoiceSettings: presentMappingVoiceSettings").count == 5)
-
-        let presentation = try #require(settingsSource.range(of: "private func presentMappingVoiceSettings()"))
-        let presentationEnd = try #require(settingsSource.range(
-            of: "private func mappingConfiguration(",
-            range: presentation.upperBound..<settingsSource.endIndex
-        ))
-        let presentationSource = settingsSource[presentation.lowerBound..<presentationEnd.lowerBound]
-        // 点语音键要收起普通按键的编辑器，点一次展开、再点一次收起。
-        #expect(presentationSource.contains("mappingEditingTarget = nil"))
-        #expect(presentationSource.contains("mappingHoldEditingButton = nil"))
-        #expect(presentationSource.contains("isMappingVoiceSettingsPresented = true"))
-        #expect(presentationSource.contains("isMappingVoiceSettingsPresented = false"))
-        #expect(presentationSource.contains("mappingVoiceSettingsRequest &+= 1"))
-
-        // 反过来，打开普通按键的编辑器时必须收起语音键面板。
-        let actionEditor = try #require(settingsSource.range(of: ".onChange(of: mappingEditingTarget?.id)"))
-        let holdEditor = try #require(settingsSource.range(of: ".onChange(of: mappingHoldEditingButton?.rawValue)"))
-        let neighbor = try #require(settingsSource.range(
-            of: ".onChange(of: mappingEditorScrollRequest)",
-            range: holdEditor.upperBound..<settingsSource.endIndex
-        ))
-        #expect(settingsSource[actionEditor.upperBound..<holdEditor.lowerBound].contains(
-            "isMappingVoiceSettingsPresented = false"
-        ))
-        #expect(settingsSource[holdEditor.upperBound..<neighbor.lowerBound].contains(
-            "isMappingVoiceSettingsPresented = false"
-        ))
+        #expect(settingsSource.contains("onVoiceSettings: openVoiceInputSettings"))
+        #expect(settingsSource.contains("private func openVoiceInputSettings()"))
+        #expect(settingsSource.contains("selectedSection = .voiceInput"))
+        #expect(!settingsSource.contains("private func mappingVoiceSettingsPanel"))
+        #expect(!settingsSource.contains("isMappingVoiceSettingsPresented"))
+        #expect(voiceSource.contains("guidePanel"))
+        #expect(voiceSource.contains("toolButton"))
+        #expect(voiceSource.contains("typelessModeCards"))
     }
 
     @Test func voiceSessionStopDoesNotTriggerInputFocus() throws {
@@ -1656,7 +1616,11 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
         )
-        let source = settingsSource + mappingCanvasSource + shortcutPickerSource
+        let voiceInputSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let source = settingsSource + mappingCanvasSource + shortcutPickerSource + voiceInputSource
 
         for requiredAction in [
             "model.reconnect()",
@@ -1727,18 +1691,18 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("showsAnchor: activeButtons.contains(placement.button)"))
         #expect(source.contains(".toggleStyle(.switch)"))
         #expect(source.contains("button_mapping.permission_prompt.open"))
-        #expect(source.contains("mappingVoiceKeyModeControl"))
+        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(source.contains("Text(\"button_mapping.rapid_press\")"))
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
         #expect(source.contains("button_mapping.rapid_press_help"))
         #expect(source.contains("hardwareMappingPage {"))
-        #expect(source.contains("mappingVoiceSettingsPanel()"))
+        #expect(source.contains("openVoiceInputSettings"))
         #expect(source.contains("ScrollView(.horizontal, showsIndicators: false)"))
         #expect(source.contains("siriRemoteScrollArrowControl"))
         #expect(RemoteMappingLayout.remoteSize.height == 510)
         #expect(source.contains("!snapshot.single.action.allowsRepeat"))
-        #expect(source.contains("connection.voice_fn_tap.hint_short"))
+        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(source.contains("ButtonActionCategory.allCases"))
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
@@ -1841,7 +1805,7 @@ struct SettingsPageRegressionTests {
         // 动作编辑面板保留停用开关，但不再提供「关闭」按钮。
         let editorPanelStart = try #require(settingsSource.range(of: "private func mappingEditorPanel"))
         let editorPanelEnd = try #require(settingsSource.range(
-            of: "private func mappingVoiceSettingsPanel",
+            of: "private func remoteDeviceSelector",
             range: editorPanelStart.upperBound..<settingsSource.endIndex
         ))
         let editorPanelSource = settingsSource[editorPanelStart.lowerBound..<editorPanelEnd.lowerBound]
@@ -1863,7 +1827,6 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("StandardKeyboardKey.mainRows"))
         #expect(source.contains("StandaloneKeyboardModifier.allCases"))
         #expect(source.contains(".pickerStyle(.segmented)"))
-        #expect(source.contains(".tint(Color.accentColor)"))
         #expect(source.contains("requiresSiriRemoteMembership(for: profile)"))
         #expect(source.contains("remote.card.open_membership"))
         #expect(source.contains("selectedSection = .membership"))
@@ -1879,11 +1842,8 @@ struct SettingsPageRegressionTests {
         #expect(source.range(of: "MappingRemotePhoto(model: remoteModel)")!.lowerBound < source.range(of: "connectionLines(metrics: metrics)")!.lowerBound)
 
         let voiceFnToggle = "Toggle(\"connection.voice_fn_tap.enabled\""
-        #expect(source.components(separatedBy: voiceFnToggle).count == 2)
-        #expect(
-            source.range(of: voiceFnToggle)!.lowerBound >
-                source.range(of: "private var mappingPage")!.lowerBound
-        )
+        #expect(!source.contains(voiceFnToggle))
+        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
     }
 
     @Test func mappingCardsKeepThreeActionColumnsAndUseASeparateHoldEditor() throws {
@@ -2453,6 +2413,7 @@ struct SettingsPageRegressionTests {
             membershipVisible: true
         ) == [
             .mapping,
+            .voiceInput,
             .applications,
             .macros,
             .buttonProfiles,
@@ -2586,6 +2547,7 @@ struct SettingsPageRegressionTests {
 
         for section in [
             ".mapping",
+            ".voiceInput",
             ".macros",
             ".buttonProfiles",
             ".membership",

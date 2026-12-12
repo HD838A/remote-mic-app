@@ -1,13 +1,13 @@
 # 语音触发自定义快捷键测试手册
 
-适用分支：`codex/voice-trigger-shortcut-20261120`（候选实现，未合入）。产品规则以 [功能规范](../feature/voice-trigger-shortcut/PRODUCT_SPEC.md) 为准。
+适用分支：包含「语音输入」页的候选构建（本分支同时包含语音触发自定义快捷键）。产品规则以 [功能规范](../feature/voice-trigger-shortcut/PRODUCT_SPEC.md) 为准。
 
 ## 测试前准备
 
 1. 确认 `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 和定向测试通过。
 2. 使用 ROM 为 RC003 的实体遥控器，连接 Typeless 所在 Mac。
 3. 在 Typeless 中设置一个可观察的翻译快捷键，例如 Fn + Shift + S；普通听写模式保持 Fn。
-4. 在 SayAll 打开 按键映射 → 语音设置，语音键选择 Fn/地球键，开启“语音键模拟 Fn 点按”。
+4. 在 SayAll 打开 语音输入 → Typeless → 自定义，语音键选择 Fn/地球键，开启“语音键模拟 Fn 点按”。
 5. 授予辅助功能（新名称：设备控制和数据访问）和输入监控权限。
 6. 在 Typeless 中确认音频输入与 SayAll 虚拟麦克风一致，并准备一个可输入文字的文本框。
 7. 清空并保留一份不含 `voiceTriggerShortcut` 的旧配置，用于兼容导入。
@@ -16,15 +16,15 @@
 
 操作：
 
-1. 保持 Fn + Fn 点按开启，打开语音设置。
+1. 保持 Fn + Fn 点按开启，打开语音输入页并选择 Typeless → 自定义。
 2. 关闭“语音键模拟 Fn 点按”。
 3. 改选左 Command，再改回 Fn 并重新开启点按。
 
 预期：
 
 - 步骤 1 显示“自定义语音触发（未设置（使用 Fn））”和“录入”按钮。
-- 步骤 2 后整行隐藏，已保存值不丢失。
-- 步骤 3 非 Fn 模式隐藏；恢复 Fn 点按后重新显示。
+- 步骤 2 后自定义模式禁用，录制按钮不可用，已保存值不丢失。
+- 步骤 3 非 Fn 模式同样禁用；恢复 Fn 点按后重新显示并可用。
 - 页面不出现下拉列表，所有操作在页面内完成。
 
 失败判定：任何本应隐藏的模式仍显示该行，或重新开启后已保存值丢失。
@@ -178,7 +178,7 @@
 
 ## 生产视图截图
 
-2026-11-24 使用本次代码构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_VOICE_SETTINGS=1`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。
+2026-11-24 使用本次代码构建的 `SayAll.app` 和 `SettingsScreenshotRenderer` 离屏入口生成：`REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=voiceInput`、`..._VOICE_TOOL=typeless`、`..._VOICE_INPUT_MODE=custom`、`..._VOICE_TRIGGER_SHORTCUT=1`（纯修饰键用 `chord`）。尺寸均为 `1067 × 760` 逻辑点（`2134 × 1520` PNG），使用隔离设置和虚构测试账户，不读取用户配置。旧批次截图只作为历史证据，不代表当前页面结构。
 
 | 文件 | 语言/外观 | 状态 | SHA-256 |
 | --- | --- | --- | --- |

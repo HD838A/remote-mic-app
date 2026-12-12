@@ -312,7 +312,8 @@ enum ShortcutEventSequence {
         modifierState: ShortcutHardwareModifierState = hardwareModifierState,
         eventPoster: (CGEvent) -> Bool,
         logger: (String) -> Void = { AppLogger.shared.write($0) },
-        emitPrimaryKey: Bool = true
+        emitPrimaryKey: Bool = true,
+        functionFirst: Bool = false
     ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -323,7 +324,16 @@ enum ShortcutEventSequence {
         var reason = "none"
         var submitted = 0
         var cleanupFailed = false
-        let selectedModifiers = selectedModifiers(for: requested)
+        var selectedModifiers = selectedModifiers(for: requested)
+        // Fn-aware targets such as Typeless treat Fn as a prefix. Emitting another
+        // modifier before Fn makes the target see the later Fn edge as its main
+        // shortcut, so explicit voice-trigger Fn combinations press Fn first.
+        if functionFirst,
+           let functionIndex = selectedModifiers.firstIndex(where: { $0.flag == .maskSecondaryFn }),
+           functionIndex > 0 {
+            let function = selectedModifiers.remove(at: functionIndex)
+            selectedModifiers.insert(function, at: 0)
+        }
         let rawHardwareFlags = hardwareFlags()
         let hardwareSnapshot = modifierState.snapshot(rawHardwareFlags)
         var physicalAtStart = hardwareSnapshot.flags.intersection(preservedModifierMask)

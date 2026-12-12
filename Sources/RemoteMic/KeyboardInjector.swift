@@ -570,13 +570,15 @@ enum KeyboardInjector {
                 hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
                 eventPoster: eventPoster,
                 logger: logger,
-                emitPrimaryKey: false
+                emitPrimaryKey: false,
+                functionFirst: shortcut.modifierFlags.contains(.function)
             )
         }
         return send(
             .customShortcut,
             shortcut: shortcut,
-            accessibilityTrusted: accessibilityTrusted
+            accessibilityTrusted: accessibilityTrusted,
+            shortcutFunctionFirst: shortcut.modifierFlags.contains(.function)
         )
     }
 
@@ -630,6 +632,7 @@ enum KeyboardInjector {
         systemKeyPoster: SystemKeyPoster = postSystemKey,
         shortcutEventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
         shortcutHardwareFlags: () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
+        shortcutFunctionFirst: Bool = false,
         logger: (String) -> Void = { AppLogger.shared.write($0) },
         completion: ((Bool) -> Void)? = nil
     ) -> Bool {
@@ -873,7 +876,8 @@ enum KeyboardInjector {
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
-                    eventPoster: shortcutEventPoster
+                    eventPoster: shortcutEventPoster,
+                    functionFirst: shortcutFunctionFirst
                 ))
             }
         case .focusInput:

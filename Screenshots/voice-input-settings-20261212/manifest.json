@@ -1,0 +1,53 @@
+{
+  "batch": "voice-input-settings-20261212",
+  "date": "2026-12-12",
+  "purpose": "新增「语音输入」设置页的静态界面证据：中文浅色/深色 Typeless 翻译状态，英文浅色/深色 Vokie 按住工具状态。",
+  "storage": "external-persistent-directory-and-github-pr-attachments",
+  "storage_path": "~/Pictures/SayAllEvidence/voice-input-settings-20261212/",
+  "notes": [
+    "图片字节不入库；本文件只做文本索引。",
+    "全部图片由生产 SettingsScreenshotRenderer 的 voiceInput 分区离屏生成，窗口逻辑尺寸 1067 × 760，PNG 为 2134 × 1520。",
+    "使用隔离设置和虚构测试账户；不读取用户配置、第三方 App 私有数据或设备身份。",
+    "截图证明静态布局、文本、浅色/深色和中英文；不证明真实遥控器、音频、权限或第三方文字上屏。",
+    "OCR 与区域几何检查已执行，未发现横向裁切；完整视觉复核仍需人工完成。",
+    "external_url 在创建 PR 后补为 GitHub 图片附件地址。"
+  ],
+  "images": [
+    {
+      "file": "zh-light-translate/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "11641a6fe64b4ea322accece78a9042d30264eabbd17f8e50225a2a4dbfe371e",
+      "state": "zh-hans-light-typeless-translate",
+      "external_url": ""
+    },
+    {
+      "file": "zh-dark-translate/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "4878441aabf4be6221906a32a6177219f7dbc3510b507e3ec3ef34340a057b6f",
+      "state": "zh-hans-dark-typeless-translate",
+      "external_url": ""
+    },
+    {
+      "file": "en-light-vokie/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "120d808bcaf0855fabfdc9a81d9384beb674ca470b55f10e51b38e568b1c3a43",
+      "state": "en-light-vokie-hold",
+      "external_url": ""
+    },
+    {
+      "file": "en-dark-vokie/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "1f746fe5f811385ab34242afca942378792b8c854b2b7b62d14d716af6851bdc",
+      "state": "en-dark-vokie-hold",
+      "external_url": ""
+    }
+  ]
+}

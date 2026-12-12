@@ -175,9 +175,9 @@ struct ChromecastIntegrationTests {
         #expect(!packageSource.contains("fatalError(\"SAYALL_CHROMECAST"))
     }
 
-    /// 「按一次说话 / 按住说话」只属于 Chromecast 的语音键，必须放在语音键设置面板内，
+    /// 「按一次说话 / 按住说话」只属于 Chromecast 的语音键，必须放在独立的语音输入页，
     /// 不能重新变成按键页底部的常驻区块。
-    @Test func chromecastVoiceModeLivesInsideVoiceKeySettingsPanel() throws {
+    @Test func chromecastVoiceModeLivesInsideTheVoiceInputPage() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -186,17 +186,16 @@ struct ChromecastIntegrationTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
+        let voiceView = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
 
-        let panelStart = try #require(settingsView.range(of: "private func mappingVoiceSettingsPanel"))
-        let panelEnd = try #require(settingsView.range(
-            of: "private var siriRemoteScrollArrowControl",
-            range: panelStart.upperBound..<settingsView.endIndex
-        ))
-        let panelSource = settingsView[panelStart.lowerBound..<panelEnd.lowerBound]
-        #expect(panelSource.contains(
+        #expect(voiceView.contains(
             "settings.selectedRemoteProfile?.model.isChromecastRemote == true"
         ))
-        #expect(panelSource.contains("chromecastVoiceModeControl"))
+        #expect(voiceView.contains("chromecastVoiceModeControl"))
+        #expect(voiceView.contains("model.applyChromecastSettings()"))
 
         let pageStart = try #require(settingsView.range(of: "private func hardwareMappingPage"))
         let pageEnd = try #require(settingsView.range(
@@ -206,6 +205,7 @@ struct ChromecastIntegrationTests {
         #expect(!settingsView[pageStart.lowerBound..<pageEnd.lowerBound].contains(
             "chromecastVoiceModeControl"
         ))
+        #expect(!settingsView.contains("mappingVoiceSettingsPanel"))
     }
 
     @Test func chromecastPanelChangesReachTheRuntimeWithoutRestart() throws {
@@ -217,13 +217,18 @@ struct ChromecastIntegrationTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
+        let voiceView = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
         let modelSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
         )
 
         // 面板里开关与模式选择必须走同一条「立即作用于运行时」的入口。
-        #expect(settingsView.contains("model.applyChromecastSettings()"))
+        #expect(voiceView.contains("model.applyChromecastSettings()"))
+        #expect(!settingsView.contains("chromecastVoiceModeControl"))
         // 模式推送必须真的发生在运行入口里，而不是只写偏好；
         // 且推的是「生效模式」——设备自报不支持「按一次」时必须按「按住说话」执行。
         #expect(modelSource.contains("chromecastFeature.setVoiceMode(effectiveChromecastVoiceMode)"))

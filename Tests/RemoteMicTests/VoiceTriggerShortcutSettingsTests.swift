@@ -23,6 +23,7 @@ struct VoiceTriggerShortcutSettingsTests {
         let shortcut = Self.translationShortcut
         #expect(shortcut.isValidVoiceTriggerShortcut)
 
+        settings.voiceInputMode = .custom
         settings.voiceTriggerShortcut = shortcut
         settings.voiceKeyMode = .function
         settings.voiceFnTapModeEnabled = false
@@ -33,6 +34,7 @@ struct VoiceTriggerShortcutSettingsTests {
 
         let reloaded = AppSettings(defaults: defaults)
         #expect(reloaded.voiceTriggerShortcut == shortcut)
+        #expect(reloaded.voiceInputMode == .custom)
         #expect(reloaded.effectiveVoiceTriggerShortcut == shortcut)
 
         reloaded.voiceKeyMode = .leftCommand
@@ -84,6 +86,7 @@ struct VoiceTriggerShortcutSettingsTests {
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
+        source.voiceInputMode = .custom
         source.voiceTriggerShortcut = Self.translationShortcut
         let data = try source.exportedConfigurationData()
         let json = try #require(
@@ -129,6 +132,7 @@ struct VoiceTriggerShortcutSettingsTests {
         )
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
+        source.voiceInputMode = .custom
         source.voiceTriggerShortcut = chord
 
         let (destination, destinationDefaults, destinationSuite) = try isolatedSettings("chordImport")

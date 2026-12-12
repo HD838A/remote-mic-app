@@ -35,6 +35,7 @@ struct CompleteConfigurationBackupTests {
         source.chromecastSystemReservedExceptions = ["left", "right"]
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
+        source.voiceInputMode = .custom
         source.voiceTriggerShortcut = CustomKeyboardShortcut(
             keyCode: 63,
             modifierFlags: [.function, .shift],

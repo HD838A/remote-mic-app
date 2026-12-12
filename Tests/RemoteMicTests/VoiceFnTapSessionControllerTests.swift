@@ -223,6 +223,23 @@ struct VoiceFnTapSessionControllerTests {
         ])
     }
 
+    @Test func anFnContainingCustomTriggerStartsWithTheChordAndFinishesWithFn() {
+        let harness = Harness(customTriggerResults: [true], customStopsWithFunctionKey: true)
+        harness.controller.setEnabled(true)
+        harness.startActiveSession()
+
+        #expect(harness.customTriggerCalls == 1)
+        #expect(harness.functionKeyEvents.isEmpty)
+
+        #expect(harness.controller.stopVoice())
+        harness.completeNextDrain()
+        harness.scheduler.advance(by: 0.12)
+
+        #expect(harness.customTriggerCalls == 1)
+        #expect(harness.functionKeyEvents == [true, false])
+        #expect(harness.controller.phase == .idle)
+    }
+
     @Test func customTriggerReplacesBothFnTapsAndStillDrainsTheTail() {
         let harness = Harness(customTriggerResults: [true, true])
         harness.controller.setEnabled(true)
@@ -343,6 +360,7 @@ private final class Harness {
     var functionKeyEvents: [Bool] = []
     var functionKeyResults: [Bool]
     var customTriggerResults: [Bool?]
+    var customStopsWithFunctionKey: Bool
     var customTriggerCalls = 0
     var enqueuedAudio: [[Int16]] = []
     var drainCompletions: [() -> Void] = []
@@ -358,6 +376,9 @@ private final class Harness {
             customTriggerCalls += 1
             return customTriggerResults.isEmpty ? nil : customTriggerResults.removeFirst()
         },
+        customTriggerStopsWithFunctionKey: { [unowned self] in
+            customStopsWithFunctionKey
+        },
         enqueueAudio: { [unowned self] samples in
             enqueuedAudio.append(samples)
         },
@@ -371,9 +392,14 @@ private final class Harness {
         uptime: { [unowned self] in scheduler.currentTime }
     )
 
-    init(functionKeyResults: [Bool] = [], customTriggerResults: [Bool?] = []) {
+    init(
+        functionKeyResults: [Bool] = [],
+        customTriggerResults: [Bool?] = [],
+        customStopsWithFunctionKey: Bool = false
+    ) {
         self.functionKeyResults = functionKeyResults
         self.customTriggerResults = customTriggerResults
+        self.customStopsWithFunctionKey = customStopsWithFunctionKey
     }
 
     func startActiveSession() {

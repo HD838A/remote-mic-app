@@ -34,6 +34,7 @@ enum SettingsScreenshotRenderer {
 
     private static let sections: [SettingsSection] = [
         .mapping,
+        .voiceInput,
         .applications,
         .commonPhrases,
         .macros,
@@ -89,9 +90,6 @@ enum SettingsScreenshotRenderer {
         let opensMappingEditor = opensShortcutEditor || opensActionEditor
         let showsGestureTiming = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_GESTURE_TIMING"
-        ] == "1"
-        let opensVoiceSettings = ProcessInfo.processInfo.environment[
-            "REMOTE_MIC_SETTINGS_SCREENSHOT_OPEN_VOICE_SETTINGS"
         ] == "1"
         let showsStandardKeyboard = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_SHORTCUT_MODE"
@@ -281,6 +279,20 @@ enum SettingsScreenshotRenderer {
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE"
         ], let voiceKeyMode = VoiceKeyMode(rawValue: voiceKeyModeValue) {
             settings.voiceKeyMode = voiceKeyMode
+        }
+        if let voiceToolValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL"
+        ], let voiceTool = VoiceInputTool(rawValue: voiceToolValue) {
+            settings.voiceInputTool = voiceTool
+            if voiceTool.requiresFunctionTap {
+                settings.voiceKeyMode = .function
+                settings.voiceFnTapModeEnabled = true
+            }
+        }
+        if let voiceInputModeValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_INPUT_MODE"
+        ], let voiceInputMode = VoiceInputMode(rawValue: voiceInputModeValue) {
+            settings.voiceInputMode = voiceInputMode
         }
         if let voiceTriggerValue = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TRIGGER_SHORTCUT"
@@ -525,7 +537,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName
@@ -576,7 +587,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName,
