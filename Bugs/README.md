@@ -1,5 +1,6 @@
 # Bug 记录
 
+- [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
 - [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
@@ -266,9 +267,10 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实豆包与遥控器复测待完成 |
 | 2026-12-08 | [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md) | 已修复：macOS 27 及以后不设置可见 `toolTip`，保留无障碍标签；定向 12 项、本地化 15 项、全量 1857 项通过；Build 527 在 macOS 27.0.1 完成悬停、菜单、Esc、指针移动验证，无残留窗口；macOS 26 悬停基线待实测 |
 | 2026-12-01 | [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md) | 调查中：四次新进程均 `HID DEVICE OPEN FAILED seize/monitor=kIOReturnNotPermitted`；重启后对照会话显示同一权限快照（`input=true accessibility=true`）下 open 结果相反，接管恢复为 `mode=monitored`、卡片 `buttons=ready`。本次只补诊断（管理器级失败原先无日志、错误码还原符号名），打开策略与文案未改；具体卡住的系统组件仍待下一次复现指认 |
-| 2026-12-01 | [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md) | 调查中（[#1268](https://github.com/HD838A/remote-mic-app/issues/1268)）：90 次按下 89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，`F5 → Fn` 全程 `matched`；已补写点回执（`output_level_percent` / `output_clipped_pct`）与整段电平分布（`session_level_pct_above`），只改诊断不改行为；定向 34 项、全量 1775 项通过；现场 12-01 复现时段无日志，待新日志判定。2026-12-05 补输入框文字长度时间线、变化前后的长度和光标位置、豆包面板观察，以及 `fn_snapshot` 的修饰键状态；用户确认出问题时豆包有反应、文字从未出现 |
+| 2026-12-01 | [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md) | 调查中（[#1268](https://github.com/HD838A/remote-mic-app/issues/1268)）：90 次按下 89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，`F5 → Fn` 全程 `matched`；已补写点回执（`output_level_percent` / `output_clipped_pct`）与整段电平分布（`session_level_pct_above`），只改诊断不改行为；定向 34 项、全量 1775 项通过；现场 12-01 复现时段无日志，待新日志判定。2026-12-05 补输入框文字长度时间线、变化前后的长度和光标位置、豆包面板观察，以及 `fn_snapshot` 的修饰键状态；2026-12-12 因面板观察器同步读取 AX 阻塞语音启动，已完整移除该观察器；用户确认出问题时豆包有反应、文字从未出现 |
 | 2026-11-30 | [系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 候选修复：`screenDidWake` 后补写 `F5 → Fn`（`systemDidWake` 仅在屏幕已亮时触发），0.5/2/5/10 秒四次有界重试，只写语音键映射、不重建监视；定向 53 项、全量 1768 项通过；报障机日志未取得，真实 RC003 睡眠唤醒待验收 |
 | 2026-11-30 | [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md) | 已合入：`voice_key_press_failed` 拆成 pending/source/inject 四阶段，`bluetooth_unavailable` 拆成五种系统状态，只改诊断不改行为；定向 126 项、全量 1769 项通过；该机 `runtime.log` 或下一次上传待获取 |
 | 2026-11-29 | [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md) | 候选修复：新增 `OnboardingHIDBusyPolicy`，只在遥控器页、小米来源、未收到普通按键且 HID 状态为 `kIOReturnExclusiveAccess` 时显示共享的 Karabiner/通用占用文案；恢复卡与重新检测不变；策略与静态引用测试通过，生产视图离屏渲染出图；真实 Karabiner-Elements 独占环境待验收 |
