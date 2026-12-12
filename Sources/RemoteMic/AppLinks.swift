@@ -18,7 +18,19 @@ enum AppLinks {
     static let doubaoInputMethod = URL(
         string: "https://shurufa.doubao.com/?utm_source=sayall.app"
     )!
+    static let typelessWebsite = URL(
+        string: "https://www.typeless.com/?via=sayall"
+    )!
     static let vokieWebsite = URL(string: "https://vokie.com/?utm_source=sayall.app")!
+    static let wechatInputMethod = URL(
+        string: "https://z.weixin.qq.com/?utm_source=sayall.app"
+    )!
+    static let qianwenInputMethod = URL(
+        string: "https://ime.qianwen.com/?utm_source=sayall.app"
+    )!
+    static let chatterflyWebsite = URL(
+        string: "https://chatterfly.tencent.com/?utm_source=sayall.app"
+    )!
 
     static func iOSAppStore(for locale: Locale) -> URL {
         locale.identifier.lowercased().hasPrefix("zh")

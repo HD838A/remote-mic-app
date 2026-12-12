@@ -1096,6 +1096,33 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.voiceInputDestinationCoordinator.waitUntilReady(completion: completion) ?? .immediate
         },
         setFunctionKeyPressed: { KeyboardInjector.setFunctionKeyPressed($0) },
+        performCustomTrigger: { [weak self] in
+            guard let self else { return nil }
+            let plan = self.settings.voiceInputTool.triggerPlan(
+                mode: self.settings.voiceInputMode,
+                customShortcut: self.settings.voiceTriggerShortcut
+            )
+            guard let shortcut = plan.startShortcut else { return nil }
+            AppLogger.shared.write(
+                "VOICE FN TAP trigger=custom phase=requested " +
+                    "has_function=\(shortcut.modifierFlags.contains(.function)) " +
+                    "modifier_count=\(shortcut.activeModifierCount) " +
+                    "modifier_chord=\(shortcut.isModifierChord)"
+            )
+            let submitted = KeyboardInjector.sendVoiceTrigger(shortcut)
+            AppLogger.shared.write(
+                "VOICE FN TAP trigger=custom phase=completed " +
+                    "result=\(submitted ? "submitted" : "failed") target_response=unknown"
+            )
+            return submitted
+        },
+        customTriggerStopsWithFunctionKey: { [weak self] in
+            guard let self else { return true }
+            return self.settings.voiceInputTool.triggerPlan(
+                mode: self.settings.voiceInputMode,
+                customShortcut: self.settings.voiceTriggerShortcut
+            ).stopsWithFunctionKey
+        },
         enqueueAudio: { [weak self] samples in
             self?.enqueueVoiceFnTapAudio(samples)
         },
@@ -5604,7 +5631,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func restoreCompleteConfiguration(_ backup: MacConfigurationBackup) throws {
         let host = try settings.validatedCompleteConfigurationSnapshot(backup.host)
         try macroFeature.validateConfigurationArchive(backup.components)
-        guard !isStreaming, releaseVoiceKeyIfNeeded() else { throw AppConfigurationError.unsafeVoiceKeyChange }
+        guard !isStreaming,
+              !voiceFnTapSession.requiresCleanupBeforeMapping,
+              releaseVoiceKeyIfNeeded()
+        else { throw AppConfigurationError.unsafeVoiceKeyChange }
         if try !macroFeature.restoreConfigurationArchive(backup.components, hostAfter: host) {
             let before = try settings.portableLocalSnapshot()
             do { try settings.applyPortableLocalSnapshot(host) }
@@ -5624,7 +5654,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             changedVoiceKeyConfiguration = try Self.importConfiguration(
                 from: data,
                 into: settings,
-                isStreaming: isStreaming,
+                isStreaming: isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping,
                 releaseVoiceKey: { releaseVoiceKeyIfNeeded() }
             )
         } catch AppConfigurationError.unsafeVoiceKeyChange {
@@ -5678,6 +5708,88 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         AppLogger.shared.write(
             "VOICE KEY mode_change completed from=\(previousMode) to=fn result=applied"
         )
+    }
+
+    var isVoiceTriggerShortcutEditingBlocked: Bool {
+        isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping
+    }
+
+    func setVoiceInputTool(_ tool: VoiceInputTool) {
+        guard !isVoiceTriggerShortcutEditingBlocked else {
+            AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
+            return
+        }
+        if tool == settings.voiceInputTool {
+            // Re-selecting Qianwen is an explicit request to use its default key
+            // again; the card must not become a dead click after a manual change.
+            if let preferredMode = tool.preferredVoiceKeyMode,
+               settings.voiceKeyMode != preferredMode {
+                setVoiceKeyMode(preferredMode)
+            }
+            return
+        }
+        settings.voiceInputTool = tool
+        if let onboarding = tool.onboardingTool {
+            settings.setOnboardingVoiceTool(onboarding)
+        }
+        if let preferredMode = tool.preferredVoiceKeyMode,
+           settings.voiceKeyMode != preferredMode {
+            setVoiceKeyMode(preferredMode)
+        }
+        if tool.requiresFunctionTap {
+            settings.voiceInputMode = .dictation
+        }
+        applyVoiceInputToolRuntime(tool)
+        AppLogger.shared.write(
+            "VOICE INPUT tool_change completed tool=\(tool.rawValue) mode=\(settings.voiceInputMode.rawValue)"
+        )
+    }
+
+    func setVoiceInputMode(_ mode: VoiceInputMode) {
+        guard settings.voiceInputTool.requiresFunctionTap else { return }
+        guard !isVoiceTriggerShortcutEditingBlocked else {
+            AppLogger.shared.write("VOICE INPUT mode_change_rejected reason=voice_active")
+            return
+        }
+        guard mode != settings.voiceInputMode else { return }
+        settings.voiceInputMode = mode
+        applyVoiceInputToolRuntime(settings.voiceInputTool)
+        AppLogger.shared.write(
+            "VOICE INPUT mode_change completed tool=\(settings.voiceInputTool.rawValue) mode=\(mode.rawValue)"
+        )
+    }
+
+    private func applyVoiceInputToolRuntime(_ tool: VoiceInputTool) {
+        if tool.requiresFunctionTap, settings.voiceKeyMode == .function {
+            settings.voiceFnTapModeEnabled = true
+            enableVoiceFnTapMode()
+            return
+        }
+        settings.voiceFnTapModeEnabled = false
+        voiceFnTapSession.setEnabled(false) { [weak self] in
+            self?.applyHIDSettings(restartSiriRemote: false)
+        }
+    }
+
+    @discardableResult
+    func setVoiceTriggerShortcut(_ shortcut: CustomKeyboardShortcut?) -> Bool {
+        if let shortcut, !shortcut.isValidVoiceTriggerShortcut {
+            AppLogger.shared.write("VOICE TRIGGER rejected reason=modifier_required")
+            return false
+        }
+        guard !isVoiceTriggerShortcutEditingBlocked else {
+            AppLogger.shared.write("VOICE TRIGGER rejected reason=voice_active")
+            return false
+        }
+        settings.voiceTriggerShortcut = shortcut
+        AppLogger.shared.write(
+            "VOICE TRIGGER phase=completed " +
+                "result=\(shortcut == nil ? "cleared" : "configured") " +
+                "has_function=\(shortcut?.modifierFlags.contains(.function) ?? false) " +
+                "modifier_count=\(shortcut?.activeModifierCount ?? 0) " +
+                "modifier_chord=\(shortcut?.isModifierChord ?? false)"
+        )
+        return true
     }
 
     private func enableVoiceFnTapMode() {

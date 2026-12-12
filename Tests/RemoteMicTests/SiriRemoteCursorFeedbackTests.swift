@@ -309,7 +309,7 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(model.contains("APPLE REMOTE HOVER_CLICK phase=ended result=consumed"))
         #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE"))
         #expect(settingsView.contains("hardwareMappingPage {"))
-        #expect(settingsView.contains("mappingVoiceSettingsPanel()"))
+        #expect(settingsView.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(settingsView.contains("mappingTouchSettingsPanel"))
         #expect(settingsView.contains("button_mapping.action_filter.touch"))
         let directionControl = try #require(settingsView.range(
