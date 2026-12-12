@@ -36,6 +36,12 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         self == .typeless || self == .other
     }
 
+    /// Choosing this tool also selects the key the tool expects by default.
+    /// Qianwen ships with Right Option; the other tools keep the user's key.
+    var preferredVoiceKeyMode: VoiceKeyMode? {
+        self == .qianwen ? .rightOption : nil
+    }
+
     var onboardingTool: OnboardingVoiceTool? {
         switch self {
         case .vokie: .vokie

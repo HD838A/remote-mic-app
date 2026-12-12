@@ -82,6 +82,28 @@ struct VoiceInputSettingsTests {
         #expect(VoiceInputTool.typeless.requiresFunctionTap)
     }
 
+    @Test func qianwenPrefersRightOptionWithoutChangingOtherTools() {
+        #expect(VoiceInputTool.qianwen.preferredVoiceKeyMode == .rightOption)
+        for tool in [VoiceInputTool.vokie, .doubao, .weixin, .typeless, .chatterfly, .other] {
+            #expect(tool.preferredVoiceKeyMode == nil)
+        }
+    }
+
+    @Test @MainActor func selectingQianwenSwitchesVoiceKeyAndDoesNotRestoreOnLeave() throws {
+        let (settings, defaults, suiteName) = try isolatedSettings("qianwen-mode")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        settings.voiceKeyMode = .function
+        let model = BridgeAppModel(settings: settings)
+
+        model.setVoiceInputTool(.qianwen)
+        #expect(settings.voiceInputTool == .qianwen)
+        #expect(settings.voiceKeyMode == .rightOption)
+
+        model.setVoiceInputTool(.vokie)
+        #expect(settings.voiceInputTool == .vokie)
+        #expect(settings.voiceKeyMode == .rightOption)
+    }
+
     @Test func effectivePlanRequiresFnModeAndFnTap() throws {
         let (settings, defaults, suiteName) = try isolatedSettings("gating")
         defer { defaults.removePersistentDomain(forName: suiteName) }

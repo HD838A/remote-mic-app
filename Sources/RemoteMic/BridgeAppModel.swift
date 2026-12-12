@@ -5724,6 +5724,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if let onboarding = tool.onboardingTool {
             settings.setOnboardingVoiceTool(onboarding)
         }
+        if let preferredMode = tool.preferredVoiceKeyMode,
+           settings.voiceKeyMode != preferredMode {
+            setVoiceKeyMode(preferredMode)
+        }
         if tool.requiresFunctionTap {
             settings.voiceInputMode = .dictation
         }

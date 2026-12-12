@@ -284,7 +284,10 @@ enum SettingsScreenshotRenderer {
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL"
         ], let voiceTool = VoiceInputTool(rawValue: voiceToolValue) {
             settings.voiceInputTool = voiceTool
-            if voiceTool.requiresFunctionTap {
+            if let preferredMode = voiceTool.preferredVoiceKeyMode {
+                settings.voiceKeyMode = preferredMode
+                settings.voiceFnTapModeEnabled = false
+            } else if voiceTool.requiresFunctionTap {
                 settings.voiceKeyMode = .function
                 settings.voiceFnTapModeEnabled = true
             }

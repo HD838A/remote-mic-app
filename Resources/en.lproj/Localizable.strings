@@ -449,7 +449,7 @@
 "voice_input.tool.weixin.title" = "WeType";
 "voice_input.tool.weixin.detail" = "Hold to talk; uses WeType's own voice key";
 "voice_input.tool.qianwen.title" = "Qianwen Input";
-"voice_input.tool.qianwen.detail" = "Hold to talk; align its shortcut with SayAll";
+"voice_input.tool.qianwen.detail" = "Hold to talk; defaults to Right Option and switches on selection";
 "voice_input.tool.chatterfly.title" = "Chatterfly";
 "voice_input.tool.chatterfly.detail" = "Hold to talk; align its shortcut with SayAll";
 "voice_input.tool.other.title" = "Other Voice App";
@@ -485,6 +485,8 @@
 "voice_input.steps.enable_fn_tap" = "In SayAll, turn on Fn tap.";
 "voice_input.steps.hold_shortcut" = "In %@, use its own hold-to-talk shortcut.";
 "voice_input.steps.hold_align" = "In SayAll, choose Fn. If %@ uses another shortcut, change it to Fn in %@.";
+"voice_input.steps.qianwen_default_shortcut" = "Qianwen uses Right Option as its default voice shortcut; selecting it switches SayAll automatically.";
+"voice_input.steps.qianwen_aligned" = "SayAll's voice key is already Right Option; no change is needed.";
 "voice_input.steps.hold_align_key" = "In SayAll, choose %@; use the same shortcut in %@.";
 "voice_input.steps.hold_remote" = "Hold the remote voice button.";
 "voice_input.steps.speak_release" = "Speak, then release.";

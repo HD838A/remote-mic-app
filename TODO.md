@@ -491,7 +491,7 @@
 - [ ] 新增「语音输入」设置页并集中管理工具与触发
   - 页面固定在「按键」下方；工具顺序为 Vokie、Typeless、豆包、微信、千问、Chatterfly、其他。Typeless 提供 Fn 语音输入、翻译、问任何问题、自定义四种模式；翻译/询问使用组合键启动并以 Fn 结束。
   - 按键页语音键改为跳转到该页，不再插入第二份语音面板；语音键模式、Fn 点按和 Chromecast 语音模式收在页面内。按住工具显示自己的快捷键对齐说明，不修改第三方设置。
-  - 候选代码和自动化已覆盖工具/模式持久化、触发计划、含 Fn 自定义结束、配置导入导出和页面静态结构。按键页页头保留全局“恢复默认”；语音会话期间工具和模式控件禁用。见 [功能规范](feature/voice-input-settings/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceInputSettings.md)。
+  - 候选代码和自动化已覆盖工具/模式持久化、触发计划、含 Fn 自定义结束、配置导入导出和页面静态结构。按键页页头保留全局“恢复默认”；语音会话期间工具和模式控件禁用；选择千问输入法时语音键自动切到右 Option，离开后不自动恢复。见 [功能规范](feature/voice-input-settings/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceInputSettings.md)。
   - 2026-12-12：生产离屏入口已生成中文浅色/深色、英文浅色/深色 `1067 × 760` 截图；OCR 和几何检查通过，真实视觉复核仍待人工。真实遥控器、音频、Typeless 翻译/询问与按住工具文字上屏仍待验收，因此本条保持未完成。
 - [ ] 语音键支持 Fn/左 Command/右 Command/左 Option/右 Option 长按模式
   - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch 和网页版语音入口。

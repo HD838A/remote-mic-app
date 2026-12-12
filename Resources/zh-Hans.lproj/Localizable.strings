@@ -449,7 +449,7 @@
 "voice_input.tool.weixin.title" = "微信输入法";
 "voice_input.tool.weixin.detail" = "按住说话；使用微信自己的语音键";
 "voice_input.tool.qianwen.title" = "千问输入法";
-"voice_input.tool.qianwen.detail" = "按住说话；快捷键需与无线麦 SayAll 一致";
+"voice_input.tool.qianwen.detail" = "按住说话；默认右 Option，选择时自动切换";
 "voice_input.tool.chatterfly.title" = "Chatterfly";
 "voice_input.tool.chatterfly.detail" = "按住说话；快捷键需与无线麦 SayAll 一致";
 "voice_input.tool.other.title" = "其他工具";
@@ -485,6 +485,8 @@
 "voice_input.steps.enable_fn_tap" = "在无线麦 SayAll 开启 Fn 点按。";
 "voice_input.steps.hold_shortcut" = "在「%@」中使用它自己的按住说话。";
 "voice_input.steps.hold_align" = "在无线麦 SayAll 选择 Fn；如果「%@」的快捷键不是 Fn，请在「%@」中改为 Fn。";
+"voice_input.steps.qianwen_default_shortcut" = "千问输入法的默认语音快捷键是右 Option；选择它时无线麦 SayAll 会自动切换。";
+"voice_input.steps.qianwen_aligned" = "无线麦 SayAll 的语音键已经是右 Option，无需再改。";
 "voice_input.steps.hold_align_key" = "在无线麦 SayAll 选择 %@；让「%@」使用同一个快捷键。";
 "voice_input.steps.hold_remote" = "按住遥控器语音键。";
 "voice_input.steps.speak_release" = "说话，完成后松开。";

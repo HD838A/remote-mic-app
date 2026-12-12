@@ -474,6 +474,19 @@ struct VoiceInputSettingsView: View {
                 localization.text("voice_input.steps.custom_shortcut"),
                 localization.text("voice_input.steps.enable_fn_tap"),
             ]
+        case .qianwen:
+            let alignment = settings.voiceKeyMode == .rightOption
+                ? localization.text("voice_input.steps.qianwen_aligned")
+                : String(
+                    format: localization.text("voice_input.steps.hold_align_key"),
+                    localization.text(settings.voiceKeyMode.localizationKey),
+                    toolName
+                )
+            return [
+                mic,
+                localization.text("voice_input.steps.qianwen_default_shortcut"),
+                alignment,
+            ]
         default:
             return [
                 mic,

@@ -1,16 +1,17 @@
 {
   "batch": "voice-input-settings-20261212",
   "date": "2026-12-12",
-  "purpose": "新增「语音输入」设置页的静态界面证据：中文浅色/深色 Typeless 翻译状态，英文浅色/深色 Vokie 按住工具状态。",
+  "purpose": "新增「语音输入」设置页的静态界面证据：中文浅色/深色 Typeless 翻译状态，英文浅色/深色 Vokie 按住工具状态，千问输入法自动切换右 Option 状态，以及按键页恢复默认入口。",
   "storage": "external-persistent-directory-and-github-pr-attachments",
   "storage_path": "~/Pictures/SayAllEvidence/voice-input-settings-20261212/",
   "notes": [
     "图片字节不入库；本文件只做文本索引。",
-    "全部图片由生产 SettingsScreenshotRenderer 的 voiceInput 分区离屏生成，窗口逻辑尺寸 1067 × 760，PNG 为 2134 × 1520。",
+    "全部图片由生产 SettingsScreenshotRenderer 的 voiceInput 或 mapping 分区离屏生成，窗口逻辑尺寸 1067 × 760，PNG 为 2134 × 1520。",
     "使用隔离设置和虚构测试账户；不读取用户配置、第三方 App 私有数据或设备身份。",
     "截图证明静态布局、文本、浅色/深色和中英文；不证明真实遥控器、音频、权限或第三方文字上屏。",
+    "千问输入法截图使用 VOICE_TOOL=qianwen，fixture 按选择工具时的偏好键显示右 Option。",
     "OCR 与区域几何检查已执行，未发现横向裁切；完整视觉复核仍需人工完成。",
-    "external_url 在创建 PR 后补为 GitHub 图片附件地址。"
+    "external_url 为 GitHub PR 图片附件地址。"
   ],
   "images": [
     {
@@ -18,36 +19,45 @@
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "a9e90f43111ee718aba91ac69c95c7a1507c7b67d8c818f95309c93e2333e0fb",
+      "sha256": "fcf85ef6f74a0de6a9f3ab3aab9eb0875a31a147ab69ff89ae5ede5176c4ba73",
       "state": "zh-hans-light-typeless-translate",
-      "external_url": "https://github.com/user-attachments/assets/9f94c44c-3186-4250-8883-a4705981e891"
+      "external_url": "https://github.com/user-attachments/assets/852ce29f-b0ce-4090-92be-0c8cb5aa4bd7"
     },
     {
       "file": "zh-dark-translate/voiceInput-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "39737ba4d2389dc51b3c9a0b511a81b93d4baae29d809ee02db32d853659e3a5",
+      "sha256": "e01c02e42c745084badf40f539ca079567a3ca06963c7ae2e3ea59b8c18e464e",
       "state": "zh-hans-dark-typeless-translate",
-      "external_url": "https://github.com/user-attachments/assets/999b57c4-a887-4113-9376-492af8fc657f"
+      "external_url": "https://github.com/user-attachments/assets/92c61e90-b011-412a-92aa-8cfd4053105f"
     },
     {
       "file": "en-light-vokie/voiceInput-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "fc8f9dc159a438364a9a1171513c088642c311443c99eaaac70efa30f75a0a54",
+      "sha256": "9d45dee0c38e2a9ee0497b0bb0798a073269f145326ea9c8125e4d731cd42ae7",
       "state": "en-light-vokie-hold",
-      "external_url": "https://github.com/user-attachments/assets/7f8ee988-6541-4281-9161-1baf12d21273"
+      "external_url": "https://github.com/user-attachments/assets/a7cf6d66-b65d-450b-ae25-a60b34675f6e"
     },
     {
       "file": "en-dark-vokie/voiceInput-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "44a98e684bf9a988e5e51cafdd063f96e42f90e1ccadd836dd5a6081bc65e9a0",
+      "sha256": "984c8a0c70e0017633399c113054335181acfea24683557d197b44e3492df448",
       "state": "en-dark-vokie-hold",
-      "external_url": "https://github.com/user-attachments/assets/b3ca36f3-4e17-4e38-90b3-ba4eb0007257"
+      "external_url": "https://github.com/user-attachments/assets/0adaf3de-4c7a-4df0-a513-1892317403fd"
+    },
+    {
+      "file": "zh-light-qianwen/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "5a3e27122ed16383aa7a4b3693c5d55ed4c11f58aad849d29c94c425fc1d4774",
+      "state": "zh-hans-light-qianwen-right-option",
+      "external_url": "https://github.com/user-attachments/assets/9eb0767c-a1fc-4883-a5ec-bff7a0ab5b83"
     },
     {
       "file": "mapping-1067x760/mapping-1067x760.png",
@@ -56,7 +66,7 @@
       "height": 1520,
       "sha256": "c7c217f73d5c366cdf9f0895ece1e5d7e5e16bccba634213abe37fa9e0313a7a",
       "state": "zh-hans-light-mapping-restore-defaults",
-      "external_url": "https://github.com/user-attachments/assets/10960953-c0f6-4d83-92cb-9c806a023509"
+      "external_url": "https://github.com/user-attachments/assets/ff2a6341-779b-4f4b-9e21-3f1efcf28939"
     }
   ]
 }
