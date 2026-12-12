@@ -70,8 +70,8 @@
         "en": "2.0.15 Preview"
       },
       "summary": {
-        "zh": "沿用 2.0.13 更新内容，包含 RC001-PM 支持。",
-        "en": "Carries forward the 2.0.13 notes, including RC001-PM support."
+        "zh": "包含 RC001-PM 遥控器支持和键位方案完善。",
+        "en": "Includes RC001-PM remote support and Button Profile improvements."
       },
       "href": "/history/mac/"
     },
@@ -94,8 +94,8 @@
         "en": "2.0.18 Preview"
       },
       "summary": {
-        "zh": "沿用 2.0.15 更新内容，并支持支付宝支付。",
-        "en": "Carries forward the 2.0.15 notes and adds Alipay payment support."
+        "zh": "支持支付宝支付。",
+        "en": "Adds Alipay payment support."
       },
       "href": "/history/mac/"
     },
@@ -118,8 +118,8 @@
         "en": "2.0.20 Preview"
       },
       "summary": {
-        "zh": "沿用 2.0.18 更新内容，并支持 SayAll iOS App 触摸移动鼠标。",
-        "en": "Carries forward the 2.0.18 notes and adds touch-to-move pointer control in the SayAll iOS App."
+        "zh": "iPhone 可触摸移动 Mac 鼠标。",
+        "en": "Adds touch-to-move pointer control in the SayAll iOS App."
       },
       "href": "/history/mac/"
     },
@@ -142,8 +142,8 @@
         "en": "2.0.21 Preview"
       },
       "summary": {
-        "zh": "沿用 2.0.20 更新内容。",
-        "en": "Carries forward the 2.0.20 notes."
+        "zh": "连接页更顺；修复遥控器按键偶发失效和手机遥控重复触发。",
+        "en": "Smoother connection page; fixes occasional remote key failures and repeated phone-remote holds."
       },
       "href": "/history/mac/"
     },
@@ -166,8 +166,8 @@
         "en": "2.0.21 Stable"
       },
       "summary": {
-        "zh": "沿用 2.0.20 更新内容。",
-        "en": "Carries forward the 2.0.20 notes."
+        "zh": "iPhone 触摸移动鼠标、支付宝支付；连接页更顺，遥控器更稳定。",
+        "en": "Includes touch-to-move pointer control in the iPhone app and Alipay payment; smoother connection page and more reliable remote input."
       },
       "href": "/history/mac/"
     }
