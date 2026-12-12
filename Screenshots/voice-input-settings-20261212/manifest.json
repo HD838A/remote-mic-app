@@ -18,18 +18,18 @@
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "11641a6fe64b4ea322accece78a9042d30264eabbd17f8e50225a2a4dbfe371e",
+      "sha256": "097dc698832589cb95dad581c8e59eb71b2875b1b82771e2c2c69d57db3ca698",
       "state": "zh-hans-light-typeless-translate",
-      "external_url": "https://github.com/user-attachments/assets/8aa6252b-cdab-4e05-9f82-0eb3949a7529"
+      "external_url": "https://github.com/user-attachments/assets/3fec7934-15b9-4d4e-a8bd-a2c5cb7d7213"
     },
     {
       "file": "zh-dark-translate/voiceInput-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "4878441aabf4be6221906a32a6177219f7dbc3510b507e3ec3ef34340a057b6f",
+      "sha256": "5fc2d6d54c06d01b9caa505fc71398aa2d6c80e15dd67d75abe92c8df7dc8285",
       "state": "zh-hans-dark-typeless-translate",
-      "external_url": "https://github.com/user-attachments/assets/c3c4f048-f068-4ca9-b842-b67a0d441aa3"
+      "external_url": "https://github.com/user-attachments/assets/e32d9b40-d11e-4326-8381-d0fbd755fb34"
     },
     {
       "file": "en-light-vokie/voiceInput-1067x760.png",
@@ -38,7 +38,7 @@
       "height": 1520,
       "sha256": "120d808bcaf0855fabfdc9a81d9384beb674ca470b55f10e51b38e568b1c3a43",
       "state": "en-light-vokie-hold",
-      "external_url": "https://github.com/user-attachments/assets/87c43c9d-e9c4-432b-bafa-be6b8064a276"
+      "external_url": "https://github.com/user-attachments/assets/e0d4aa8f-4818-45b7-b7bf-425cf541839a"
     },
     {
       "file": "en-dark-vokie/voiceInput-1067x760.png",
@@ -47,7 +47,7 @@
       "height": 1520,
       "sha256": "1f746fe5f811385ab34242afca942378792b8c854b2b7b62d14d716af6851bdc",
       "state": "en-dark-vokie-hold",
-      "external_url": "https://github.com/user-attachments/assets/e3ab9453-aa61-4ecd-bab0-783c88889c85"
+      "external_url": "https://github.com/user-attachments/assets/f3553bdf-d7bb-4074-be93-8f43b130f5b7"
     },
     {
       "file": "mapping-1067x760/mapping-1067x760.png",
@@ -56,7 +56,7 @@
       "height": 1520,
       "sha256": "c7c217f73d5c366cdf9f0895ece1e5d7e5e16bccba634213abe37fa9e0313a7a",
       "state": "zh-hans-light-mapping-restore-defaults",
-      "external_url": "https://github.com/user-attachments/assets/741ebefd-0464-4218-907c-16599ece25ca"
+      "external_url": "https://github.com/user-attachments/assets/b1be45a7-6886-4034-8876-4a3265c7aa10"
     }
   ]
 }
