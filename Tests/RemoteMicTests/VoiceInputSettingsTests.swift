@@ -99,6 +99,11 @@ struct VoiceInputSettingsTests {
         #expect(settings.voiceInputTool == .qianwen)
         #expect(settings.voiceKeyMode == .rightOption)
 
+        // 已选中千问时再点一次，仍应恢复其默认键。
+        settings.voiceKeyMode = .leftCommand
+        model.setVoiceInputTool(.qianwen)
+        #expect(settings.voiceKeyMode == .rightOption)
+
         model.setVoiceInputTool(.vokie)
         #expect(settings.voiceInputTool == .vokie)
         #expect(settings.voiceKeyMode == .rightOption)

@@ -5719,7 +5719,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
             return
         }
-        guard tool != settings.voiceInputTool else { return }
+        if tool == settings.voiceInputTool {
+            // Re-selecting Qianwen is an explicit request to use its default key
+            // again; the card must not become a dead click after a manual change.
+            if let preferredMode = tool.preferredVoiceKeyMode,
+               settings.voiceKeyMode != preferredMode {
+                setVoiceKeyMode(preferredMode)
+            }
+            return
+        }
         settings.voiceInputTool = tool
         if let onboarding = tool.onboardingTool {
             settings.setOnboardingVoiceTool(onboarding)
