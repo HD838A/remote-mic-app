@@ -445,7 +445,7 @@
 "voice_input.tool.typeless.title" = "Typeless";
 "voice_input.tool.typeless.detail" = "Fn dictation by default; translation and questions start with a chord and finish with Fn";
 "voice_input.tool.doubao.title" = "Doubao";
-"voice_input.tool.doubao.detail" = "Hold to talk; uses Doubao's own Fn hold";
+"voice_input.tool.doubao.detail" = "Hold to talk; uses Doubao's own hold";
 "voice_input.tool.weixin.title" = "WeType";
 "voice_input.tool.weixin.detail" = "Hold to talk; uses WeType's own voice key";
 "voice_input.tool.qianwen.title" = "Qianwen Input";

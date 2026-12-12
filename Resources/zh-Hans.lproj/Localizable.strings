@@ -445,7 +445,7 @@
 "voice_input.tool.typeless.title" = "Typeless";
 "voice_input.tool.typeless.detail" = "默认 Fn 语音输入；翻译和询问用组合启动、Fn 结束";
 "voice_input.tool.doubao.title" = "豆包输入法";
-"voice_input.tool.doubao.detail" = "按住说话；使用豆包自己的 Fn 长按";
+"voice_input.tool.doubao.detail" = "按住说话；使用豆包自己的长按";
 "voice_input.tool.weixin.title" = "微信输入法";
 "voice_input.tool.weixin.detail" = "按住说话；使用微信自己的语音键";
 "voice_input.tool.qianwen.title" = "千问输入法";
