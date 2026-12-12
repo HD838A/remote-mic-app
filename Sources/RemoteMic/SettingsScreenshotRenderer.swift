@@ -86,6 +86,9 @@ enum SettingsScreenshotRenderer {
         let initialActionFilter = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_ACTION_FILTER"
         ]
+        let opensFunctionPanelFavorites = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_FUNCTION_PANEL_FAVORITES"
+        ] == "1"
         let opensMappingEditor = opensShortcutEditor || opensActionEditor
         let showsGestureTiming = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_GESTURE_TIMING"
@@ -141,6 +144,13 @@ enum SettingsScreenshotRenderer {
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = language
         settings.completeOnboarding()
+        if opensFunctionPanelFavorites {
+            // Screenshot fixture only: show saved stars in the isolated favorites sheet.
+            settings.functionPanelFavoriteIDs = [
+                FunctionPanelCatalog.actionID(.commandCopy),
+                FunctionPanelCatalog.actionID(.showDesktop),
+            ]
+        }
         // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。
         if let value = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CLICK_ON_OK"
@@ -507,6 +517,7 @@ enum SettingsScreenshotRenderer {
                 initialMappingSaveScenario: section == .mapping ? mappingScenario : nil,
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
+                initialFunctionPanelFavoritesPresented: opensFunctionPanelFavorites,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
                 initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
@@ -558,6 +569,7 @@ enum SettingsScreenshotRenderer {
                 initialMappingSaveScenario: section == .mapping ? mappingScenario : nil,
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
+                initialFunctionPanelFavoritesPresented: opensFunctionPanelFavorites,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
                 initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,

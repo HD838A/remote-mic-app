@@ -852,7 +852,7 @@ enum KeyboardInjector {
             break
         case .openCustomApplication:
             break
-        case .toggleLongRecording, .openCommonPhrases:
+        case .toggleLongRecording, .openCommonPhrases, .openFunctionPanel, .mouseMode, .clickMode:
             break
         case .openRemoteMic, .openCodex, .openWorkBuddy, .openClaude, .openCmux, .openWeChat, .openCursor, .openXcode,
              .openSlack, .openWeCom, .openNeteaseMusic, .openChrome, .openSafari, .openZed, .openDimAgent:
@@ -2601,22 +2601,31 @@ enum KeyboardInjector {
 
     /// 在当前光标位置发送一次左键单击，不移动光标。
     static func postLeftClick() -> Bool {
+        guard let point = CGEvent(source: nil)?.location else { return false }
+        return postLeftClick(at: point)
+    }
+
+    /// Sends one left click at a validated global point. The cursor is moved to
+    /// that point and intentionally is not restored afterwards.
+    static func postLeftClick(at point: CGPoint) -> Bool {
         guard isAccessibilityTrusted,
-              let source = CGEventSource(stateID: .hidSystemState),
-              let point = CGEvent(source: nil)?.location,
-              let down = CGEvent(
-                  mouseEventSource: source,
-                  mouseType: .leftMouseDown,
-                  mouseCursorPosition: point,
-                  mouseButton: .left
-              ),
-              let up = CGEvent(
-                  mouseEventSource: source,
-                  mouseType: .leftMouseUp,
-                  mouseCursorPosition: point,
-                  mouseButton: .left
-              )
+              let source = CGEventSource(stateID: .hidSystemState)
         else { return false }
+        source.localEventsSuppressionInterval = 0
+        CGWarpMouseCursorPosition(point)
+        CGAssociateMouseAndMouseCursorPosition(1)
+        guard let down = CGEvent(
+            mouseEventSource: source,
+            mouseType: .leftMouseDown,
+            mouseCursorPosition: point,
+            mouseButton: .left
+        ),
+        let up = CGEvent(
+            mouseEventSource: source,
+            mouseType: .leftMouseUp,
+            mouseCursorPosition: point,
+            mouseButton: .left
+        ) else { return false }
         down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)

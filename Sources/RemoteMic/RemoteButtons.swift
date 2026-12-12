@@ -923,6 +923,7 @@ enum ButtonActionCategory: String, CaseIterable, Identifiable {
     /// 不是动作网格里的一项，因此不参与 `ButtonAction` 的逐个列举。
     case combinations
     case commonPhrases
+    case panels
     case applications
     case mouse
 
@@ -937,6 +938,7 @@ enum ButtonActionCategory: String, CaseIterable, Identifiable {
         case .custom: return "button_mapping.action_group.custom"
         case .combinations: return "action.combination_action"
         case .commonPhrases: return "common_phrases.title"
+        case .panels: return "button_mapping.action_group.panels"
         case .applications: return "button_mapping.action_group.applications"
         }
     }
@@ -1026,6 +1028,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case openCustomApplication
     case toggleLongRecording
     case openCommonPhrases
+    case openFunctionPanel
+    case mouseMode
+    case clickMode
     case openRemoteMic
     case openCodex
     case openWorkBuddy
@@ -1107,6 +1112,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .focusInput: return localization.text("action.focus_input")
         case .openCustomApplication: return localization.text("action.open_custom_application")
         case .openCommonPhrases: return localization.text("action.open_common_phrases")
+        case .openFunctionPanel: return localization.text("action.open_function_panel")
+        case .mouseMode: return localization.text("action.mouse_mode")
+        case .clickMode: return localization.text("action.click_mode")
         case .toggleLongRecording: return localization.text("action.toggle_long_recording")
         case .openRemoteMic: return localization.text("action.open_remote_mic")
         case .openCodex: return localization.text("action.open_codex")
@@ -1295,6 +1303,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return .combinations
         case .openCommonPhrases:
             return .commonPhrases
+        case .openFunctionPanel, .mouseMode, .clickMode:
+            return .panels
         case .openCustomApplication:
             return .applications
         case .openRemoteMic, .openCodex, .openWorkBuddy, .openClaude, .openCmux, .openWeChat, .openCursor,
@@ -1312,6 +1322,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             .scrollToTop,
             .scrollToBottom,
             .openCustomApplication,
+            .mouseMode,
+            .clickMode,
             .commandReturn,
             .shiftReturn,
             .commandCopy,
@@ -1375,6 +1387,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
 
     var isAppInternal: Bool {
         self == .toggleLongRecording || self == .openCommonPhrases
+            || self == .openFunctionPanel || self == .mouseMode || self == .clickMode
     }
 
     func isEnabled(experimentalContinuousRecordingEnabled: Bool) -> Bool {
@@ -1384,9 +1397,15 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     static func pickerActions(
         installedBundleIdentifiers: Set<String>,
         current: ButtonAction,
-        experimentalContinuousRecordingEnabled: Bool
+        experimentalContinuousRecordingEnabled: Bool,
+        includeRemoteModes: Bool = false
     ) -> [ButtonAction] {
         let actions = allCases.filter { action in
+            if (action == .mouseMode || action == .clickMode),
+               !includeRemoteModes,
+               action != current {
+                return false
+            }
             guard action.isEnabled(
                 experimentalContinuousRecordingEnabled: experimentalContinuousRecordingEnabled
             ) else {

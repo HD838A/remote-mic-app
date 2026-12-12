@@ -1743,7 +1743,6 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
         #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
-        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
         #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
         #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
         #expect(source.contains("MouseMoveDistanceEditor"))
@@ -1758,8 +1757,13 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("source=basic_keys_header"))
         #expect(source.contains("result=editor_presented"))
         #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
-        // 顺序：打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        // 顺序：面板 → 打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .panels, .applications])"))
         #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("if actions.contains(.openFunctionPanel)"))
+        #expect(source.contains("functionPanelActionControls("))
+        #expect(source.contains("FunctionPanelFavoritesView("))
+        #expect(source.contains("function-panel-manage-favorites"))
         #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
         #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
         #expect(source.contains("mappingTouchSettingsPanel"))

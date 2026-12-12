@@ -901,6 +901,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var pendingMacroFeedback: PendingMacroFeedback?
     private var macroFeedbackByOperation: [String: PendingMacroFeedback] = [:]
     private let customApplicationURLResolver: (String) -> URL?
+    @MainActor private(set) lazy var functionPanel = FunctionPanelController()
     private var recordingPlayback: AVAudioPlayer?
 
     func isOnboardingControlSourceConnected(_ source: OnboardingControlSource) -> Bool {
@@ -1081,6 +1082,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         ))
     )
+    /// Mouse Mode 持有的移动 token。token 用字符串跨私有包边界，避免把宿主
+    /// 内部类型暴露到成员适配器。
+    private var mouseModeTokens: [String: MouseMotionToken] = [:]
     /// 只有成功移动后的短暂窗口内，OK 才改为单击；编辑器打开时不抢占 OK。
     private lazy var mouseClickOnOK = MouseClickOnOKController(
         isEnabled: { [weak self] in
@@ -1491,6 +1495,40 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         logSiriRemoteComponentState(trigger: "startup")
         #endif
         membershipFeature.configureConfigurationBackup(settings: settings)
+        membershipFeature.installRemoteModeHost(RemoteModeHostCapabilities(
+            accessibilityTrusted: { KeyboardInjector.isAccessibilityTrusted },
+            frontmostPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+            postLeftClick: { [weak self] point in
+                guard self != nil else { return false }
+                if let point { return KeyboardInjector.postLeftClick(at: point) }
+                return KeyboardInjector.postLeftClick()
+            },
+            beginMouseMove: { [weak self] name, distance in
+                guard let self,
+                      let direction = MouseMoveDirection(rawValue: name),
+                      let button = Self.remoteButton(for: direction),
+                      let token = self.mousePointerMotion.begin(
+                          button: button,
+                          direction: direction,
+                          distance: distance
+                      ) else { return nil }
+                let id = token.id.uuidString
+                self.mouseModeTokens[id] = token
+                return id
+            },
+            endMouseMove: { [weak self] id in
+                guard let self, let token = self.mouseModeTokens.removeValue(forKey: id) else { return }
+                self.mousePointerMotion.end(token, reason: "mouse_mode_release")
+            },
+            stopMouseMove: { [weak self] in
+                guard let self else { return }
+                self.mouseModeTokens.removeAll()
+                self.mousePointerMotion.stopAll(reason: "mouse_mode")
+            },
+            clearRecentMouseMoveWindow: { [weak self] in
+                self?.mousePointerMotion.clearRecentMoveWindow()
+            }
+        ))
         macroFeature.configurePortableTransfer(settings: settings) { [weak self] snapshot in
             guard let self else { throw AppConfigurationError.invalidValues }
             guard let envelope = try JSONSerialization.jsonObject(with: snapshot) as? [String:Any],
@@ -2034,6 +2072,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.membershipFeature.closeRemoteModes(reason: "display_changed")
             self?.mousePointerMotion.stopAll(reason: "display_changed")
             self?.mouseCursorIndicator.hide(reason: "display_changed")
 #if SAYALL_PHONE_POINTER_EVENTS
@@ -2077,6 +2116,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         macMicrophoneHotKey.stop()
         macMicrophoneVoiceKeyMonitor.stop()
         macMicrophoneSession.shutdown()
+        membershipFeature.closeRemoteModes(reason: "app_stop")
         membershipFeature.closeCommonPhrases(reason: "app_stop")
         privateFeature.stop()
         macroFeature.stop()
@@ -2764,6 +2804,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// voice link is down, spend one assisted attempt instead of silently
     /// ignoring the key. The HID event itself is never consumed here.
     private func handleHIDVoiceUsageDown(profileID: UUID?) {
+        MainActor.assumeIsolated {
+            functionPanel.close(reason: "voice_key")
+            membershipFeature.closeRemoteModes(reason: "voice_key")
+        }
         guard started,
               let profileID,
               profileID == settings.selectedRemoteProfileID
@@ -5308,6 +5352,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func stopHIDMonitors() {
+        membershipFeature.closeRemoteModes(reason: "hid_monitors_stopped")
         mousePointerMotion.stopAll(reason: "hid_monitors_stopped")
         hidMonitors.values.forEach { $0.stop() }
         discoveryHIDMonitor?.stop()
@@ -5410,18 +5455,36 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         }
         monitor.claimsRuntimeButton = { [weak self] profileID, button in
-            self?.claimsButtonGestureLearning(profileID: profileID) == true ||
+            if MainActor.assumeIsolated({ self?.functionPanel.isPresented == true }) {
+                return true
+            }
+            return self?.claimsButtonGestureLearning(profileID: profileID) == true ||
+            self?.membershipFeature.claimsRemoteMode(
+                button: button.rawValue,
+                source: Self.commonPhraseHIDSource(profileID)
+            ) == true ||
             self?.membershipFeature.claimsCommonPhrase(
                 button: button.rawValue,
                 source: Self.commonPhraseHIDSource(profileID)
             ) == true
         }
         monitor.onRuntimeButton = { [weak self] profileID, button, phase, timestampMilliseconds in
+            if let self,
+               MainActor.assumeIsolated({
+                   self.functionPanel.handle(button: button, phase: phase, source: "hid")
+               }) {
+                return true
+            }
             if self?.handleButtonGestureLearning(
                 phase,
                 button: button,
                 profileID: profileID,
                 timestampMilliseconds: timestampMilliseconds
+            ) == true { return true }
+            if self?.membershipFeature.handleRemoteMode(
+                button: button.rawValue,
+                phase: phase.rawValue,
+                source: Self.commonPhraseHIDSource(profileID)
             ) == true { return true }
             let handled = self?.membershipFeature.handleCommonPhrase(
                 button: button.rawValue,
@@ -5455,6 +5518,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if self?.buttonGestureLearningProfileID == profileID {
                 self?.cancelButtonGestureLearning(reason: "hid_input_reset")
             }
+            self?.membershipFeature.resetRemoteModes(source: Self.commonPhraseHIDSource(profileID))
             self?.membershipFeature.resetCommonPhrases(source: Self.commonPhraseHIDSource(profileID))
         }
         monitor.onStatus = { [weak self, weak monitor] value in
@@ -5570,10 +5634,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     !holdConfiguredActionForPendingIdentity
             )
         }
-        monitor.onInternalAction = { [weak self] profileID, action in
+        monitor.onInternalAction = { [weak self] profileID, action, button in
             guard let self else { return }
             if let profileID { self.selectRemoteProfile(profileID) }
-            self.performInternalAction(action, source: Self.commonPhraseHIDSource(profileID))
+            self.performInternalAction(
+                action,
+                source: Self.commonPhraseHIDSource(profileID),
+                openingButton: button
+            )
         }
         return monitor
     }
@@ -6678,6 +6746,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         isConnected = bluetoothIsReady
             || !connectedAppleRemoteProfileIDs.isEmpty
             || !connectedChromecastProfileIDs.isEmpty
+        if !isConnected {
+            MainActor.assumeIsolated {
+                functionPanel.close(reason: "remote_disconnected")
+            }
+        }
         if let selected = settings.selectedRemoteProfile,
            selected.model.usesPrivateAdapter,
            !connectedRemoteProfileIDs.contains(selected.id) {
@@ -6732,6 +6805,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         } else {
             if let profileID = appleRemoteProfileIDs.removeValue(forKey: connection.device) {
+                membershipFeature.resetRemoteModes(source: "apple:\(profileID.uuidString)")
                 membershipFeature.resetCommonPhrases(source: "apple:\(profileID.uuidString)")
                 connectedAppleRemoteProfileIDs.remove(profileID)
                 remoteBatteryLevels.removeValue(forKey: profileID)
@@ -6960,6 +7034,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             phase,
             button: button,
             profileID: profileID
+        ) { return }
+
+        if membershipFeature.handleRemoteMode(
+            button: button.rawValue,
+            phase: phase.rawValue,
+            source: "apple:\(profileID.uuidString)"
         ) { return }
 
         if !macroFeature.isEditorActive,
@@ -7244,6 +7324,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         profileID: UUID,
         captured: ConfiguredButtonAction? = nil
     ) -> Bool {
+        if MainActor.assumeIsolated({
+            functionPanel.handle(button: button, trigger: trigger, source: "apple")
+        }) {
+            return true
+        }
         if performButtonProfileBoundAction(
             profileID: profileID,
             button: button,
@@ -7270,7 +7355,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let handled: Bool
         if configured.action.isAppInternal {
-            handled = performInternalAction(configured.action, source: "apple:\(profileID.uuidString)")
+            handled = performInternalAction(
+                configured.action,
+                source: "apple:\(profileID.uuidString)",
+                openingButton: button
+            )
         } else {
             guard requireAccessibilityForAction(configured) else {
                 AppLogger.shared.write(
@@ -7452,6 +7541,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func startAppleRemoteAppSwitcherLifecycle() {
+        membershipFeature.closeRemoteModes(reason: "app_switcher")
         mousePointerMotion.stopAll(reason: "app_switcher")
         scheduleAppleRemoteAppSwitcherTimeout()
         appleRemoteAppSwitcherFrontmostMonitor?.cancel()
@@ -9814,6 +9904,23 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return true
         }
         if !macroFeature.isEditorActive,
+           membershipFeature.claimsRemoteMode(
+               button: button.rawValue,
+               source: phraseSource ?? "mobile:\(source.rawValue)"
+           ) {
+            _ = membershipFeature.handleRemoteMode(
+                button: button.rawValue,
+                phase: "press",
+                source: phraseSource ?? "mobile:\(source.rawValue)"
+            )
+            _ = membershipFeature.handleRemoteMode(
+                button: button.rawValue,
+                phase: "release",
+                source: phraseSource ?? "mobile:\(source.rawValue)"
+            )
+            return true
+        }
+        if !macroFeature.isEditorActive,
            membershipFeature.claimsCommonPhrase(button: button.rawValue, source: phraseSource ?? "mobile:\(source.rawValue)") {
             mousePointerMotion.stopAll(reason: "common_phrases")
             _ = membershipFeature.handleCommonPhrase(button: button.rawValue, phase: "press", source: phraseSource ?? "mobile:\(source.rawValue)")
@@ -9853,13 +9960,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let profileID = settings.selectedRemoteProfileID
         let mobileSource = "mobile:\(source.rawValue)"
+        if membershipFeature.handleRemoteMode(
+            button: button.rawValue,
+            phase: phase.rawValue,
+            source: phraseSource ?? mobileSource
+        ) {
+            return true
+        }
         let isSwitcherBinding = resolvedMobileConfiguredAction(
             for: button,
             trigger: .singleClick,
             profileID: profileID
         ).action == .appSwitcher
         if phase == .press && isSwitcherBinding {
-            mousePointerMotion.stopAll(reason: "app_switcher")
+            membershipFeature.closeRemoteModes(reason: "app_switcher")
+        mousePointerMotion.stopAll(reason: "app_switcher")
         }
         if mobileAppSwitcher.handle(
             phase,
@@ -9899,6 +10014,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func resetMobileButtonGestures(source: UsageEventSource, phraseSource: String? = nil) {
+        membershipFeature.resetRemoteModes(source: phraseSource ?? "mobile:\(source.rawValue)")
         membershipFeature.resetCommonPhrases(source: phraseSource ?? "mobile:\(source.rawValue)")
         cancelConfiguredButtonInteractions(source: "mobile:\(source.rawValue)", reason: "button_events_reset")
         mobileAppSwitcher.cancel(reason: "button_events_reset")
@@ -9926,12 +10042,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         phraseSource: String? = nil,
         captured: ConfiguredButtonAction? = nil
     ) -> Bool {
+        if MainActor.assumeIsolated({
+            functionPanel.handle(button: button, trigger: trigger, source: "mobile")
+        }) {
+            return true
+        }
         if captured?.action == .appSwitcher {
             cancelConfiguredButtonInteractions(
                 source: "mobile:\(source.rawValue)",
                 reason: "app_switcher_started"
             )
-            mousePointerMotion.stopAll(reason: "app_switcher")
+            membershipFeature.closeRemoteModes(reason: "app_switcher")
+        mousePointerMotion.stopAll(reason: "app_switcher")
             let started = mobileAppSwitcher.start(button: button)
             if started {
                 settings.recordButtonPress(control: .remoteButton(button), source: source)
@@ -9956,7 +10078,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let configured = captured ?? settings.configuredAction(for: button, trigger: trigger)
         if configured.action.isAppInternal {
-            let handled = performInternalAction(configured.action, source: phraseSource ?? "mobile:\(source.rawValue)")
+            let handled = performInternalAction(
+                configured.action,
+                source: phraseSource ?? "mobile:\(source.rawValue)",
+                openingButton: button
+            )
             if handled {
                 settings.recordButtonPress(control: .remoteButton(button), source: source)
             }
@@ -10084,6 +10210,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             mousePointerMotion.stopAll(reason: "scroll_action")
         }
         if configured.action == .lockScreen {
+            membershipFeature.closeRemoteModes(reason: "lock_screen")
             mousePointerMotion.stopAll(reason: "lock_screen")
         }
 
@@ -10137,6 +10264,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             reportFailure(.configurationUnavailable)
             return false
         }
+
+#if SAYALL_MACRO_LEARNED_FOCUS && canImport(SayAllMacroRemoteMic)
+        if configured.action == .focusInput,
+           Thread.isMainThread,
+           let bundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+           MainActor.assumeIsolated({
+               macroFeature.focusLearnedTarget(bundleIdentifier: bundleIdentifier)
+           }) {
+            report(.success)
+            return true
+        }
+#endif
 
         if configured.action == .combinationAction {
             if macroFeature.hasLoadedMacroLibrary,
@@ -10442,11 +10581,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         stopPhoneVoice(source: source, reason: "target_\(interruption.rawValue)")
     }
 
+    private static func remoteButton(for direction: MouseMoveDirection) -> RemoteButton? {
+        switch direction {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        }
+    }
+
     private static func commonPhraseHIDSource(_ profileID: UUID?) -> String {
         "hid:\(profileID?.uuidString ?? "unassigned")"
     }
 
     private func cancelPendingCommonPhraseButtonActions() {
+        membershipFeature.closeRemoteModes(reason: "common_phrases_opened")
         cancelConfiguredButtonInteractions(reason: "common_phrases_opened")
         mobileAppSwitcher.cancel(reason: "common_phrases_opened")
         hidMonitors.values.forEach { $0.cancelPendingButtonActions() }
@@ -10470,10 +10619,32 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     @discardableResult
-    private func performInternalAction(_ action: ButtonAction, source: String = "host_action") -> Bool {
+    private func performInternalAction(
+        _ action: ButtonAction,
+        source: String = "host_action",
+        openingButton: RemoteButton? = nil
+    ) -> Bool {
         if action == .openCommonPhrases {
             cancelPendingCommonPhraseButtonActions()
+            MainActor.assumeIsolated {
+                functionPanel.close(reason: "common_phrases_opened")
+            }
             return membershipFeature.openCommonPhrases(source: source)
+        }
+        if action == .mouseMode || action == .clickMode {
+            cancelPendingCommonPhraseButtonActions()
+            MainActor.assumeIsolated {
+                functionPanel.close(reason: "remote_mode_opened")
+            }
+            membershipFeature.closeCommonPhrases(reason: "remote_mode_opened")
+            return action == .mouseMode
+                ? membershipFeature.openMouseMode(source: source)
+                : membershipFeature.openClickMode(source: source)
+        }
+        if action == .openFunctionPanel {
+            return MainActor.assumeIsolated {
+                openFunctionPanel(source: source, openingButton: openingButton)
+            }
         }
         guard action == .toggleLongRecording else { return false }
         guard action.isEnabled(
@@ -10483,6 +10654,185 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return false
         }
         return toggleLongRecording()
+    }
+
+    @MainActor
+    private func openFunctionPanel(source: String, openingButton: RemoteButton?) -> Bool {
+        let sourceKind = functionPanelLogSource(source)
+        guard !isStreaming,
+              !bluetoothVoiceActive,
+              activeMobileVoiceSource == nil,
+              !longRecordingRequested else {
+            AppLogger.shared.write(
+                "FUNCTION PANEL ignored reason=voice_active source=\(sourceKind)"
+            )
+            return false
+        }
+        membershipFeature.closeCommonPhrases(reason: "function_panel_open")
+        membershipFeature.closeRemoteModes(reason: "function_panel_open")
+        let localization = LocalizationStore(settings: settings)
+        let macros = functionPanelMacros()
+        let text = functionPanelText(localization: localization)
+        let availability = functionPanelAvailability()
+        let items = FunctionPanelCatalog.items(
+            favoriteIDs: settings.functionPanelFavoriteIDs,
+            configuredActions: functionPanelConfiguredActions(),
+            macros: macros,
+            text: text,
+            availability: availability
+        )
+        functionPanel.present(
+            items: items,
+            emptyText: localization.text("function_panel.empty"),
+            panelTitle: localization.text("function_panel.title"),
+            openButton: openingButton,
+            execute: { [weak self] item in
+                self?.executeFunctionPanelItem(item) ?? false
+            },
+            showUnavailable: { [weak self] reason in
+                self?.showFunctionPanelUnavailable(reason)
+            }
+        )
+        AppLogger.shared.write(
+            "FUNCTION PANEL phase=present source=\(sourceKind) items=\(items.count)"
+        )
+        return true
+    }
+
+    private func functionPanelLogSource(_ source: String) -> String {
+        guard let separator = source.firstIndex(of: ":") else { return source }
+        return String(source[..<separator])
+    }
+
+    @MainActor
+    private func functionPanelMacros() -> [FunctionPanelMacro] {
+        macroFeature.libraryActions.map {
+            FunctionPanelMacro(id: $0.id, name: $0.name, stepCount: $0.stepCount)
+        }
+    }
+
+    @MainActor
+    private func functionPanelText(localization: LocalizationStore) -> FunctionPanelText {
+        FunctionPanelText(
+            actionTitle: { action in
+                action == .openCommonPhrases
+                    ? localization.text("common_phrases.title")
+                    : action.displayName(using: localization)
+            },
+            macroTitle: { $0 },
+            configuredTitle: { configured in
+                switch configured.action {
+                case .combinationAction:
+                    if let id = configured.macroID,
+                       let macro = self.macroFeature.libraryActions.first(where: { $0.id == id }) {
+                        return macro.name
+                    }
+                    return localization.text("button_mapping.action_group.combinations")
+                case .openCommonPhrases:
+                    return localization.text("common_phrases.title")
+                case .openCustomApplication:
+                    return self.settings.customApplicationProfile(
+                        id: configured.applicationProfileID
+                    )?.displayName ?? configured.action.displayName(using: localization)
+                default:
+                    return configured.action.displayName(using: localization)
+                }
+            },
+            categoryTitle: { localization.text($0.localizationKey) },
+            combinationTitle: localization.text("button_mapping.action_group.combinations"),
+            commonPhrasesTitle: localization.text("common_phrases.title"),
+            macroStepCount: {
+                String(format: localization.text("button_mapping.macro_step_count"), $0)
+            },
+            reasonText: { localization.text($0) }
+        )
+    }
+
+    @MainActor
+    private func functionPanelAvailability() -> FunctionPanelAvailability {
+        FunctionPanelAvailability(
+            accessibilityTrusted: KeyboardInjector.isAccessibilityTrusted,
+            membershipAvailable: membershipFeature.canUseCommonPhrases,
+            remoteModesVisible: membershipFeature.supportsRemoteModes,
+            clickModeAvailable: membershipFeature.canUseClickMode,
+            experimentalRecordingEnabled: settings.experimentalContinuousRecordingEnabled,
+            installedBundleIdentifiers: PresetApplication.installedBundleIdentifiers,
+            customApplicationExists: {
+                self.settings.customApplicationProfile(id: $0) != nil
+            },
+            customApplicationInstalled: { id in
+                guard let profile = self.settings.customApplicationProfile(id: id) else {
+                    return false
+                }
+                return self.customApplicationURLResolver(profile.bundleIdentifier) != nil
+            },
+            macroAvailable: { id in
+                self.macroFeature.libraryActions.contains(where: { $0.id == id })
+            },
+            macroFeatureVisible: macroFeature.isFeatureVisible
+        )
+    }
+
+    /// The settings sheet and the running panel share one catalog so a function
+    /// cannot be favoritable in settings and missing from the panel.
+    @MainActor
+    func functionPanelFavoriteSections() -> [FunctionPanelCatalogSection] {
+        let localization = LocalizationStore(settings: settings)
+        return FunctionPanelCatalog.favoriteSections(
+            macros: functionPanelMacros(),
+            text: functionPanelText(localization: localization),
+            availability: functionPanelAvailability()
+        )
+    }
+
+    @MainActor
+    func saveFunctionPanelFavoriteIDs(_ ids: Set<String>) {
+        let ordered = FunctionPanelCatalog.orderedFavoriteIDs(
+            from: ids,
+            sections: functionPanelFavoriteSections()
+        )
+        guard ordered != settings.functionPanelFavoriteIDs else { return }
+        settings.functionPanelFavoriteIDs = ordered
+        AppLogger.shared.write(
+            "FUNCTION PANEL FAVORITES phase=saved count=\(ordered.count)"
+        )
+    }
+
+    private func functionPanelConfiguredActions() -> [ConfiguredButtonAction] {
+        var result: [ConfiguredButtonAction] = []
+        var seen = Set<String>()
+        for button in RemoteButton.allCases {
+            for trigger in ButtonTrigger.allCases {
+                let configured = settings.configuredAction(for: button, trigger: trigger)
+                guard configured.action != .disabled,
+                      configured.action != .openFunctionPanel else { continue }
+                let id = FunctionPanelCatalog.id(for: configured)
+                guard seen.insert(id).inserted else { continue }
+                result.append(configured)
+            }
+        }
+        return result
+    }
+
+    @MainActor
+    private func executeFunctionPanelItem(_ item: FunctionPanelItem) -> Bool {
+        let configured = item.configuredAction
+        if configured.action.isAppInternal {
+            return performInternalAction(configured.action, source: "function_panel")
+        }
+        return performExternalConfiguredAction(configured)
+    }
+
+    @MainActor
+    private func showFunctionPanelUnavailable(_ reason: String) {
+        let localization = LocalizationStore(settings: settings)
+        NoticeCenter.shared.show(Notice(
+            tier: .warning,
+            title: localization.text("function_panel.unavailable.title"),
+            text: reason,
+            dismissal: .automatic(2.5),
+            position: .bottom
+        ))
     }
 
     private func toggleLongRecording() -> Bool {
@@ -11483,10 +11833,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func beginVoiceSessionIfNeeded(audioDiagnosticOperationID: UInt64? = nil) {
+        MainActor.assumeIsolated {
+            functionPanel.close(reason: "voice_start")
+            membershipFeature.closeRemoteModes(reason: "voice_start")
+        }
         guard !isStreaming else { return }
         // 系统禁用 event tap 后的恢复只在新的语音会话开始时重试一次，
         // 避免在输入投递路径上原地重启用引发超时循环。
         hidEventSuppressor.reenableAfterSystemDisable()
+        membershipFeature.closeRemoteModes(reason: "voice_started")
         mousePointerMotion.stopAll(reason: "voice_started")
         privateFeature.startVoiceSession()
         cancelTestToneIfNeeded(
@@ -11914,7 +12269,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private func disconnectChromecastProfile(reason: String) {
         guard !connectedChromecastProfileIDs.isEmpty else { return }
         connectedChromecastProfileIDs.removeAll()
-        if let profileID = chromecastProfileID { membershipFeature.resetCommonPhrases(source: "chromecast:\(profileID.uuidString)") }
+        if let profileID = chromecastProfileID {
+            membershipFeature.resetRemoteModes(source: "chromecast:\(profileID.uuidString)")
+            membershipFeature.resetCommonPhrases(source: "chromecast:\(profileID.uuidString)")
+        }
         resetChromecastButtonState(reason: reason)
         refreshBluetoothPresentation()
     }
@@ -12524,9 +12882,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         phase: RemoteButtonPhase,
         profileID: UUID
     ) {
+        if membershipFeature.handleRemoteMode(
+            button: button.rawValue,
+            phase: phase.rawValue,
+            source: "chromecast:\(profileID.uuidString)"
+        ) { return }
         let isSwitcherBinding = settings.action(for: button, profileID: profileID) == .appSwitcher
         if phase == .press && isSwitcherBinding {
-            mousePointerMotion.stopAll(reason: "app_switcher")
+            membershipFeature.closeRemoteModes(reason: "app_switcher")
+        mousePointerMotion.stopAll(reason: "app_switcher")
         }
         if chromecastAppSwitcher.handle(
             phase, button: button,
@@ -12631,6 +12995,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         profileID: UUID,
         captured: ConfiguredButtonAction? = nil
     ) -> Bool {
+        if MainActor.assumeIsolated({
+            functionPanel.handle(button: button, trigger: trigger, source: "chromecast")
+        }) {
+            return true
+        }
         if performButtonProfileBoundAction(
             profileID: profileID,
             button: button,
@@ -12645,7 +13014,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let configured = captured ?? settings.configuredAction(for: button, trigger: trigger, profileID: profileID)
         if configured.action.isAppInternal {
-            let handled = performInternalAction(configured.action, source: "chromecast:\(profileID.uuidString)")
+            let handled = performInternalAction(
+                configured.action,
+                source: "chromecast:\(profileID.uuidString)",
+                openingButton: button
+            )
             AppLogger.shared.write(
                 "CHROMECAST ACTION button=\(button.rawValue) trigger=\(trigger.rawValue) " +
                     "action=\(configured.action.rawValue) handled=\(handled)"
@@ -12661,7 +13034,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         if configured.action == .appSwitcher {
             cancelConfiguredButtonInteractions(source: "chromecast:\(profileID.uuidString)", reason: "app_switcher_started")
-            mousePointerMotion.stopAll(reason: "app_switcher")
+            membershipFeature.closeRemoteModes(reason: "app_switcher")
+        mousePointerMotion.stopAll(reason: "app_switcher")
             return chromecastAppSwitcher.start(button: button)
         }
         guard performExternalConfiguredAction(configured) else {

@@ -1353,6 +1353,21 @@ final class MacroFeatureIntegration: ObservableObject {
 #endif
     }
 
+#if SAYALL_MACRO_LEARNED_FOCUS && canImport(SayAllMacroRemoteMic)
+    /// 前台 App 有用户学习档案时优先使用；没有档案或档案失效时由调用方回退。
+    @MainActor
+    func focusLearnedTarget(bundleIdentifier: String) -> Bool {
+        guard !bundleIdentifier.isEmpty else { return false }
+        let focused = feature.focusLearnedTarget(bundleIdentifier: bundleIdentifier)
+        if focused {
+            AppLogger.shared.write(
+                "APP FOCUS succeeded bundle=\(bundleIdentifier) method=learned_profile"
+            )
+        }
+        return focused
+    }
+#endif
+
     func updateButtonProfilesAccess(_ decision: HostButtonProfilesAccessDecision) {
         #if canImport(SayAllButtonProfiles)
         #if SAYALL_TEST_BUTTON_PROFILES_FREE

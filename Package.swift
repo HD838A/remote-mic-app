@@ -156,6 +156,14 @@ if privateArtifactsAvailable {
 } else {
     phonePointerEventsAvailable = true
 }
+/// Click Mode / Mouse Mode are provided from private platform 2.23.0.
+/// Source builds always include them; artifact builds use the version constant.
+let clickModeSince: (Int, Int, Int) = (2, 23, 0)
+let clickModeAvailable: Bool = {
+    if privateSwiftPMEnabled { return true }
+    guard privateArtifactsAvailable else { return false }
+    return privatePlatformManifestVersion.map { $0 >= clickModeSince } ?? false
+}()
 let unifiedButtonConfigurationAvailable = privateSwiftPMEnabled || privateArtifactsAvailable || (combinationActionsPackagePath.map {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0)
         .appendingPathComponent("Sources/SayAllMacroRemoteMic/UnifiedButtonConfiguration.swift").path)
@@ -175,6 +183,21 @@ let artifactMacroInputFocusAvailable = privateArtifactPackagePath.map { path in
     }
 } ?? false
 let macroInputFocusAvailable = sourceMacroInputFocusAvailable || artifactMacroInputFocusAvailable
+/// 用户学习输入框档案从私有平台 2.23.0 起提供。旧构件继续走内置记录/启发式扫描。
+let macroLearnedFocusSince: (Int, Int, Int) = (2, 23, 0)
+let sourceMacroLearnedFocusAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
+    URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
+} : nil].compactMap { $0 }.contains { path in
+    let api = URL(fileURLWithPath: path)
+        .appendingPathComponent("Sources/SayAllMacroRemoteMic/SayAllMacroRemoteMicFeature.swift")
+    return (try? String(contentsOf: api, encoding: .utf8))?
+        .contains("func focusLearnedTarget(bundleIdentifier:") == true
+}
+let artifactMacroLearnedFocusAvailable: Bool = {
+    guard privateArtifactsAvailable else { return false }
+    return privatePlatformManifestVersion.map { $0 >= macroLearnedFocusSince } ?? false
+}()
+let macroLearnedFocusAvailable = sourceMacroLearnedFocusAvailable || artifactMacroLearnedFocusAvailable
 let sourceMacroHostShortcutsAvailable = [combinationActionsPackagePath, privateSwiftPMEnabled ? privatePlatformPackagePath.map {
     URL(fileURLWithPath: $0).appendingPathComponent("packages/macos-combination-actions").path
 } : nil]
@@ -274,6 +297,9 @@ let macOSPlatform: SupportedPlatform = ProcessInfo.processInfo.environment["RELE
     ? .macOS(.v13)
     : .macOS(.v14)
 var remoteMicSwiftSettings: [SwiftSetting] = []
+if clickModeAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_CLICK_MODE_ENABLED"))
+}
 // Match the existing optional-interface probes: old private packages keep their
 // original initializer, while source and binary packages exposing this API share the host poll.
 let siriPermissionMonitorAvailable = [
@@ -370,6 +396,9 @@ if macroCapabilitiesAvailable {
 }
 if macroInputFocusAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_INPUT_FOCUS"))
+}
+if macroLearnedFocusAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_MACRO_LEARNED_FOCUS"))
 }
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))
@@ -479,6 +508,9 @@ var remoteMicLinkerSettings: [LinkerSetting] = []
 if privateArtifactsAvailable { remoteMicLinkerSettings.append(.unsafeFlags(["-Xlinker", "-ObjC"])) }
 
 var remoteMicTestSwiftSettings: [SwiftSetting] = []
+if clickModeAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_CLICK_MODE_ENABLED"))
+}
 if profileAutosaveAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_AUTOSAVE")) }
 if buttonHoldModesAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_BUTTON_HOLD_MODES")) }
 if directionalProfileHoldAvailable {
