@@ -1,9 +1,54 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import RemoteMic
 
 @Suite("Core voice input journeys")
 struct CoreVoiceInputJourneyTests {
+    @Test func softwareFnHoldJourneyPostsOnePairPerSessionAfterNeutralization() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        let poster: KeyboardInjector.KeyStatePoster = { code, isDown, flags in
+            posted.append((code, isDown, flags))
+            return true
+        }
+        let logger: (String) -> Void = { _ in }
+
+        #expect(BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: true,
+            isNeutralizationConfirmed: true
+        ))
+        for _ in 0..<3 {
+            #expect(KeyboardInjector.setVoiceKeyPressed(
+                .functionSoftware,
+                isPressed: true,
+                accessibilityTrusted: { true },
+                keyStatePoster: poster,
+                logger: logger
+            ))
+            #expect(KeyboardInjector.setVoiceKeyPressed(
+                .functionSoftware,
+                isPressed: false,
+                accessibilityTrusted: { true },
+                keyStatePoster: poster,
+                logger: logger
+            ))
+        }
+
+        #expect(posted.count == 6)
+        #expect(posted.map(\.0) == Array(repeating: 63, count: 6))
+        #expect(posted.map(\.1) == [true, false, true, false, true, false])
+        #expect(posted[0].2 == .maskSecondaryFn)
+        #expect(posted[1].2.isEmpty)
+        #expect(posted[4].2 == .maskSecondaryFn)
+        #expect(posted[5].2.isEmpty)
+        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            mode: .functionSoftware,
+            isVoiceKeyNeutralized: false,
+            isNeutralizationConfirmed: true
+        ))
+    }
+
     @Test func firstVoiceDoesNotPostFnBeforeDelayedTargetIsReady() {
         let scheduler = VoiceInputManualScheduler()
         var snapshot = voiceInputTestSnapshot(

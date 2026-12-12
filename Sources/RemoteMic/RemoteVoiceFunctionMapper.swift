@@ -172,6 +172,12 @@ final class RemoteVoiceFunctionMapper {
     private(set) var isPowerKeySuppressed = false
     private(set) var powerSuppressedLocationIDs: Set<UInt32>?
     private(set) var isVoiceKeyNeutralized = false
+    /// 写入被接受且回读确认的语音键中和。软件注入的 Fn 只在确认后开始。
+    private(set) var isVoiceKeyNeutralizationConfirmed = false
+    /// 确认中和时覆盖的 HID 服务。服务集合变化后旧确认失效。
+    private(set) var confirmedServiceRegistryIDs: Set<UInt64>?
+    /// 最近一次 apply 枚举到的 HID 服务。
+    private(set) var currentServiceRegistryIDs: Set<UInt64> = []
     private(set) var matchedServiceCount = 0
 
     var hasMatchingServices: Bool {
@@ -225,6 +231,18 @@ final class RemoteVoiceFunctionMapper {
             return false
         }
 
+        currentServiceRegistryIDs = Set(services.compactMap(\.registryID))
+        let currentRegistryIDs = currentServiceRegistryIDs
+        if isVoiceKeyNeutralizationConfirmed,
+           confirmedServiceRegistryIDs != currentRegistryIDs
+               || services.count != currentRegistryIDs.count {
+            isVoiceKeyNeutralizationConfirmed = false
+            confirmedServiceRegistryIDs = nil
+            diagnosticLogger(
+                "VOICE FN MAPPING confirmation_invalidated reason=services_changed " +
+                    "matched=\(services.count) operation_id=\(mappingOperationID)"
+            )
+        }
         var snapshots: [Int: [HIDUsageMapping]] = [:]
         var appliedIndices: [Int] = []
         var verifiedVoiceServiceCount = 0
@@ -303,8 +321,10 @@ final class RemoteVoiceFunctionMapper {
                 continue
             }
             appliedIndices.append(index)
-            // Readback is diagnostic only. It does not prove native Fn delivery
-            // and must not change the established mapping success/fallback policy.
+            // Readback does not prove native Fn delivery and must not change the
+            // established mapping success/fallback policy. Software Fn reads the
+            // confirmed flag below: a second Fn while the physical Fn is still
+            // delivered can toggle the target twice.
             let source = RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source
             if service.readMappings().filter({ $0.source == source }) ==
                 desired.filter({ $0.source == source }) {
@@ -323,6 +343,11 @@ final class RemoteVoiceFunctionMapper {
         })
         isApplied = neutralizeVoiceKey ? allTargetsApplied : appliedCount > 0
         isVoiceKeyNeutralized = neutralizeVoiceKey && allTargetsApplied
+        isVoiceKeyNeutralizationConfirmed =
+            neutralizeVoiceKey && allTargetsApplied && voiceMappingReadbackMatched == true
+        confirmedServiceRegistryIDs = isVoiceKeyNeutralizationConfirmed
+            ? Set(services.compactMap(\.registryID))
+            : nil
         if suppressPowerKey, !fullySuppressedLocations.isEmpty {
             isPowerKeySuppressed = true
             powerSuppressedLocationIDs = fullySuppressedLocations
@@ -437,6 +462,8 @@ final class RemoteVoiceFunctionMapper {
         isPowerKeySuppressed = false
         powerSuppressedLocationIDs = nil
         isVoiceKeyNeutralized = false
+        isVoiceKeyNeutralizationConfirmed = false
+        confirmedServiceRegistryIDs = nil
     }
 
     static func systemServices() -> [RemoteVoiceMappingService] {

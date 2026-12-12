@@ -368,6 +368,7 @@ struct PublicDiagnosticEvent: Equatable {
         "rejected|busy|busy",
         "rejected|inactive|stop_without_active_session",
         "rejected|failed|voice_key_not_neutralized",
+        "rejected|failed|voice_key_neutralization_unconfirmed",
         "rejected|failed|audio_output_unavailable",
         "rejected|failed|voice_key_press_failed",
         "rejected|failed|voice_key_pending_down",

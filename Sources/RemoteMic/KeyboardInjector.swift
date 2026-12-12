@@ -526,9 +526,9 @@ enum KeyboardInjector {
     ) -> Bool {
         let edge = isPressed ? "down" : "up"
         guard accessibilityTrusted() else {
-            if mode == .function {
+            if mode.injectsFunctionKey {
                 logger(
-                    "VOICE KEY fn_submit mode=fn edge=\(edge) result=rejected " +
+                    "VOICE KEY fn_submit mode=\(mode.rawValue) edge=\(edge) result=rejected " +
                         "reason=accessibility_denied source=software synthetic=true " +
                         "target_response=unknown"
                 )
@@ -541,9 +541,9 @@ enum KeyboardInjector {
             isPressed,
             flags
         )
-        if mode == .function {
+        if mode.injectsFunctionKey {
             logger(
-                "VOICE KEY fn_submit mode=fn edge=\(edge) " +
+                "VOICE KEY fn_submit mode=\(mode.rawValue) edge=\(edge) " +
                     "result=\(submitted ? "submitted" : "failed") source=software " +
                     "synthetic=true event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
                     "target_response=unknown"

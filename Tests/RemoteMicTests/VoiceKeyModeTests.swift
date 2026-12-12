@@ -24,7 +24,83 @@ struct VoiceKeyModeTests {
         #expect(VoiceKeyMode.function.usesHardwareMapping)
         #expect(!VoiceKeyMode.leftCommand.usesHardwareMapping)
         #expect(VoiceKeyMode.function.localizationKey == "connection.voice_key.mode.fn")
+        #expect(VoiceKeyMode.functionSoftware.rawValue == "fn_software")
+        #expect(VoiceKeyMode.functionSoftware.keyCode == 63)
+        #expect(VoiceKeyMode.functionSoftware.eventFlags == .maskSecondaryFn)
+        #expect(VoiceKeyMode.functionSoftware.requiresAccessibility)
+        #expect(!VoiceKeyMode.functionSoftware.usesHardwareMapping)
+        #expect(VoiceKeyMode.functionSoftware.injectsFunctionKey)
+        #expect(VoiceKeyMode.function.injectsFunctionKey)
+        #expect(!VoiceKeyMode.rightOption.injectsFunctionKey)
+        #expect(!VoiceKeyMode.functionSoftware.showsTargetShortcutMismatchNotice)
+        #expect(!VoiceKeyMode.function.showsTargetShortcutMismatchNotice)
+        #expect(VoiceKeyMode.rightOption.showsTargetShortcutMismatchNotice)
+        #expect(VoiceKeyMode.functionSoftware.matchesRecordedBinding(.function))
+        #expect(VoiceKeyMode.function.matchesRecordedBinding(.function))
+        #expect(!VoiceKeyMode.function.matchesRecordedBinding(.functionSoftware))
+        #expect(!VoiceKeyMode.leftOption.matchesRecordedBinding(.function))
+        #expect(VoiceKeyMode.allCases.map(\.rawValue) == [
+            "fn", "fn_software", "left_command", "right_command", "left_option", "right_option",
+        ])
         #expect(VoiceKeyMode(standaloneModifier: .leftOption) == .leftOption)
+        #expect(VoiceKeyMode(standaloneModifier: .function) == .function)
+    }
+
+    @Test func softwareFunctionVoiceKeyPostsFnPairAndDiagnostics() {
+        var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
+        var logs: [String] = []
+        let poster: KeyboardInjector.KeyStatePoster = { code, isDown, flags in
+            posted.append((code, isDown, flags))
+            return true
+        }
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+        #expect(KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            keyStatePoster: poster,
+            logger: logger
+        ))
+
+        #expect(posted.count == 2)
+        #expect(posted[0].0 == 63)
+        #expect(posted[0].1)
+        #expect(posted[0].2 == .maskSecondaryFn)
+        #expect(posted[1].0 == 63)
+        #expect(!posted[1].1)
+        #expect(posted[1].2.isEmpty)
+        #expect(logs.count == 2)
+        #expect(logs[0].contains("VOICE KEY fn_submit mode=fn_software edge=down"))
+        #expect(logs[0].contains("result=submitted"))
+        #expect(logs[0].contains("source=software synthetic=true"))
+        #expect(logs[0].contains("event_flags=8388608"))
+        #expect(logs[1].contains("VOICE KEY fn_submit mode=fn_software edge=up"))
+        #expect(logs[1].contains("event_flags=0"))
+    }
+
+    @Test func softwareFunctionVoiceKeyRejectionNamesThePermissionBoundary() {
+        var logs: [String] = []
+        let logger: (String) -> Void = { logs.append($0) }
+
+        #expect(!KeyboardInjector.setVoiceKeyPressed(
+            .functionSoftware,
+            isPressed: true,
+            accessibilityTrusted: { false },
+            keyStatePoster: { _, _, _ in true },
+            logger: logger
+        ))
+
+        #expect(logs.count == 1)
+        #expect(logs[0].contains("mode=fn_software edge=down result=rejected"))
+        #expect(logs[0].contains("reason=accessibility_denied"))
     }
 
     @Test func leftOptionVoiceKeyInjectionPreservesModifierSideAndReleasesCleanly() {
@@ -471,20 +547,53 @@ struct VoiceKeyModeTests {
 
         #expect(startSource.contains("applyHIDSettings(allowVoiceKeyModeFallback: false)"))
         #expect(neutralizationCheck.lowerBound < acceptedState.lowerBound)
+        // 按压状态必须在 STREAM_START 入口保存，并随队列/立即启动一起传递。
+        let pressSnapshot = try #require(
+            startSource.range(of: "let mappingAtPress = voiceKeyMappingSnapshot")
+        )
+        let queueBegin = try #require(
+            startSource.range(of: "bluetoothVoiceStartupQueue.begin(")
+        )
+        let startCall = try #require(
+            startSource.range(of: "mappingAtPress: mappingAtPress")
+        )
+        #expect(pressSnapshot.lowerBound < queueBegin.lowerBound)
+        #expect(pressSnapshot.lowerBound < startCall.lowerBound)
+        // 软件 Fn 同时要求按压前确认和当前复核通过。
+        #expect(startSource.contains("Self.softwareFnStartIsConfirmed("))
+        #expect(startSource.contains("pressConfirmed: mappingAtPress.confirmed"))
+        #expect(startSource.contains(
+            "currentConfirmed: voiceFunctionMapper.isVoiceKeyNeutralizationConfirmed"
+        ))
+        #expect(startSource.contains(
+            "pressServiceRegistryIDs: mappingAtPress.confirmedServiceRegistryIDs"
+        ))
+        #expect(startSource.contains(
+            "currentServiceRegistryIDs: voiceFunctionMapper.currentServiceRegistryIDs"
+        ))
     }
 
     @Test func voiceMappingFallbackIsDisabledDuringAStreamStartAttempt() {
         #expect(BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: false,
             allowVoiceKeyModeFallback: true
         ))
         #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: true,
             allowVoiceKeyModeFallback: true
         ))
         #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .leftOption,
             isStreaming: false,
             allowVoiceKeyModeFallback: false
+        ))
+        // 软件 Fn 不能因一次映射失败被改回硬件 Fn。
+        #expect(!BridgeAppModel.canFallbackVoiceKeyMode(
+            mode: .functionSoftware,
+            isStreaming: false,
+            allowVoiceKeyModeFallback: true
         ))
     }
 

@@ -36,6 +36,7 @@ struct PublicDiagnosticReasonTests {
             "voice_key_source_prepare_failed",
             "voice_key_inject_denied",
             "voice_key_inject_failed",
+            "voice_key_neutralization_unconfirmed",
         ] {
             #expect(PublicDiagnosticEvent(
                 component: "voice",

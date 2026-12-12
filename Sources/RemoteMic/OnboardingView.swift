@@ -3841,7 +3841,7 @@ struct OnboardingView: View {
 
     private var sayAllVoiceKeyConfigurationReady: Bool {
         guard let plan = proposedPairingPlan else { return false }
-        return settings.voiceKeyMode == plan.binding.shortcut &&
+        return settings.voiceKeyMode.matchesRecordedBinding(plan.binding.shortcut) &&
             settings.voiceFnTapModeEnabled == plan.fnTapModeEnabled
     }
 
