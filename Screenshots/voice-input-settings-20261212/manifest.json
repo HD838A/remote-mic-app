@@ -48,6 +48,15 @@
       "sha256": "1f746fe5f811385ab34242afca942378792b8c854b2b7b62d14d716af6851bdc",
       "state": "en-dark-vokie-hold",
       "external_url": ""
+    },
+    {
+      "file": "mapping-1067x760/mapping-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "c7c217f73d5c366cdf9f0895ece1e5d7e5e16bccba634213abe37fa9e0313a7a",
+      "state": "zh-hans-light-mapping-restore-defaults",
+      "external_url": ""
     }
   ]
 }
