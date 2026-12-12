@@ -826,7 +826,7 @@ struct SettingsView: View {
     @State private var isClearTrustedPhonesConfirmationPresented = false
     @State private var isWebRemoteSessionPresented = false
     @State private var isCommunityHelpPresented = false
-    @State private var isAppStoreLinkCopied = false
+    @State private var isMobileAppLinkCopied = false
     @State private var isMappingPermissionAlertPresented = false
     @State private var isWaitingForMappingPermissions = false
     @State private var expandedShareSection: SettingsSection?
@@ -1672,11 +1672,19 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
                         SettingsRowHeader(systemName: "iphone", spacing: 12, detailSpacing: 3, title: {
-                            Text("connection.phone.ios_title")
-                                .font(.subheadline.weight(.semibold))
+                            HStack(spacing: 8) {
+                                Text("connection.phone.app_title")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(verbatim: localization.text("connection.phone.platforms_badge"))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.secondary.opacity(0.10), in: Capsule())
+                            }
                         }, detail: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("connection.phone.ios_help")
+                                Text("connection.phone.app_help")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -1684,19 +1692,37 @@ struct SettingsView: View {
                                 HStack(spacing: 8) {
                                     Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
                                         Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
+                                            .fixedSize(horizontal: true, vertical: false)
                                     }
                                     .compatibilityButtonStyle(.standard)
 
-                                    Button {
-                                        copyIOSAppStoreLink()
+                                    Link(destination: AppLinks.androidDownload) {
+                                        Label("connection.phone.android_download", systemImage: "arrow.down.circle")
+                                            .fixedSize(horizontal: true, vertical: false)
+                                    }
+                                    .compatibilityButtonStyle(.standard)
+
+                                    Menu {
+                                        Button {
+                                            copyMobileAppLink(
+                                                AppLinks.iOSAppStore(for: localization.locale)
+                                            )
+                                        } label: {
+                                            Label("connection.phone.copy_ios_link", systemImage: "doc.on.doc")
+                                        }
+                                        Button {
+                                            copyMobileAppLink(AppLinks.androidDownload)
+                                        } label: {
+                                            Label("connection.phone.copy_android_link", systemImage: "doc.on.doc")
+                                        }
                                     } label: {
                                         Label(
                                             localization.text(
-                                                isAppStoreLinkCopied
+                                                isMobileAppLinkCopied
                                                     ? "common.status.copied"
                                                     : "common.action.copy_link"
                                             ),
-                                            systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
+                                            systemImage: isMobileAppLinkCopied ? "checkmark" : "doc.on.doc"
                                         )
                                     }
                                     .compatibilityButtonStyle(.standard)
@@ -8780,11 +8806,11 @@ struct SettingsView: View {
         openWebRemoteSession()
     }
 
-    private func copyIOSAppStoreLink() {
+    private func copyMobileAppLink(_ url: URL) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        isAppStoreLinkCopied = pasteboard.writeObjects([
-            AppLinks.iOSAppStore(for: localization.locale).absoluteString as NSString
+        isMobileAppLinkCopied = pasteboard.writeObjects([
+            url.absoluteString as NSString
         ])
     }
 

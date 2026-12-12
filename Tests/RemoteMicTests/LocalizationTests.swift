@@ -179,6 +179,8 @@ struct LocalizationTests {
             AppLinks.chineseIOSAppStore.absoluteString)
         #expect(AppLinks.iOSAppStore(for: Locale(identifier: "en")).absoluteString ==
             "https://apps.apple.com/app/sayall/id6797208067")
+        #expect(AppLinks.androidDownload.absoluteString ==
+            "https://www.pgyer.com/sayall-android")
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {

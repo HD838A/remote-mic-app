@@ -15,13 +15,13 @@
 ## 用例一：专用入口与按需监听
 
 1. 启动 Mac App，打开“连接与语音”。
-2. 确认顺序为 iPhone、Apple Watch、网页版。
+2. 确认顺序为 SayAll 手机 App（iOS / Android）、Apple Watch、微信小程序。
 3. 不点击入口，观察状态和日志。
 4. 点击“连接 Apple Watch”，再点击“取消等待”。
 
-预期：Mac 启动时不自动监听；用户点击后日志出现 `PHONE REMOTE service_published`、`WATCH BLE advertising`，Watch 入口显示等待状态；取消后日志出现 `PHONE REMOTE disabled_by_user`、`WATCH BLE stopped`，iPhone 与 Watch 两行共同恢复“尚未开启”。连接页在仓库要求的最小检查窗口下没有裁切、重叠或窗口几何变化，中文文字不低于 12pt。
+预期：Mac 启动时不自动监听；用户点击后日志出现 `PHONE REMOTE service_published`、`WATCH BLE advertising`，Watch 入口显示等待状态；取消后日志出现 `PHONE REMOTE disabled_by_user`、`WATCH BLE stopped`，手机 App 与 Watch 两行共同恢复“尚未开启”。连接页在仓库要求的最小检查窗口下没有裁切、重叠或窗口几何变化，中文文字不低于 12pt。
 
-失败：启动即出现用户开启日志、缺少 Watch 行、顺序错误、等待无法取消、旧授权弹窗残留或页面裁切。
+失败：启动即出现用户开启日志、缺少 Watch 行、顺序错误、等待无法取消、旧授权弹窗残留或页面裁切。Android 入口不得被写成支持语音的来源。
 
 ## 用例二：发现、授权与信任
 

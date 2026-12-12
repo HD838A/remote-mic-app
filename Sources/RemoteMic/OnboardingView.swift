@@ -113,6 +113,9 @@ struct OnboardingView: View {
     /// 离屏渲染等没有前台会话的宿主显式指定周期权限刷新行为；
     /// `nil` 表示跟随运行期的前后台状态。
     private let permissionRefreshInForegroundOverride: Bool?
+    /// 离屏渲染用它呈现等待连接时的动态二维码；生产路径保持 `nil`。
+    private let phoneRemoteInvitationOverride: PhoneRemoteInvitation?
+    private let phoneRemoteStateOverride: PhoneRemoteSessionState?
 
     // 构造视图时不查询 TCC；后台快照返回前保持权限门禁关闭。
     @State private var bluetoothAuthorization = CBManagerAuthorization.notDetermined
@@ -190,6 +193,8 @@ struct OnboardingView: View {
         interactionProbe: OnboardingInteractionProbe? = nil,
         siriRemoteComponentInstalledOverride: Bool? = nil,
         permissionRefreshInForegroundOverride: Bool? = nil,
+        phoneRemoteInvitationOverride: PhoneRemoteInvitation? = nil,
+        phoneRemoteStateOverride: PhoneRemoteSessionState? = nil,
         initialPhoneAppInstalled: Bool = false
     ) {
         self.model = model
@@ -205,6 +210,8 @@ struct OnboardingView: View {
         self.interactionProbe = interactionProbe
         self.permissionRefreshInForegroundOverride = permissionRefreshInForegroundOverride
         self.siriRemoteComponentInstalledOverride = siriRemoteComponentInstalledOverride
+        self.phoneRemoteInvitationOverride = phoneRemoteInvitationOverride
+        self.phoneRemoteStateOverride = phoneRemoteStateOverride
         _voiceToolAvailability = State(
             initialValue: voiceToolAvailabilityOverride ?? Self.detectVoiceToolAvailability()
         )
@@ -2042,7 +2049,7 @@ struct OnboardingView: View {
             )
 
             // 被会员门禁挡住时这张卡也是做不到的指引：连接服务没启动，没有设备能按键。
-            if model.phoneRemoteState != .membershipRequired {
+            if displayedPhoneRemoteState != .membershipRequired {
                 controllerButtonStatusCard(
                     waitingDetailKey: "onboarding.apple_companion.button_detail"
                 )
@@ -2051,7 +2058,7 @@ struct OnboardingView: View {
             // 与小程序页面同一做法：被门禁挡住时左栏留一个重新发起连接的按钮
             // （小程序是 `web.retry` 的「重新生成二维码」）。会员权益一变，这里
             // 点一下就重新过门禁并启动连接服务，不需要切后台、返回上一步或重开 App。
-            if model.phoneRemoteState == .membershipRequired {
+            if displayedPhoneRemoteState == .membershipRequired {
                 onboardingActionButton(id: "phone.retry") {
                     model.enablePhoneRemoteConnection()
                 } label: {
@@ -2073,7 +2080,11 @@ struct OnboardingView: View {
 
     /// 状态仍停在门禁、而且权益也确实还没放开——这才是真正被挡住。
     private var appleCompanionConnectionIsBlocked: Bool {
-        model.phoneRemoteState == .membershipRequired && !appleCompanionAccessReady
+        displayedPhoneRemoteState == .membershipRequired && !appleCompanionAccessReady
+    }
+
+    private var displayedPhoneRemoteState: PhoneRemoteSessionState {
+        phoneRemoteStateOverride ?? model.phoneRemoteState
     }
 
     /// 左栏状态卡标题：被会员门禁挡住时写明「这是会员功能」。
@@ -2818,7 +2829,7 @@ struct OnboardingView: View {
         // 都不成立：连接服务压根没启动，真正的原因和下一步在右栏会员入口那里。
         if settings.onboardingStep == .remote,
            settings.onboardingControlMethod == .iPhoneApp,
-           model.phoneRemoteState == .membershipRequired {
+           displayedPhoneRemoteState == .membershipRequired {
             return false
         }
         return true
@@ -3099,14 +3110,14 @@ struct OnboardingView: View {
                 Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                     .font(.system(size: 150, weight: .light))
                     .foregroundStyle(Color.green)
-            } else if model.phoneRemoteState == .membershipRequired {
+            } else if displayedPhoneRemoteState == .membershipRequired {
                 // 会员判断要排在二维码前面。原来 App Store 二维码这个分支永远存在，
                 // 会员那一行永远轮不到，被会员挡住的用户只会看到一张扫不上的二维码。
                 // 会员入口全 App 只有这一个（私有会员模块提供的那个），仓库不再另画一个。
                 // App Store 下载入口同时保留，「先装 App、再开会员、最后重连」这条路是通的。
                 companionMembershipRequiredView
-                appStoreDownloadEntry()
-            } else if let invitation = model.phoneRemoteInvitation,
+                mobileAppDownloadEntry()
+            } else if let invitation = displayedPhoneRemoteInvitation,
                       let qrCode = PhoneRemoteInvitationQRCode.image(for: invitation) {
                 Image(nsImage: qrCode)
                     .interpolation(.none)
@@ -3117,21 +3128,24 @@ struct OnboardingView: View {
                 Text(verbatim: localization.text("onboarding.iphone_remote.scan"))
                     .font(.system(size: 15, weight: .semibold))
                     .multilineTextAlignment(.center)
-            } else if appStoreDownloadQRCode != nil {
-                appStoreDownloadEntry()
+                androidDownloadEntry()
             } else {
-                Image(systemName: "iphone.gen3")
-                    .font(.system(size: 150, weight: .light))
-                    .foregroundStyle(Color.accentColor)
+                mobileAppDownloadEntry()
             }
+            androidAppCapabilityNote
             sideStatusPanel
         }
         .padding(28)
     }
 
-    /// 官方 App Store 下载二维码与徽章。
+    private var displayedPhoneRemoteInvitation: PhoneRemoteInvitation? {
+        phoneRemoteInvitationOverride ?? model.phoneRemoteInvitation
+    }
+
+    /// 官方 App Store 下载二维码、徽章和 Android 下载入口。
+    /// iOS 与 Android 共用同一个连接和动态二维码；这里的静态 App Store 码只用于下载。
     @ViewBuilder
-    private func appStoreDownloadEntry() -> some View {
+    private func mobileAppDownloadEntry() -> some View {
         if let storeQRCode = appStoreDownloadQRCode {
             Image(nsImage: storeQRCode)
                 .interpolation(.none)
@@ -3149,7 +3163,31 @@ struct OnboardingView: View {
             Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr"))
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
+        } else {
+            Image(systemName: "iphone.gen3")
+                .font(.system(size: 150, weight: .light))
+                .foregroundStyle(Color.accentColor)
         }
+        androidDownloadEntry()
+    }
+
+    private func androidDownloadEntry() -> some View {
+        onboardingLink(id: "iphone.android.download", destination: AppLinks.androidDownload) {
+            Label(
+                localization.text("onboarding.iphone_remote.android_download"),
+                systemImage: "arrow.down.circle"
+            )
+            .font(.system(size: 13, weight: .semibold))
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var androidAppCapabilityNote: some View {
+        Text(verbatim: localization.text("onboarding.iphone_remote.android_capability"))
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// 全 App 唯一的会员入口：私有会员模块提供的那个「会员功能，点击开通」按钮。

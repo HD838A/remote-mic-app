@@ -1,4 +1,5 @@
 import AppKit
+import SayAllMacRemoteCore
 import SwiftUI
 
 @MainActor
@@ -112,6 +113,22 @@ enum OnboardingScreenshotRenderer {
         let requestedGuideStep = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP"
         ].flatMap(Int.init)
+        let showsWaitingPhoneRemoteInvitation = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION"
+        ] == "waiting"
+        let phoneRemoteInvitationOverride: PhoneRemoteInvitation? =
+            showsWaitingPhoneRemoteInvitation
+            ? PhoneRemoteInvitation(
+                listenerID: "screenshot-listener",
+                invitationID: "screenshot-invitation",
+                token: "screenshot-token",
+                hosts: ["192.0.2.10"],
+                port: 5050,
+                expiresAt: Date(timeIntervalSince1970: 4_102_444_800)
+            )
+            : nil
+        let phoneRemoteStateOverride: PhoneRemoteSessionState? =
+            showsWaitingPhoneRemoteInvitation ? .idle : nil
         // 放大层是点击后才出现的状态，离屏渲染没有鼠标交互；用资源名直接注入，
         // 才能对「点击查看大图」的版式出图。资源名与 `Resources/Onboarding` 一致。
         let requestedGuideZoom = ProcessInfo.processInfo.environment[
@@ -260,6 +277,8 @@ enum OnboardingScreenshotRenderer {
                 ].map { $0 == "1" },
                 // 离屏渲染没有前台会话，周期权限刷新照常执行，保持与生产一致的状态。
                 permissionRefreshInForegroundOverride: true,
+                phoneRemoteInvitationOverride: phoneRemoteInvitationOverride,
+                phoneRemoteStateOverride: phoneRemoteStateOverride,
                 initialPhoneAppInstalled: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_APP_INSTALLED"
                 ].map { $0 == "1" } ?? false
