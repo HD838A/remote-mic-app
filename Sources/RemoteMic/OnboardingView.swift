@@ -698,7 +698,7 @@ struct OnboardingView: View {
             }
 
             if settings.onboardingVoiceTool == .other {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "mic.badge.xmark")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(Color.accentColor)
@@ -1314,11 +1314,11 @@ struct OnboardingView: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 12)
-                .stroke(
+                .strokeBorder(
                     isSelected
                         ? Color.accentColor.opacity(0.65)
                         : Color.primary.opacity(0.08),
-                    lineWidth: 1
+                    lineWidth: isSelected ? 2 : 1
                 )
         }
     }
