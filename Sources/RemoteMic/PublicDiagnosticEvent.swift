@@ -323,7 +323,7 @@ struct PublicDiagnosticEvent: Equatable {
         "blackhole_2ch", "other", "unavailable",
     ]
     private static let approvedVoiceTools: Set<String?> = [
-        nil, "unselected", "doubao", "weixin", "typeless", "other",
+        nil, "unselected", "typeless", "other",
     ]
 
     private static let permissionTransitions: Set<String> = [

@@ -2090,11 +2090,6 @@ struct SettingsView: View {
                         }
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
-                        Spacer(minLength: 8)
-                        Button("audio.compatibility.open_install_guide") {
-                            model.openDoubaoDriverInstructions(using: localization)
-                        }
-                        .compatibilityButtonStyle(.standard)
                     }
                 }
 

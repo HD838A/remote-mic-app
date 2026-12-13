@@ -100,7 +100,6 @@ struct OnboardingView: View {
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
     private let completeRuntimeReadyOverride: Bool?
-    private let allowsInputSourceSwitching: Bool
     private let systemFunctionKeyAvailableOverride: Bool?
     private let voiceToolAvailabilityOverride: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]?
     private let remoteInputDiagnosticOverride: FirstUseRemoteInputDiagnostic?
@@ -132,7 +131,6 @@ struct OnboardingView: View {
     @State private var lastVoiceTranscriptCandidate = ""
     @State private var manualTranscriptInputObserved = false
     @State private var lastRecordedFailure: FirstUseFailureReason?
-    @State private var inputSourceSwitchResult: OnboardingInputSourceSwitchResult = .notApplicable
     @State private var voiceToolAvailability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability] = [:]
     @State private var voiceToolRuntimeState: [OnboardingVoiceTool: OnboardingVoiceToolRuntimeState] = [:]
     @State private var systemFunctionKeyUsage = OnboardingSystemFunctionKeyUsage.current
@@ -179,7 +177,6 @@ struct OnboardingView: View {
     init(
         model: BridgeAppModel,
         completeRuntimeReadyOverride: Bool? = nil,
-        allowsInputSourceSwitching: Bool = true,
         systemFunctionKeyAvailableOverride: Bool? = nil,
         voiceToolAvailabilityOverride: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]? = nil,
         initialInputMethodGuideStep: Int? = nil,
@@ -196,7 +193,6 @@ struct OnboardingView: View {
         membershipFeature = model.membershipFeature
         settings = model.settings
         self.completeRuntimeReadyOverride = completeRuntimeReadyOverride
-        self.allowsInputSourceSwitching = allowsInputSourceSwitching
         self.systemFunctionKeyAvailableOverride = systemFunctionKeyAvailableOverride
         self.voiceToolAvailabilityOverride = voiceToolAvailabilityOverride
         self.remoteInputDiagnosticOverride = remoteInputDiagnosticOverride
@@ -258,7 +254,7 @@ struct OnboardingView: View {
             .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
             .environment(\.locale, localization.locale)
             .frame(minWidth: 980, minHeight: 732)
-            // 引导图缩略图固定 220pt 高，竖版截图（如微信输入法菜单）只剩几十 pt 宽。
+            // 引导图缩略图固定 220pt 高，竖版截图只剩几十 pt 宽。
             // 放大层盖住整窗，点击遮罩或右上角关闭按钮退出。
             .overlay {
                 if let zoomedGuideImageResourceName {
@@ -329,7 +325,6 @@ struct OnboardingView: View {
             switch settings.onboardingStep {
             case .voiceTool:
                 refreshVoiceToolAvailability()
-                refreshSelectedInputMethodStatus()
                 refreshSystemFunctionKeyUsage()
             case .voiceTest:
                 requestTranscriptFocus()
@@ -698,19 +693,6 @@ struct OnboardingView: View {
                 ForEach(visibleVoiceTools) { tool in
                     voiceToolCard(for: tool)
                 }
-            }
-
-            if voiceToolAvailability[.doubao] == .notInstalled {
-                HStack(spacing: 8) {
-                    Text(verbatim: localization.text("onboarding.voice_tool.doubao.install_detail"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    onboardingLink(id: "voice-tool.doubao.install", destination: AppLinks.doubaoInputMethod) {
-                        Text(verbatim: localization.text("onboarding.voice_tool.doubao.install"))
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                }
-                .fixedSize(horizontal: false, vertical: true)
             }
 
             if settings.onboardingVoiceTool == .other {
@@ -1354,10 +1336,6 @@ struct OnboardingView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if tool.requiresFunctionKeySetup {
-                inputSourceSwitchStatus(for: tool)
-            }
-
             LazyVGrid(
                 columns: [
                     GridItem(.flexible(), spacing: 8, alignment: .top),
@@ -1450,45 +1428,6 @@ struct OnboardingView: View {
         }
     }
 
-    private func inputSourceSwitchStatus(for tool: OnboardingVoiceTool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: inputSourceSwitchResult == .selected ? "checkmark.circle.fill" : "keyboard.badge.ellipsis")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(inputSourceSwitchResult == .selected ? Color.green : Color.accentColor)
-
-            Text(inputSourceSwitchStatusText(for: tool))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 8)
-
-            if inputSourceSwitchResult == .unavailable || inputSourceSwitchResult == .failed {
-                onboardingActionButton(id: "input-source.activate") {
-                    activateSelectedInputMethod()
-                } label: {
-                    Text(verbatim: localization.text(
-                        inputSourceSwitchResult == .failed
-                            ? "onboarding.voice_tool.switch.retry"
-                            : "onboarding.voice_tool.switch.select"
-                    ))
-                }
-                .buttonStyle(.bordered)
-            }
-
-            if inputSourceSwitchResult == .notSelected {
-                onboardingActionButton(id: "input-source.activate") {
-                    activateSelectedInputMethod()
-                } label: {
-                    Text(verbatim: localization.text("onboarding.voice_tool.switch.select"))
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .padding(12)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
-    }
-
     private func onboardingGuideScreenshotGroup(
         _ items: [OnboardingInputMethodGuideStep.ScreenshotItem]
     ) -> some View {
@@ -1573,7 +1512,7 @@ struct OnboardingView: View {
             ZStack(alignment: .topTrailing) {
                 Group {
                     if let image, image.size.height > image.size.width {
-                        // 竖版长截图（微信输入法菜单 414×1376）若同样按整卡等比缩放，
+                        // 竖版长截图若同样按整卡等比缩放，
                         // 宽度只剩一半，放大了也读不清。改按接近原始宽度显示，
                         // 超出的高度在卡片内滚动。
                         ScrollView(.vertical) {
@@ -2192,18 +2131,6 @@ struct OnboardingView: View {
                 detail: selectedAudioDeviceDetail,
                 isComplete: onboardingAudioReady
             )
-
-            if failureReason == .audioNoOutputDevice ||
-                failureReason == .audioSelectedDeviceMissing {
-                onboardingActionButton(id: "audio.install-guide") {
-                    if interactionProbe == nil {
-                        model.openDoubaoDriverInstructions(using: localization)
-                    }
-                } label: {
-                    Text(verbatim: localization.text("audio.compatibility.open_install_guide"))
-                }
-                .buttonStyle(.bordered)
-            }
         }
     }
 
@@ -3577,7 +3504,7 @@ struct OnboardingView: View {
     }
 
     private var allRecognizedVoiceToolsUnavailable: Bool {
-        [OnboardingVoiceTool.doubao, .weixin, .typeless, .vokie].allSatisfy {
+        [OnboardingVoiceTool.typeless, .vokie].allSatisfy {
             voiceToolAvailability[$0] == .notInstalled
         }
     }
@@ -3590,7 +3517,7 @@ struct OnboardingView: View {
             return true
         case .vokie:
             return true
-        case .doubao, .weixin, .typeless:
+        case .typeless:
             return voiceToolAvailability[settings.onboardingVoiceTool] == .available
         }
     }
@@ -4029,8 +3956,6 @@ struct OnboardingView: View {
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {
         switch tool {
-        case .doubao: return "quote.bubble.fill"
-        case .weixin: return "message.fill"
         case .typeless: return "waveform.badge.mic"
         case .vokie: return "sparkles.rectangle.stack.fill"
         case .other: return "ellipsis.circle.fill"
@@ -4075,32 +4000,6 @@ struct OnboardingView: View {
     ) -> [OnboardingInputMethodGuideStep] {
         let toolSteps: [OnboardingInputMethodGuideStep]
         switch tool {
-        case .doubao:
-            toolSteps = [
-                OnboardingInputMethodGuideStep(
-                    id: 1,
-                    titleKey: "onboarding.voice_tool.guide.select_doubao",
-                    content: .screenshot("doubao-menu")
-                ),
-                OnboardingInputMethodGuideStep(
-                    id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_doubao",
-                    content: .screenshot("doubao-settings")
-                ),
-            ]
-        case .weixin:
-            toolSteps = [
-                OnboardingInputMethodGuideStep(
-                    id: 1,
-                    titleKey: "onboarding.voice_tool.guide.select_weixin",
-                    content: .screenshot("weixin-input-menu")
-                ),
-                OnboardingInputMethodGuideStep(
-                    id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_weixin",
-                    content: .screenshot("weixin-input-settings")
-                ),
-            ]
         case .vokie:
             toolSteps = [
                 OnboardingInputMethodGuideStep(
@@ -4164,13 +4063,8 @@ struct OnboardingView: View {
             ),
             OnboardingInputMethodGuideStep(
                 id: 4,
-                titleKey: "onboarding.voice_tool.guide.release_wechat_feishu_fn",
+                titleKey: "onboarding.voice_tool.guide.release_feishu_fn",
                 content: .screenshotGroup([
-                    .init(
-                        id: "wechat",
-                        resourceName: "weixin-app-shortcuts",
-                        labelKey: "onboarding.voice_tool.guide.screenshot.wechat_app"
-                    ),
                     .init(
                         id: "feishu",
                         resourceName: "feishu-settings-remove-shortcuts",
@@ -4248,7 +4142,6 @@ struct OnboardingView: View {
         )
         selectedInputMethodGuideStep = nil
         completedInputMethodGuideSteps.removeAll()
-        refreshSelectedInputMethodStatus()
         refreshSystemFunctionKeyUsage()
     }
 
@@ -4290,7 +4183,7 @@ struct OnboardingView: View {
         -> [OnboardingVoiceTool: OnboardingVoiceToolAvailability] {
         var availability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability] = [:]
         for tool in [
-            OnboardingVoiceTool.doubao, .weixin, .typeless, .vokie, .other,
+            OnboardingVoiceTool.typeless, .vokie, .other,
         ] {
             availability[tool] = OnboardingInputSourceSwitcher.availability(for: tool)
         }
@@ -4396,56 +4289,6 @@ struct OnboardingView: View {
         secureInputActive = nil
         secureInputWaitStartedAtUptime = nil
         lastLoggedSecureInputState = nil
-    }
-
-    private func refreshSelectedInputMethodStatus() {
-        guard settings.onboardingStep == .voiceTool else { return }
-        let tool = settings.onboardingVoiceTool
-        guard tool.requiresFunctionKeySetup else {
-            inputSourceSwitchResult = .notApplicable
-            return
-        }
-        if interactionProbe != nil, !allowsInputSourceSwitching {
-            inputSourceSwitchResult = .notSelected
-            return
-        }
-        inputSourceSwitchResult = OnboardingInputSourceSwitcher.selectionState(for: tool)
-        AppLogger.shared.write(
-            "ONBOARDING INPUT SOURCE tool=\(tool.rawValue) observed=\(inputSourceSwitchResult.rawValue)"
-        )
-    }
-
-    private func activateSelectedInputMethod() {
-        guard settings.onboardingStep == .voiceTool else { return }
-        let tool = settings.onboardingVoiceTool
-        guard tool.requiresFunctionKeySetup else { return }
-        guard allowsInputSourceSwitching else {
-            inputSourceSwitchResult = .selected
-            return
-        }
-
-        inputSourceSwitchResult = OnboardingInputSourceSwitcher.selectIfNeeded(tool)
-        AppLogger.shared.write(
-            "ONBOARDING INPUT SOURCE tool=\(tool.rawValue) action=explicit_user result=\(inputSourceSwitchResult.rawValue)"
-        )
-    }
-
-    private func inputSourceSwitchStatusText(for tool: OnboardingVoiceTool) -> String {
-        let toolName = localization.text(tool.titleKey)
-        let key: String
-        switch inputSourceSwitchResult {
-        case .selected:
-            key = "onboarding.voice_tool.switch.selected"
-        case .notSelected:
-            key = "onboarding.voice_tool.switch.not_selected"
-        case .unavailable:
-            key = "onboarding.voice_tool.switch.unavailable"
-        case .failed:
-            key = "onboarding.voice_tool.switch.failed"
-        case .notApplicable:
-            key = "onboarding.voice_tool.switch.waiting"
-        }
-        return LocalizedMessage(key, arguments: [toolName]).text(using: localization)
     }
 
     private func refreshSystemFunctionKeyUsage() {
@@ -4627,7 +4470,6 @@ struct OnboardingView: View {
                 settings.setOnboardingVoiceBindingPreference(.documentedDefault)
             }
             refreshVoiceToolAvailability()
-            refreshSelectedInputMethodStatus()
             refreshSystemFunctionKeyUsage()
         case .remoteAvailability:
             if settings.onboardingControlSource == .siriRemote,

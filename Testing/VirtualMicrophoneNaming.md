@@ -69,7 +69,7 @@ HAL 安全扫描分两步：先校验 `/Library` 与 `/System/Library` 音频驱
 1. 分别安装两种名称。刷新音频设备。设备列表、输出选择器、向导及语音核对卡必须显示系统真实名称。SayAll/MiRemoteV 与 BlackHole 都未安装时，连接页只在输出选择器下方显示未检测到兼容麦克风的提示和安装说明；安装任一受支持设备后该提示消失。
 2. 验证历史 UID 的优先级。同名物理 SayAll 不能通过兼容麦克风门禁；已有 MiRemoteV 2ch 名称回退和 BlackHole 回退保持可用。
 3. 安装新版 App 配旧驱动，再测试旧版 App 配新驱动。最后通过 Sparkle 只更新 App。原音频 UID、向导完成状态和按键映射必须保持不变。
-4. 在豆包、微信、Vokie、Typeless 可见界面选择同一麦克风。按住遥控器语音键说话，正常释放。记录从按下到首个有效 PCM 与可观察首字的耗时；确认尾字完整、正常停止无 flush、连续会话和断连恢复。
+4. 在Vokie、Typeless 可见界面选择同一麦克风。按住遥控器语音键说话，正常释放。记录从按下到首个有效 PCM 与可观察首字的耗时；确认尾字完整、正常停止无 flush、连续会话和断连恢复。
 5. 对小米、iPhone 和网页来源执行完整语音到文字旅程。其他受支持硬件按 [硬件合同](HardwareCompatibilityContract.md) 分平台执行。
 6. App 显示设备存在或音频入队不能代表第三方文字已经写入。最终文字未上屏即判定失败。
 7. 向导完整回归按 [FirstRunOnboarding.md](FirstRunOnboarding.md) 执行。主设置页在生产最小尺寸 `1067 × 760` 下检查连接页、设备选择和滚动；`800 × 650` 仅用于离屏压力检查。
@@ -77,14 +77,14 @@ HAL 安全扫描分两步：先校验 `/Library` 与 `/System/Library` 音频驱
 ## 自动化命令
 
 ```sh
-scripts/build-doubao-driver.sh
+scripts/build-virtual-mic-driver.sh
 scripts/test-driver-naming.sh
-RELEASE_VARIANT=intel scripts/build-doubao-driver.sh
+RELEASE_VARIANT=intel scripts/build-virtual-mic-driver.sh
 RELEASE_VARIANT=intel scripts/test-driver-naming.sh
-swift test --disable-keychain --filter 'DriverNamingTests|DoubaoAudioDeviceTests|OnboardingFlowTests'
+swift test --disable-keychain --filter 'DriverNamingTests|VirtualMicrophoneTests|OnboardingFlowTests'
 ```
 
-`install-doubao-driver.sh` 也使用相同的名称判定；已有驱动时仍拒绝覆盖。驱动缺失时安装 SayAll；历史记录和 receipt 不再选择旧名称。
+`install-virtual-mic-driver.sh` 也使用相同的名称判定；已有驱动时仍拒绝覆盖。驱动缺失时安装 SayAll；历史记录和 receipt 不再选择旧名称。
 
 `test-driver-naming.sh` 调用生产名称分类器、PKG 安装替换/回滚代码及直接安装代码。它在自建副本中替代 root 权限与状态写入，不安装系统 HAL；fixture 保留，不永久删除。健康驱动保留用例检查原目录 inode、`changed=0` 和无替换备份，防止“替换成相同字节”误报通过。
 

@@ -46,7 +46,7 @@ struct PublicDiagnosticReasonTests {
                 source: "bluetooth",
                 remoteModelFamily: "xiaomi",
                 audioDeviceKind: "sayall_virtual",
-                voiceTool: "doubao"
+                voiceTool: "other"
             ) != nil)
         }
 
@@ -79,7 +79,7 @@ struct PublicDiagnosticReasonTests {
             source: "bluetooth",
             remoteModelFamily: "xiaomi",
             audioDeviceKind: "sayall_virtual",
-            voiceTool: "doubao"
+            voiceTool: "other"
         ) != nil)
     }
 }

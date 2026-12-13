@@ -50,7 +50,7 @@ Sentry 只在用户明确点击“发送诊断信息”后启动一次。未点�
 规范化示例：
 
 ```text
-PUBLIC_EVENT schema_version=1 operation_id=voice_bluetooth_4 component=voice action=session phase=completed result=passed reason=voice_stopped elapsed_ms=3128 received_samples=64000 scheduled_samples=64000 played_samples=64000 interrupted_samples=0 pending_samples=0 failure_count=0 source=bluetooth remote_model_family=xiaomi audio_device_kind=sayall_virtual voice_tool=doubao
+PUBLIC_EVENT schema_version=1 operation_id=voice_bluetooth_4 component=voice action=session phase=completed result=passed reason=voice_stopped elapsed_ms=3128 received_samples=64000 scheduled_samples=64000 played_samples=64000 interrupted_samples=0 pending_samples=0 failure_count=0 source=bluetooth remote_model_family=xiaomi audio_device_kind=sayall_virtual voice_tool=other
 
 PRIVATE_EVENT schema_version=1 record_id=pe_abcdefghijklmnopqrstuv occurred_at_ms=2000000000000 category=PRIVATE_FLOW action=stage phase=completed result=observed retryable=false elapsed_ms=842
 ```
@@ -233,7 +233,7 @@ COMPONENT ACTION operation_id=12 phase=completed result=passed source=physical_r
 一次 Onboarding 语音测试的理想终态示例：
 
 ```text
-ONBOARDING VOICE_ATTEMPT attempt_id=12 phase=completed result=failed voice_tool=weixin
+ONBOARDING VOICE_ATTEMPT attempt_id=12 phase=completed result=failed voice_tool=other
 trigger_down_observed=true trigger_up_observed=true audio_samples_received=true
 audio_route=virtual_audio_direct audio_received_samples=64000
 audio_scheduled_samples=64000 audio_played_samples=64000 audio_pending_samples=0
@@ -246,7 +246,7 @@ probable_cause_confirmed=false diagnostic_boundary=external_tool_internal_state_
 elapsed_ms=3128
 ```
 
-这条日志能证明 SayAll 已收到声音、实际绑定并播放到所选虚拟设备、输入目标正常，但第三方工具没有提交文字。`external_microphone_user_confirmed` 只能表示用户勾选确认，不能替代自动检测；SayAll 不得读取第三方 App 私有配置。因而日志应优先提示检查“第三方工具麦克风是否与 SayAll 所选设备一致”，但不能进一步断言微信输入法没有开启“按住说话”或已经确定选择了错误麦克风。
+这条日志能证明 SayAll 已收到声音、实际绑定并播放到所选虚拟设备、输入目标正常，但第三方工具没有提交文字。`external_microphone_user_confirmed` 只能表示用户勾选确认，不能替代自动检测；SayAll 不得读取第三方 App 私有配置。因而日志应优先提示检查“第三方工具麦克风是否与 SayAll 所选设备一致”，但不能进一步断言语音输入工具没有开启“按住说话”或已经确定选择了错误麦克风。
 
 虚拟音频链路必须分别记录以下事实，不能只输出 `audio_received=true` 或 `enqueued=true`：
 
@@ -284,7 +284,7 @@ flush 或清空缓存来结束会话，尾部数据必须按顺序自然投递�
 - 蓝牙 MAC、设备 UUID、序列号、系统设备名称、用户自定义设备名、IP 地址和 Bonjour 实例名。
 - 邀请码、配对码、授权码、Token、Cookie、API Key、密码、私钥、证书内容、P8、Keychain 值或任何凭据。
 - 第三方 App 的私有文件、数据库、沙盒容器、历史、内部配置或未公开协议数据。
-- 前台 App、输入框或文档的用户可识别内容。需要区分逻辑分支时使用批准的稳定分类，例如 `voice_tool=weixin`，不输出窗口标题或内部对象描述。
+- 前台 App、输入框或文档的用户可识别内容。需要区分逻辑分支时使用批准的稳定分类，例如 `voice_tool=other`，不输出窗口标题或内部对象描述。
 
 不得为了规避上述限制而直接记录敏感值的哈希。稳定哈希仍可能成为跨会话跟踪标识；需要关联时只使用当前进程内随机或递增编号。
 

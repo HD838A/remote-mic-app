@@ -46,7 +46,6 @@
 无线麦 SayAll App Windows 版本的第一个预览版已经发布，当前以基本功能为主：
 
 - 支持小米蓝牙遥控器 2 和 2 Pro；
-- 语音输入目前仅支持微信输入法；
 - 语音输入快捷键为 `Ctrl + Win`。
 
 欢迎下载体验。无线麦 SayAll App Windows 版本理论上不会被游戏反作弊或杀毒软件警告；如有顾虑，建议先使用 AI 扫描源码，再安装试用。
@@ -106,7 +105,7 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 ## AI 一键安装（Agent 提示词）
 
-不熟悉 Mac 设置也可以：把下面这段提示词整段复制给豆包、DeepSeek 等 AI 助手，它会先确认 Mac 和遥控器是否符合要求，再一步一步带你下载安装、配对遥控器、设置语音输入，最后验证能不能出字。
+不熟悉 Mac 设置也可以：把下面这段提示词整段复制给AI 助手，它会先确认 Mac 和遥控器是否符合要求，再一步一步带你下载安装、配对遥控器、设置语音输入，最后验证能不能出字。
 
 - 能操作电脑的 AI 可以直接完成检查、下载和安装中能自动完成的部分；只能聊天的 AI 会告诉你每一步点哪里。
 - 需要你本人确认的步骤（系统权限弹窗、安装器、蓝牙配对）它会停下来等你。
@@ -139,7 +138,7 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 3. 配对遥控器：打开“系统设置 → 蓝牙”，同时长按遥控器的“主页 + 菜单”键进入配对状态，连接名称为 MI RC、Xiaomi Bluetooth Remote 2、Xiaomi Bluetooth Remote 2 Pro 或“小米蓝牙语音遥控器”的设备。配对由我本人操作。
 4. 打开 SayAll.app，按首次设置向导允许“蓝牙”“输入监控”和“辅助功能（新名称：设备控制和数据访问）”三项权限。输入监控用于读取实体按键并支持语音输入，辅助功能（新名称：设备控制和数据访问）用于执行语音快捷键和自定义按键；不要把它们说成只在自定义按键时才需要。授权后完全退出并重新打开应用。
 5. 配置语音：打开“连接与语音”，点“刷新音频设备”，选择 SayAll（如果列表里是旧名称 MiRemoteV 2ch，选它也可以，两者是同一个设备）；在要说话打字的应用里把麦克风也选成同一个设备。
-6. 验证：点进输入框，按住遥控器语音键说话，松开后看有没有出字。语音键默认长按 Fn/地球键，以应用当前显示为准；用豆包输入法时保持应用的语音键设置即可。系统蓝牙显示已连接不等于 SayAll 已经连接；如果应用内没有识别到遥控器，先在应用里完成连接或重新连接，不要断开系统蓝牙，也不要检查 HCI 或蓝牙地址。找不到 SayAll 或 MiRemoteV 2ch 时，重新运行安装用的 Installer PKG，再点“刷新音频设备”。
+6. 验证：点进输入框，按住遥控器语音键说话，松开后看有没有出字。语音键默认长按 Fn/地球键，以应用当前显示为准。系统蓝牙显示已连接不等于 SayAll 已经连接；如果应用内没有识别到遥控器，先在应用里完成连接或重新连接，不要断开系统蓝牙，也不要检查 HCI 或蓝牙地址。找不到 SayAll 或 MiRemoteV 2ch 时，重新运行安装用的 Installer PKG，再点“刷新音频设备”。
 7. 基础语音通过后，再问我要不要自定义遥控器按键。
 
 必须遵守：
@@ -207,7 +206,7 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 
 在“按键映射”页的“语音键”区域可以选择语音触发方式：默认的 Fn/地球键、左 Command 长按、右 Command 长按、左 Option 长按或右 Option 长按。Fn/地球键保持旧版本行为；修饰键模式需要无线麦 SayAll 的“辅助功能（新名称：设备控制和数据访问）”权限，并会在语音开始时按下所选按键、结束时释放。目标语音应用必须支持对应的单独按键长按；许多应用会把左右同侧按键合并为通用修饰键，需在目标应用中实际测试。长按期间同时按其他键可能触发修饰键快捷键。
 
-默认使用 Fn，是为了直接兼容豆包、微信等 Fn 长按语音入口和 Typeless 的 Fn 点按入口，同时让遥控器“按住采音、松开停止”的生命周期与快捷键一致。技术上可以继续扩展 F18、F19、F20 等低频键，但当前版本不支持任意自定义语音键：目标语音应用也必须配置同一个键，而且 RC001/RC003、iPhone、Apple Watch、网页版、权限与输入源切换都要共享同一套成对按下/释放逻辑。普通遥控器按键仍可单独配置 F1–F20。
+默认使用 Fn，是为了直接兼容语音输入工具的 Fn 长按语音入口和 Typeless 的 Fn 点按入口，同时让遥控器“按住采音、松开停止”的生命周期与快捷键一致。技术上可以继续扩展 F18、F19、F20 等低频键，但当前版本不支持任意自定义语音键：目标语音应用也必须配置同一个键，而且 RC001/RC003、iPhone、Apple Watch、网页版、权限与输入源切换都要共享同一套成对按下/释放逻辑。普通遥控器按键仍可单独配置 F1–F20。
 
 语音键不承担短按、双击或长按附加动作，只负责按下即开始、释放即结束的实时语音会话。需要聚焦前台 App 输入框时，请在普通按键的“输入框”中选择“聚焦输入框”；该动作使用 macOS Accessibility，不读取输入内容。
 
@@ -217,15 +216,7 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 
 Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝牙遥控器 2 和 2 Pro 默认的 Fn 长按行为不兼容。在“按键映射”的语音键区域开启“语音键模拟 Fn 点按”后，无线麦 SayAll 会在语音流开始和排空结束时各发送一次 Fn 点按。Typeless 和无线麦 SayAll 仍需选择同一个回环设备，并需授予无线麦 SayAll“辅助功能（新名称：设备控制和数据访问）”权限。
 
-该模式仍然要求**按住小米蓝牙遥控器 2 或 2 Pro 语音键说话、松开结束**；这两款遥控器的固件在松开语音键后都不会继续发送麦克风音频，因此这不是持续录音或免按键模式。开关默认关闭；豆包输入法等使用 Fn 长按的工具应保持关闭。权限或遥控器 HID 映射不完整时，模式会自动关闭并恢复默认 Fn 长按映射。
-
-豆包输入法找不到普通虚拟麦克风时，请运行对应架构的 Installer PKG，然后在 SayAll.app 中选择 `SayAll`（旧安装保留 `MiRemoteV 2ch`）。详细步骤见[豆包输入法兼容说明](Resources/豆包输入法兼容说明.md)。
-
-![豆包输入法 Mac 版设置按住说话并使用 SayAll 麦克风](Screenshots/doubao-input-method-macos.png)
-
-微信输入法的设置方式相同：在「语音输入」中开启「按住说话」，并把「麦克风」设为 `SayAll`。外接键盘无法使用 `fn` 键时，可按提示改用其他快捷键。
-
-![微信输入法 Mac 版设置按住说话并使用 SayAll 麦克风](Screenshots/weixin-input-method-macos.png)
+该模式仍然要求**按住小米蓝牙遥控器 2 或 2 Pro 语音键说话、松开结束**；这两款遥控器的固件在松开语音键后都不会继续发送麦克风音频，因此这不是持续录音或免按键模式。开关默认关闭；使用 Fn 长按的工具应保持关闭。权限或遥控器 HID 映射不完整时，模式会自动关闭并恢复默认 Fn 长按映射。
 
 ### 遥控器与语音工具的搭配
 
@@ -334,7 +325,7 @@ Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝�
 
 项目最初 fork 自 [nijez/open-voice-bridge](https://github.com/nijez/open-voice-bridge)，现由本仓库独立维护。
 
-`MiRemoteV 2ch` 的设备命名及让豆包枚举设备的 USB transport 兼容方案参考自 [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) `v1.0.0-beta.1`（MIT）；该项目的兼容驱动同样基于 BlackHole。本项目不复用 MiRemoteVoice 的二进制替换脚本，而是从 [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) `v0.7.1`（固定提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf`）源码独立派生构建 `MiRemoteV2ch.driver`，适用 `GPL-3.0`。它使用独立标识，可与已安装的 BlackHole 并存，不覆盖或删除其文件。
+`MiRemoteV 2ch` 的设备命名及设备枚举的 USB transport 兼容方案参考自 [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) `v1.0.0-beta.1`（MIT）；该项目的兼容驱动同样基于 BlackHole。本项目不复用 MiRemoteVoice 的二进制替换脚本，而是从 [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) `v0.7.1`（固定提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf`）源码独立派生构建 `MiRemoteV2ch.driver`，适用 `GPL-3.0`。它使用独立标识，可与已安装的 BlackHole 并存，不覆盖或删除其文件。
 
 ## 官网
 

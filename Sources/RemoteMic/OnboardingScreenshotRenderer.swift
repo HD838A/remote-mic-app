@@ -159,7 +159,7 @@ enum OnboardingScreenshotRenderer {
         if let requestedVoiceKeyMode {
             settings.voiceKeyMode = requestedVoiceKeyMode
         }
-        settings.setOnboardingVoiceTool(requestedVoiceTool ?? .doubao)
+        settings.setOnboardingVoiceTool(requestedVoiceTool ?? .other)
         settings.setOnboardingControlSource(controlSource)
         if let modelName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL"
@@ -189,9 +189,9 @@ enum OnboardingScreenshotRenderer {
         }
         let screenshotAudioName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUDIO_NAME"
-        ] == "legacy" ? DoubaoAudioDevicePolicy.legacyDeviceName : DoubaoAudioDevicePolicy.deviceName
+        ] == "legacy" ? VirtualMicrophonePolicy.legacyDeviceName : VirtualMicrophonePolicy.deviceName
         let screenshotAudioDevices = [
-            AudioDeviceInfo(id: 1, uid: DoubaoAudioDevicePolicy.deviceUID, name: screenshotAudioName),
+            AudioDeviceInfo(id: 1, uid: VirtualMicrophonePolicy.deviceUID, name: screenshotAudioName),
             AudioDeviceInfo(id: 2, uid: "BlackHole2ch_UID", name: "BlackHole 2ch"),
         ]
         if ProcessInfo.processInfo.environment[
@@ -231,9 +231,9 @@ enum OnboardingScreenshotRenderer {
         for (step, filename) in pages(for: controlMethod) {
             settings.selectedAudioDeviceUID = switch step {
             case .voiceTest, .controls, .complete:
-                DoubaoAudioDevicePolicy.deviceUID
+                VirtualMicrophonePolicy.deviceUID
             case .audio where selectsDeviceOnAudioStep:
-                DoubaoAudioDevicePolicy.deviceUID
+                VirtualMicrophonePolicy.deviceUID
             default:
                 ""
             }
@@ -241,11 +241,8 @@ enum OnboardingScreenshotRenderer {
             let rootView = OnboardingView(
                 model: model,
                 completeRuntimeReadyOverride: true,
-                allowsInputSourceSwitching: false,
                 systemFunctionKeyAvailableOverride: systemFunctionKeyAvailable,
                 voiceToolAvailabilityOverride: [
-                    .doubao: allVoiceToolsUnavailable ? .notInstalled : .available,
-                    .weixin: allVoiceToolsUnavailable ? .notInstalled : .available,
                     .typeless: allVoiceToolsUnavailable ? .notInstalled : .available,
                     .vokie: allVoiceToolsUnavailable ? .notInstalled : .available,
                     .other: .unknown,

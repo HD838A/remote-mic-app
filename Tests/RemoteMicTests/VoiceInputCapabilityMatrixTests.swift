@@ -30,8 +30,6 @@ struct VoiceInputCapabilityMatrixTests {
 
     @Test func onlyTypelessLacksHoldToTalk() {
         #expect(!OnboardingVoiceTool.typeless.supportsHoldVoiceRecording)
-        #expect(OnboardingVoiceTool.doubao.supportsHoldVoiceRecording)
-        #expect(OnboardingVoiceTool.weixin.supportsHoldVoiceRecording)
         #expect(OnboardingVoiceTool.other.supportsHoldVoiceRecording)
         #expect(OnboardingVoiceTool.unselected.supportsHoldVoiceRecording)
     }

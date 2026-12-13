@@ -1487,7 +1487,7 @@ final class AppSettings: ObservableObject {
             AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=unselected")
         }
         onboardingVoiceTool = persistedOnboardingVoiceTool
-            .flatMap(OnboardingVoiceTool.init(rawValue:))
+            .map { OnboardingVoiceTool(rawValue: $0) ?? ($0 == "chatterfly" ? .unselected : .other) }
             ?? .unselected
         onboardingVoiceBindingPreference = defaults.string(
             forKey: Keys.onboardingVoiceBindingPreference

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
-SCRIPT="$ROOT/packaging/doubao-driver/uninstall/postinstall"
-DRIVER_NAMING="$ROOT/packaging/doubao-driver/install/driver-naming.zsh"
+SCRIPT="$ROOT/packaging/virtual-mic-driver/uninstall/postinstall"
+DRIVER_NAMING="$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh"
 WORK="$ROOT/.build/uninstaller-cleanup-tests/$(/usr/bin/uuidgen)"
 /bin/mkdir -p "$WORK"
 

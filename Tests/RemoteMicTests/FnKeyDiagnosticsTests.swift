@@ -34,7 +34,7 @@ struct FnKeyDiagnosticsTests {
             systemFnUsage: "assigned",
             voiceKeyMode: "fn",
             voiceFnTap: true,
-            voiceTool: "doubao"
+            voiceTool: "other"
         )
 
         #expect(line.contains("result=skipped"))

@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
-BUILD_SCRIPT="$ROOT/scripts/build-doubao-driver-pkg.sh"
-VERIFY_SCRIPT="$ROOT/scripts/verify-doubao-driver-pkg.sh"
-PREINSTALL="$ROOT/packaging/doubao-driver/install/preinstall"
-POSTINSTALL="$ROOT/packaging/doubao-driver/install/postinstall"
-SIRI_PREINSTALL="$ROOT/packaging/doubao-driver/siri-remote/install/preinstall"
-SIRI_POSTINSTALL="$ROOT/packaging/doubao-driver/siri-remote/install/postinstall"
-UNINSTALL_POSTINSTALL="$ROOT/packaging/doubao-driver/uninstall/postinstall"
-RESOURCES="$ROOT/packaging/doubao-driver/distribution/Resources"
+BUILD_SCRIPT="$ROOT/scripts/build-virtual-mic-driver-pkg.sh"
+VERIFY_SCRIPT="$ROOT/scripts/verify-virtual-mic-driver-pkg.sh"
+PREINSTALL="$ROOT/packaging/virtual-mic-driver/install/preinstall"
+POSTINSTALL="$ROOT/packaging/virtual-mic-driver/install/postinstall"
+SIRI_PREINSTALL="$ROOT/packaging/virtual-mic-driver/siri-remote/install/preinstall"
+SIRI_POSTINSTALL="$ROOT/packaging/virtual-mic-driver/siri-remote/install/postinstall"
+UNINSTALL_POSTINSTALL="$ROOT/packaging/virtual-mic-driver/uninstall/postinstall"
+RESOURCES="$ROOT/packaging/virtual-mic-driver/distribution/Resources"
 LOCK_TEST_DIR="$(/usr/bin/mktemp -d /private/tmp/remotemic-installer-signing-lock-test.XXXXXX)"
 FAKE_PRODUCTSIGN="$LOCK_TEST_DIR/fake-productsign"
 SIGN_LOG="$LOCK_TEST_DIR/sign.log"
@@ -72,8 +72,8 @@ mutate_stage_with_sign() {
 }
 
 for distribution in \
-  "$ROOT/packaging/doubao-driver/distribution/apple-silicon.xml" \
-  "$ROOT/packaging/doubao-driver/distribution/intel.xml"; do
+  "$ROOT/packaging/virtual-mic-driver/distribution/apple-silicon.xml" \
+  "$ROOT/packaging/virtual-mic-driver/distribution/intel.xml"; do
   /usr/bin/xmllint --noout "$distribution"
   /usr/bin/grep -Fq 'hostArchitectures="arm64,x86_64"' "$distribution"
   /usr/bin/grep -Fq "system.sysctl('hw.optional.arm64')" "$distribution"
@@ -114,7 +114,7 @@ for (const [scenario, receipt, expected] of [
 }
 """
 for variant in ['apple-silicon','intel']:
-    script = ET.parse(root/'packaging/doubao-driver/distribution'/f'{variant}.xml').findtext('script')
+    script = ET.parse(root/'packaging/virtual-mic-driver/distribution'/f'{variant}.xml').findtext('script')
     subprocess.run(['node','-e',runner,script],check=True)
     print(f'SIRI RECEIPT PREDICATE PASS: {variant}')
 PY_SIRI_RECEIPT

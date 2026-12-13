@@ -8,7 +8,7 @@ if [[ "${EUID}" -ne 0 ]]; then
   exec sudo "$0" "$@"
 fi
 
-source "$ROOT/packaging/doubao-driver/install/driver-naming.zsh"
+source "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh"
 installer_message() { print -r -- "$2"; }
 if [[ -e "$DESTINATION" || -L "$DESTINATION" ]]; then
   print -u2 "Refusing to overwrite existing driver: $DESTINATION"
@@ -39,7 +39,7 @@ if [[ "$SELECTED_NAMING" == legacy ]]; then
   DRIVER_DISPLAY_NAME="MiRemoteV 2ch"
 fi
 test -d "$SOURCE"
-"$ROOT/scripts/verify-doubao-driver.sh" "$SOURCE" "$SELECTED_NAMING"
+"$ROOT/scripts/verify-virtual-mic-driver.sh" "$SOURCE" "$SELECTED_NAMING"
 print "DRIVER_NAMING phase=selected result=ready variant=$SELECTED_NAMING history=$HISTORICAL_INSTALL"
 
 # Keep a failed copy recoverable. No existing HAL driver is replaced here.

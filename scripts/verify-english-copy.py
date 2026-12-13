@@ -52,8 +52,7 @@ FORBIDDEN_TERM = {
     "double click": "Double Press",
     "wechat mini program sayall": "SayAll WeChat Mini Program",
 }
-HELP_DOCS = ("Glossary.md", "FirstInstallGuide.md", "ReleaseHistory.md",
-             "DoubaoInputMethodCompatibility.md")
+HELP_DOCS = ("Glossary.md", "FirstInstallGuide.md", "ReleaseHistory.md")
 
 
 def parse_strings(path):
