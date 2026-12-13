@@ -17,7 +17,7 @@
 - App：2.0.10，Build 431，source `40ccf2af6c21741cbcb108d956c18fb7629c6b5b`。
 - 系统：macOS 14，x86_64。
 - 设备：RC003；`voice_key_mode=fn`，`voice_fn_tap=false`。
-- 语音工具：豆包；输入监控和辅助功能权限全程为 `true`。
+- 使用第三方语音工具；输入监控和辅助功能权限全程为 `true`。
 - 同一现场另有 Build 430 session，出现相同模式。
 
 ### 时间线（北京时间）
@@ -43,7 +43,7 @@ Build 430 在 16:22–16:27 也出现 6 次睡眠/唤醒后 `result=paused attem
 - 不是权限：`HID PERMISSIONS input=true accessibility=true` 全程成立。
 - 不是音频丢帧：已开始的会话均 `completion=normal`，`dropped_samples=0`，尾包正常排空。
 - 不是 BLE 设备自身掉线：每条 `BLE RECOVERY_WINDOW` 都在一次系统睡眠/唤醒之后；唤醒前桥为 Ready。
-- 未确认：Fn 是否到达豆包。日志明确写 `native_delivery=unknown`、`target_response=unknown`、`external_capture=unknown`；本文只确认“没有 BLE 音频流”，不把第三方文字结果写成已确认。
+- 未确认：Fn 是否到达语音工具。日志明确写 `native_delivery=unknown`、`target_response=unknown`、`external_capture=unknown`；本文只确认“没有 BLE 音频流”，不把第三方文字结果写成已确认。
 
 ## 根因
 
@@ -80,7 +80,7 @@ Build 430 在 16:22–16:27 也出现 6 次睡眠/唤醒后 `result=paused attem
 
 待真机：
 
-- RC003 + 豆包，连续 7 次系统睡眠/唤醒后直接按语音键，不手动连接、不重启；验证首个 PCM、首字和尾字。
+- RC003 + 语音工具，连续 7 次系统睡眠/唤醒后直接按语音键，不手动连接、不重启；验证首个 PCM、首字和尾字。
 - 链路未就绪时按语音键，日志出现 `VOICE KEY reconnect_requested` 并最终恢复。
 - 遥控器不可达时连续 6 次真实握手失败，后台仍暂停，不无限重试。
 - 历史 RC001 离线时不因 RC003 的睡眠/唤醒被唤醒。
@@ -90,5 +90,5 @@ Build 430 在 16:22–16:27 也出现 6 次睡眠/唤醒后 `result=paused attem
 
 - 自动化使用虚拟时间验证预算和接线，不能证明 CoreBluetooth 真实回调、睡眠唤醒时序或蓝牙固件行为。
 - 语音键按下后再重连可能需要 1–6 秒，无法保证已经开口的首字；满足首字契约的主路径是选中设备唤醒后及时恢复链路，语音键是兜底。
-- 未取得豆包侧录音/文字日志；不能把 `BLE READY` 或音频入队写成第三方文字上屏成功。
+- 未取得语音工具侧录音/文字日志；不能把 `BLE READY` 或音频入队写成第三方文字上屏成功。
 - 本修复只改 macOS 遥控器恢复；不修改 ATVV 音频格式、语音键手势、普通按键映射、Apple/Chromecast 适配器或发布流程。

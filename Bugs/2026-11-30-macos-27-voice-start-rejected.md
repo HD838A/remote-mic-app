@@ -2,14 +2,14 @@
 
 - 时间：2026-11-30
 - 状态：调查中；已把公开诊断 reason 拆成可区分阶段，等待该机 `runtime.log` 或下一次上传
-- 影响范围：macOS 27 arm64；SayAll 2.0.12 (471)；小米遥控器；豆包
+- 影响范围：macOS 27 arm64；SayAll 2.0.12 (471)；小米遥控器；语音工具
 - 功能点：语音键软件按下、蓝牙连接状态、公开诊断事件
 - 简单描述：一台 macOS 27 机器在一批 147 条公开事件里 0 次语音成功，21 次 `voice_key_press_failed` 与 21 次 `bridge_failed` 同期出现；上传本身只有合并后的 reason，无法定位到具体失败阶段。
 - 原始记录：Sentry `sayall/sayall-mac-prod` Logs，接收时间 2026-11-30 04:28（北京时间），`app_version=2.0.12 app_build=471 os_major=27 cpu_architecture=arm64`。
 
 ## 现场证据
 
-该批次（`voice_tool=doubao`、`audio_device_kind=sayall_virtual`、`build_channel=public`、`remote_model_family=xiaomi`）的分布：
+该批次（`voice_tool=[已匿名化]`、`audio_device_kind=sayall_virtual`、`build_channel=public`、`remote_model_family=xiaomi`）的分布：
 
 | 事件 | 次数 |
 | --- | --- |

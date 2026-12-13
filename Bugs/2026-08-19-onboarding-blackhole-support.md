@@ -30,4 +30,4 @@
 
 ## 验证边界
 
-自动化只能证明设备识别、选择和流程门禁。真实 BlackHole 2ch 的 Core Audio 输出、豆包/微信/Typeless 文字上屏以及实体遥控器、iPhone、网页版完整链路仍需按测试手册验收。
+自动化只能证明设备识别、选择和流程门禁。真实 BlackHole 2ch 的 Core Audio 输出、两款输入法/Typeless 文字上屏以及实体遥控器、iPhone、网页版完整链路仍需按测试手册验收。

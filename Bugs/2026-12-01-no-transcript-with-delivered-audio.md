@@ -1,15 +1,15 @@
-# 遥控器音频已送达虚拟设备，豆包有波形但不出字
+# 遥控器音频已送达虚拟设备，语音工具有波形但不出字
 
 - 时间：2026-12-01
-- 状态：调查中；2026-12-05 补输入框文字长度时间线；2026-12-12 移除豆包面板观察器（同步 AX 读取阻塞语音启动），等待新的现场日志
-- 影响范围：macOS 27 arm64；无线麦 SayAll 2.0.10 (442) / 2.0.11 (461) / 2.0.15 (491)；小米遥控器 RC001；豆包输入法；`MiRemoteV 2ch`
+- 状态：调查中；2026-12-05 补输入框文字长度时间线；2026-12-12 移除语音工具面板观察器（同步 AX 读取阻塞语音启动），等待新的现场日志
+- 影响范围：macOS 27 arm64；无线麦 SayAll 2.0.10 (442) / 2.0.11 (461) / 2.0.15 (491)；小米遥控器 RC001；语音输入法；`MiRemoteV 2ch`
 - 功能点：ATVV 语音音频路由、虚拟音频写点、语音诊断可观测范围
-- 简单描述：90 次按下全部建立了语音流，89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，用户仍报告「十次有九次不出字」。App 侧没有可观测的音频丢失，但设备侧信号与豆包是否提交都在诊断边界之外，无法定论。
+- 简单描述：90 次按下全部建立了语音流，89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，用户仍报告「十次有九次不出字」。App 侧没有可观测的音频丢失，但设备侧信号与语音工具是否提交都在诊断边界之外，无法定论。
 - 原始记录：用户反馈（2026-12-01）附 10 份 `.rmlog`；跟踪 Issue [#1268](https://github.com/HD838A/remote-mic-app/issues/1268)
 
 ## 现场证据
 
-用户描述（按原意整理）：按住语音键说话，约十次有九次没有反应；麦克风输入电平有反应，豆包在 Dock 附近的波形也在动，但输入框不出字。同一用户另报 TV 键映射 Command+Tab 无效，属独立问题，不在本条。
+用户描述（按原意整理）：按住语音键说话，约十次有九次没有反应；麦克风输入电平有反应，语音工具在 Dock 附近的波形也在动，但输入框不出字。同一用户另报 TV 键映射 Command+Tab 无效，属独立问题，不在本条。
 
 日志版本链：用户 11-28 03:22 由 1.9.21 升级到 2.0.10，之后升到 2.0.11、2.0.15。目录内那份 `runtime.log` 是 1.9.21 阶段的残留，不作为本条证据。
 
@@ -73,7 +73,7 @@
 ## 未覆盖
 
 - 未取得 12-01 复现时段的日志：`2026-11-30T18:01Z` 之后的两次启动均为 0 次按键，用户描述「现在十次九次」的那一段没有记录。
-- 设备→豆包之间仍然不可观测；`transcript_commit` 保持 `unknown`。
+- 设备→语音工具之间仍然不可观测；`transcript_commit` 保持 `unknown`。
 - 未验证削波在现场的实际比例：新字段尚未在报障机上产生过数据。
 
 ## 与已有关联记录的关系
@@ -88,11 +88,11 @@
 
 ## 同期发现的独立故障
 
-同一批日志里 `PUBLIC_EVENT ... action=connection phase=failed reason=bridge_failed` 共 30 次，集中在 2026-11-28 15:xx–16:xx UTC。其中 16:xx 整小时 0 次语音流、14 次 `bridge_failed`，且该段 `HID VOICE_USAGE` 为 0——桥没起来时按键连日志都不留。另有 4 次 `BLE RECOVERY phase=skipped reason=budget_paused`、211 次 `HID DEVICE rejected reason=native_mapping_not_verified`。这一段是「完全没反应」，与豆包无关，需单独跟进，不在本条修复范围。
+同一批日志里 `PUBLIC_EVENT ... action=connection phase=failed reason=bridge_failed` 共 30 次，集中在 2026-11-28 15:xx–16:xx UTC。其中 16:xx 整小时 0 次语音流、14 次 `bridge_failed`，且该段 `HID VOICE_USAGE` 为 0——桥没起来时按键连日志都不留。另有 4 次 `BLE RECOVERY phase=skipped reason=budget_paused`、211 次 `HID DEVICE rejected reason=native_mapping_not_verified`。这一段是「完全没反应」，与语音工具无关，需单独跟进，不在本条修复范围。
 
-## 2026-12-05 进展：输入框和豆包面板的观察
+## 2026-12-05 进展：输入框和语音工具面板的观察
 
-用户补充了两个事实。出问题时豆包有反应，电平图有波动。文字从未出现，不是出现后消失。触发键送达和麦克风选择因此排除。剩下的可能只有两种：豆包没有识别出文字，或识别后没有提交到输入框。
+用户补充了两个事实。出问题时语音工具有反应，电平图有波动。文字从未出现，不是出现后消失。触发键送达和麦克风选择因此排除。剩下的可能只有两种：语音工具没有识别出文字，或识别后没有提交到输入框。
 
 build 499 在同一台机器上的运行（Apple Silicon，macOS 27，2.0.15）：
 
@@ -101,7 +101,7 @@ build 499 在同一台机器上的运行（Apple Silicon，macOS 27，2.0.15）�
 | 语音会话 | 13 次，音频全部 `completion=normal` |
 | 有文字 | 4 次，转录捕获均以 `saved reason=stable` 结束 |
 | 无文字 | 7 次。其中 5 次以 `canceled reason=discontinuous_after_finish` 结束，2 次为 `superseded_without_text_change` |
-| 输入法 | 13 次均为 `source_prepare ... managed=false`。豆包在会话前已是当前输入法，App 没有切换输入法 |
+| 输入法 | 13 次均为 `source_prepare ... managed=false`。语音工具在会话前已是当前输入法，App 没有切换输入法 |
 
 `discontinuous_after_finish` 表示松开语音键前后，输入框的文字发生了变化，但这个变化不是在原光标位置的正常插入。旧日志不记录变化前后的长度，所以还不能判断变化的内容。
 
@@ -111,16 +111,16 @@ build 499 在同一台机器上的运行（Apple Silicon，macOS 27，2.0.15）�
 
 - 文字逐步到达。每次有 6 到 23 次长度变化，在语音开始后 1.2 到 2.3 秒开始，持续 1.2 到 1.7 秒。
 - 面板在语音开始后约 0.25 秒出现。它是提示面板，含 1 个 5 字的文本控件。识别结果没有出现在面板的辅助功能信息里。
-- build 501 有 3 次会话以 `discontinuous_after_finish` 结束，但输入框里仍有新文字。这 3 次开始时输入框都有 8 个字，光标在最前面。会话中长度先下降 1 次，再上升。用户确认：豆包会在语音过程中动态调整文字，实时改动已输出的内容。这 8 个字和长度下降都来自豆包的调整，不是文字丢失。
+- build 501 有 3 次会话以 `discontinuous_after_finish` 结束，但输入框里仍有新文字。这 3 次开始时输入框都有 8 个字，光标在最前面。会话中长度先下降 1 次，再上升。用户确认：语音工具会在语音过程中动态调整文字，实时改动已输出的内容。这 8 个字和长度下降都来自语音工具的调整，不是文字丢失。
 
-豆包面板的只读探测使用辅助功能接口，只取角色、尺寸和文字长度。语音期间，豆包输入法进程 `com.bytedance.inputmethod.doubaoime` 出现一个 `AXSystemDialog` 窗口。6 次是 118×32 的提示面板，含 1 个 5 字的文本控件。1 次在提交后短暂出现 527×64 的窗口，含多个 1 字的文本控件，持续约 0.3 秒。
+旧版对语音工具面板的只读探测使用辅助功能接口，只取角色、尺寸和文字长度。语音期间，目标输入法进程 出现一个 `AXSystemDialog` 窗口。6 次是 118×32 的提示面板，含 1 个 5 字的文本控件。1 次在提交后短暂出现 527×64 的窗口，含多个 1 字的文本控件，持续约 0.3 秒。
 
 本次新增的日志：
 
 - `TRANSCRIPT CAPTURE saved` 和 `canceled` 追加输入框文字长度时间线：`text_changes`、`text_decreases`、`text_first_change_ms`、`text_last_change_ms`、`text_initial_characters`、`text_final_characters`、`text_max_characters`、光标位置、焦点变化的采样数和不可读的采样数。按住期间也采样。
 - `canceled reason=discontinuous_after_finish` 追加变化前后的长度和光标位置：`text_before_characters`、`text_after_characters`、`selection_before`、`selection_after`。
 - `TRANSCRIPT CAPTURE target_ready` 追加 `field_role`。
-- `VOICE PANEL OBSERVATION`：每次语音会话一行，记录豆包面板是否出现、出现和消失的时间、窗口数量、是否出现宽窗口、文本控件数量和最长文字长度。
+- `VOICE PANEL OBSERVATION`：每次语音会话一行，记录语音工具面板是否出现、出现和消失的时间、窗口数量、是否出现宽窗口、文本控件数量和最长文字长度。
 - `VOICE KEY fn_snapshot` 追加 `option_pressed`、`command_pressed`、`shift_pressed`、`control_pressed`。
 
 所有新字段只含长度、数量、布尔值和时间。日志不记录文字内容。
@@ -129,12 +129,12 @@ build 499 在同一台机器上的运行（Apple Silicon，macOS 27，2.0.15）�
 
 1. 用新包复现。`text_changes=0` 说明文字没有到达输入框。结合输入框时间线和用户可见结果判断；面板观察器已移除，不再读取输入法面板。
 2. 出现 `canceled reason=discontinuous_after_finish` 时，先看 `text_before_characters`、`text_after_characters` 和两个光标位置，确定输入框里变化的是什么。
-3. 取得现场日志前，不把原因归于 SayAll、豆包或输入框中的任何一方。
+3. 取得现场日志前，不把原因归于 SayAll、语音工具或输入框中的任何一方。
 4. `bridge_failed` 段单独建记录跟进。
 
 ## 2026-12-12 移除输入法面板观察器
 
-- 2026-12-12 现场日志显示，`VoiceToolPanelObserver.start` 在 `isStreaming = true` 之前同步遍历豆包进程 AX 树；豆包设置窗口打开时阻塞约 3 秒，整段音频在松手后才到达虚拟设备，Onboarding 记录 `external_tool_no_commit`。
+- 2026-12-12 现场日志显示，`VoiceToolPanelObserver.start` 在 `isStreaming = true` 之前同步遍历语音工具进程 AX 树；语音工具设置窗口打开时阻塞约 3 秒，整段音频在松手后才到达虚拟设备，Onboarding 记录 `external_tool_no_commit`。
 - 该观察器由 PR #1299 引入，已在本次修复中完整移除；`VOICE PANEL OBSERVATION` 不再产生，也不再读取输入法进程的 AX 树。
 - 保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；这些字段不轮询第三方进程。
 - 后续归因只能使用输入框时间线、音频终态和用户可见结果；不得再把面板结构作为证据。

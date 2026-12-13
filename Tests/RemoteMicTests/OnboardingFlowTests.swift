@@ -1273,7 +1273,7 @@ struct OnboardingFlowTests {
         probe.invoke("guide.screenshot.zoom.wechat")
         fixture.settleLayout()
         #expect(probe.stateEvents == [
-            "guide.screenshot.zoom=weixin-app-shortcuts",
+            "guide.screenshot.zoom=wechat-app-shortcuts",
         ])
         probe.invoke("guide.screenshot.zoom.close")
         fixture.settleLayout()
@@ -1943,7 +1943,7 @@ struct OnboardingFlowTests {
         )
 
         for resourceName in [
-            "system-fn", "weixin-app-shortcuts",
+            "system-fn", "wechat-app-shortcuts",
             "feishu-settings-remove-shortcuts", "vokie-step-1", "vokie-step-2",
         ] {
             #expect(viewSource.contains(resourceName))

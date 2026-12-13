@@ -259,7 +259,10 @@ struct LocalizationTests {
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("苹果遥控器") == true)
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("Siri Remote") == false)
         #expect(english["onboarding.voice_tool.detail"]?.contains("voice typing") == true)
-        #expect(english.values.contains { $0.contains("WeChat Input Method") } == false)
+        for (copy, name) in [(english, "WeChat"), (chinese, "微信")] {
+            let hint = try #require(copy["onboarding.voice_tool.guide.screenshot.wechat_app_shortcuts"])
+            #expect(hint.contains(name) && hint.contains("Fn"))
+        }
         #expect(english.contains { entry in
             entry.key.hasPrefix("onboarding.") &&
                 entry.value.localizedCaseInsensitiveContains("voice tool")

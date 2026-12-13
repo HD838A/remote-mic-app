@@ -9,8 +9,8 @@
 
 ## 复现
 
-1. 检查当前 `packaging/doubao-driver/uninstall/postinstall`。
-2. 运行 `rg 'SayAll\.app|Remote Mic\.app|无线麦\.app' packaging/doubao-driver/uninstall/postinstall`。
+1. 检查当前 `packaging/virtual-mic-driver/uninstall/postinstall`。
+2. 运行 `rg 'SayAll\.app|Remote Mic\.app|无线麦\.app' packaging/virtual-mic-driver/uninstall/postinstall`。
 3. 旧实现无 App 路径，仅对驱动目标执行 `/bin/rm -rf`。
 
 错误结果：PKG 报告成功后 App 仍可见，但兼容麦克风已被永久删除。
@@ -38,9 +38,9 @@
 
 ## 验证
 
-- `zsh -n packaging/doubao-driver/uninstall/postinstall`。
+- `zsh -n packaging/virtual-mic-driver/uninstall/postinstall`。
 - 伪目标卷回放：覆盖 canonical App、历史 App、兼容驱动、未知同名 App 和中途失败回滚；另静态检查目标名碰撞避让循环。
-- 构建不用于分发的无签名测试夹具 PKG/DMG，执行 `scripts/verify-doubao-driver-pkg.sh` 的 install/uninstall 结构校验和 `scripts/verify-dmg.sh` 的 DMG 单入口校验。
+- 构建不用于分发的无签名测试夹具 PKG/DMG，执行 `scripts/verify-virtual-mic-driver-pkg.sh` 的 install/uninstall 结构校验和 `scripts/verify-dmg.sh` 的 DMG 单入口校验。
 - `scripts/test-installer-architecture-guard.sh`。
 - `git diff --check`。
 

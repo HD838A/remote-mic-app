@@ -4076,7 +4076,7 @@ struct OnboardingView: View {
                 content: .screenshotGroup([
                     .init(
                         id: "wechat",
-                        resourceName: "weixin-app-shortcuts",
+                        resourceName: "wechat-app-shortcuts",
                         labelKey: "onboarding.voice_tool.guide.screenshot.wechat_app"
                     ),
                     .init(

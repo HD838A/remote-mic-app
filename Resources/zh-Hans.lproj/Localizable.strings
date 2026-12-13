@@ -1420,7 +1420,7 @@
 "connection.approval.deny" = "拒绝";
 "statistics.transcripts.entry_count_one" = "%@ 条";
 "statistics.recordings.export_filename" = "回眸-%@.m4a";
-"onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "在微信设置的快捷键中，清除语音输入文字下按住和按下开始模式占用的 Fn 快捷键";
+"onboarding.voice_tool.guide.screenshot.wechat_app_shortcuts" = "在微信设置的快捷键中，清除语音输入文字下按住和按下开始模式占用的 Fn 快捷键";
 "onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts" = "在飞书设置的快捷键中，清除语音输入的 Fn 快捷键";
 "onboarding.voice_tool.guide.screenshot.system_fn" = "在系统设置的键盘中，将按下🌐键时设为不执行任何操作";
 "onboarding.voice_tool.guide.screenshot.vokie_step_1" = "在 Vokie 首页，将普通输入快捷键设为 Fn";

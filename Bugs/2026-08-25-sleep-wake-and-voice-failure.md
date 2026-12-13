@@ -1,10 +1,10 @@
-# 休眠唤醒后蓝牙失效，以及豆包有电平但没有文字
+# 休眠唤醒后蓝牙失效，以及语音工具有电平但没有文字
 
 - 时间：2026-08-25
 - 状态：补充 HID 晚到候选修复；Fn 模式已在真机命中 `matched=0 → recovery completed`，左/右 Command 模式仍待真机验收
 - 影响范围：用户反馈版本 1.9.10；回溯检查 v1.9.3 至 v1.9.10，并确认 2026-08-28 `origin/main` `10900ee2` 仍存在 HID 一次性映射窗口
-- 功能点：CoreBluetooth 睡眠唤醒恢复、MiRemoteV 2ch 虚拟音频、豆包输入法文字捕获
-- 简单描述：Mac 休眠后无线麦或遥控器无法继续工作，重启 App 才恢复；豆包显示电平但最终没有文字。
+- 功能点：CoreBluetooth 睡眠唤醒恢复、MiRemoteV 2ch 虚拟音频、语音输入法文字捕获
+- 简单描述：Mac 休眠后无线麦或遥控器无法继续工作，重启 App 才恢复；语音工具显示电平但最终没有文字。
 - 原始记录：用户反馈及共享 Bug 目录中的 `runtime 2.log`、`runtime1.log`。日志未复制语音内容；设备诊断字段只用于区分现场状态。
 
 ## 复现与范围
@@ -12,7 +12,7 @@
 当前没有反馈机器的可控复现环境，因此不能声称已在原机复现。根据用户描述和代码行为，记录两个可重复的边界：
 
 1. App 重启会重建 `CBCentralManager`、连接 generation 和扫描状态，用户反馈重启后恢复；原有唤醒路径只恢复虚拟音频，没有主动重建 BLE 连接周期。
-2. 音频链路可收到并解码 PCM，因此 UI 电平会变化；如果虚拟音频播放器或引擎在会话开始前已经失效，PCM 会被拒绝或无法送入 MiRemoteV 2ch，豆包不会得到有效输入。
+2. 音频链路可收到并解码 PCM，因此 UI 电平会变化；如果虚拟音频播放器或引擎在会话开始前已经失效，PCM 会被拒绝或无法送入 MiRemoteV 2ch，语音工具不会得到有效输入。
 
 ## 日志观察
 
@@ -52,7 +52,7 @@
 - `AudioOutput.enqueue` 对空样本、未 ready、缺少 player、缓冲创建失败分别记录拒绝原因；会话摘要追加 `audio_ready` 和完整 `audio_state`。
 - `AUDIO REBIND finished`、`AUDIO HEALTH`、BLE central 状态和唤醒恢复均增加结构化诊断字段，便于下次区分“未收到唤醒回调、未触发重连、设备未枚举、引擎未启动、播放器未播放、绑定错误、文字焦点失败”等状态。
 
-本次没有修改 ATVV 协议、音频驱动、豆包进程、输入法快捷键或重连退避参数，也没有加入持续轮询或强制重启第三方 App。
+本次没有修改 ATVV 协议、音频驱动、语音工具进程、输入法快捷键或重连退避参数，也没有加入持续轮询或强制重启第三方 App。
 
 ## 自动化验证
 
@@ -65,8 +65,8 @@
 
 ## 验证边界与下一步
 
-- 尚未在真实反馈 Mac 上执行睡眠→唤醒→首次按键/首次语音，也尚未用真实 RC001/RC003 和豆包输入法验收。
-- 自动化测试不能证明 CoreBluetooth、macOS 电源唤醒时序、MiRemoteV 2ch HAL 或豆包最终文字提交。
+- 尚未在真实反馈 Mac 上执行睡眠→唤醒→首次按键/首次语音，也尚未用真实 RC001/RC003 和语音输入法验收。
+- 自动化测试不能证明 CoreBluetooth、macOS 电源唤醒时序、MiRemoteV 2ch HAL 或语音工具最终文字提交。
 - 下一次现场日志应重点收集 `BLE RECOVERY`、`BLE CENTRAL`、`AUDIO RECOVERY`、`AUDIO REBIND`、`AUDIO WRITE rejected reason=...`、`ATVV STREAM summary ... audio_state=...` 以及 `TRANSCRIPT CAPTURE` 的同一 trace/时间段。
 
 ## 2026-08-28 现场复现：BLE Ready 时 HID service 尚未出现
@@ -113,9 +113,9 @@
 
 ### 测试包命中有限重试分支
 
-随后同一台 Mac、同一只 RC003 再次复现原问题时序：首次映射记录 `matched=0`，新逻辑在 500ms 后执行第一次重试，得到 `matched=1 applied=1`，并记录 `HID MAPPING RECOVERY completed attempts=1`。整个过程没有点击“立即重新连接”；恢复后的下一次语音成功触发豆包，传输 31,920 个音频样本且 `enqueue_failures=0`，后续四次语音也均正常。
+随后同一台 Mac、同一只 RC003 再次复现原问题时序：首次映射记录 `matched=0`，新逻辑在 500ms 后执行第一次重试，得到 `matched=1 applied=1`，并记录 `HID MAPPING RECOVERY completed attempts=1`。整个过程没有点击“立即重新连接”；恢复后的下一次语音成功触发语音工具，传输 31,920 个音频样本且 `enqueue_failures=0`，后续四次语音也均正常。
 
-现场同时确认：BLE Ready 后约 0.2 秒立即按下的第一次语音发生在 500ms 重试前，因此仍可能漏掉；恢复完成后不会持续失效。该结果验证了 Fn/地球键与豆包路径，但没有验证左 Command、右 Command 或 Fn 点按模式的真实 RC003 按键侧别、权限和第三方 App 行为，这三项仍需按 `Testing/VoiceKeyModes.md` 完成真机验收。
+现场同时确认：BLE Ready 后约 0.2 秒立即按下的第一次语音发生在 500ms 重试前，因此仍可能漏掉；恢复完成后不会持续失效。该结果验证了 Fn/地球键与语音工具路径，但没有验证左 Command、右 Command 或 Fn 点按模式的真实 RC003 按键侧别、权限和第三方 App 行为，这三项仍需按 `Testing/VoiceKeyModes.md` 完成真机验收。
 
 ## 检查过的代码位置
 

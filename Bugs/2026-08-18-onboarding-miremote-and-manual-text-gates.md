@@ -37,4 +37,4 @@
 
 ## 验证边界
 
-手动输入判定现在只接受 `keyDown + hidSystemState + sourceUnixProcessID <= 0`；combined/private/未知 state、非零进程来源、缺少 CGEvent 或缺少字段均 fail-open，不会阻塞语音文字。日志只记录是否确认手输，不记录 PID、键码、文字或 App。自动化仍不能证明豆包、微信输入法、Typeless 或其他语音工具在真实 Mac 上的系统事件来源，因此真实 `MiRemoteV 2ch`、`BlackHole 2ch`、实体遥控器、iPhone、网页版及第三方语音工具仍需按测试手册验收。
+手动输入判定现在只接受 `keyDown + hidSystemState + sourceUnixProcessID <= 0`；combined/private/未知 state、非零进程来源、缺少 CGEvent 或缺少字段均 fail-open，不会阻塞语音文字。日志只记录是否确认手输，不记录 PID、键码、文字或 App。自动化仍不能证明两款输入法、Typeless 或其他语音工具在真实 Mac 上的系统事件来源，因此真实 `MiRemoteV 2ch`、`BlackHole 2ch`、实体遥控器、iPhone、网页版及第三方语音工具仍需按测试手册验收。

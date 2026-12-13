@@ -16,7 +16,7 @@
 
 ## 根因
 
-`packaging/doubao-driver/install/postinstall` 会在安装后恢复 App 可执行文件权限，但 `APP_EXECUTABLES` 只列出主程序和 Sparkle 组件，遗漏三个 `Contents/Helpers` 可执行文件。PKG payload 安装时将这些文件归一化为普通文件权限，导致 `FileManager.isExecutableFile` 返回 false。
+`packaging/virtual-mic-driver/install/postinstall` 会在安装后恢复 App 可执行文件权限，但 `APP_EXECUTABLES` 只列出主程序和 Sparkle 组件，遗漏三个 `Contents/Helpers` 可执行文件。PKG payload 安装时将这些文件归一化为普通文件权限，导致 `FileManager.isExecutableFile` 返回 false。
 
 ## 修复
 
@@ -26,4 +26,4 @@
 
 - 必须重新构建并安装 Developer ID 候选 PKG，确认三个 helper 均为 `0755`。
 - 必须确认 App 日志不再出现 `helper_missing`，HCI LaunchDaemon 被按需唤醒并完成预热。
-- 真实遥控器音频、Opus、MiRemoteV 2ch 和豆包最终转写仍需在 helper 启动后独立验证，不能由本修复的文件权限结果代替。
+- 真实遥控器音频、Opus、MiRemoteV 2ch 和语音工具最终转写仍需在 helper 启动后独立验证，不能由本修复的文件权限结果代替。

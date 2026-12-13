@@ -1421,7 +1421,7 @@
 "connection.approval.deny" = "Decline";
 "statistics.transcripts.entry_count_one" = "%@ entry";
 "statistics.recordings.export_filename" = "Reflections-%@.m4a";
-"onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "In WeChat Settings → Shortcuts (快捷键), clear any Fn shortcut under Voice Typing (语音输入文字), for both hold and press-to-start modes";
+"onboarding.voice_tool.guide.screenshot.wechat_app_shortcuts" = "In WeChat Settings → Shortcuts (快捷键), clear any Fn shortcut under Voice Typing (语音输入文字), for both hold and press-to-start modes";
 "onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts" = "In Feishu Settings → Shortcuts (快捷键), clear the Voice Input (语音输入) shortcut";
 "onboarding.voice_tool.guide.screenshot.system_fn" = "In System Settings → Keyboard (键盘), set “Press Globe key to” (按下🌐键时) to “Do Nothing” (不执行任何操作)";
 "onboarding.voice_tool.guide.screenshot.vokie_step_1" = "On Vokie’s Home page (首页), set Standard Input (普通输入) to Fn";

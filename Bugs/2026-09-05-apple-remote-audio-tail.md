@@ -3,7 +3,7 @@
 ## 复现与现场证据
 
 - 设备：Apple Siri Remote A2854。
-- 路由：遥控器麦克风 → PacketLogger XPC/HCI → Opus → PCM → `MiRemoteV 2ch` → 豆包。
+- 路由：遥控器麦克风 → PacketLogger XPC/HCI → Opus → PCM → `MiRemoteV 2ch` → 语音工具。
 - 现场表现：松开 Siri/语音键后，电平图偶尔仍继续波动；不是每次发生。
 - 最近一次日志显示按键释放、PacketLogger 停止、Fn 释放和语音会话结束均出现，未发现释放事件丢失。
 
@@ -62,7 +62,7 @@ PCM 也可能被 generation gate 拒绝，存在丢最后一个字的风险，�
 - 自动化：generation gate 验证停止后的旧回调被拒绝，以及新会话不会接受上一代回调。
 - 自动化：`swift test --filter AppleRemoteAudioTests` 通过（9 项）；新增 HCI XPC 诊断代码编译通过。
 - 构建：Developer ID Application `L3QHLDRPAY` Release App 构建成功，`codesign --verify --deep --strict` 通过；签名构建已进入 `packet_stream phase=ready result=authorized`。
-- 真机边界：需要在 A2854 + `MiRemoteV 2ch` + 豆包上完成 10 次短按、5 次持续录音，并检查 `playback_stop` 的 pending 字段。
+- 真机边界：需要在 A2854 + `MiRemoteV 2ch` + 语音工具上完成 10 次短按、5 次持续录音，并检查 `playback_stop` 的 pending 字段。
 
 ## 日志判断
 
