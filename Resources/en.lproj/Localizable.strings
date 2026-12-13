@@ -1059,7 +1059,7 @@
 "onboarding.voice_test.configuration.sayall_audio_output" = "Audio output device";
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@ (not connected)";
 "onboarding.voice_test.configuration.other_hold_checkbox" = "I set the “Hold to Talk” or “Long Press Mode” shortcut in my voice app to Fn.";
-"onboarding.voice_test.configuration.input_method_checkbox" = "If my voice app is an input method, I need to switch to it first.";
+"onboarding.voice_test.configuration.input_method_checkbox" = "If my voice app is an input method, I need to switch to it, enable its global shortcut, or turn on global voice activation.";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "I set %@ to “Hold to Talk”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "I set %@ to “press once to start, press again to finish”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "This remote only supports hold-to-talk, so SayAll converts it into a single tap; keep “press once” selected in the voice app.";
