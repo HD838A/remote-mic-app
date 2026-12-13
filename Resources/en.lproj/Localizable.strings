@@ -505,6 +505,11 @@
 "audio.volume.title" = "Volume";
 "audio.volume.help" = "Sets how loud SayAll sends audio to your voice tool: 0% is silent, 100% is the original level, and 1000% is about +20 dB. Raising it makes your voice louder and also amplifies background noise — start with 200–400%.";
 "audio.status.title" = "Audio status";
+"audio.virtual_mic.guide.title" = "Virtual Microphone Setup";
+"audio.virtual_mic.guide.install" = "1. Download the SayAll installer for your Mac (Apple Silicon or Intel). Double-click the file ending in -install.pkg and follow the instructions";
+"audio.virtual_mic.guide.download" = "Open SayAll Releases";
+"audio.virtual_mic.guide.refresh" = "2. Return to Connection, click Refresh Devices, then select SayAll under Output device. Older installations may show MiRemoteV 2ch";
+"audio.virtual_mic.guide.select" = "3. In your voice app, select the same device as the microphone";
 "audio.action.refresh_devices" = "Refresh Devices";
 "audio.action.learn_virtual_microphones" = "Get BlackHole";
 "audio.action.send_test_tone" = "Play Test Sound";

@@ -505,6 +505,11 @@
 "audio.volume.title" = "音量";
 "audio.volume.help" = "调整无线麦 SayAll 送往语音工具的声音：0% 静音，100% 是原始音量，最高 1000%（约 +20 dB）。调高会放大人声，也会同时放大环境噪声，建议先从 200–400% 开始。";
 "audio.status.title" = "音频状态";
+"audio.virtual_mic.guide.title" = "虚拟麦克风安装说明";
+"audio.virtual_mic.guide.install" = "1. 在 SayAll 发布页下载与你的 Mac 芯片匹配的安装包（Apple Silicon 或 Intel），双击文件名以 -install.pkg 结尾的文件，按提示完成安装";
+"audio.virtual_mic.guide.download" = "打开 SayAll 发布页";
+"audio.virtual_mic.guide.refresh" = "2. 回到「连接」，点击「刷新音频设备」，在「输出设备」中选择 SayAll。旧版设备可能显示为 MiRemoteV 2ch";
+"audio.virtual_mic.guide.select" = "3. 在语音输入工具中，将麦克风设为上一步选择的同一设备";
 "audio.action.refresh_devices" = "刷新音频设备";
 "audio.action.learn_virtual_microphones" = "获取 BlackHole";
 "audio.action.send_test_tone" = "发送 1 秒测试音";

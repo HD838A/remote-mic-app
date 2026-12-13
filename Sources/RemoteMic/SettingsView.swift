@@ -2050,6 +2050,29 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var inputMethodHint: some View {
+        Label(localization.text("connection.voice_key_mode.input_method_hint"), systemImage: "info.circle")
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var virtualMicrophoneGuide: some View {
+        DisclosureGroup(localization.text("audio.virtual_mic.guide.title")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("audio.virtual_mic.guide.install")
+                Link(destination: AppLinks.githubRepository.appendingPathComponent("releases/latest")) {
+                    Label("audio.virtual_mic.guide.download", systemImage: "arrow.up.right.square")
+                }
+                Text("audio.virtual_mic.guide.refresh")
+                Text("audio.virtual_mic.guide.select")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        }
+        .font(.system(size: 12))
+    }
+
     /// 音频输出面板：设备选择 + 唯一的用户音量（0–1000%）+ 状态与刷新。
     private var audioSettingsPanel: some View {
         GlassPanel {
@@ -2058,6 +2081,7 @@ struct SettingsView: View {
                     .font(.headline)
 
                 macMicrophoneControls
+                inputMethodHint
                 Divider()
 
                 HStack(spacing: 14) {
@@ -2092,6 +2116,8 @@ struct SettingsView: View {
                         .foregroundStyle(.orange)
                     }
                 }
+
+                virtualMicrophoneGuide
 
                 VStack(alignment: .leading, spacing: 5) {
                     OutputVolumeSlider(settings: settings, model: model)
@@ -4013,9 +4039,7 @@ struct SettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
-            Label(localization.text("connection.voice_key_mode.input_method_hint"), systemImage: "info.circle")
-                .font(.system(size: 12, weight: .medium))
-                .fixedSize(horizontal: false, vertical: true)
+            inputMethodHint
                 .padding(.top, 4)
             if settings.voiceKeyMode != .function {
                 // 非 Fn 触发键要求目标工具配成同一个键，而 SayAll 读不到对方的设置。
