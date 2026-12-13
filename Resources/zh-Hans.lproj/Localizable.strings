@@ -858,7 +858,7 @@
 "onboarding.voice_tool.typeless.title" = "Typeless";
 "onboarding.voice_tool.typeless.detail" = "在 Typeless 中使用语音键输入。";
 "onboarding.voice_tool.other.title" = "其他语音工具";
-"onboarding.voice_tool.other.detail" = "在你常用的语音输入工具中测试。";
+"onboarding.voice_tool.other.detail" = "推荐使用支持语音输入功能的输入法。";
 "onboarding.voice_tool.other.setup_detail" = "请选择支持长按 Fn 说话的语音输入工具，并将麦克风设为 SayAll。";
 "onboarding.voice_tool.status.not_installed" = "尚未安装";
 "onboarding.voice_tool.runtime.not_running" = "%@ 尚未运行。无线麦 SayAll 已尝试在后台打开；请点击“重新打开”后再测试。";

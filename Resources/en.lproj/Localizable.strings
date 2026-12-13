@@ -859,7 +859,7 @@
 "onboarding.voice_tool.typeless.title" = "Typeless";
 "onboarding.voice_tool.typeless.detail" = "Use Typeless for voice typing.";
 "onboarding.voice_tool.other.title" = "Other Voice App";
-"onboarding.voice_tool.other.detail" = "Use another app that supports voice typing.";
+"onboarding.voice_tool.other.detail" = "We recommend a keyboard with voice typing.";
 "onboarding.voice_tool.other.setup_detail" = "Choose an app that supports holding Fn to talk and set its microphone to SayAll.";
 "onboarding.voice_tool.status.not_installed" = "Not installed";
 "onboarding.voice_tool.runtime.not_running" = "%@ is not running. SayAll already tried to open it in the background; choose “Reopen” before testing again.";

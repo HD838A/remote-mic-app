@@ -1272,8 +1272,8 @@ struct OnboardingView: View {
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(localization.text(tool.detailKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: tool == .other ? 13 : 12, weight: tool == .other ? .semibold : .regular))
+                            .foregroundStyle(tool == .other ? Color.primary : Color.secondary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         if voiceToolAvailability[tool] == .notInstalled {
@@ -1579,7 +1579,7 @@ struct OnboardingView: View {
         systemImage: String,
         detailKey: String
     ) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(Color.accentColor)
@@ -1591,7 +1591,7 @@ struct OnboardingView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)

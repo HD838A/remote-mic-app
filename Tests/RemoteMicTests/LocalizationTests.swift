@@ -22,6 +22,10 @@ struct LocalizationTests {
             }
             #expect(copy["onboarding.voice_tool.guide.screenshot.vokie_step_2"]?
                 .contains("MiRemoteV 2ch") == true)
+            let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
+            #expect(recommendation == (language == "en"
+                ? "We recommend a keyboard with voice typing."
+                : "推荐使用支持语音输入功能的输入法。"))
             let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
             for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
                 #expect(shortcut.contains(term))
