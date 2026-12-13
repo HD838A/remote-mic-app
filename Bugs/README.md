@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [语音键设为右 Command 时发出的合成事件缺少 flagsChanged 类型](./2026-12-13-right-command-voice-key-missing-flags-changed.md)
 - [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
 - [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
