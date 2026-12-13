@@ -859,7 +859,7 @@
 "onboarding.voice_tool.typeless.detail" = "在 Typeless 中使用语音键输入。";
 "onboarding.voice_tool.other.title" = "其他语音工具";
 "onboarding.voice_tool.other.detail" = "在你常用的语音输入工具中测试。";
-"onboarding.voice_tool.other.setup_detail" = "其他语音工具必须支持语音输入。请在该工具自己的设置中选择正确的麦克风，并确认它能在普通输入框中写入文字。";
+"onboarding.voice_tool.other.setup_detail" = "请选择支持长按 Fn 说话的语音输入工具，并将麦克风设为 SayAll。";
 "onboarding.voice_tool.status.not_installed" = "尚未安装";
 "onboarding.voice_tool.runtime.not_running" = "%@ 尚未运行。无线麦 SayAll 已尝试在后台打开；请点击“重新打开”后再测试。";
 "onboarding.voice_tool.runtime.unknown" = "请点击“重新打开”，启动 %@ 后再测试。";
@@ -881,13 +881,14 @@
 "onboarding.voice_tool.guide.configure_typeless" = "使用按一次说话";
 "onboarding.voice_tool.guide.configure_typeless.detail" = "Typeless 使用按一下语音键开始，再按一下结束。";
 "onboarding.voice_tool.guide.open_other" = "打开语音工具";
-"onboarding.voice_tool.guide.open_other.detail" = "启动你准备使用的语音工具，并确认它支持语音输入。";
-"onboarding.voice_tool.guide.configure_other" = "把语音键设为 Fn";
-"onboarding.voice_tool.guide.configure_other.detail" = "在工具自己的设置中，把语音输入快捷键设为 Fn。";
+"onboarding.voice_tool.guide.open_other.detail" = "打开语音工具，在音频设置中将麦克风改为 SayAll。";
+"onboarding.voice_tool.guide.configure_other" = "把长按快捷键设为 Fn";
+"onboarding.voice_tool.guide.configure_other.detail" = "在语音工具的快捷键设置中，将“按住说话”或“长按模式”的快捷键设为 Fn。";
 "onboarding.voice_tool.guide.select_microphone" = "选择相同的麦克风";
 "onboarding.voice_tool.guide.select_microphone.detail" = "在语音工具中选择与无线麦 SayAll 音频页相同的麦克风。";
 "onboarding.voice_tool.guide.release_system_fn" = "去除系统 Fn 占用";
-"onboarding.voice_tool.guide.release_feishu_fn" = "清空飞书 App 的 Fn 快捷键";
+"onboarding.voice_tool.guide.release_wechat_feishu_fn" = "清空微信与飞书 App 的 Fn 快捷键";
+"onboarding.voice_tool.guide.screenshot.wechat_app" = "微信 App";
 "onboarding.voice_tool.guide.screenshot.feishu_app" = "飞书 App";
 "onboarding.voice_tool.guide.image_missing" = "设置截图暂时无法显示，请重新打开无线麦 SayAll。";
 "onboarding.voice_tool.system_fn.ready" = "系统已释放 Fn";
@@ -895,7 +896,7 @@
 "onboarding.voice_tool.system_fn.detail" = "打开系统设置 → 键盘，把“按下 Fn/地球键时”改为“不执行任何操作”。";
 "onboarding.voice_tool.system_fn.open_settings" = "打开键盘设置";
 "onboarding.voice_tool.vokie.title" = "Vokie";
-"onboarding.voice_tool.vokie.detail" = "智能整理，不占用输入法，实时显示文字。";
+"onboarding.voice_tool.vokie.detail" = "实时显示并整理文字。";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "请打开工具后继续";
 "onboarding.voice_tool.binding.title" = "快捷键配置来源";
@@ -1411,6 +1412,7 @@
 "connection.approval.deny" = "拒绝";
 "statistics.transcripts.entry_count_one" = "%@ 条";
 "statistics.recordings.export_filename" = "回眸-%@.m4a";
+"onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "在微信设置的快捷键中，清除语音输入文字下按住和按下开始模式占用的 Fn 快捷键。";
 "onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts" = "在飞书设置的快捷键中，清除语音输入的 Fn 快捷键。";
 "onboarding.voice_tool.guide.screenshot.system_fn" = "在系统设置的键盘中，将按下🌐键时设为不执行任何操作。";
 "onboarding.voice_tool.guide.screenshot.vokie_step_1" = "在 Vokie 首页，将普通输入快捷键设为 Fn。";

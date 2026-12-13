@@ -304,7 +304,7 @@
   - [x] 在 Onboarding 增加遥控器蓝牙配对提示：同时长按“主页 Home + 菜单 Menu”可使遥控器进入蓝牙配对模式。当用户需要首次配对、清除旧连接后重新配对，或连接排障需要重置配对关系时，明确展示这组按键和后续在 macOS“系统设置 → 蓝牙”中重新连接的操作；不能把进入配对模式误写成 App 已自动完成蓝牙重置。
     - 2026-10-23 核对实现状态：提示已随 `1.8.25` Stable 发布（见 `Resources/en.lproj/ReleaseHistory.md`）。`OnboardingView.swift` 的 `physicalRemoteContent` 按 `onboardingControlSource` 渲染 `onboarding.remote.first_pairing.wake` 与 `onboarding.remote.first_pairing.pair` 两步，中英文文案齐备；`open_bluetooth` 提供“打开蓝牙设置”入口。措辞只说明如何进入配对模式，未声称 App 已自动重置蓝牙连接。
     - 两处与原文字面的偏差：**提示落在“遥控器”步骤而非欢迎页**（`OnboardingFlow.visibleCases` 顺序为 welcome → remoteAvailability → permissions → remote → …）；**“系统设置 → 蓝牙”重新连接作为页面独立按钮提供，未并入配对提示的步骤卡**。按产品实际行为记录为已完成，如需把提示前移到欢迎页或并入步骤卡另开工作项。
-  - [x] 输入工具页右栏按当前工具显示四项配置指引：Vokie 使用浅色/深色真实截图，Typeless 与其他工具使用简短说明；三个工具都显示“去除系统 Fn 占用”和“清空飞书 App 的 Fn 快捷键”步骤，麦克风匹配由语音测试页核对，最终仍由真实文字测试验证。
+  - [x] 输入工具页右栏按当前工具显示四项配置指引：Vokie 使用浅色/深色真实截图，Typeless 与其他工具使用简短说明；三个工具都显示“去除系统 Fn 占用”和“清空微信与飞书 App 的 Fn 快捷键”步骤，麦克风匹配由语音测试页核对，最终仍由真实文字测试验证。
   - 2026-10-03 修正 Mac 英文术语、语音恢复提示、连接批准弹窗与截图选项对照；保留原始中文截图及现有语音模式，真实设备验收状态不变。
   - [x] 新用户 Onboarding 已改为 staged 语音键统一固定为 Fn，不再根据工具历史配置自动覆盖正式快捷键；真实文字通过后才提交验证后的 Binding。 <!-- workshop:status=已完成;priority=P1 -->
   - [ ] Onboarding 语音测试输入框页提供音量说明与 0–1000% 调节（与连接页共用 `OutputVolumeSlider` 和同一个值），支持用户用小声/气声反复测试；自动化已覆盖页面与持久化路径，仍需真实遥控器、音频设备和第三方输入工具验收。

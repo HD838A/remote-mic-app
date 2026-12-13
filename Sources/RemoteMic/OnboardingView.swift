@@ -1290,7 +1290,7 @@ struct OnboardingView: View {
                 }
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, minHeight: tool == .vokie ? 76 : 80, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if tool == .vokie {
                 onboardingLink(id: "voice-tool.vokie.website", destination: AppLinks.vokieWebsite) {
@@ -1302,7 +1302,8 @@ struct OnboardingView: View {
             }
         }
         .padding(10)
-        .frame(maxWidth: .infinity, minHeight: tool == .vokie ? 108 : 100, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: 120, alignment: .top)
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.09)
@@ -4063,8 +4064,13 @@ struct OnboardingView: View {
             ),
             OnboardingInputMethodGuideStep(
                 id: 4,
-                titleKey: "onboarding.voice_tool.guide.release_feishu_fn",
+                titleKey: "onboarding.voice_tool.guide.release_wechat_feishu_fn",
                 content: .screenshotGroup([
+                    .init(
+                        id: "wechat",
+                        resourceName: "weixin-app-shortcuts",
+                        labelKey: "onboarding.voice_tool.guide.screenshot.wechat_app"
+                    ),
                     .init(
                         id: "feishu",
                         resourceName: "feishu-settings-remove-shortcuts",

@@ -1245,8 +1245,16 @@ struct OnboardingFlowTests {
         defer { fixture.close() }
         let probe = fixture.probe
 
+        #expect(probe.actions["guide.screenshot.zoom.wechat"] != nil)
         #expect(probe.actions["guide.screenshot.zoom.feishu"] != nil)
 
+        probe.invoke("guide.screenshot.zoom.wechat")
+        fixture.settleLayout()
+        #expect(probe.stateEvents == [
+            "guide.screenshot.zoom=weixin-app-shortcuts",
+        ])
+        probe.invoke("guide.screenshot.zoom.close")
+        fixture.settleLayout()
 
         probe.invoke("guide.screenshot.zoom.feishu")
         fixture.settleLayout()
@@ -1913,7 +1921,7 @@ struct OnboardingFlowTests {
         )
 
         for resourceName in [
-            "system-fn",
+            "system-fn", "weixin-app-shortcuts",
             "feishu-settings-remove-shortcuts", "vokie-step-1", "vokie-step-2",
         ] {
             #expect(viewSource.contains(resourceName))
@@ -1929,8 +1937,11 @@ struct OnboardingFlowTests {
         #expect(!viewSource.contains("voiceToolSortRank"))
         #expect(!viewSource.contains("\n            ScrollView {"))
         #expect(viewSource.contains("GridItem(.flexible(), spacing: 8, alignment: .top)"))
-        #expect(viewSource.contains("minHeight: tool == .vokie ? 108 : 100, alignment: .top"))
-        #expect(!viewSource.contains("minHeight: 120, maxHeight: 120, alignment: .top"))
+        let card = try #require(viewSource.range(of: "private func voiceToolCard("))
+        let guide = try #require(viewSource.range(of: "private func inputMethodGuide(for "))
+        let cardSource = viewSource[card.lowerBound..<guide.lowerBound]
+        #expect(cardSource.contains(".frame(height: 120, alignment: .top)"))
+        #expect(!cardSource.contains("minHeight: tool =="))
         #expect(!viewSource.contains(".lineLimit(3, reservesSpace: true)"))
         #expect(viewSource.contains(".frame(minHeight: 54)"))
         #expect(viewSource.contains("let physicalColumns = [GridItem(.flexible())]"))
@@ -1939,7 +1950,7 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("content: .systemFunctionKey"))
         #expect(viewSource.contains("content: .screenshotGroup"))
         #expect(viewSource.contains("onboarding.voice_tool.guide.release_system_fn"))
-        #expect(viewSource.contains("onboarding.voice_tool.guide.release_feishu_fn"))
+        #expect(viewSource.contains("onboarding.voice_tool.guide.release_wechat_feishu_fn"))
         #expect(viewSource.contains("feishu-settings-remove-shortcuts"))
         #expect(viewSource.contains("onboarding.voice_tool.guide.screenshot.feishu_app"))
         #expect(viewSource.contains("allRecognizedVoiceToolsUnavailable"))

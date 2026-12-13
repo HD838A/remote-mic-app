@@ -860,7 +860,7 @@
 "onboarding.voice_tool.typeless.detail" = "Use Typeless for voice typing.";
 "onboarding.voice_tool.other.title" = "Other Voice App";
 "onboarding.voice_tool.other.detail" = "Use another app that supports voice typing.";
-"onboarding.voice_tool.other.setup_detail" = "The app must support voice typing. In its settings, choose the microphone selected in SayAll and confirm it can enter text in a regular field.";
+"onboarding.voice_tool.other.setup_detail" = "Choose an app that supports holding Fn to talk and set its microphone to SayAll.";
 "onboarding.voice_tool.status.not_installed" = "Not installed";
 "onboarding.voice_tool.runtime.not_running" = "%@ is not running. SayAll already tried to open it in the background; choose “Reopen” before testing again.";
 "onboarding.voice_tool.runtime.unknown" = "Choose “Reopen” to start %@ before testing again.";
@@ -882,13 +882,14 @@
 "onboarding.voice_tool.guide.configure_typeless" = "Press to start and stop";
 "onboarding.voice_tool.guide.configure_typeless.detail" = "Set Typeless to start voice typing with one Fn press and stop with another. Follow the voice-button instructions on the next page.";
 "onboarding.voice_tool.guide.open_other" = "Open your voice app";
-"onboarding.voice_tool.guide.open_other.detail" = "Start the app you want to use and confirm that it supports voice typing.";
-"onboarding.voice_tool.guide.configure_other" = "Set its voice shortcut to Fn";
-"onboarding.voice_tool.guide.configure_other.detail" = "In the app’s settings, set its voice-typing shortcut to Fn.";
+"onboarding.voice_tool.guide.open_other.detail" = "Open your voice app and select SayAll as the microphone in its audio settings.";
+"onboarding.voice_tool.guide.configure_other" = "Set the hold shortcut to Fn";
+"onboarding.voice_tool.guide.configure_other.detail" = "In your voice app’s shortcut settings, set “Hold to Talk” or “Long Press Mode” to Fn.";
 "onboarding.voice_tool.guide.select_microphone" = "Choose the same microphone";
 "onboarding.voice_tool.guide.select_microphone.detail" = "In the voice app, choose the same microphone selected on SayAll’s audio page.";
 "onboarding.voice_tool.guide.release_system_fn" = "Set the macOS Fn action to Do Nothing";
-"onboarding.voice_tool.guide.release_feishu_fn" = "Clear Feishu app Fn shortcuts";
+"onboarding.voice_tool.guide.release_wechat_feishu_fn" = "Clear WeChat and Feishu app Fn shortcuts";
+"onboarding.voice_tool.guide.screenshot.wechat_app" = "WeChat";
 "onboarding.voice_tool.guide.screenshot.feishu_app" = "Feishu";
 "onboarding.voice_tool.guide.image_missing" = "The setup screenshot is unavailable. Reopen SayAll and try again.";
 "onboarding.voice_tool.system_fn.ready" = "The macOS Fn action is set to Do Nothing";
@@ -896,7 +897,7 @@
 "onboarding.voice_tool.system_fn.detail" = "Open System Settings → Keyboard and set “Press Fn/Globe key to” to “Do Nothing”.";
 "onboarding.voice_tool.system_fn.open_settings" = "Open Keyboard Settings";
 "onboarding.voice_tool.vokie.title" = "Vokie";
-"onboarding.voice_tool.vokie.detail" = "Polishes your words and shows text as you speak, without changing your input source.";
+"onboarding.voice_tool.vokie.detail" = "Shows and polishes text as you speak.";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "Open the tool to continue";
 "onboarding.voice_tool.binding.title" = "Shortcut configuration";
@@ -1412,6 +1413,7 @@
 "connection.approval.deny" = "Decline";
 "statistics.transcripts.entry_count_one" = "%@ entry";
 "statistics.recordings.export_filename" = "Reflections-%@.m4a";
+"onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "In WeChat Settings → Shortcuts (快捷键), clear any Fn shortcut under Voice Typing (语音输入文字), for both hold and press-to-start modes.";
 "onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts" = "In Feishu Settings → Shortcuts (快捷键), clear the Voice Input (语音输入) shortcut.";
 "onboarding.voice_tool.guide.screenshot.system_fn" = "In System Settings → Keyboard (键盘), set “Press Globe key to” (按下🌐键时) to “Do Nothing” (不执行任何操作).";
 "onboarding.voice_tool.guide.screenshot.vokie_step_1" = "On Vokie’s Home page (首页), set Standard Input (普通输入) to Fn.";

@@ -15,12 +15,19 @@ struct LocalizationTests {
             #expect(copy["onboarding.control_source.siri_remote.detail"]?.contains(language == "en" ? "membership" : "会员") == true)
             #expect(copy["onboarding.complete.siri_membership"]?.isEmpty == false)
             for key in [
+                "onboarding.voice_tool.guide.open_other.detail",
                 "onboarding.voice_tool.guide.screenshot.vokie_step_2",
             ] {
                 #expect(copy[key]?.contains("SayAll") == true)
             }
             #expect(copy["onboarding.voice_tool.guide.screenshot.vokie_step_2"]?
                 .contains("MiRemoteV 2ch") == true)
+            let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
+            for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
+                #expect(shortcut.contains(term))
+            }
+            #expect(copy["onboarding.voice_tool.guide.screenshot.wechat_app"]?
+                .contains(language == "en" ? "WeChat" : "微信 App") == true)
             #expect(copy["onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts"]?
                 .contains(language == "en" ? "Feishu" : "飞书") == true)
         }
