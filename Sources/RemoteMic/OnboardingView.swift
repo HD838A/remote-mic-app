@@ -2199,41 +2199,31 @@ struct OnboardingView: View {
 
             externalToolConfigurationConfirmationCard
 
-            ZStack(alignment: .topLeading) {
-                OnboardingTranscriptEditor(
-                    text: $transcript,
-                    focusRequest: transcriptFocusRequest,
-                    isActive: settings.onboardingStep == .voiceTest,
-                    commitRequest: transcriptCommitRequest,
-                    onTextStateChanged: captureVoiceTranscriptCandidate
-                ) { snapshot in
-                    updateTranscriptFocus(snapshot)
-                }
-                .onAppear {
-                    requestTranscriptFocus()
-                }
-                .background(
-                    Color(nsColor: .textBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 12)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(
-                            transcriptFirstResponder
-                                ? Color.accentColor
-                                : Color.primary.opacity(0.12),
-                            lineWidth: transcriptFirstResponder ? 1.5 : 1
-                        )
-                }
-
-                if transcript.isEmpty {
-                    Text(verbatim: localization.text("onboarding.voice_test.placeholder"))
-                        .font(.system(size: 15))
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 10)
-                        .allowsHitTesting(false)
-                }
+            OnboardingTranscriptEditor(
+                text: $transcript,
+                placeholder: localization.text("onboarding.voice_test.placeholder"),
+                focusRequest: transcriptFocusRequest,
+                isActive: settings.onboardingStep == .voiceTest,
+                commitRequest: transcriptCommitRequest,
+                onTextStateChanged: captureVoiceTranscriptCandidate
+            ) { snapshot in
+                updateTranscriptFocus(snapshot)
+            }
+            .onAppear {
+                requestTranscriptFocus()
+            }
+            .background(
+                Color(nsColor: .textBackgroundColor),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(
+                        transcriptFirstResponder
+                            ? Color.accentColor
+                            : Color.primary.opacity(0.12),
+                        lineWidth: transcriptFirstResponder ? 1.5 : 1
+                    )
             }
             .frame(minHeight: 84, maxHeight: 92)
 
@@ -5456,8 +5446,32 @@ struct OnboardingTranscriptFocusSnapshot: Equatable {
     let firstResponder: Bool
 }
 
+final class OnboardingTranscriptTextView: NSTextView {
+    var placeholder = "" {
+        didSet {
+            if placeholder != oldValue { needsDisplay = true }
+        }
+    }
+
+    // 输入法组字时，编辑器中的文字可能先于 SwiftUI 绑定更新。
+    var showsPlaceholder: Bool { string.isEmpty && !hasMarkedText() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard showsPlaceholder else { return }
+        let origin = textContainerOrigin
+        let inset = origin.x + (textContainer?.lineFragmentPadding ?? 0)
+        let rect = bounds.insetBy(dx: inset, dy: origin.y)
+        (placeholder as NSString).draw(in: rect, withAttributes: [
+            .font: font ?? NSFont.systemFont(ofSize: 15),
+            .foregroundColor: NSColor.placeholderTextColor
+        ])
+    }
+}
+
 struct OnboardingTranscriptEditor: NSViewRepresentable {
     @Binding var text: String
+    let placeholder: String
     let focusRequest: Int
     let isActive: Bool
     let commitRequest: Int
@@ -5475,7 +5489,8 @@ struct OnboardingTranscriptEditor: NSViewRepresentable {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
 
-        let textView = NSTextView(frame: .zero)
+        let textView = OnboardingTranscriptTextView(frame: .zero)
+        textView.placeholder = placeholder
         textView.delegate = context.coordinator
         textView.drawsBackground = false
         textView.isRichText = false
@@ -5499,6 +5514,7 @@ struct OnboardingTranscriptEditor: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        (scrollView.documentView as? OnboardingTranscriptTextView)?.placeholder = placeholder
         context.coordinator.update(parent: self)
     }
 

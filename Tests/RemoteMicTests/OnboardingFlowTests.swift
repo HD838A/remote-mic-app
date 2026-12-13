@@ -2016,7 +2016,7 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
 
-        #expect(viewSource.contains(".onAppear {\n                    requestTranscriptFocus()"))
+        #expect(viewSource.contains(".onAppear {\n                requestTranscriptFocus()"))
         #expect(viewSource.contains("case .voiceTest:\n                requestTranscriptFocus()"))
         #expect(!viewSource.contains("case .voiceTest:\n                switchToSelectedInputMethod()"))
         #expect(viewSource.contains("case .voiceTest:\n            refreshSelectedVoiceToolRuntimeState()\n            ensureSelectedVoiceToolRunning()"))
@@ -2024,7 +2024,8 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("private func requestTranscriptFocus()"))
         #expect(viewSource.contains("transcriptFocusRequest &+= 1"))
         #expect(viewSource.contains("window.makeFirstResponder(textView)"))
-        #expect(viewSource.contains(".font(.system(size: 15))\n                        .foregroundStyle(.tertiary)\n                        .padding(.horizontal, 15)\n                        .padding(.vertical, 10)"))
+        #expect(viewSource.contains("placeholder: localization.text(\"onboarding.voice_test.placeholder\")"))
+        #expect(viewSource.contains("NSColor.placeholderTextColor"))
         #expect(viewSource.contains(".onChange(of: transcript)"))
         #expect(!viewSource.contains(".onChange(of: transcript) { _, updatedText in"))
         #expect(viewSource.contains("OnboardingTranscriptInputPolicy.isConfirmedPhysicalKeyboardInput"))
@@ -2113,7 +2114,9 @@ struct OnboardingFlowTests {
     }
 
     @Test @MainActor func markedTranscriptTextCanBeCommittedWithoutChangingItsVisibleText() {
-        let textView = NSTextView(frame: .zero)
+        let textView = OnboardingTranscriptTextView(frame: .zero)
+        textView.placeholder = "试着说"
+        #expect(textView.showsPlaceholder)
         textView.setMarkedText(
             "测试文字",
             selectedRange: NSRange(location: 4, length: 0),
@@ -2121,10 +2124,16 @@ struct OnboardingFlowTests {
         )
 
         #expect(textView.hasMarkedText())
+        #expect(!textView.showsPlaceholder)
         #expect(textView.string == "测试文字")
         textView.unmarkText()
         #expect(!textView.hasMarkedText())
         #expect(textView.string == "测试文字")
+        #expect(!textView.showsPlaceholder)
+        textView.string = ""
+        #expect(textView.showsPlaceholder)
+        textView.string = "已输入"
+        #expect(!textView.showsPlaceholder)
     }
 
     @Test func voiceTestConfigurationSkipsGlobalVoiceForAllTools() {

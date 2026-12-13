@@ -1058,7 +1058,7 @@
 "onboarding.voice_test.configuration.sayall_audio_output" = "音频输出设备";
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@（尚未连接）";
 "onboarding.voice_test.configuration.other_hold_checkbox" = "我已把其他语音工具的“按住说话”或“长按模式”快捷键设为“Fn”";
-"onboarding.voice_test.configuration.input_method_checkbox" = "如果其他语音工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音。";
+"onboarding.voice_test.configuration.input_method_checkbox" = "如果其他语音工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "我已把%@设为“按住说话”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "我已把%@设为“按一下开始，再按一下结束”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选“按一下”。";
