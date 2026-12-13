@@ -4013,6 +4013,10 @@ struct SettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
+            Label(localization.text("connection.voice_key_mode.input_method_hint"), systemImage: "info.circle")
+                .font(.system(size: 12, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
             if settings.voiceKeyMode != .function {
                 // 非 Fn 触发键要求目标工具配成同一个键，而 SayAll 读不到对方的设置。
                 // 这段原来只是一行灰色小字，容易被当成说明跳过；改成有标题和动作的
