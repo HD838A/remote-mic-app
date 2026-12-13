@@ -1,5 +1,9 @@
 # Version History
 
+## 2.0.22 (Pre-release)
+
+- Fixed some bugs.
+
 ## 2.0.21 (Pre-release)
 
 - Adds touch-to-move pointer control in the SayAll iOS App.
