@@ -151,6 +151,7 @@ struct OnboardingView: View {
     @State private var externalToolVoiceKeyConfirmed = false
     @State private var externalToolGlobalVoiceConfirmed = false
     @State private var externalToolMicrophoneConfirmed = false
+    @State private var inputMethodSwitchAcknowledged = false
     @State private var voiceTranscriptDeadlineToken = UUID()
     @State private var suppressConnectedPhysicalRemoteAutoRouteOnce = false
     @State private var isCapturingVoiceShortcut = false
@@ -432,6 +433,7 @@ struct OnboardingView: View {
             prepareForStep(step)
         }
         .onChange(of: settings.onboardingVoiceTool) { _ in
+            inputMethodSwitchAcknowledged = false
             resetExternalToolVoiceKeyConfirmation(reason: "voice_tool_changed")
             resetExternalToolGlobalVoiceConfirmation(reason: "voice_tool_changed")
             resetExternalToolMicrophoneConfirmation(reason: "voice_tool_changed")
@@ -2423,6 +2425,15 @@ struct OnboardingView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .toggleStyle(.checkbox)
+
+                if settings.onboardingVoiceTool == .other {
+                    onboardingToggle(id: "voice-test.confirm.input-method", isOn: $inputMethodSwitchAcknowledged) {
+                        Text(verbatim: localization.text("onboarding.voice_test.configuration.input_method_checkbox"))
+                            .font(.system(size: 12, weight: .medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .toggleStyle(.checkbox)
+                }
             }
 
             if voiceAttempt.result == .externalToolNoCommit {
@@ -3475,6 +3486,10 @@ struct OnboardingView: View {
             phoneAppInstallConfirmed: didConfirmPhoneAppInstalled
         )
         if settings.onboardingStep == .voiceTest {
+            if settings.onboardingVoiceTool == .other {
+                guard externalToolVoiceKeyConfirmed, externalToolMicrophoneConfirmed,
+                      inputMethodSwitchAcknowledged else { return false }
+            }
             return policyAllowsContinue &&
                 verifiedTranscriptionAppeared &&
                 selectedVoiceToolRuntimeReady
@@ -3815,6 +3830,9 @@ struct OnboardingView: View {
     }
 
     private var voiceGestureConfirmationText: String {
+        if settings.onboardingVoiceTool == .other && resolvedVoiceGestureMode == .hold {
+            return localization.text("onboarding.voice_test.configuration.other_hold_checkbox")
+        }
         let key = resolvedVoiceGestureMode == .hold
             ? "onboarding.voice_test.configuration.gesture_checkbox.hold"
             : "onboarding.voice_test.configuration.gesture_checkbox.toggle"

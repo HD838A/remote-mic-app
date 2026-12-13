@@ -1236,6 +1236,28 @@ struct OnboardingFlowTests {
         ])
     }
 
+    @Test @MainActor func inputMethodReminderIsManualAndOnlyForOtherTools() throws {
+        let id = "voice-test.confirm.input-method"
+        for tool in [OnboardingVoiceTool.other, .typeless, .vokie] {
+            let fixture = try OnboardingOffscreenFixture(step: .voiceTest, voiceTool: tool)
+            defer { fixture.close() }
+            let probe = fixture.probe
+            if tool != .other {
+                #expect(probe.actions[id] == nil)
+                continue
+            }
+            #expect(probe.toggleValues[id] == false)
+            probe.invoke(id)
+            fixture.settleLayout()
+            #expect(probe.toggleValues[id] == true)
+            #expect(probe.toggleValues["voice-test.confirm.microphone"] == false)
+            #expect(probe.toggleValues["voice-test.confirm.voice-key"] == false)
+            probe.invoke(id)
+            fixture.settleLayout()
+            #expect(probe.toggleValues[id] == false)
+        }
+    }
+
     @Test @MainActor func guideScreenshotGroupOpensEachImageZoom() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .voiceTool,
