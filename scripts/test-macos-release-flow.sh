@@ -888,11 +888,30 @@ if /usr/bin/grep -Eq 'package-macos|codesign|notary|xcrun stapler|upload-artifac
   print -u2 "Stable promotion workflow still rebuilds or uploads assets"
   exit 1
 fi
+preflight_line="$(/usr/bin/grep -n -m1 'sync-update-feeds.mjs --preflight' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+promote_line="$(/usr/bin/grep -n -m1 'promote-preview-release.sh' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+sync_line="$(/usr/bin/grep -n -m1 'sync-update-feeds.mjs "\${{ inputs.tag }}"' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+verify_line="$(/usr/bin/grep -n -m1 'verify-stable-update-feed.mjs' "$stable_workflow" | /usr/bin/cut -d: -f1)"
+[[ -n "$preflight_line" && -n "$promote_line" && -n "$sync_line" && -n "$verify_line" &&
+   "$preflight_line" -lt "$promote_line" && "$promote_line" -lt "$sync_line" && "$sync_line" -lt "$verify_line" ]] || {
+  print -u2 "Stable promotion must run preflight, promote, sync, then verify the stable feed"
+  exit 1
+}
+if /usr/bin/grep -Fq 'download.sayall.app/mac/channels/stable' "$ROOT/scripts/promote-preview-release.sh"; then
+  print -u2 "Stable promotion must not wait for the channel sync before the workflow sync step"
+  exit 1
+fi
+/usr/bin/grep -Fq 'releases/download/$TAG/$appcast' "$ROOT/scripts/promote-preview-release.sh"
+/usr/bin/grep -Fq 'releases/latest/download/$appcast' "$ROOT/scripts/promote-preview-release.sh"
+node --check "$ROOT/scripts/verify-stable-update-feed.mjs"
 
 REPOSITORY_ROOT="$ROOT" "$ROOT/scripts/verify-release-dependency-pins.sh" tokens >/dev/null
 
 publication_source="$ROOT/scripts/publish-preview-release.sh"
 recovery_source="$ROOT/scripts/recover-preview-stage.sh"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_source"
+/usr/bin/grep -Fq 'PUBLISH_PUBLIC_HOOK' "$publication_workflow"
+/usr/bin/grep -Fq 'tag_name="$tag"' "$publication_workflow"
 attestation_source="$ROOT/scripts/record-preview-ui-attestation.sh"
 ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/stage-macos-preview.sh"
@@ -916,6 +935,7 @@ ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq '.stagedAt == $stage[0].stagedAt' "$attestation_source"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/prepare-preview-release.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'verify-installer-privacy-policy.py' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$publication_source"
 /usr/bin/grep -Fq 'refusing to overwrite Release Notes' "$publication_source"
 /usr/bin/grep -Fq 'actions/runs/$source_run_id/attempts/$source_run_attempt' "$ROOT/scripts/promote-preview-release.sh"
@@ -1318,7 +1338,8 @@ for test_case in \
   'Sources/RemoteMic/BridgeAppModel.swift:true:true' \
   'Sources/RemoteMic/FutureFeature.swift:true:false' \
   'scripts/unknown-future-tool.sh:true:true' \
-  'Testing/Manual.md:false:false'; do
+  'Testing/Manual.md:false:false' \
+  'updates.json:false:false'; do
   IFS=: read -r changed_path expected_product expected_release expected_repository <<< "$test_case"
   expected_repository="${expected_repository:-false}"
   (( case_number += 1 ))
@@ -1521,12 +1542,13 @@ for parallel_mode in 0 1; do
   fi
 done
 
-# Private Draft fast path: Apple Silicon only by default, Intel only on request.
-for private_mode in default include-intel; do
+# Private Draft fast path: both architectures are built by default; the old
+# --include-intel flag remains accepted for compatibility.
+for private_mode in default legacy-include-intel; do
   private_log="$WORK_DIR/private-$private_mode.log"
   private_lane_dir="$WORK_DIR/private-$private_mode-lanes"
   private_args=(--private-draft)
-  if [[ "$private_mode" == "include-intel" ]]; then
+  if [[ "$private_mode" == "legacy-include-intel" ]]; then
     private_args+=(--include-intel)
   fi
   RELEASE_BASELINE_CHECK=0 \
@@ -1536,13 +1558,11 @@ for private_mode in default include-intel; do
     "$ROOT/scripts/notarize-release.sh" "${private_args[@]}" \
     > "$WORK_DIR/private-$private_mode.output"
   /usr/bin/grep -Fxq 'apple-silicon' "$private_log"
-  if [[ "$private_mode" == "include-intel" ]]; then
-    /usr/bin/grep -Fxq 'intel' "$private_log"
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
-  else
-    [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "1" ]]
-  fi
+  /usr/bin/grep -Fxq 'intel' "$private_log"
+  [[ "$(/usr/bin/wc -l < "$private_log" | /usr/bin/tr -d ' ')" == "2" ]]
 done
+/usr/bin/grep -Fq 'PRIVATE_DRAFT_SKIP_DMG="${PRIVATE_DRAFT_SKIP_DMG:-1}"' "$ROOT/scripts/notarize-release.sh"
+/usr/bin/grep -Fq 'PRIVATE DRAFT: skipped DMG build' "$ROOT/scripts/notarize-release.sh"
 if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
     RELEASE_VARIANT_RUNNER="$fake_runner" VARIANT_LOG="$WORK_DIR/private-invalid.log" \
     "$ROOT/scripts/notarize-release.sh" --include-intel \
@@ -1618,8 +1638,8 @@ print "LOCALIZATION GATE FIXTURE PASS"
 )
 
 case "${1:-all}" in
-  all) test_ci_classification; test_flow; test_localizations; test_metadata; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh"; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
-  flow) test_ci_classification; test_flow; test_localizations; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" ;;
+  all) test_ci_classification; test_flow; test_localizations; test_metadata; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh"; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" "$SCRIPT_ROOT/scripts/test-stable-update-feed.mjs" ;;
+  flow) test_ci_classification; test_flow; test_localizations; node --test "$SCRIPT_ROOT/scripts/test-update-feed-sync.mjs" "$SCRIPT_ROOT/scripts/test-stable-update-feed.mjs" ;;
   metadata) test_metadata ;;
   ready-ci) test_ready_ci; test_metadata_ready_ci; zsh "$SCRIPT_ROOT/scripts/test-release-proof-reuse.sh" ;;
   *) print -u2 "usage: $0 [all|flow|metadata|ready-ci]"; exit 2 ;;

@@ -131,13 +131,11 @@ enum SettingsScreenshotRenderer {
         )
 
         let suiteName = "RemoteMic.SettingsScreenshot.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = InMemoryUserDefaults(suiteName: suiteName) else {
             throw RenderingError.bitmapCreationFailed
         }
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            _ = defaults.synchronize()
-            TemporaryUserDefaults.removeSuite(suiteName)
         }
 
         let settings = AppSettings(defaults: defaults)
@@ -356,7 +354,11 @@ enum SettingsScreenshotRenderer {
             model.configureRemoteRecoveryForSettingsScreenshot(scenario)
         }
         if let scenario = ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_CARD_SCENARIO"] {
-            model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            if scenario == "connection-page-offline-selection" {
+                model.configureConnectionPageOfflineSelectionForSettingsScreenshot()
+            } else {
+                model.configureUnifiedRemoteCardsForSettingsScreenshot(scenario)
+            }
         }
         if let state = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_APPLE_REMOTE_COMPONENT"

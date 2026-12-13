@@ -633,6 +633,39 @@ enum OnboardingXiaomiEventPolicy {
         }
     }
 
+    /// 语音测试是否采纳这次语音会话。
+    ///
+    /// 同型号可能有多只实体遥控器：会话必须来自所选型号（型号一致即可），
+    /// 不能要求恰好是当前选中档案，也不能因为选中档案被向导切到第一只而
+    /// 忽略实际使用的那只遥控器。
+    static func acceptsVoiceSessionProfile(
+        activeProfileModel: XiaomiRemoteModel?,
+        selectedModel: OnboardingXiaomiRemoteModel?,
+        activeProfileID: UUID?
+    ) -> Bool {
+        guard activeProfileID != nil, let selectedModel else { return false }
+        return activeProfileModel == selectedModel.model
+    }
+
+    /// 按键校验是否采纳这次已确认的按键。
+    ///
+    /// 小米来源下，同一型号可能存在多只实体遥控器（例如 RC001-PM 与 RC001-MS）。
+    /// disposition 已经保证按键档案与所选型号一致，因此不能再要求它必须是该型号的
+    /// 第一个档案（`profileID(forXiaomiModel:)`），否则第二只同型号遥控器的按键会被
+    /// 静默忽略，遥控器步骤永远无法通过。非小米来源保持原有「必须是该型号主档案」的
+    /// 限制，避免其他来源的向导被无关存档接管。
+    static func acceptsConfirmedButton(
+        pressedProfileID: UUID?,
+        primaryProfileID: UUID?,
+        controlSource: OnboardingControlSource
+    ) -> Bool {
+        guard let pressedProfileID else { return false }
+        if controlSource == .xiaomiRemote {
+            return true
+        }
+        return pressedProfileID == primaryProfileID
+    }
+
     /// 未识别档案只有在所选型号还没有可用档案时才接管当前选择。
     /// 所选型号已经有档案时，未知档案不能把 HID/语音路由切走。
     static func shouldAdoptSelection(

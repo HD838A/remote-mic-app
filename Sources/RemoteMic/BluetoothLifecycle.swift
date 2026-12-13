@@ -576,19 +576,73 @@ enum BluetoothWakeRecoveryPolicy {
         guard started, !voiceLinkActive, configuredBridgeCount > 0 else { return false }
         return readyBridgeCount == 0
     }
+
+    /// A real screen wake means the user is back at the machine. If the
+    /// selected remote's voice link is down, recover it before the first voice
+    /// key press instead of letting that press pay for the reconnect.
+    ///
+    /// This deliberately does not look at the automatic failure budget or at
+    /// `wasReadyBeforeSuspension`: both are exactly what keep the link down in
+    /// issue #1311. Maintenance dark wakes must not qualify; `displayAsleep`
+    /// and the event type keep the recovery user-present only.
+    static func shouldRecoverSelectedVoiceLinkAfterUserWake(
+        event: SystemAudioLifecycleEvent,
+        started: Bool,
+        displayAsleep: Bool,
+        selectedRemoteConfigured: Bool,
+        selectedRemoteConnected: Bool,
+        voiceLinkActive: Bool
+    ) -> Bool {
+        guard started, !voiceLinkActive,
+              selectedRemoteConfigured, !selectedRemoteConnected
+        else { return false }
+        switch event {
+        case .screenDidWake:
+            // The display wake notification itself is the user-present signal;
+            // querying the display state here can still report the old value.
+            return true
+        case .systemDidWake:
+            // A system wake while the display stays dark is a maintenance wake.
+            return !displayAsleep
+        default:
+            return false
+        }
+    }
 }
 
-/// A system wake only earns one assisted reconnect for a bridge that was Ready
-/// before the machine slept. It is not a connection failure and must not spend
-/// the automatic failure budget; a bridge that was already offline stays
-/// offline until a real device observation or explicit user intent.
+/// A recovery episode that was waiting for a queued reconnect when the system
+/// suspended must be rescheduled after resume. The suspension cancels the
+/// work item but leaves the budget active; without this handoff the wake path
+/// joins an episode with no handshake in flight and waits for its deadline.
+enum BluetoothSuspendedRecoveryPolicy {
+    static func shouldMarkInterrupted(isReady: Bool, recoveryActive: Bool) -> Bool {
+        !isReady && recoveryActive
+    }
+
+    static func shouldReschedule(
+        interrupted: Bool,
+        shouldRun: Bool,
+        isReady: Bool,
+        recoveryActive: Bool
+    ) -> Bool {
+        interrupted && shouldRun && !isReady && recoveryActive
+    }
+}
+
+/// A wake earns at most one assisted reconnect episode. A system wake is only
+/// eligible when the bridge was Ready before the machine slept; a user-present
+/// screen wake is also eligible when the bridge was already offline, because
+/// the automatic failure budget may be exactly what kept it there.
 enum RemoteWakeRecoveryPolicy {
     static func shouldAttempt(
         wasReadyBeforeSuspension: Bool,
         wakeAttemptConsumed: Bool,
-        wakeRecoveryFailed: Bool
+        wakeRecoveryFailed: Bool,
+        userPresent: Bool = false
     ) -> Bool {
-        wasReadyBeforeSuspension && !wakeAttemptConsumed && !wakeRecoveryFailed
+        guard !wakeAttemptConsumed else { return false }
+        if userPresent { return true }
+        return wasReadyBeforeSuspension && !wakeRecoveryFailed
     }
 }
 

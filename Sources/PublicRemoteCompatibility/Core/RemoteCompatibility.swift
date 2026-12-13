@@ -22,6 +22,26 @@ public enum RemoteButtonPhase: String, Codable, Sendable {
     case release
 }
 
+public enum PhonePointerButton: String, Equatable, Sendable {
+    case left
+}
+
+public enum PhonePointerPhase: String, Equatable, Sendable {
+    case press
+    case release
+}
+
+public enum PhonePointerEvent: Equatable, Sendable {
+    case move(dx: Double, dy: Double)
+    case button(PhonePointerButton, PhonePointerPhase)
+}
+
+public enum PhonePointerEventResult: Equatable, Sendable {
+    case applied
+    case permissionDenied
+    case unavailable
+}
+
 public enum RemoteVoiceStartResult: Equatable, Sendable {
     case started
     case busy
@@ -68,6 +88,8 @@ public final class PhoneRemoteServer: @unchecked Sendable {
     public var onButtonEvent:
         ((RemoteButton, RemoteButtonPhase, @escaping (Bool) -> Void) -> Void)?
     public var onButtonEventsReset: (() -> Void)?
+    public var onPointerEvent: ((PhonePointerEvent) -> PhonePointerEventResult)?
+    public var onPointerReleaseAll: (() -> Void)?
     public var onVoiceStart: ((@escaping (Bool) -> Void) -> Void)?
     public var onVoiceStartResult:
         ((@escaping (RemoteVoiceStartResult) -> Void) -> Void)?
@@ -90,6 +112,7 @@ public final class PhoneRemoteServer: @unchecked Sendable {
 
     public func stop() {
         onButtonEventsReset?()
+        onPointerReleaseAll?()
         onConnectionStateChange?(false)
         onInvitationChange?(nil)
     }

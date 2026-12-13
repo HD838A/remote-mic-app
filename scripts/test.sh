@@ -49,6 +49,8 @@ xcrun swiftc \
   "$ROOT/Sources/RemoteMic/DiagnosticLogEnvelope.swift" \
   "$ROOT/Sources/RemoteMic/AppLogger.swift" \
   "$ROOT/Sources/RemoteMic/TestTone.swift" \
+  "$ROOT/Sources/RemoteMic/InMemoryUserDefaults.swift" \
+  "$ROOT/Tests/RemoteMicTests/TestUserDefaults.swift" \
   "$ROOT/Tests/SelfTest/main.swift" \
   -o "$OUTPUT"
 "$OUTPUT"

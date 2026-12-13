@@ -9,6 +9,10 @@ enum FnKeyDiagnostics {
     struct State {
         let fnFlag: Bool
         let key63Down: Bool
+        let optionPressed: Bool
+        let commandPressed: Bool
+        let shiftPressed: Bool
+        let controlPressed: Bool
         let secureInput: Bool
         let systemFnUsage: String
     }
@@ -20,6 +24,10 @@ enum FnKeyDiagnostics {
         return State(
             fnFlag: flags.contains(.maskSecondaryFn),
             key63Down: CGEventSource.keyState(.hidSystemState, key: functionKeyCode),
+            optionPressed: flags.contains(.maskAlternate),
+            commandPressed: flags.contains(.maskCommand),
+            shiftPressed: flags.contains(.maskShift),
+            controlPressed: flags.contains(.maskControl),
             secureInput: SecureInputMonitor.isEnabled(),
             systemFnUsage: systemFnUsageValue
         )
@@ -85,6 +93,10 @@ enum FnKeyDiagnostics {
         source: String,
         fnFlag: Bool,
         key63Down: Bool,
+        optionPressed: Bool,
+        commandPressed: Bool,
+        shiftPressed: Bool,
+        controlPressed: Bool,
         secureInput: Bool,
         systemFnUsage: String,
         voiceKeyMode: String,
@@ -93,6 +105,8 @@ enum FnKeyDiagnostics {
     ) -> String {
         "VOICE KEY fn_snapshot source=\(source) result=observed " +
             "fn_flag=\(fnFlag) key63_down=\(key63Down) " +
+            "option_pressed=\(optionPressed) command_pressed=\(commandPressed) " +
+            "shift_pressed=\(shiftPressed) control_pressed=\(controlPressed) " +
             "secure_input=\(secureInput) system_fn_usage=\(systemFnUsage) " +
             "voice_key_mode=\(voiceKeyMode) voice_fn_tap=\(voiceFnTap) " +
             "voice_tool=\(voiceTool)"
@@ -136,6 +150,10 @@ enum FnKeyDiagnostics {
             source: source,
             fnFlag: state.fnFlag,
             key63Down: state.key63Down,
+            optionPressed: state.optionPressed,
+            commandPressed: state.commandPressed,
+            shiftPressed: state.shiftPressed,
+            controlPressed: state.controlPressed,
             secureInput: state.secureInput,
             systemFnUsage: state.systemFnUsage,
             voiceKeyMode: voiceKeyMode,

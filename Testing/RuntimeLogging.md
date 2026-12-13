@@ -212,3 +212,33 @@ SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
 ```
 
 自动化只证明字段、分类和保守结果；真实物理 Fn、Typeless 和遥控器仍需现场日志。日志只包含稳定枚举、布尔值、计数和进程内时间戳，不包含按键内容、字符、前台 App、设备身份或第三方私有状态。
+
+## 用例 12：语音有声音但没有文字的归因日志
+
+适用于 2026-12-05 之后包含输入框文字长度时间线的构建。2026-12-12 起不再包含输入法面板观察器；日志中不应再出现 `VOICE PANEL OBSERVATION`。前提是音频终态为 `completion=normal`，并且目标工具对语音有反应。按正常方式复现一次“有声音、没有文字”，然后导出日志。
+
+1. 每次语音会话应有一行 `TRANSCRIPT CAPTURE target_ready ... field_role=<角色>`。
+2. 有文字时，`TRANSCRIPT CAPTURE saved` 行的 `text_changes` 大于 0，`text_final_characters` 等于 `characters`。
+3. 没有文字时，`TRANSCRIPT CAPTURE canceled` 行应显示 `text_changes=0`。如果 `text_changes` 大于 0，先看 `text_decreases` 和 `text_last_change_ms`。`text_decreases` 大于 0 不表示文字丢失。豆包会在语音过程中修改已输出的文字。如果结束时 `text_final_characters` 等于 `text_initial_characters`，说明豆包写过文字，又把它改回原样，最终没有留下文字。
+4. 出现 `canceled reason=discontinuous_after_finish` 时，记录 `text_before_characters`、`text_after_characters`、`selection_before` 和 `selection_after`。这四个值说明输入框里变化的位置和长度。
+5. 核对语音开始和结束时的 `VOICE KEY fn_snapshot`。`option_pressed`、`command_pressed`、`shift_pressed`、`control_pressed` 在语音结束时都应为 `false`。
+
+预期日志（无文字的一次会话）：
+
+```text
+TRANSCRIPT CAPTURE target_ready retry=false field_role=AXTextArea
+TRANSCRIPT CAPTURE canceled reason=timeout text_changes=0 text_decreases=0 text_first_change_ms=none text_last_change_ms=none text_initial_characters=<n> text_final_characters=<n> text_max_characters=<n> text_selection_location=<n> text_selection_length=<n> text_focus_changed_samples=0 text_unavailable_samples=0
+```
+
+失败判定：日志出现输入框文字；`text_changes=0` 时输出 `text_first_change_ms` 的数值；日志再次出现 `VOICE PANEL OBSERVATION` 或对输入法进程做 AX 轮询。
+
+归因边界：`text_changes=0` 只证明文字没有到达被观察的输入框。它不能单独区分输入法没有识别出文字和识别后没有提交。下结论前必须结合用户看到的面板结果和输入框时间线；不得读取或要求输入法面板内部文字。
+
+自动化命令：
+
+```bash
+SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
+  --filter 'TranscriptCaptureCoordinatorTests|FnKeyDiagnosticsTests'
+```
+
+日志量：每次语音会话只增加 `TRANSCRIPT CAPTURE` 行上的长度、光标和焦点字段，不产生输入法面板观察行，也不按 250 毫秒轮询第三方进程的 AX 树。

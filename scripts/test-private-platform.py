@@ -544,6 +544,14 @@ class PublishedIdentityTests(unittest.TestCase):
 
 
 class PublicWorkflowBoundaryTests(unittest.TestCase):
+    def test_build_normalizes_app_bundle_permissions_before_signing(self):
+        source = (ROOT / "scripts/build-app.sh").read_text()
+        normalization = source.index('/usr/bin/find "$APP_DIR" -type d -exec /bin/chmod 0755 {} +')
+        signing = source.index('SPARKLE_VERSION_DIR="$APP_DIR/Contents/Frameworks/Sparkle.framework/Versions/B"')
+        self.assertLess(normalization, signing)
+        self.assertIn('/usr/bin/find "$APP_DIR" -type f -perm -0100 -exec /bin/chmod 0755 {} +', source)
+        self.assertIn('/usr/bin/find "$APP_DIR" -type f ! -perm -0100 -exec /bin/chmod 0644 {} +', source)
+
     def test_packaging_defaults_to_public(self):
         source = (ROOT / "scripts/build-app.sh").read_text()
         line = next(line for line in source.splitlines() if line.startswith("SAYALL_PRIVATE_PLATFORM_MODE="))
@@ -651,14 +659,35 @@ class PublicationFlowTests(unittest.TestCase):
     def state(self):
         return json.loads((self.directory / "state.json").read_text())
 
-    def publish(self, mode="success"):
+    def publish(self, mode="success", extra_env=None):
+        environment = {**os.environ, "REPOSITORY_ROOT": str(self.repo), "FIXTURE": str(self.directory),
+                       "GH_BIN": str(self.directory / "gh"), "CURL_BIN": str(self.directory / "curl"),
+                       "GITHUB_REPOSITORY": "HD838A/remote-mic-app", "RELEASE_ALLOW_LOCAL_FIXTURE": "1",
+                       "FIXTURE_MODE": mode,
+                       "RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS": "1" if mode == "timeout" else "300"}
+        if extra_env:
+            environment.update(extra_env)
         return subprocess.run(["/bin/bash", str(self.repo / "scripts/publish-preview-release.sh"), str(self.attestation)],
-                              env={**os.environ, "REPOSITORY_ROOT": str(self.repo), "FIXTURE": str(self.directory),
-                                   "GH_BIN": str(self.directory / "gh"), "CURL_BIN": str(self.directory / "curl"),
-                                   "GITHUB_REPOSITORY": "HD838A/remote-mic-app", "RELEASE_ALLOW_LOCAL_FIXTURE": "1",
-                                   "FIXTURE_MODE": mode,
-                                   "RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS": "1" if mode == "timeout" else "300"},
-                              capture_output=True, text=True, timeout=30)
+                              env=environment, capture_output=True, text=True, timeout=30)
+
+    def test_public_hook_runs_after_publish_and_before_authenticated_downloads(self):
+        hook = self.directory / "public-hook.py"
+        hook.write_text(
+            "import json, pathlib\n"
+            f"state = pathlib.Path({str(self.directory / 'state.json')!r})\n"
+            "data = json.loads(state.read_text())\n"
+            "data['events'].append('hook')\n"
+            "state.write_text(json.dumps(data))\n"
+        )
+        result = self.publish(extra_env={"PUBLISH_PUBLIC_HOOK": f"/usr/bin/python3 {hook}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = self.state()["events"]
+        publish_index = events.index("publish")
+        public_cdn = [index for index, event in enumerate(events)
+                      if event == "cdn" and index > publish_index]
+        self.assertIn("hook", events)
+        self.assertGreater(events.index("hook"), publish_index)
+        self.assertLess(events.index("hook"), min(public_cdn))
 
     def test_draft_readback_precedes_publication_and_retry_preserves_ids(self):
         result = self.publish()
@@ -689,6 +718,12 @@ class PublicationFlowTests(unittest.TestCase):
         self.assertEqual(self.state()["release"]["assets"][:2], existing)
         self.assertTrue(self.state()["release"]["isPrerelease"])
         self.assertEqual(self.state()["events"].count("upload"), 11)
+
+    def test_untagged_draft_is_bound_before_upload_and_publication(self):
+        result = self.publish("untagged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state()["release"]["tagName"], "v9.9.9")
+        self.assertFalse(self.state()["release"]["isDraft"])
 
     def test_bad_count_digest_and_authenticated_bytes_never_become_public(self):
         for mode in ("count", "digest", "authenticated"):
@@ -796,6 +831,9 @@ if Path(sys.argv[0]).name == "curl":
     url = next(value for value in args if value.startswith("https://"))
     name = url.rsplit("/", 1)[1]
     output = Path(args[args.index("--output") + 1])
+    if "download.sayall.app/mac/releases/" in url:
+        state["events"].append("cdn")
+        save()
     if mode in ("cdn", "retract") and "download.sayall.app/mac/releases/" in url:
         output.write_bytes(b"wrong CDN bytes")
     elif "/v1.0.0/" in url or "/channels/stable/" in url:
@@ -828,20 +866,26 @@ if args[0] == "api":
         print(json.dumps(release))
     elif endpoint.endswith("releases/123"):
         if "--method" in args:
-            if mode == "retract" and fields["draft"] == "true" and "publish" in state["events"]:
-                sys.exit(1)
-            release["isDraft"] = fields["draft"] == "true"
-            if "prerelease" in fields:
-                release["isPrerelease"] = fields["prerelease"] == "true"
-            state["events"].append("draft" if release["isDraft"] else "publish")
+            if "draft" in fields:
+                if mode == "retract" and fields["draft"] == "true" and "publish" in state["events"]:
+                    sys.exit(1)
+                release["isDraft"] = fields["draft"] == "true"
+                if "prerelease" in fields:
+                    release["isPrerelease"] = fields["prerelease"] == "true"
+                state["events"].append("draft" if release["isDraft"] else "publish")
+            else:
+                assert fields["tag_name"] == "v9.9.9"
+                release["tagName"] = fields["tag_name"]
             save()
-        print(json.dumps({"id": 123, "draft": release["isDraft"], "prerelease": release["isPrerelease"]}))
+        print(json.dumps({"id": 123, "draft": release["isDraft"], "prerelease": release["isPrerelease"],
+                          "tag_name": release["tagName"]}))
     else:
         raise AssertionError(args)
 elif args[:2] == ["release", "create"]:
     assert "--draft" in args
     assert release is None
-    state["release"] = {"databaseId": 123, "isDraft": True, "isPrerelease": True, "tagName": "v9.9.9",
+    state["release"] = {"databaseId": 123, "isDraft": True, "isPrerelease": True,
+                        "tagName": "untagged-fixture" if mode == "untagged" else "v9.9.9",
                         "name": args[args.index("--title") + 1], "body": Path(args[args.index("--notes-file") + 1]).read_text(), "assets": []}
     state["events"].append("create-draft")
     save()

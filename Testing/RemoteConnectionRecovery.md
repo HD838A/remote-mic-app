@@ -1,7 +1,7 @@
 # 遥控器有限恢复与手动连接测试
 
 - 适用：连接页当前候选 Head；本轮新增「连接新的设备」入口；macOS；产品行为以 `feature/remote-connection-lifecycle/PRODUCT_SPEC.md` 为准。
-- 状态：自动化与生产 UI 证据见 PR；以下真实设备用例尚未验收，不代表兼容或发布通过。2026-11-23 补充选中设备睡眠唤醒与语音键恢复候选，真实 RC003 + 第三方语音工具仍待验收。
+- 状态：自动化与生产 UI 证据见 PR；以下真实设备用例尚未验收，不代表兼容或发布通过。2026-11-23 补充选中设备睡眠唤醒与语音键恢复候选，真实 RC003 + 第三方语音工具仍待验收。2026-12-06 补充用户在场屏幕唤醒主动恢复与辅助恢复一次有界重试，见用例 11。
 
 ## 测试前准备
 
@@ -135,21 +135,25 @@ Apple、Chromecast 和手机/网页/Watch 入口分别回归，不以小米通�
 
 1. 选中 RC003，等待 `BLE READY`，确认目标语音工具可用。
 2. 让 Mac 睡眠/唤醒 7 次（合盖或系统睡眠），每次间隔约 40 秒。
-3. 每次唤醒后按遥控器语音键说一句短句；记录按下到首个 PCM、可观察首字和松键尾字。
+3. 每次唤醒后按遥控器语音键说一句短句；记录按下到首个 PCM、可观察首字和松键尾字。第一次按语音键必须直接产生语音，不能以第二次或第三次成功作为通过。
 4. 制造一次语音链路未就绪（暂停或断开），不打开设置页，直接按遥控器语音键。
-5. 检查日志：`BLE SYSTEM_SUSPENSION ... wake_eligible=true`；`BLE RECOVERY phase=requested ... recovery_trigger=system_wake`；`BLE RECOVERY_WINDOW ... result=ready`。链路未就绪时应有 `VOICE KEY reconnect_requested reason=voice_link_down` 和 `BLE RECOVERY ... recovery_trigger=voice_key`。
-6. 让遥控器不可达，连续制造 6 次真实握手失败；确认后台自动重连仍暂停，不出现无限重试。
-7. 在暂停状态打开菜单栏，确认显示“自动连接已暂停”，点击“重新连接”可以恢复。
+5. 检查日志：屏幕唤醒后选中设备未连接时应有 `SYSTEM AUDIO user_wake_voice_link recovery requested` 和 `BLE RECOVERY phase=requested ... recovery_trigger=screen_wake`；不应出现 `wake_not_eligible` 或因 `budget_paused` 跳过。链路未就绪时另有 `VOICE KEY reconnect_requested reason=voice_link_down` 和 `BLE RECOVERY ... recovery_trigger=voice_key`。
+6. 让一次屏幕唤醒恢复的首次握手失败，确认日志出现 `BLE RECOVERY_RETRY trigger=screen_wake attempt=2`，第二次握手成功后 `BLE RECOVERY_WINDOW ... result=ready attempts=2`。两次都失败时应出现 `result=paused attempts=2`，不能静默。
+7. 在 `BLE RECOVERY_RETRY` 的 2 秒等待期间让 Mac 睡眠，唤醒后确认日志出现 `BLE RECOVERY phase=resumed result=scheduled reason=suspension_interrupted`，并继续握手；不能只等旧轮次超时。
+8. 在第二次握手刚开始时让 Mac 睡眠，唤醒后确认旧轮次出现 `BLE RECOVERY phase=resumed result=exhausted reason=suspension_interrupted`，随后本次亮屏启动新的 `recovery_trigger=screen_wake` 轮次，`BLE RECOVERY_ATTEMPT` 从 1 重新开始；不能直接停在 `paused`。
+9. 制造“会话离开 → 熄屏 → 亮屏 → 会话恢复”。亮屏时应出现 `SYSTEM AUDIO user_wake_voice_link recovery deferred`；会话恢复时应出现 `deferred_consumed=true` 并实际启动恢复。第一次语音直接可用。
+10. 让遥控器不可达，连续制造 6 次真实握手失败；确认后台自动重连仍暂停，不出现无限重试。
+11. 在暂停状态打开菜单栏，确认显示“自动连接已暂停”，点击“重新连接”可以恢复。
 
-预期：选中设备不会因正常睡眠/唤醒进入永久暂停；按语音键不需要手动连接或重启 App；系统唤醒和语音键各只启动一轮，唤醒恢复失败后后续睡眠/唤醒不再重复握手；历史设备仍受限；首字和尾字完整。
-失败：必须重启或打开设置页；语音键无日志、无恢复；每次唤醒启动多轮；后台无限重试；历史设备被唤醒；首字丢失或尾字被截断。
+预期：选中设备不会因正常睡眠/唤醒进入永久暂停；屏幕唤醒后先恢复语音链路，第一次按语音键不需要重按、手动连接或重启 App；屏幕唤醒辅助恢复最多两次握手，语音键仍按一次辅助恢复加一次重试；睡眠取消排队重试后能在恢复时重新调度；第二次握手被睡眠取消且预算已用尽时，本次亮屏能启动新的有界恢复；亮屏与会话恢复分先后时不漏掉这次唤醒；唤醒恢复失败后后续暗唤醒不再重复握手；历史设备仍受限；首字和尾字完整。
+失败：必须重启或打开设置页；第一次按语音键只建立连接；屏幕唤醒后选中设备未连接却没有 `recovery_trigger=screen_wake`；恢复失败后无 `BLE RECOVERY_RETRY` 或静默停在暂停；恢复状态为 active 但没有握手执行、只能等超时；第二次握手被睡眠取消后直接进入 `paused` 而没有新的用户在场轮次；亮屏与会话恢复后没有消费延迟唤醒；每次唤醒启动多轮；后台无限重试；历史设备被唤醒；首字丢失或尾字被截断。
 
 真实设备、第三方工具和睡眠矩阵未完成时只能标记候选；自动化不能替代首字/尾字和文字上屏。
 
 ## 自动化与证据边界
 
-- `RemoteConnectionRecoveryTests` 使用虚拟时间验证预算、冷却、短暂 Ready、周期掉线、取消、迟到结果、多设备独立性，以及系统唤醒/语音键在暂停后的一次性恢复和冷却。
-- `VoiceKeyDiagnosticTests` 验证语音键下沿触发一次恢复意图、重复报告和设备上沿不重复触发；`BluetoothLifecycleTests` 验证 `system_wake` 触发、`RemoteWakeRecoveryPolicy` 资格和语音键接线。
+- `RemoteConnectionRecoveryTests` 使用虚拟时间验证预算、冷却、短暂 Ready、周期掉线、取消、迟到结果、多设备独立性，以及系统唤醒/屏幕唤醒/语音键在暂停后的辅助恢复和一次有界重试。
+- `VoiceKeyDiagnosticTests` 验证语音键下沿触发一次恢复意图、重复报告和设备上沿不重复触发；`BluetoothLifecycleTests` 验证 `system_wake`、`screen_wake` 触发、`RemoteWakeRecoveryPolicy` 资格（含睡前未 Ready 的用户在场唤醒）、挂起中断重调度策略、亮屏与会话恢复分先后的延迟唤醒接线，以及重试日志的下一次尝试编号。
 - `SiriRemoteActivationTests.explicitEnableWithoutMembershipSurvivesRelaunch` 使用无会员配置验证显式启用与持久化，不授予语音权益；真实 Free 账号、组件、按键与触摸仍待现场验收。
 - `BluetoothLifecycleTests` 验证既有发现、扫描、代次和会话门禁；`BluetoothDiscoveryScanPolicy` 用例覆盖无关广播过滤、身份快照和稳定连接时的自动发现抑制；新增 `RemoteIdentityReconciliationPolicy` 用例覆盖唯一 HID 命中、identifier 冲突、重复指纹、私有/未知型号和发现桥接线，并静态确认替换路径不迁移旧恢复预算、会清理旧桥状态。`AppLoggerTests` 验证密集拒绝事件的聚合上限。
 - `RemoteDeviceNameIntegrationTests` 验证替换 BLE identifier 后档案 ID、HID、型号、自定义名称、系统名称、硬件身份、映射、选中状态和持久化不变，且已被其他档案占用的 identifier 不写入。
@@ -162,6 +166,6 @@ Apple、Chromecast 和手机/网页/Watch 入口分别回归，不以小米通�
 ## 日志判定
 
 核对 `BLE DISCOVERY_WINDOW`、`BLE RECOVERY_WINDOW`、`BLE RECOVERY_ATTEMPT`、`BLE CONNECTING`、`BLE READY` 和 `BLE DISCONNECTED`。
-系统唤醒和语音键恢复额外核对 `recovery_trigger=system_wake|voice_key|automatic|manual`、`BLE RECOVERY phase=skipped ... reason=wake_not_eligible|budget_paused|cooldown`、`VOICE KEY reconnect_requested|reconnect_skipped`。免预算恢复不得增加十分钟失败计数；真实握手失败仍按 `BLE RECOVERY_ATTEMPT` 计数。
+系统唤醒、屏幕唤醒和语音键恢复额外核对 `recovery_trigger=system_wake|screen_wake|voice_key|automatic|manual`、`BLE RECOVERY phase=skipped ... reason=wake_not_eligible|budget_paused|cooldown`、`BLE RECOVERY phase=resumed result=scheduled|exhausted reason=suspension_interrupted`、`BLE RECOVERY_RETRY trigger=... attempt=2`（下一次尝试编号）、`VOICE KEY reconnect_requested|reconnect_skipped`。屏幕唤醒但会话仍挂起时核对 `user_wake_voice_link recovery deferred`，会话恢复时核对 `deferred_consumed=true`。免预算恢复不得增加十分钟失败计数；真实握手失败仍按 `BLE RECOVERY_ATTEMPT` 计数。
 使用窗口 operation_id 与 attempt_id 关联请求、尝试和唯一终态。Ready 只证明本地握手，不能代替最终文字上屏。
 等待或暂停时不应出现周期超时；`BLE REJECTED` 与 `BLE ADOPT IGNORED` 只应来自通过第一层候选过滤的设备。普通无关设备在扫描结束时只汇总为 `ignored_unrelated=<n>`，不得逐设备刷屏。

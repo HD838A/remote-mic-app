@@ -17,6 +17,30 @@ private func keyboardEventSuppressorCallback(
         : Unmanaged.passUnretained(event)
 }
 
+/// 系统禁用 tap 后的恢复状态。
+///
+/// 系统在回调变慢或用户输入介入时会禁用 session tap。原地重新启用同一个 tap
+/// 可能反复触发慢回调，让整个登录会话的每个输入事件都付出代价；因此本次运行
+/// 保持 fail-open，只在明确的安全边界（新的语音会话开始）重试一次。
+/// 每次系统禁用各允许一次重试；再次禁用后在下一次语音会话再试。
+struct SystemDisableRecovery {
+    private(set) var disabledBySystem = false
+
+    mutating func noteDisabledBySystem() {
+        disabledBySystem = true
+    }
+
+    mutating func consumeVoiceSessionRetry() -> Bool {
+        guard disabledBySystem else { return false }
+        disabledBySystem = false
+        return true
+    }
+
+    mutating func reset() {
+        disabledBySystem = false
+    }
+}
+
 final class KeyboardEventSuppressor {
     private static let systemDefinedEventTypeRawValue: UInt32 = 14
     // Native HID delivery can trail the raw report by over 300 ms, including
@@ -67,6 +91,8 @@ final class KeyboardEventSuppressor {
     /// 未命中才值得记录，避免被无关键盘输入淹没。
     private var recentArmed: [(event: RemoteNativeEvent, until: TimeInterval)] = []
     private var prearmEnabled = false
+    /// 由锁保护；系统禁用 tap 后记住需要在下一个语音会话重试恢复。
+    private var systemDisableRecovery = SystemDisableRecovery()
 
     private(set) var isRunning = false
 
@@ -85,6 +111,13 @@ final class KeyboardEventSuppressor {
         lock.lock()
         prearmEnabled = active
         lock.unlock()
+    }
+
+    /// Only for proving that the event-tap path fails open while the HID ledger is busy.
+    func withLockedStateForTesting(_ body: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        body()
     }
 
     init(
@@ -154,6 +187,7 @@ final class KeyboardEventSuppressor {
         self.runLoopSource = runLoopSource
         self.tapOwner = owner
         prearmEnabled = true
+        systemDisableRecovery.reset()
         lock.unlock()
         isRunning = true
         logger("HID FILTER phase=started result=active tap=session")
@@ -172,6 +206,7 @@ final class KeyboardEventSuppressor {
         runLoopSource = nil
         tapOwner = nil
         prearmEnabled = false
+        systemDisableRecovery.reset()
         pendingEvents.removeAll()
         heldEventCounts.removeAll()
         nativeDownsAwaitingUp.removeAll()
@@ -192,6 +227,28 @@ final class KeyboardEventSuppressor {
         }
         isRunning = false
         if wasRunning { logger("HID FILTER phase=stopped result=inactive tap=session") }
+    }
+
+    /// 系统禁用 tap 后，在下一个安全边界恢复：新的语音会话开始。
+    ///
+    /// 返回是否提交了重新启用请求。重试只在系统禁用后执行一次；若系统再次
+    /// 禁用，下一次语音会话再重试一次。语音会话开始不在输入投递的关键路径上，
+    /// 这里重试不会重现「超时 → 立即启用 → 再超时」的循环。
+    @discardableResult
+    func reenableAfterSystemDisable() -> Bool {
+        guard isRunning else { return false }
+        lock.lock()
+        let shouldRetry = systemDisableRecovery.consumeVoiceSessionRetry()
+        let tap = eventTap
+        lock.unlock()
+        guard shouldRetry else { return false }
+        guard let tap else {
+            logger("HID FILTER phase=reenable_requested result=unavailable cause=voice_session tap=session")
+            return false
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        logger("HID FILTER phase=reenable_requested result=submitted cause=voice_session tap=session")
+        return true
     }
 
     func arm(button: RemoteButton, edge: RemoteEventEdge) {
@@ -357,7 +414,10 @@ final class KeyboardEventSuppressor {
 
     func handle(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            logger("HID FILTER phase=disabled reason=\(type == .tapDisabledByTimeout ? "timeout" : "user_input") tap=session")
+            logger(
+                "HID FILTER phase=disabled reason=\(type == .tapDisabledByTimeout ? "timeout" : "user_input") " +
+                    "result=fail_open recovery=next_voice_session tap=session"
+            )
             // 禁用窗口里的事件不会送到这里，松开的 Fn 边沿可能就此丢失。若保留旧的
             // pressed，之后每个快捷键都会被强行加上 Fn，直到下一次真实按下 Fn。
             // 复位成 unobserved 后，只有新的真实边沿才能让快照的 Fn 重新被信任。
@@ -367,16 +427,12 @@ final class KeyboardEventSuppressor {
             // 窗口、把那一次松开吞掉——正是「系统认为键仍按住并连发」要避免的事。
             // 保留账本时，下一次同码松开到达即自愈（放行并出账），最坏情况只是
             // 该键在下一次按下前少一次拦截，不会出现卡键。
-            // 本回调在 tap 专用线程上执行，端口引用由主线程写入，必须加锁读取。
+            // Fail open. Re-enabling the same tap immediately can repeat a slow callback
+            // forever and make every input event in the login session pay the cost.
+            // The next voice session retries once via `reenableAfterSystemDisable()`.
             lock.lock()
-            let tap = eventTap
+            systemDisableRecovery.noteDisabledBySystem()
             lock.unlock()
-            if let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                logger("HID FILTER phase=reenable_requested result=submitted tap=session")
-            } else {
-                logger("HID FILTER phase=reenable_requested result=unavailable tap=session")
-            }
             return false
         }
         if let observation = FnKeyDiagnostics.eventObservation(
@@ -403,7 +459,9 @@ final class KeyboardEventSuppressor {
         guard let descriptor = descriptor(type: type, event: event) else { return false }
 
         let now = uptime()
-        lock.lock()
+        // A session tap is on WindowServer's input delivery path. If the HID report
+        // thread owns the ledger, pass this event through instead of waiting for it.
+        guard lock.try() else { return false }
         pendingEvents.removeAll { $0.expiresAt <= now }
         if passedNativeDowns.contains(descriptor.event) {
             if descriptor.edge == .up {

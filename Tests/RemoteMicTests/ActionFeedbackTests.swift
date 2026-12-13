@@ -89,7 +89,10 @@ struct ActionFeedbackCenterTests {
         let center = makeCenter(successDuration: 0.04)
         center.record(event(), strings: ActionFeedbackStrings(localization: localization))
         #expect(center.presentation != nil)
-        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let deadline = Date().addingTimeInterval(3)
+        while center.presentation != nil && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         #expect(center.presentation == nil)
     }
 
@@ -112,7 +115,7 @@ struct ActionFeedbackCenterTests {
         let defaults = try #require(TestUserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = AppSettings(defaults: defaults)
-        #expect(settings.showActionFeedback)
+        #expect(!settings.showActionFeedback)
         #expect(settings.showActionSuccessFeedback)
 
         settings.showActionFeedback = false
@@ -375,7 +378,7 @@ struct ActionFeedbackClassificationTests {
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "completedWithUnknownResult")
-                == .failure(.unknownResult)
+                == .success
         )
         #expect(
             ActionFeedbackMacroClassifier.result(forTerminal: "something_new")

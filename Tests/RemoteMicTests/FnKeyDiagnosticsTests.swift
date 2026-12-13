@@ -9,6 +9,10 @@ struct FnKeyDiagnosticsTests {
             source: "launch",
             fnFlag: true,
             key63Down: true,
+            optionPressed: false,
+            commandPressed: false,
+            shiftPressed: true,
+            controlPressed: false,
             secureInput: false,
             systemFnUsage: "do_nothing",
             voiceKeyMode: "fn",
@@ -17,7 +21,9 @@ struct FnKeyDiagnosticsTests {
         )
 
         #expect(line == "VOICE KEY fn_snapshot source=launch result=observed " +
-            "fn_flag=true key63_down=true secure_input=false system_fn_usage=do_nothing " +
+            "fn_flag=true key63_down=true " +
+            "option_pressed=false command_pressed=false shift_pressed=true control_pressed=false " +
+            "secure_input=false system_fn_usage=do_nothing " +
             "voice_key_mode=fn voice_fn_tap=false voice_tool=typeless")
     }
 

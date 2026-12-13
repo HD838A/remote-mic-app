@@ -10,8 +10,8 @@
 - Build 号不变量：任何打包前都必须先递增 `CFBundleVersion`，再执行构建、签名、公证或上传。Preview、Hotfix、本地测试包和私有内部 Draft 一律适用，不存在「先打包、需要时再补号」或「只有 Preview 才升号」的例外。递增必须写进源码并被记录：本地测试包和私有 Draft 在独立的打包 worktree 与打包分支里递增并提交，不把递增留在公开 `main` 工作区。**不得为了让工作区变干净而回滚、复用或跳回旧 Build 号**；一个 Build 号只能对应一个已产出的包，已经用掉的号即使没有对应源码提交也不能再次使用，需要继续往前递增。**Build 号的唯一记录是远端已发布的标签**：私有 Draft 的标签形如 `v<版本>-local.<build>`，下一次的起点取远端该形态标签的最大值加一。`Resources/Info.plist` 只保存源码里的起点值，不跟随打包递增，因此**不得**把 `plutil` 读到的数字当作基线——2026-11-02 就因为按 plist 的 270 递增，撞上了已被 `v2.0.0-local.271`–`280` 占用的号段。打包前用 private-draft-release skill 的 `increment_macos_build.sh --plist <Info.plist> --repo <分发仓库>`，它会取远端最大标签与 plist 的较大值再递增；远端不可查时必须先人工确认最大值，不得直接对 plist 加一。**Build 号跨版本连续递增**：升级 `CFBundleShortVersionString` 不重置它——Draft 取远端所有 `v*-local.<build>` 标签的最大值（不限版本）加 1；Preview 取同一组远端标签最大值与 main 上当前 `CFBundleVersion` 的较大值加 10，为其间新增的私有 Draft 留出号段。私有 Draft 标签不可查时，Preview 元数据准备必须停止，不能退回只按 plist 递增。Draft 的版本号同样取自打包 worktree 的 `Resources/Info.plist`，**不固定**为某个值：`v2.0.0-local.N` 只是主线当前恰好在 2.0.0，切到 2.1.0 后 Draft 就是 `v2.1.0-local.N`。
 - 发布 Workflow 只能从精确 `origin/main` 运行。普通新候选源码只能来自 `main`；`hotfix/vX.Y.Z` 是唯一允许的新候选源码例外。`release-main` 冻结为只读历史，但已公开的旧 Pre-release 可按兼容晋升门禁完成正式化。
 - 发布基线：Draft 与 Pre-release 只能从最新 `origin/main`（外加只含 Build 号递增与 `packaging/**` 政策锁的打包提交）构建，入口门禁见 `scripts/verify-release-baseline.sh`。构建来源写进 App 的 `Info.plist`，发布说明的 `Commit：` 必须来自实际构建树，不得手写。
-- 私有内部 Draft：使用 private-draft-release skill 的独立路径，目标仓库固定为 GetSayAll/SayAll，不在公开源码仓库创建内部 Draft。快速包使用 `scripts/notarize-release.sh --private-draft`：默认只构建 Apple Silicon，并跳过不上传的卸载包公证；卸载包仍签名并做结构校验，但不得作为分发资产。只有明确需要 Intel 时使用 `--private-draft --include-intel`。公开 Preview/Stable 和任何双架构候选仍使用 `--all`，必须同时构建两个架构。
-- 私有内部 Draft 的资产必须先暂存再上传：`scripts/prepare-private-draft-assets.sh <暂存目录> <架构=产物目录> [<架构=产物目录> ...]` 把每个架构的 DMG 与安装包复制成规范名 `SayAll-<版本>-<Build>-<AppleSilicon|Intel>[-Installer].<ext>`，并写出 `staged-assets.json`（名称、SHA-256、字节数）。**不得**把构建目录里的原始文件名直接上传：`gh release upload` 保留本地文件名并会把空白改名（`Install SayAll.pkg` 会变成 `Install.SayAll.pkg`），丢掉 Build 号与架构标识，上传后也无法按文件名回读校验。同一 Draft 内每个已包含的架构必须覆盖同一组资产种类；默认 Apple Silicon 快速包只发布 Apple Silicon 的 DMG 与安装包，明确要求 Intel 时两个架构都必须覆盖完整资产组，缺少 Intel 安装包即停止。仅含 Apple Silicon 的 Draft 必须在标题或说明中标注“Apple Silicon 快速包”，不得表述为双架构候选、Preview 或正式发布。上传后按 `staged-assets.json` 里的 SHA-256 逐个回读比对，不能按文件名找资产。
+- 私有内部 Draft：使用 private-draft-release skill 的独立路径，目标仓库固定为 GetSayAll/SayAll，不在公开源码仓库创建内部 Draft。快速包使用 `scripts/notarize-release.sh --private-draft`：默认同时构建 Apple Silicon 与 Intel，跳过 DMG 构建与公证，并跳过不上传的卸载包公证；卸载包仍签名并做结构校验，但不得作为分发资产。为兼容旧脚本，`--include-intel` 仍被接受但不再改变默认行为。公开 Preview/Stable 和任何双架构候选仍使用 `--all`，必须同时构建两个架构并生成 DMG。
+- 私有内部 Draft 的资产必须先暂存再上传：`scripts/prepare-private-draft-assets.sh <暂存目录> <架构=产物目录> [<架构=产物目录> ...]` 只把每个架构的安装包复制成规范名 `SayAll-<版本>-<Build>-<AppleSilicon|Intel>-Installer.pkg`，并写出 `staged-assets.json`（名称、SHA-256、字节数）。DMG 不进入私有 Draft，构建目录中的 DMG 会被忽略。**不得**把构建目录里的原始文件名直接上传：`gh release upload` 保留本地文件名并会把空白改名（`Install SayAll.pkg` 会变成 `Install.SayAll.pkg`），丢掉 Build 号与架构标识，上传后也无法按文件名回读校验。任何私有 Draft 都必须覆盖 Apple Silicon 与 Intel 两个架构的安装包，缺少任一架构即停止。上传后按 `staged-assets.json` 里的 SHA-256 逐个回读比对，不能按文件名找资产。
 - “发布正式版”不是独立构建命令。没有指定现有 Pre-release 时，只能准备 Preview 或报告缺少授权。
 - stable latest 不写死版本号。Preview 开始前、公开后和失败恢复前后都必须动态读取 `releases/latest`，确认其为正式稳定版且前后一致；流程不得修改 stable feed。
 
@@ -25,6 +25,7 @@
 4. 检查 `config/release-dependencies.json` 与受保护 workflow 使用相同的私有依赖版本标签，同时确认公开 `Package.swift`、`Package.resolved` 不解析私有仓库；运行 `scripts/verify-release-dependency-pins.sh`。
 5. 运行 `scripts/verify-release-ready-main-ci.sh`，确认 Apple Silicon 与 Intel Ventura 的源码分支 CI 都完成无私有权限也可执行的 Swift tests、项目 self-test 和 Release build。main merge commit 可以复用同一仓库 PR head 的成功全量证明，但必须满足：PR 已合入、merge commit 的 tree 与 PR head tree 完全相同、PR head 有成功的 full-product CI，且 PR 没有修改 CI/证明控制文件。条件不满足时自动回退到 main 全量 CI，不能跳过验证。官方发布还须在私有仓库或维护者本机完成同一宿主 Commit 与固定私有 Tag 的集成测试和双架构 Release build。公开 CI 使用公开依赖执行。私有源码验证日志保留在私有环境。
 6. 按 [`Testing/MacReleaseRegression.md`](Testing/MacReleaseRegression.md) 执行本次重大发布的回归用例。自动化以该精确 SHA 的成功 macOS CI 和受保护 staging 为准；人工硬件、第三方工具、真实会员和真实窗口项必须逐项记录，未执行项不得写成通过。
+7. 发布成功后，在本仓库根目录 `updates.json` 补充对应的 `mac` 条目（`version` 和 `channel=preview|release`）；官网仓库随后把产品条目汇总到自身 `updates.json`。该补充是发布后的记录，不阻塞 Preview/Stable 发布。
 
 Mac Remote 与其他 macOS 私有组件使用同一个私有 Swift Package。CI 和发布通过私有平台的统一 SemVer 标签解析包；不再把平台子目录伪装成独立远程 Package。无私有依赖的公开构建继续使用现有兼容层。私有平台版本必须从 `main` 发布。`2.3.0` 起以标准 `X.Y.Z` Tag、main 祖先关系和根 `Package.swift` 校验来源；私有仓库已停用根 `VERSION`。更早的不可变 Tag 保留历史 `VERSION` 一致性校验。回退发布流程时须同时回退清单、workflow 和验证脚本；旧版本通过对应的不可变标签回退。
 
@@ -207,12 +208,13 @@ BuildSigningTests 按相关源码、资源、构建、安装、依赖或 workflo
 - 创建或复用与 source SHA 完全一致的轻量 Tag；
 - 创建或恢复同一 Draft，上传 manifest 中的完整 payload 加 candidate-provenance.json；
 - 对已有资产做大小和 GitHub digest 比较，只补缺失项；完整集合通过后，通过认证 asset API 下载每项并与 staged 原件逐字节比较，全部通过才将同一 Release 公开为 Pre-release；
+- 公开为 Pre-release 后，先执行受控 feed/mirror hook，再下载固定 Tag CDN 字节。hook 使用最小权限 feed token 调用私有同步，镜像内容寻址资产并部署频道；同步失败在总超时内最多有界重试 3 次。这样 CDN 验证看到的是已镜像字节，而不是与后续 feed job 竞速，也不需要在发布后人工补 R2；
 - 若远端 Tag 尚不存在，创建 Tag 前最后一次确认该版本的 10 个 CDN 固定路径全部返回 HTTP 404；任一已占用或未知响应都不创建 Tag。已有 Tag 的幂等恢复跳过占用检查，继续执行固定 Tag/CDN 字节复验；
 - candidate-provenance.json 的 `stagedAt`/`publishedAt` 固定取受保护 staging 的时间戳；重试同一 staging 身份不会因当前时间变化而生成不同字节；
 - 从 GitHub 固定 Tag URL 和 download.sayall.app 固定 Tag URL 下载每项公开资产并逐字节比较；
 - 确认 releases/latest 仍为发布前记录的正式稳定版，且 Release 为非 Draft、Pre-release。
 
-公开下载和通道验证共享 300 秒总预算。每次请求最多 120 秒，并受剩余总预算限制；单项最多尝试 4 次。脚本入口设置 600 秒软截止时间，公开前至少保留 60 秒，公开阶段只使用其剩余预算，为 workflow 的 20 分钟硬超时留出退出与收回空间。普通网络超时进入失败回收。
+公开下载和通道验证共享 300 秒总预算。每次请求最多 120 秒，并受剩余总预算限制；单项最多尝试 4 次。脚本入口默认设置 1200 秒软截止时间（可由 `PREVIEW_PUBLICATION_DEADLINE_SECONDS` 覆盖），公开前至少保留 60 秒，公开阶段只使用其剩余预算，为 workflow 的超时留出退出与收回空间。feed/mirror 的有界重试必须在该总预算内完成。普通网络超时进入失败回收。
 
 上传、集合、摘要或认证下载失败时保留 Draft。重试公开候选时先收回同一 Release 为 Draft，保留 ID、已有资产和版本说明。公开后的 GitHub、CDN、通道或 stable latest 验证失败，或脚本收到 INT/TERM 时，退出处理器将同一 Release 收回 Draft 并通过 API 回读确认。回收 API 失败时输出固定告警与 Release ID，必须立即人工处理；断电、强制杀进程或远端 API 不可用无法由 Shell 保证回收。已经下载或缓存的公开字节无法撤销。
 
@@ -234,6 +236,8 @@ publication 失败时先查询远端状态。若 Tag、Release、资产和摘要
 - 目标仓库固定为 `HD838A/remote-mic-app`，Stable promotion 也只从精确 `origin/main` 控制面执行。晋升按 provenance schema 验证候选身份：schema 6 或 5 使用当前 `main`/Hotfix 规则，schema 4 仅允许已公开且可追溯到冻结 `release-main` 的历史候选；未知 schema 或不完整 provenance 一律拒绝。
 
 随后唯一的远端突变是 gh release edit --prerelease=false --latest。Tag、Release Notes、appcast、ZIP、PKG 和 provenance 均保持原字节；晋升不重新构建、签名、公证、staple 或上传。若上一次突变已成功且该 Tag 已是 `releases/latest`，重试只做完整只读复验，不再次突变；所有候选晋升共享一个并发锁，并在突变前再次核对 stable latest。
+
+晋升脚本在突变或只读复验后只校验 GitHub 固定 Tag 与 `releases/latest` 的 `appcast.xml`、`appcast-intel.xml` 逐字节一致；它不得在 feed sync 之前等待 Cloudflare stable 频道，因为该频道由后续 workflow step 更新。`mac-stable-promote.yml` 的固定顺序必须是 preflight → promote/verify → sync → stable feed verify。sync 成功后，`scripts/verify-stable-update-feed.mjs` 在有界重试内校验 Cloudflare stable 两份 appcast 与固定 Tag 资产逐字节一致，失败即判定本次晋升未完成。Release 已经 Stable 且仅 feed 待同步时，重试仍按同一顺序执行只读复验、sync 和 feed 验证。
 
 ## 故障分类与重试
 
@@ -265,7 +269,7 @@ G-NOTES.unpublished=excluded
 
 Preview publication 和 Stable promotion 在修改公开 Release 前，必须通过更新频道同步的 preflight。该检查使用独立的 `SAYALL_FEED_SYNC_TOKEN`，仅授权 `GetSayAll/sayall-private-platform` 的 Actions 读写及默认元数据读取，账号必须为 HD838A。该凭据只触发和查询受控工作流，不读取私有源码、构件或运行日志，不包含 Cloudflare 或 Apple 凭据。公开 App 的编译、测试和运行不使用该凭据。
 
-公开资产或 latest 指针变更后，工作流必须等待频道同步成功，才能报告发布完成。私有同步入口固定为 `main`，同一源码与频道快照先 staging 验收，再 production 验收；旧版 App 的四个固定 feed URL 返回原始公开 XML。Preview 同步不能改变正式版选择或正式版 XML 字节。频道 XML 不使用长期 immutable 缓存，安装包及固定版本资产仍遵守原有不可变约束。
+公开资产或 latest 指针变更后，工作流必须等待频道同步成功，并在 Stable promotion 中由独立步骤复核 Cloudflare stable 两份 appcast 字节，才能报告发布完成。私有同步入口固定为 `main`，同一源码与频道快照先 staging 验收，再 production 验收；旧版 App 的四个固定 feed URL 返回原始公开 XML。Preview 同步不能改变正式版选择或正式版 XML 字节。频道 XML 不使用长期 immutable 缓存，安装包及固定版本资产仍遵守原有不可变约束。
 
 缺少凭据、身份错误或 preflight 失败时，在公开 Release 变更前停止。同步失败或等待超过 12 分钟时，不把公开发布标记为成功；保留既有 Tag 和资产，核对私有同步状态后按同一发布身份恢复，不重新构建或重新签名。禁止将具备全仓权限的个人 OAuth Token 代替最小权限同步凭据。
 

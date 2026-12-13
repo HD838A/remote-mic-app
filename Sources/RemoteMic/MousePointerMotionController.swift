@@ -201,20 +201,24 @@ final class MousePointerMotionEngine {
         return base + (maximum - base) * progress * progress
     }
 
-    static func activeDisplayBounds() -> CGRect {
+    static func activeDisplayBoundsList() -> [CGRect] {
         var displayCount: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &displayCount) == .success,
               displayCount > 0
-        else { return .null }
+        else { return [] }
         var displays = [CGDirectDisplayID](repeating: 0, count: Int(displayCount))
         var actualCount = displayCount
         let result = displays.withUnsafeMutableBufferPointer { buffer in
             CGGetActiveDisplayList(displayCount, buffer.baseAddress, &actualCount)
         }
-        guard result == .success else { return .null }
-        return displays.prefix(Int(actualCount)).reduce(CGRect.null) { bounds, display in
-            bounds.union(CGDisplayBounds(display))
-        }
+        guard result == .success else { return [] }
+        return displays.prefix(Int(actualCount))
+            .map(CGDisplayBounds)
+            .filter { !$0.isNull && !$0.isEmpty }
+    }
+
+    static func activeDisplayBounds() -> CGRect {
+        activeDisplayBoundsList().reduce(CGRect.null) { $0.union($1) }
     }
 
     static func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {

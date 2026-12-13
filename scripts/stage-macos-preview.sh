@@ -23,7 +23,7 @@ if [[ "$#" -gt 1 || ( "$MODE" != preview && "$MODE" != smoke ) ]]; then
   print -u2 "usage: $0 [preview|smoke]"
   exit 2
 fi
-for command_name in git jq plutil "$GH_BIN"; do
+for command_name in git jq plutil python3 "$GH_BIN"; do
   command -v "$command_name" >/dev/null 2>&1 || {
     print -u2 "Missing required command: $command_name"
     exit 1
@@ -43,6 +43,10 @@ SOURCE_GUARD_BIN="$ROOT/scripts/verify-public-release-source.sh"
 cd "$ROOT"
 [[ -z "$(git status --porcelain)" ]] || {
   print -u2 "staging requires a clean committed worktree"
+  exit 1
+}
+python3 "$ROOT/scripts/verify-installer-privacy-policy.py" --remote >/dev/null || {
+  print -u2 "staging stopped before dispatch: installer privacy policy snapshot is stale; sync it through a normal PR and retry"
   exit 1
 }
 source_branch="$(git branch --show-current)"

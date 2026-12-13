@@ -506,7 +506,7 @@ struct BuildSigningTests {
         #expect(verifySource.contains("Protected release App must declare SayAllBuildChannel=release"))
     }
 
-    @Test func privateDraftDefaultsToAppleSiliconAndSkipsUninstallerNotarization() throws {
+    @Test func privateDraftDefaultsToBothArchitecturesAndPublishesInstallerOnly() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -526,13 +526,16 @@ struct BuildSigningTests {
 
         #expect(notarizeSource.contains("--private-draft"))
         #expect(notarizeSource.contains("--include-intel"))
-        #expect(notarizeSource.contains("run_variants=(apple-silicon)"))
+        #expect(notarizeSource.contains("run_variants=(apple-silicon intel)"))
         #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION"))
+        #expect(notarizeSource.contains("PRIVATE_DRAFT_SKIP_DMG"))
+        #expect(notarizeSource.contains("PRIVATE DRAFT: skipped DMG build"))
         #expect(notarizeSource.contains("PRIVATE DRAFT: skipped uninstaller notarization and stapling"))
         #expect(notarizeSource.contains("Sparkle update generation requires both Apple Silicon and Intel variants"))
-        #expect(prepareSource.contains("defaults to Apple Silicon only"))
+        #expect(prepareSource.contains("not publish DMGs"))
+        #expect(prepareSource.contains("-Installer.pkg"))
         #expect(releasingSource.contains("--private-draft"))
-        #expect(releasingSource.contains("Apple Silicon 快速包"))
+        #expect(releasingSource.contains("默认同时构建 Apple Silicon 与 Intel"))
     }
 
     @Test func productionReleaseAIIsOptInAndVerifiedWhenRequired() throws {
@@ -837,7 +840,8 @@ struct BuildSigningTests {
         )
         #expect(!publicationWithoutFeedToken.contains("secrets."))
         #expect(publicationWorkflow.contains("sync-update-feeds.mjs --preflight"))
-        #expect(publicationWorkflow.contains("Synchronize and verify all original update feed URLs"))
+        #expect(publicationWorkflow.contains("PUBLISH_PUBLIC_HOOK"))
+        #expect(publicationWorkflow.contains("SAYALL_FEED_SYNC_GH_TOKEN"))
         #expect(!publicationWorkflow.contains("environment: mac-release"))
         #expect(stableWorkflow.contains("promote-preview-release.sh"))
         #expect(stableWorkflow.contains("environment: mac-stable-release"))
@@ -866,7 +870,16 @@ struct BuildSigningTests {
         #expect(publicationSource.contains("HD838A/remote-mic-app"))
         #expect(publicationSource.contains("/mac/channels/$channel/$appcast"))
         #expect(promotionSource.contains("--prerelease=false"))
-        #expect(promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(!promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(promotionSource.contains("releases/download/$TAG/$appcast"))
+        #expect(promotionSource.contains("releases/latest/download/$appcast"))
+        #expect(stableWorkflow.contains("verify-stable-update-feed.mjs"))
+        if let sync = stableWorkflow.range(of: "node scripts/sync-update-feeds.mjs \""),
+           let verify = stableWorkflow.range(of: "node scripts/verify-stable-update-feed.mjs") {
+            #expect(sync.lowerBound < verify.lowerBound)
+        } else {
+            Issue.record("stable workflow must synchronize feeds before verifying them")
+        }
         #expect(promotionSource.contains("candidate-provenance.json"))
         #expect(promotionSource.contains("needs_promotion=0"))
         #expect(promotionSource.contains("already Stable"))

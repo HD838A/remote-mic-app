@@ -348,6 +348,11 @@ final class HIDRemoteMonitor {
     }
     private var activeDevice: IOHIDDevice?
     private var probedDevices: [IOHIDDevice] = []
+    /// 同一次语音按住的按下与松开必须记在同一个来源档案上。
+    /// 按住期间方向键可能把 monitor 纠正到另一台设备，不能因此把松开记到新档案。
+    private var voicePressProfileID: UUID?
+    private var voicePressActive = false
+
     private(set) var deviceFingerprint: String? {
         didSet { refreshPrearmRouting() }
     }
@@ -455,6 +460,9 @@ final class HIDRemoteMonitor {
     /// A voice-key down edge while the selected remote's audio link may be down.
     /// The callback only observes intent; the HID event itself is never consumed.
     var onVoiceUsageDown: ((UUID?) -> Void)?
+    /// A voice-key up edge. The host uses it to verify the shared mapping only
+    /// after the physical key is released.
+    var onVoiceUsageUp: ((UUID?) -> Void)?
 
     init(
         settings: AppSettings,
@@ -721,6 +729,15 @@ final class HIDRemoteMonitor {
                     "button_mapping.error.remote_read_failed",
                     arguments: [String(result)]
                 ))
+                // 这个分支原先不写日志：管理器打不开时现场只剩后续的设备级失败，
+                // 无法判断是「管理器没打开」还是「设备没打开」。2026-12-01 的
+                // `kIOReturnNotPermitted` 现场就是缺这一行才无法自证。
+                AppLogger.shared.write(
+                    "HID MANAGER OPEN FAILED result=\(result) " +
+                        "symbol=\(Self.ioReturnSymbol(result)) " +
+                        "karabiner_installed=\(karabinerInstalled) " +
+                        "input=\(inputGranted) accessibility=\(accessibilityGranted)"
+                )
             }
             return
         }
@@ -961,6 +978,7 @@ final class HIDRemoteMonitor {
 
     private func probeDevice(_ device: IOHIDDevice) {
         guard !probedDevices.contains(where: { CFEqual($0, device) }) else { return }
+        guard prepareNativeKeyMapping() else { return }
         let monitorResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard monitorResult == kIOReturnSuccess else {
             let karabinerInstalled = karabinerElementsInstalled()
@@ -977,11 +995,12 @@ final class HIDRemoteMonitor {
                         "karabiner_installed=\(karabinerInstalled) monitor=\(monitorResult)"
                 )
             }
-            diagnosticLogger("HID DEVICE PROBE FAILED monitor=\(monitorResult)")
-            return
-        }
-        guard prepareNativeKeyMapping() else {
-            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            diagnosticLogger(
+                "HID DEVICE PROBE FAILED monitor=\(monitorResult) " +
+                    "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
+                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "permissions=\(permissionsGranted)"
+            )
             return
         }
         registerDeviceReportCallbackIfNeeded(device)
@@ -1018,15 +1037,17 @@ final class HIDRemoteMonitor {
         fingerprint: String,
         allowManagerFallback: Bool
     ) -> Bool {
+        // Write the key mappings before the device is opened, in the launch order:
+        // voice mapping first, ordinary keys second. After a wake or a reconnect the
+        // HID service is new and starts with an empty effective key map. On Intel the
+        // voice key stayed F5 after wake although the mapping was written again and
+        // read back correct (issue #1294). The launch order is the one that works.
+        guard prepareNativeKeyMapping() else { return false }
         let seizeResult = IOHIDDeviceOpen(
             device,
             IOOptionBits(kIOHIDOptionsTypeSeizeDevice)
         )
         if seizeResult == kIOReturnSuccess {
-            guard prepareNativeKeyMapping() else {
-                IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
-                return false
-            }
             registerDeviceReportCallbackIfNeeded(device)
             activeDevice = device
             deviceFingerprint = fingerprint
@@ -1052,18 +1073,20 @@ final class HIDRemoteMonitor {
         }
         guard monitorResult == kIOReturnSuccess || allowManagerFallback else {
             updateStatus(LocalizedMessage("button_mapping.error.device_read_failed", arguments: [String(monitorResult)]))
+            // 现场只有十进制负数错误码，2026-12-01 那次要手工换算才知道是
+            // `kIOReturnNotPermitted`；两类码的处置完全不同（被占用可退出占用方，
+            // 不允许只能查权限或重启系统），所以在这里就还原成符号名。
             AppLogger.shared.write(
-                "HID DEVICE OPEN FAILED seize=\(seizeResult) monitor=\(monitorResult)"
+                "HID DEVICE OPEN FAILED seize=\(seizeResult) monitor=\(monitorResult) " +
+                    "seize_symbol=\(Self.ioReturnSymbol(seizeResult)) " +
+                    "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
+                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "permissions=\(permissionsGranted) " +
+                    "karabiner_installed=\(karabinerInstalled)"
             )
             return false
         }
 
-        guard prepareNativeKeyMapping() else {
-            if monitorResult == kIOReturnSuccess {
-                IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
-            }
-            return false
-        }
         if monitorResult == kIOReturnSuccess {
             registerDeviceReportCallbackIfNeeded(device)
         }
@@ -1639,8 +1662,18 @@ final class HIDRemoteMonitor {
                 )
             }
         }
-        if pressed.contains(UInt16(0x3E)) || pressed.contains(UInt16(0x0C)) {
+        let voicePressed = pressed.contains(UInt16(0x3E)) || pressed.contains(UInt16(0x0C))
+        let voiceReleased = released.contains(UInt16(0x3E)) || released.contains(UInt16(0x0C))
+        if voicePressed {
+            voicePressActive = true
+            voicePressProfileID = profileID
             onVoiceUsageDown?(profileID)
+        }
+        if voiceReleased {
+            let releasedProfileID = voicePressActive ? voicePressProfileID : profileID
+            voicePressActive = false
+            voicePressProfileID = nil
+            onVoiceUsageUp?(releasedProfileID)
         }
         activeUsages = usages
         onActiveButtons?(profileID, RemoteButton.buttons(for: usages))
@@ -1693,7 +1726,12 @@ final class HIDRemoteMonitor {
             var shouldPerformAction = true
             if let deviceFingerprint,
                let routing = onButtonPressed?(profileID, deviceFingerprint, button) {
-                if profileID == nil {
+                // 报告来自哪台设备，就使用哪台设备的档案。monitor 之前绑定的档案
+                // 可能是上一次连接或页面选择留下的，不能用来解析本次按键动作。
+                if profileID != routing.profileID {
+                    if profileID != nil {
+                        diagnosticLogger("HID ROUTE profile_reassigned reason=source_device_changed")
+                    }
                     profileID = routing.profileID
                 }
                 shouldPerformAction = routing.shouldPerformAction
@@ -1929,6 +1967,24 @@ final class HIDRemoteMonitor {
         return karabinerElementsInstalled
             ? "button_mapping.error.exclusive_access.karabiner"
             : "button_mapping.error.exclusive_access"
+    }
+
+    /// 把 `IOHIDDeviceOpen` / `IOHIDManagerOpen` 的十进制失败码还原成符号名。
+    /// 只列出本次排查与既有文案涉及的码；未列出的保持 `unknown`，不把推测写成事实。
+    static func ioReturnSymbol(_ result: IOReturn) -> String {
+        switch result {
+        case kIOReturnSuccess: return "success"
+        case kIOReturnNotPermitted: return "not_permitted"
+        case kIOReturnNotPrivileged: return "not_privileged"
+        case kIOReturnExclusiveAccess: return "exclusive_access"
+        case kIOReturnNotOpen: return "not_open"
+        case kIOReturnNotAttached: return "not_attached"
+        case kIOReturnNoDevice: return "no_device"
+        case kIOReturnUnsupported: return "unsupported"
+        case kIOReturnBadArgument: return "bad_argument"
+        case kIOReturnAborted: return "aborted"
+        default: return "unknown"
+        }
     }
 
     static func isKarabinerElementsInstalled(
@@ -2979,6 +3035,8 @@ final class HIDRemoteMonitor {
     }
 
     private func resetInputState(preservingPhysicalEdges: Bool = false) {
+        voicePressActive = false
+        voicePressProfileID = nil
         onMouseMotionStop?("input_reset")
         onInputReset?(profileID)
         if appSwitcherSession.isActive {

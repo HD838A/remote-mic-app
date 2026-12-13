@@ -267,7 +267,6 @@ struct RemoteDeviceCard: View {
                     settlesTransientStatus: settlesTransientStatus,
                     onSelect: onSelect
                 )
-                if showsBattery { batteryLabel }
                 Spacer(minLength: 0)
                 if let voiceRecoveryTitle {
                     Button(voiceRecoveryTitle, action: onRecoverVoice)
@@ -291,6 +290,7 @@ struct RemoteDeviceCard: View {
                         .fixedSize()
                         .disabled(connectionDisabled)
                 }
+                if showsBattery { batteryLabel }
             }
             .font(.system(size: 12))
             .lineLimit(1)
