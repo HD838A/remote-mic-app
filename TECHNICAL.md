@@ -67,6 +67,8 @@ ATVV 通道为：
 
 ## 虚拟麦克风驱动
 
+驱动的源码版本和许可信息见 [BlackHole 第三方声明](THIRD_PARTY_NOTICES.md#blackhole)。
+
 `scripts/build-virtual-mic-driver.sh` 固定从 BlackHole `v0.7.1`、提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf` 构建 `MiRemoteV2ch.driver`。项目补丁只把实际 Audio Device transport 报告为 USB，并使用独立的 bundle identifier、设备 UID 和 CFPlugIn factory UUID。
 
 发布设备名为 `MiRemoteV 2ch`，UID 为 `MiRemoteV2ch_UID`。它与 `BlackHole2ch.driver` 并存，不覆盖或删除 BlackHole。

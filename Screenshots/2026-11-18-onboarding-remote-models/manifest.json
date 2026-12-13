@@ -6,7 +6,7 @@
   ],
   "evidence_dir": "/Users/andy/Develop/Src/AISrc/open-voice-bridge/.screenshot-workdir/onboarding-remote-models-20261118",
   "notes": [
-    "生产 OnboardingView 离屏入口生成；不是设计稿或重绘图。",
+    "由 OnboardingView 离屏渲染。window_points 以点为单位，图片的 width 和 height 以像素为单位。",
     "control-source-*-4cards 使用 -Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED 和 SIRI_REMOTE_INSTALLED=1 构建，只用于验证 4 卡顺序与行高；公开构建不显示苹果遥控器卡片。",
     "其余截图使用公开能力构建。渲染夹具没有真实遥控器连接，所以连接页为等待态。",
     "截图字节保存在仓库外持久目录，PR 附件待上传。"

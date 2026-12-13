@@ -66,7 +66,9 @@ VirtualAudioOutput uses AVAudioEngine and AVAudioPlayerNode with 16 kHz mono Flo
 
 Test tone audio is generated in memory. It is permitted only when an audio device is configured, RC003 is not streaming voice, and no other test tone is playing. A real voice session or device reconfiguration cancels the tone to avoid blocking voice buffers.
 
-## virtual microphone driver
+## Virtual microphone driver
+
+See the [BlackHole notice](THIRD_PARTY_NOTICES.md#blackhole) for the source revision and license.
 
 scripts/build-virtual-mic-driver.sh builds MiRemoteV2ch.driver from BlackHole v0.7.1 at commit e2b22aaaba4e507a097131704bf96dabc004d9cf. The project patch changes only the reported Audio Device transport to USB and assigns separate bundle, device UID, and CFPlugIn factory identifiers.
 

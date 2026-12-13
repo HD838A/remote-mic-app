@@ -2,6 +2,8 @@
 
 [简体中文](TROUBLESHOOTING.md)
 
+If the remote connects but your voice app receives no audio, open **Connection → Voice devices → Virtual Microphone Setup**. Check that the output device matches the microphone in your voice app.
+
 Confirm that your Mac is Apple Silicon and runs macOS 14 or later.
 
 ## The remote cannot be found or connected
