@@ -53,10 +53,7 @@ fi
 
 find_successful_source_run_id() {
   local commit="$1"
-  local event_filter='map(select(.event == "push"))[0].databaseId // empty'
-  if [[ "$SOURCE_BRANCH" != main ]]; then
-    event_filter='map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty'
-  fi
+  local event_filter='map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty'
   "$GH_BIN" run list \
     --repo "$REPOSITORY" \
     --workflow "$WORKFLOW_FILE" \
@@ -107,7 +104,7 @@ is_full_product_run() {
         ([.steps[] | select(.name == "Build release configuration" and .conclusion == "success")] | length) == 1
       )] | length) == 1;
     .workflowName == $workflow and
-    (($headBranch == "main" and .event == "push") or
+    (($headBranch == "main" and (.event == "push" or .event == "workflow_dispatch")) or
      ($headBranch != "main" and (.event == "push" or .event == "workflow_dispatch"))) and
     .status == "completed" and .conclusion == "success" and
     .headBranch == $headBranch and .headSha == $headSha and
@@ -298,12 +295,27 @@ if [[ "$PRODUCT_PROOF_KIND" != "pull-request-exact-tree" ]] && \
   PRODUCT_RUN_JSON=""
   while IFS= read -r ancestor_commit; do
     ancestor_run_id="$(find_successful_source_run_id "$ancestor_commit")"
-    [[ "$ancestor_run_id" =~ ^[0-9]+$ ]] || continue
-    ancestor_run_json="$(load_source_run_json "$ancestor_run_id")"
-    if is_full_product_run "$ancestor_run_json" "$ancestor_commit"; then
-      PRODUCT_PROOF_COMMIT="$ancestor_commit"
-      PRODUCT_CI_RUN_ID="$ancestor_run_id"
-      PRODUCT_RUN_JSON="$ancestor_run_json"
+    if [[ "$ancestor_run_id" =~ ^[0-9]+$ ]]; then
+      ancestor_run_json="$(load_source_run_json "$ancestor_run_id")"
+      if is_full_product_run "$ancestor_run_json" "$ancestor_commit"; then
+        PRODUCT_PROOF_COMMIT="$ancestor_commit"
+        PRODUCT_CI_RUN_ID="$ancestor_run_id"
+        PRODUCT_RUN_JSON="$ancestor_run_json"
+        break
+      fi
+    fi
+
+    # A main merge that reused an exact-tree PR product proof has no full
+    # product steps in its own push run. Resolve that PR proof before walking
+    # further back so a metadata-only descendant can inherit it correctly.
+    if ancestor_proof="$(GITHUB_REPOSITORY="$REPOSITORY" GH_BIN="$GH_BIN" \
+        python3 "$PRODUCT_PROOF_RESOLVER" "$ancestor_commit" 2>/dev/null)"; then
+      PRODUCT_PROOF_COMMIT="$(jq -r '.productProofCommit' <<<"$ancestor_proof")"
+      PRODUCT_CI_RUN_ID="$(jq -r '.productCiRunId' <<<"$ancestor_proof")"
+      PRODUCT_PULL_REQUEST="$(jq -r '.pullRequest // empty' <<<"$ancestor_proof")"
+      PRODUCT_PROOF_BRANCH="$(jq -r '.productProofBranch // empty' <<<"$ancestor_proof")"
+      PRODUCT_PROOF_KIND="pull-request-exact-tree"
+      PRODUCT_RUN_JSON="$(load_source_run_json "$PRODUCT_CI_RUN_ID")"
       break
     fi
   done < <(git rev-list --first-parent --skip=1 --max-count=50 "$SOURCE_COMMIT")

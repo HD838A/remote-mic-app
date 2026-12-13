@@ -60,6 +60,14 @@ enum VirtualAudioOutputLevelPolicy {
         return min(1, max(-1, scaled))
     }
 
+    /// 与 `clampedSample` 同源判定：样本是否会被限幅削平。
+    /// 单独暴露是为了让写点统计削波数量，而不必复制限幅规则。
+    static func isClipped(_ sample: Float, scale: Float) -> Bool {
+        let scaled = sample * scale
+        guard scaled.isFinite else { return false }
+        return scaled >= 1 || scaled <= -1
+    }
+
     /// 把解码后的 Int16 PCM 归一化并按用户音量缩放，是写缓冲前的最后一步。
     static func scaled(_ samples: [Int16], scale: Float) -> [Float] {
         samples.map { clampedSample(Float($0) / Float(Int16.max), scale: scale) }

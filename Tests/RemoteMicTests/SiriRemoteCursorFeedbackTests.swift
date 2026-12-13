@@ -136,6 +136,32 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(controller.isFeedbackCurrentlyVisible)
     }
 
+    @MainActor
+    @Test func phonePointerReusesTheCursorHaloAndHidesImmediately() {
+        let controller = SiriRemoteCursorFeedbackController()
+        defer { controller.stop() }
+
+        controller.showPhonePointer(speed: 12, isPressed: true)
+        #expect(controller.isFeedbackCurrentlyVisible)
+
+        controller.hidePhonePointer(reason: "pointer_release")
+        #expect(!controller.isFeedbackCurrentlyVisible)
+    }
+
+    @MainActor
+    @Test func phonePointerHaloHonorsVisualFeedbackSetting() {
+        let controller = SiriRemoteCursorFeedbackController()
+        defer { controller.stop() }
+
+        controller.setVisualFeedbackEnabled(false)
+        controller.showPhonePointer(speed: 12, isPressed: true)
+        #expect(!controller.isFeedbackCurrentlyVisible)
+
+        controller.setVisualFeedbackEnabled(true)
+        controller.showPhonePointer(speed: 12, isPressed: false)
+        #expect(controller.isFeedbackCurrentlyVisible)
+    }
+
     @Test func scrollArrowSettingHasCompleteLocalizedCopy() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

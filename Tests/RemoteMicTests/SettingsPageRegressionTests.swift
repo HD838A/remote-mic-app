@@ -698,7 +698,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("func disablePhoneRemoteConnection()"))
         #expect(source.contains("phoneRemoteServer.stop()"))
         #expect(source.contains("watchBluetoothServer.stop()"))
-        #expect(source.contains("watchBluetoothServer.updateButtonTitles(titles)"))
+        // 手机 / 网页收全量标题；Watch 走 BLE 通知、只看自定义键的小字典。
+        #expect(source.contains("phoneRemoteServer.updateButtonTitles(titles)"))
+        #expect(source.contains("webRemoteClient.updateButtonTitles(titles)"))
+        #expect(source.contains("watchBluetoothServer.updateButtonTitles(watchTitles)"))
         #expect(source.contains("func togglePhoneRemoteConnection()"))
         #expect(source.contains("localization.text(\"connection.phone.cancel_waiting\")"))
         #expect(source.contains("response == .alertThirdButtonReturn"))
@@ -1122,6 +1125,46 @@ struct SettingsPageRegressionTests {
         #expect(mappingSource.components(
             separatedBy: ".id(settings.selectedRemoteProfileID)"
         ).count == 2)
+    }
+
+    @Test func connectionPageFallsBackToAnOnlineRemoteWhenSelectionIsOffline() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let connectionPage = try #require(settingsSource.range(of: "private var connectionPage"))
+        let componentInstallation = try #require(settingsSource.range(
+            of: "private var showsAppleRemoteComponentInstallation",
+            range: connectionPage.upperBound..<settingsSource.endIndex
+        ))
+        let connectionSource = settingsSource[
+            connectionPage.lowerBound..<componentInstallation.lowerBound
+        ]
+        #expect(connectionSource.contains("model.selectConnectedRemoteForConnectionPage()"))
+        #expect(connectionSource.contains(".onChange(of: model.connectedRemoteProfileIDs)"))
+
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let fallbackMethod = try #require(modelSource.range(
+            of: "func selectConnectedRemoteForConnectionPage()"
+        ))
+        let fallbackMethodEnd = try #require(modelSource.range(
+            of: "\n    }",
+            range: fallbackMethod.upperBound..<modelSource.endIndex
+        ))
+        let fallbackSource = modelSource[
+            fallbackMethod.lowerBound..<fallbackMethodEnd.lowerBound
+        ]
+        #expect(fallbackSource.contains("!remoteSelectionWasManual"))
+        #expect(fallbackSource.contains("!isWaitingForPreviousRemote"))
+        #expect(fallbackSource.contains("isRemoteConnected(selectedID)"))
+        #expect(fallbackSource.contains("applyConnectedRemoteFallback(trigger: \"connection_page\")"))
     }
 
     @Test func mappingVoiceSettingsPanelUsesCompactLayoutAtMinimumWindowWidth() throws {
@@ -2056,6 +2099,23 @@ struct SettingsPageRegressionTests {
         ))
     }
 
+    @Test func remoteCardBatteryTrailsActionButtonsForEveryModel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteDeviceCard.swift"),
+            encoding: .utf8
+        )
+        let membership = try #require(source.range(of: "if let membershipTitle {"))
+        let connection = try #require(source.range(of: "if let connectionTitle {"))
+        let battery = try #require(source.range(of: "if showsBattery { batteryLabel }"))
+        #expect(membership.lowerBound < battery.lowerBound)
+        #expect(connection.lowerBound < battery.lowerBound)
+        #expect(source.components(separatedBy: "if showsBattery { batteryLabel }").count - 1 == 1)
+    }
+
     @Test func remoteSelectorsKeepAppleActivationCardsAndDiscoveryFallback() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -2161,8 +2221,17 @@ struct SettingsPageRegressionTests {
         #expect(languageSection.contains(".frame(width: 300)"))
         #expect(languageSection.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
         let languageRowIcon = settingsPage[..<languageSectionStart.lowerBound].suffix(200)
-        #expect(languageRowIcon.contains(".foregroundStyle(Color.accentColor)"))
+        #expect(languageRowIcon.contains("SettingsRowHeader(systemName: \"globe\""))
         #expect(!languageRowIcon.contains(".foregroundStyle(.green)"))
+        let rowIconSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsRowIcon.swift"),
+            encoding: .utf8
+        )
+        #expect(rowIconSource.contains(".resizable()"))
+        #expect(rowIconSource.contains(".frame(width: 18, height: 18)"))
+        #expect(rowIconSource.contains(".frame(width: 34, height: 18)"))
+        #expect(rowIconSource.contains("HStack(alignment: .center"))
+        #expect(rowIconSource.contains("VStack(alignment: .leading, spacing: detailSpacing)"))
         #expect(!settingsPage.contains("help.glossary.open"))
         #expect(!settingsPage.contains("openGlossary"))
 
@@ -2889,7 +2958,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("statistics.ranking.view_all"))
     }
 
-    @Test func corruptedSettingsBannerIsInlineAndNeverShrinksChineseBelowTwelvePoints() throws {
+
+    @Test func corruptedSettingsBannerIsNotShown() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2898,60 +2968,7 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
             encoding: .utf8
         )
-
-        // The two interface rules this banner has to satisfy are a rendered-pixel property and
-        // a presentation-style property. Neither is observable from the notice's return value,
-        // and asserting them by snapshot would need a running window, so this is the one part
-        // of the feature that has to be checked against the declaration itself. The wording and
-        // the show/hide decision are covered behaviourally in CorruptedSettingsNoticeTests.
-        let bannerStart = try #require(
-            settingsSource.range(of: "private var corruptedSettingsBanner: some View {")
-        )
-        let bannerEnd = try #require(settingsSource.range(
-            of: "private var mappingHeaderToggle",
-            range: bannerStart.upperBound..<settingsSource.endIndex
-        ))
-        let banner = settingsSource[bannerStart.upperBound..<bannerEnd.lowerBound]
-
-        // Semantic styles are banned here: .caption and .caption2 render at 10pt and
-        // .subheadline at 11pt, all of which break the 12pt floor for Chinese text.
-        for bannedStyle in [
-            ".font(.caption)",
-            ".font(.caption2)",
-            ".font(.subheadline)",
-            ".font(.footnote)",
-            "minimumScaleFactor",
-        ] {
-            #expect(!banner.contains(bannedStyle), Comment(rawValue: bannedStyle))
-        }
-
-        // Every font must be an explicit size, and no explicit size may be below 12.
-        let sizes = try NSRegularExpression(pattern: #"\.system\(size: (\d+)"#)
-        let bannerText = String(banner)
-        let range = NSRange(bannerText.startIndex..., in: bannerText)
-        let matches = sizes.matches(in: bannerText, range: range)
-        #expect(matches.count == banner.components(separatedBy: ".font(").count - 1)
-        #expect(!matches.isEmpty)
-        for match in matches {
-            let digits = try #require(Range(match.range(at: 1), in: bannerText))
-            let size = try #require(Int(bannerText[digits]))
-            #expect(size >= 12, Comment(rawValue: "font size \(size)"))
-        }
-
-        // Inline on the page: a dismissible container would hide the warning after one look.
-        for bannedContainer in [".popover(", ".sheet(", ".alert(", ".confirmationDialog("] {
-            #expect(!banner.contains(bannedContainer), Comment(rawValue: bannedContainer))
-        }
-        // ... and it has to be mounted on the mapping page, where the lost mappings live.
-        let mappingPage = try #require(settingsSource.range(of: "private var mappingPage"))
-        let mappingPageEnd = try #require(settingsSource.range(
-            of: "private var corruptedSettingsBanner",
-            range: mappingPage.upperBound..<settingsSource.endIndex
-        ))
-        #expect(
-            settingsSource[mappingPage.upperBound..<mappingPageEnd.lowerBound]
-                .contains("corruptedSettingsBanner")
-        )
+        #expect(!settingsSource.contains("corruptedSettingsBanner"))
     }
 
     @Test func mappingPageResetsAllDeviceScopedStateAtStableParentLevel() throws {

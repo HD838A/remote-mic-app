@@ -129,6 +129,33 @@ let sourceMacroCapabilitiesAvailable = privateSwiftPMEnabled ||
         )
     } ?? false)
 let privateArtifactsAvailable = !(privateArtifactPackagePath ?? "").isEmpty
+/// 契约边界用版本号表达（docs/release/packaging-governance.md §4），不探测私有源码特征。
+/// 只有走 artifact 时才需要判断版本；本地指向私有源码即视为最新。
+let privatePlatformManifestVersion: (Int, Int, Int)? = {
+    let manifest = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .appendingPathComponent("config/release-dependencies.json")
+    guard let data = try? Data(contentsOf: manifest),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let dependencies = root["dependencies"] as? [String: Any],
+          let entry = dependencies["sayAllPrivatePlatform"] as? [String: Any],
+          let version = entry["version"] as? String
+    else { return nil }
+    let parts = version.split(separator: ".").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return (parts[0], parts[1], parts[2])
+}()
+/// 指针事件从私有平台 2.22.0 起提供。旧构件不编译指针接入，
+/// 公开构建继续使用兼容层；不得用文件是否存在判断契约边界。
+let phonePointerEventsSince: (Int, Int, Int) = (2, 22, 0)
+let phonePointerEventsAvailable: Bool
+if privateArtifactsAvailable {
+    phonePointerEventsAvailable = privatePlatformManifestVersion.map {
+        $0 >= phonePointerEventsSince
+    } ?? false
+} else {
+    phonePointerEventsAvailable = true
+}
 let unifiedButtonConfigurationAvailable = privateSwiftPMEnabled || privateArtifactsAvailable || (combinationActionsPackagePath.map {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0)
         .appendingPathComponent("Sources/SayAllMacroRemoteMic/UnifiedButtonConfiguration.swift").path)
@@ -335,6 +362,9 @@ if chromecastEnabled {
 if macRemoteEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
 }
+if phonePointerEventsAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
+}
 if macroCapabilitiesAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_REMOTE_CAPABILITIES"))
 }
@@ -396,22 +426,6 @@ let buttonProfileMacroReloadAvailable = [buttonProfilesPackagePath, privateSwift
 if buttonProfileMacroReloadAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_BUTTON_PROFILE_MACRO_RELOAD"))
 }
-/// 契约边界用版本号表达（docs/release/packaging-governance.md §4），不探测私有源码特征。
-/// 只有走 artifact 时才需要判断版本；本地指向私有源码即视为最新。
-let privatePlatformManifestVersion: (Int, Int, Int)? = {
-    let manifest = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .appendingPathComponent("config/release-dependencies.json")
-    guard let data = try? Data(contentsOf: manifest),
-          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let dependencies = root["dependencies"] as? [String: Any],
-          let entry = dependencies["sayAllPrivatePlatform"] as? [String: Any],
-          let version = entry["version"] as? String
-    else { return nil }
-    let parts = version.split(separator: ".").compactMap { Int($0) }
-    guard parts.count == 3 else { return nil }
-    return (parts[0], parts[1], parts[2])
-}()
 /// 私有包从这个版本起提供 `resolvedBindingText` / `shortcutLabel`。
 let bindingTextSince: (Int, Int, Int) = (2, 6, 2)
 let bindingTextAvailable = privateSwiftPMEnabled
@@ -496,6 +510,9 @@ if chromecastEnabled {
 }
 if macRemoteEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
+}
+if phonePointerEventsAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
 }
 
 if let privateFeaturePath = ProcessInfo.processInfo.environment[

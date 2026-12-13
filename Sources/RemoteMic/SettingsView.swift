@@ -771,6 +771,7 @@ struct SettingsView: View {
     private let sidebarAccountDisplayName: String?
 
     @State private var supplementalSettings = SupplementalSettingsIntegration()
+    @State private var supplementalPagesRevision = 0
     @State private var selectedSection: SettingsSection
     /// 「按键」页组合动作搜索框的焦点。⌘F 由宿主广播，这里只响应，
     /// 不改 `selectedSection` 或任何既有页面状态。
@@ -1018,6 +1019,9 @@ struct SettingsView: View {
             selectSidebarSection(section)
             settingsNavigation.consumeRequestedSection()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sayAllSupplementalSettingsPagesDidChange)) { _ in
+            supplementalPagesRevision &+= 1
+        }
         .onChange(of: visibleSections) { sections in
             settingsNavigation.update(section: selectedSection, visible: sections)
         }
@@ -1140,10 +1144,7 @@ struct SettingsView: View {
             SettingsPageBehavior.sidebarTextWidth(
                 sidebarTitleString(section),
                 size: SettingsPageBehavior.sidebarRowFontSize
-            ) + (SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? 12 : 0)
+            ) + (showsSidebarBadge(for: section) ? 12 : 0)
         }
         return SettingsPageBehavior.sidebarWidth(
             headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
@@ -1223,7 +1224,28 @@ struct SettingsView: View {
     }
 
     private var supplementalPages: [SupplementalSettingsPage] {
-        supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+        _ = supplementalPagesRevision
+        return supplementalSettings.pages(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalGeneralSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.generalSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private var supplementalFeedbackSettingsRows: [SupplementalSettingsRow] {
+        _ = supplementalPagesRevision
+        return supplementalSettings.feedbackSettingsRows(localeIdentifier: localization.locale.identifier)
+    }
+
+    private func showsSupplementalBadge(for section: SettingsSection) -> Bool {
+        guard let id = section.supplementalID else { return false }
+        return supplementalPages.first { $0.id == id }?.showsBadge ?? false
+    }
+
+    private func showsSidebarBadge(for section: SettingsSection) -> Bool {
+        SettingsPageBehavior.showsUpdateBadge(for: section, hasUnseenUpdate: updateInformation.hasUnseenUpdate)
+            || showsSupplementalBadge(for: section)
     }
 
     private var visibleSections: [SettingsSection] {
@@ -1238,16 +1260,15 @@ struct SettingsView: View {
 
     private func sidebarButton(_ section: SettingsSection) -> some View {
         let isSelected = (selectedSection == .commonPhrases ? .mapping : selectedSection) == section
+        let showsBadge = showsSidebarBadge(for: section)
+        let showsSupplementalBadge = showsSupplementalBadge(for: section)
         return Button {
             selectSidebarSection(section)
         } label: {
             SettingsSidebarRow(
                 title: sidebarTitle(section),
                 systemImage: sectionSystemImage(section),
-                showsUpdateBadge: SettingsPageBehavior.showsUpdateBadge(
-                    for: section,
-                    hasUnseenUpdate: updateInformation.hasUnseenUpdate
-                )
+                showsUpdateBadge: showsBadge
             )
             .background {
                 RoundedRectangle(cornerRadius: 7)
@@ -1261,10 +1282,9 @@ struct SettingsView: View {
         .padding(.horizontal, 6)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
-            SettingsPageBehavior.showsUpdateBadge(
-                for: section,
-                hasUnseenUpdate: updateInformation.hasUnseenUpdate
-            ) ? Text("settings.update_badge.accessibility_value") : Text("")
+            showsBadge
+                ? Text(showsSupplementalBadge ? "settings.supplemental_badge.accessibility_value" : "settings.update_badge.accessibility_value")
+                : Text("")
         )
     }
 
@@ -1510,6 +1530,10 @@ struct SettingsView: View {
         .onAppear {
             model.refreshRemoteDiscovery()
             model.refreshVoiceKeyCompatibilityWarning()
+            model.selectConnectedRemoteForConnectionPage()
+        }
+        .onChange(of: model.connectedRemoteProfileIDs) { _ in
+            model.selectConnectedRemoteForConnectionPage()
         }
     }
 
@@ -1647,41 +1671,38 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 34)
-
-                        VStack(alignment: .leading, spacing: 3) {
+                        SettingsRowHeader(systemName: "iphone", spacing: 12, detailSpacing: 3, title: {
                             Text("connection.phone.ios_title")
                                 .font(.subheadline.weight(.semibold))
-                            Text("connection.phone.ios_help")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        }, detail: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("connection.phone.ios_help")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
 
-                            HStack(spacing: 8) {
-                                Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
-                                    Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
-                                }
-                                .compatibilityButtonStyle(.standard)
+                                HStack(spacing: 8) {
+                                    Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
+                                        Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
+                                    }
+                                    .compatibilityButtonStyle(.standard)
 
-                                Button {
-                                    copyIOSAppStoreLink()
-                                } label: {
-                                    Label(
-                                        localization.text(
-                                            isAppStoreLinkCopied
-                                                ? "common.status.copied"
-                                                : "common.action.copy_link"
-                                        ),
-                                        systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
-                                    )
+                                    Button {
+                                        copyIOSAppStoreLink()
+                                    } label: {
+                                        Label(
+                                            localization.text(
+                                                isAppStoreLinkCopied
+                                                    ? "common.status.copied"
+                                                    : "common.action.copy_link"
+                                            ),
+                                            systemImage: isAppStoreLinkCopied ? "checkmark" : "doc.on.doc"
+                                        )
+                                    }
+                                    .compatibilityButtonStyle(.standard)
                                 }
-                                .compatibilityButtonStyle(.standard)
                             }
-                        }
-
+                        })
                         Spacer(minLength: 8)
 
                         Text(localization.text(
@@ -1723,20 +1744,15 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "applewatch")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "applewatch", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.watch.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.watch.help")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
-
+                    })
                     Spacer(minLength: 8)
 
                     Text(localization.text(
@@ -1772,19 +1788,14 @@ struct SettingsView: View {
                 Divider()
 
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "globe", spacing: 12, detailSpacing: 3, title: {
                         Text("connection.web.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("connection.web.help_short")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-
+                    })
                     Spacer(minLength: 8)
                     Text(webRemoteStatusText)
                         .font(.caption)
@@ -3362,7 +3373,6 @@ struct SettingsView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             configurationImportBanner
-                            corruptedSettingsBanner
                             mappingProfileUnavailableBanner
 
                             hardwareCanvas()
@@ -3571,40 +3581,6 @@ struct SettingsView: View {
                                 .font(.system(size: 12))
                         }
                         Text(localization.text(ConfigurationImportNoticeText.nextStepKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    /// Inline on purpose: a sheet or alert here would be dismissed once and never seen again,
-    /// and the repository's interface rules keep page-level notices flat inside the page.
-    /// Renders nothing at all when no key failed to decode, so a healthy launch keeps its layout.
-    @ViewBuilder
-    private var corruptedSettingsBanner: some View {
-        if let summary = CorruptedSettingsNotice.summary(
-            for: settings.corruptedSettingKeys,
-            localize: localization.text
-        ) {
-            GlassPanel {
-                HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(localization.text(CorruptedSettingsNotice.titleKey))
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(summary)
-                            .font(.system(size: 12))
-                        Text(localization.text(CorruptedSettingsNotice.recoveryKey))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                        Text(localization.text(CorruptedSettingsNotice.nextStepKey))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
@@ -7539,7 +7515,7 @@ struct SettingsView: View {
             if settings.isOnboardingComplete,
                !inputMonitoringGranted || !accessibilityGranted {
                 Divider().padding(.leading, 48)
-                Label("permissions.upgrade_identity_help", systemImage: "arrow.triangle.2.circlepath")
+                Text("permissions.upgrade_identity_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -7559,20 +7535,19 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 12) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 34)
-                VStack(alignment: .leading, spacing: 2) {
+                SettingsRowHeader(systemName: "doc.text", spacing: 12, title: {
                     Text("diagnostics.logs.title")
                         .font(.subheadline.weight(.semibold))
-                    Text("diagnostics.logs.last_entry")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Text(model.diagnosticUploadStatus.text(using: localization))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                }, detail: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("diagnostics.logs.last_entry")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text(model.diagnosticUploadStatus.text(using: localization))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                })
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
                     Button("diagnostics.logs.send") { model.sendDiagnosticLogs() }
@@ -7595,18 +7570,15 @@ struct SettingsView: View {
         )
 
         return HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "app.badge")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "app.badge", title: {
                 Text("about.preferences.app_icon")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.preferences.app_icon_help")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
             Spacer(minLength: 16)
             HStack(spacing: 8) {
                 ForEach(appIconCatalog.options) { option in
@@ -7761,19 +7733,16 @@ struct SettingsView: View {
                         Group {
                             VStack(spacing: 0) {
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.up.arrow.down")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.up.arrow.down", title: {
                                     Text("about.configuration.title")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(LocalizedStringKey(macroFeature.isFeatureVisible
                                         ? "about.configuration.backup_description"
                                         : "about.configuration.export_description"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 16)
                                 Button("about.configuration.export", action: exportConfiguration)
                                     .compatibilityButtonStyle(.standard)
@@ -7805,18 +7774,15 @@ struct SettingsView: View {
 
                             HStack(spacing: 24) {
                                 HStack(spacing: 10) {
-                                    Image(systemName: "menubar.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "menubar.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_status_bar_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_status_bar_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("", isOn: Binding(
                                         get: { settings.showStatusBarIcon },
@@ -7827,18 +7793,15 @@ struct SettingsView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 HStack(spacing: 10) {
-                                    Image(systemName: "dock.rectangle")
-                                        .font(.title3)
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    SettingsRowHeader(systemName: "dock.rectangle", spacing: 10, title: {
                                         Text("about.preferences.show_dock_icon")
                                             .font(.subheadline.weight(.semibold))
+                                    }, detail: {
                                         Text("about.preferences.show_dock_icon_help")
                                             .font(.system(size: 12))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    })
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     Toggle("about.preferences.show_dock_icon", isOn: Binding(
                                         get: { settings.showDockIcon },
@@ -7854,18 +7817,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "power")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 3) {
+                                SettingsRowHeader(systemName: "power", detailSpacing: 3, title: {
                                     Text("settings.general.launch_behavior")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("settings.general.launch_behavior_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 12)
                                 HStack(spacing: 10) {
                                     VStack(alignment: .trailing, spacing: 4) {
@@ -7915,25 +7875,34 @@ struct SettingsView: View {
                                     .padding(.bottom, 8)
                             }
 
+                            if !supplementalGeneralSettingsRows.isEmpty {
+                                Divider()
+                                ForEach(supplementalGeneralSettingsRows) { row in
+                                    if let rowView = supplementalSettings.generalSettingsView(
+                                        rowID: row.id,
+                                        localeIdentifier: localization.locale.identifier
+                                    ) {
+                                        rowView
+                                    }
+                                }
+                            }
+
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "bell")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "bell", title: {
                                     Text(localization.text(
                                         "settings.general.action_feedback.title"
                                     ))
                                     .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text(localization.text(
                                         "settings.general.action_feedback.help"
                                     ))
                                     .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                })
                                 Spacer(minLength: 12)
                                 Toggle(isOn: hideAllActionFeedback) {
                                     Text(localization.text(
@@ -7956,17 +7925,14 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "globe")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "globe", title: {
                                     Text("about.preferences.language")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.language_description")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Picker("about.preferences.language", selection: Binding(
                                     get: { localization.language },
@@ -7986,18 +7952,15 @@ struct SettingsView: View {
                             Divider()
 
                             HStack(spacing: 14) {
-                                Image(systemName: "arrow.counterclockwise.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: 34)
-                                VStack(alignment: .leading, spacing: 2) {
+                                SettingsRowHeader(systemName: "arrow.counterclockwise.circle", title: {
                                     Text("about.preferences.restart_onboarding")
                                         .font(.subheadline.weight(.semibold))
+                                }, detail: {
                                     Text("about.preferences.restart_onboarding_help")
                                         .font(.system(size: 12))
                                         .foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
-                                }
+                                })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
                                     settings.restartOnboarding()
@@ -8010,18 +7973,20 @@ struct SettingsView: View {
                                 CommunityHelpLog.write("requested", source: .settings)
                                 isCommunityHelpPresented = true
                             } label: {
-                                HStack(alignment: .top, spacing: 14) {
-                                    Image(systemName: "qrcode")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 34, alignment: .leading)
-                                    Text(verbatim: localization.text("community.help.entry"))
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.leading)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 0)
-                                }
+                                SettingsRowHeader(
+                                    systemName: "qrcode",
+                                    detailSpacing: 0,
+                                    title: {
+                                        Text(verbatim: localization.text("community.help.entry"))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    },
+                                    detail: {
+                                        EmptyView()
+                                    }
+                                )
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -8059,18 +8024,31 @@ struct SettingsView: View {
     }
 
     private var settingsSupportSection: some View {
+        VStack(spacing: 0) {
+            ForEach(supplementalFeedbackSettingsRows) { row in
+                if let rowView = supplementalSettings.feedbackSettingsView(
+                    rowID: row.id,
+                    localeIdentifier: localization.locale.identifier
+                ) {
+                    rowView
+                    Divider()
+                }
+            }
+            feedbackRow
+        }
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var feedbackRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
+            SettingsRowHeader(systemName: "bubble.left.and.bubble.right", spacing: 12, title: {
                 Text("about.support.feedback")
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text("about.support.feedback_description")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
+            })
             Spacer(minLength: 16)
             Link(destination: localization.localizedWebsiteURL) {
                 Label("about.support.website", systemImage: "globe")
@@ -8086,7 +8064,6 @@ struct SettingsView: View {
             .compatibilityButtonStyle(.standard)
         }
         .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder
@@ -8094,18 +8071,15 @@ struct SettingsView: View {
         ForEach(hardwareAnnouncements.announcements) { announcement in
             GlassPanel {
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 5) {
+                    SettingsRowHeader(systemName: "sparkles", detailSpacing: 5, title: {
                         Text(announcement.title(for: localization.locale))
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text(announcement.message(for: localization.locale))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    }
+                    })
                     Spacer(minLength: 12)
                     Link(destination: announcement.downloadURL) {
                         Label("about.hardware.download", systemImage: "arrow.down.circle")
@@ -8123,17 +8097,14 @@ struct SettingsView: View {
         return ProfilePanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 3) {
+                    SettingsRowHeader(systemName: "square.and.arrow.up", detailSpacing: 3, title: {
                         Text("share.title")
                             .font(.subheadline.weight(.semibold))
+                    }, detail: {
                         Text("share.description")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                    }
+                    })
                     Spacer(minLength: 20)
                     Button {
                         expandedShareSection = isExpanded ? nil : section
@@ -8689,19 +8660,15 @@ struct SettingsView: View {
         action: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 34)
-
-            VStack(alignment: .leading, spacing: 3) {
+            SettingsRowHeader(systemName: symbol, spacing: 12, detailSpacing: 3, title: {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+            }, detail: {
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            })
 
             Spacer(minLength: 16)
             HStack(spacing: 7) {
@@ -9878,58 +9845,5 @@ enum ConfigurationImportNoticeText {
             format: localize(missingApplicationKey),
             applicationNames.joined(separator: localize(separatorKey))
         )
-    }
-}
-
-/// Turns the storage keys published by `AppSettings.corruptedSettingKeys` into the warning the
-/// button mapping page shows. Storage keys are an implementation detail, so they are collapsed
-/// onto the settings a user recognizes. An unrecognized key still surfaces under a generic item
-/// so that adding a decoded key later cannot silently drop the warning again.
-enum CorruptedSettingsNotice {
-    static let titleKey = "settings.corrupted.title"
-    static let summaryKey = "settings.corrupted.summary"
-    static let recoveryKey = "settings.corrupted.recovery"
-    static let nextStepKey = "settings.corrupted.next_step"
-    static let separatorKey = "settings.corrupted.separator"
-    static let buttonMappingItemKey = "settings.corrupted.item.button_mapping"
-    static let customApplicationItemKey = "settings.corrupted.item.custom_application"
-    static let remoteDeviceItemKey = "settings.corrupted.item.remote_device"
-    static let statisticsItemKey = "settings.corrupted.item.statistics"
-    static let otherItemKey = "settings.corrupted.item.other"
-
-    private static let itemKeyOrder = [
-        buttonMappingItemKey,
-        customApplicationItemKey,
-        remoteDeviceItemKey,
-        statisticsItemKey,
-        otherItemKey,
-    ]
-
-    private static let itemKeysByStorageKey: [String: String] = [
-        "buttonBindings": buttonMappingItemKey,
-        "buttonShortcuts": buttonMappingItemKey,
-        "buttonApplicationProfileIDs": buttonMappingItemKey,
-        "secondaryButtonBindings": buttonMappingItemKey,
-        "buttonRapidPressEnabled": buttonMappingItemKey,
-        "continuousRecordingPowerBindingBackup": buttonMappingItemKey,
-        "customApplicationProfiles": customApplicationItemKey,
-        "remoteDeviceProfiles": remoteDeviceItemKey,
-        "usage.dailyStatistics": statisticsItemKey,
-        "usage.voiceSessionRanking": statisticsItemKey,
-    ]
-
-    static func affectedItemKeys(for storageKeys: [String]) -> [String] {
-        let matched = Set(storageKeys.map { itemKeysByStorageKey[$0] ?? otherItemKey })
-        return itemKeyOrder.filter(matched.contains)
-    }
-
-    static func summary(
-        for storageKeys: [String],
-        localize: (String) -> String
-    ) -> String? {
-        let itemKeys = affectedItemKeys(for: storageKeys)
-        guard !itemKeys.isEmpty else { return nil }
-        let list = itemKeys.map(localize).joined(separator: localize(separatorKey))
-        return String(format: localize(summaryKey), list)
     }
 }

@@ -66,6 +66,7 @@ fi
 max_build=0
 for app in /Applications/SayAll.app "$HOME/Applications/SayAll.app" "$TARGET" "$FALLBACK"; do
   value="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+  [[ "$value" == *"Could not extract value"* ]] && value=""
   if [[ "$value" == <-> ]] && (( value > max_build )); then
     max_build="$value"
   fi

@@ -697,7 +697,9 @@ enum ActionFeedbackMacroClassifier {
         case "script_exit_nonzero", "script_launch_failed":
             return .failure(.scriptFailed)
         case "completedWithUnknownResult":
-            return .failure(.unknownResult)
+            // The action completed; only the final result is unknown. Showing a
+            // failure here reports a successful user-visible action as failed.
+            return .success
         case "alreadyRunning":
             return .failure(.notStarted)
         case "stepFailed":

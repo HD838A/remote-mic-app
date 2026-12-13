@@ -1,7 +1,7 @@
 # 多次短唤醒后自动连接暂停，系统已连上遥控器 App 仍显示未连接
 
 - 时间：2026-11-26
-- 状态：候选修复与自动化完成；等待真实 RC003 睡眠矩阵、系统 HID 重连和第三方语音工具验收
+- 状态：候选修复与自动化完成（2026-12-13 已合入 v2.0.21 并重新验证根因）；等待真实 RC003 睡眠矩阵、系统 HID 重连和第三方语音工具验收
 - 影响范围：macOS；小米 RC001 / RC003；笔记本合盖或闲置自然睡眠，每次只短暂唤醒；最新 `main`（`a8c238bc`）同样存在
 - 功能点：遥控器有限恢复预算、系统唤醒恢复、HID 设备在场恢复
 - 简单描述：长时间不用遥控器（例如从家到公司），Mac 期间多次短暂唤醒后，连接页变成「自动连接已暂停」。到达后系统蓝牙已经自动连上遥控器，按键在 SayAll 界面有响应动画，但语音链路不恢复，必须手动点「重新连接」。
@@ -71,3 +71,22 @@ voice_key admission=started
 - HID 在场恢复仅覆盖已绑定、非私有适配器的遥控器；Apple / Chromecast 未修改。
 - 未取得第三方语音工具文字上屏结果前，不把 `BLE READY` 视为最终成功。
 - 本修复不改 ATVV 音频、语音键手势、普通按键映射或发布流程；Windows 未修改。
+
+## 2026-12-13 合入 v2.0.21（`6a1251c0`）
+
+上游在 #1311/#1314（`63ec640c`、`b1008434`、`b738528c`）新增 `.screenWake` 触发器和 `pendingUserWakeVoiceLinkRecoveryEvent`：用户在场的屏幕唤醒在会话仍挂起时会保留，等最后一个挂起原因解除后对选中遥控器发起一轮辅助恢复，并对辅助恢复增加一次 2 秒重试。
+
+- 根因 2（屏幕后醒顺序）已由上游方案覆盖。本分支删除 `DeferredSystemWakeTracker` 及其日志 `deferred_system_wake` / `cause=deferred_system_wake`，避免两套机制对同一次唤醒重复恢复。
+- 根因 1、3 在上游仍存在。仓库外用 `origin/main` 原样的 `RemoteConnectionRecovery.swift` 重跑回放，结果与原现场一致：
+
+```text
+wake=1..6 claimed=true status=ready
+wake=7 claimed=false status=paused
+hid_connected_start admission=budget_paused
+screen_wake admission=started
+```
+
+  合入后同一回放 `wake=1..8` 均 Ready。上游的屏幕唤醒只覆盖选中设备、且要求唤醒时尚未连接；它不清理自动失败窗口，HID 重连也仍被 `budget_paused` 拦截。
+- `.devicePresence` 与上游辅助触发器对齐：计入 `isAssisted`，同样获得一次 2 秒有界重试；它也会像 `.screenWake` 一样清除唤醒失败锁存，并加入正在进行的辅助轮次。
+- 验证：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'RemoteConnectionRecoveryTests|BluetoothLifecycleTests|VoiceKeyDiagnosticTests|VirtualAudioConnectionLifecycleTests'`；`devicePresenceLiftsPausedBudgetOnceWithCooldown` 按两次尝试上限更新。
+

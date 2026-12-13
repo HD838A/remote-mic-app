@@ -36,13 +36,11 @@ enum ActionFeedbackScreenshotRenderer {
         ]
         for (language, languageSuffix) in languages {
             let suiteName = "RemoteMic.ActionFeedbackScreenshot.\(UUID().uuidString)"
-            guard let defaults = UserDefaults(suiteName: suiteName) else {
+            guard let defaults = InMemoryUserDefaults(suiteName: suiteName) else {
                 throw RenderingError.bitmapCreationFailed
             }
             defer {
                 defaults.removePersistentDomain(forName: suiteName)
-                _ = defaults.synchronize()
-                TemporaryUserDefaults.removeSuite(suiteName)
             }
             let settings = AppSettings(defaults: defaults)
             settings.applicationLanguage = language
@@ -122,13 +120,11 @@ enum ActionFeedbackScreenshotRenderer {
         NSApp.finishLaunching()
 
         let suiteName = "RemoteMic.ActionFeedbackPanelPreview.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = InMemoryUserDefaults(suiteName: suiteName) else {
             throw RenderingError.bitmapCreationFailed
         }
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            _ = defaults.synchronize()
-            TemporaryUserDefaults.removeSuite(suiteName)
         }
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = .simplifiedChinese

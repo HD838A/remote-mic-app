@@ -1612,7 +1612,7 @@ struct RemoteProfilePersistenceTests {
 
     /// An older build cannot decode models or actions that a newer build added. It must not
     /// replace the whole stored array with one fallback profile just because the load failed.
-    @Test func unreadableStoredProfilesArePreservedUntilAFutureSave() throws {
+    @Test func unreadableStoredProfilesAreNeverOverwritten() throws {
         let scope = try Self.scopedSettings("unreadable")
         defer { scope.tearDown() }
         let raw = Data("{\"unexpected\":\"profile array\"}".utf8)
@@ -1621,11 +1621,28 @@ struct RemoteProfilePersistenceTests {
         let settings = AppSettings(defaults: scope.defaults)
 
         #expect(scope.defaults.data(forKey: "remoteDeviceProfiles") == raw)
+        #expect(scope.defaults.data(forKey: AppSettings.unreadableRemoteProfilesBackupKey) == raw)
         #expect(settings.remoteDeviceProfiles.count == 1)
 
         settings.registerBluetoothRemote(identifier: UUID())
 
-        #expect(scope.defaults.data(forKey: AppSettings.unreadableRemoteProfilesBackupKey) == raw)
-        #expect(scope.defaults.data(forKey: "remoteDeviceProfiles") != raw)
+        #expect(scope.defaults.data(forKey: "remoteDeviceProfiles") == raw)
+    }
+
+    @Test func privateProfileFingerprintDoesNotMergeWithHIDProfileOnReload() throws {
+        let scope = try Self.scopedSettings("private-hid-dedup")
+        defer { scope.tearDown() }
+        let privateID = scope.settings.registerChromecastRemote()
+        scope.settings.bindHIDFingerprint("shared-fingerprint", to: privateID)
+        let hidID = scope.settings.registerHIDRemote(fingerprint: "shared-fingerprint")
+        #expect(hidID != privateID)
+        scope.settings.selectRemoteProfile(hidID)
+        scope.settings.setAction(.scrollDown, for: .down)
+
+        let reloaded = AppSettings(defaults: scope.defaults)
+
+        #expect(reloaded.remoteDeviceProfiles.contains { $0.id == privateID })
+        #expect(reloaded.remoteDeviceProfiles.contains { $0.id == hidID })
+        #expect(reloaded.action(for: .down, profileID: hidID) == .scrollDown)
     }
 }

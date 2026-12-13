@@ -12,19 +12,30 @@ enum RemoteConnectionRecoveryStatus: String, Equatable {
 /// Why a bounded recovery episode started.
 ///
 /// Only `.automatic` is a connection-failure retry and spends the rolling
-/// failure budget. `.systemWake`, `.voiceKey` and `.devicePresence` are
-/// lifecycle/user intent or a real device observation: they may start one
-/// bounded episode even after an automatic failure budget is exhausted, but
-/// they never create a background retry loop.
+/// failure budget. `.systemWake`, `.screenWake`, `.voiceKey` and
+/// `.devicePresence` are lifecycle/user intent or a real device observation:
+/// they may start one bounded episode even after an automatic failure budget
+/// is exhausted, but they never create a background retry loop.
 enum RemoteConnectionRecoveryTrigger: String, Equatable {
     case automatic
     case systemWake = "system_wake"
+    /// A real screen wake with the user present. Unlike a maintenance dark
+    /// wake, it may recover a bridge that was offline before sleep or whose
+    /// previous dark-wake attempt failed.
+    case screenWake = "screen_wake"
     case voiceKey = "voice_key"
     /// The system reconnected this remote's HID link, so the device is reachable.
     case devicePresence = "device_presence"
     case manual
 
     var countsAgainstFailureBudget: Bool { self == .automatic }
+
+    var isAssisted: Bool {
+        switch self {
+        case .automatic, .manual: return false
+        case .systemWake, .screenWake, .voiceKey, .devicePresence: return true
+        }
+    }
 }
 
 enum RemoteConnectionRecoveryAdmission: Equatable {
@@ -56,6 +67,10 @@ final class RemoteConnectionRecovery {
     /// HID links can flap; one presence-driven handshake per 30 s at most.
     static let presenceCooldown: TimeInterval = 30
     static let discoveryWindow: TimeInterval = 20
+    /// One bounded retry keeps a single failed handshake from leaving a
+    /// user-present wake or an explicit voice-key press in the paused state.
+    static let assistedAttemptLimit = 2
+    static let assistedRetryDelay: TimeInterval = 2
 
     private(set) var status: RemoteConnectionRecoveryStatus = .waiting
     private(set) var deadline: TimeInterval?
@@ -108,10 +123,10 @@ final class RemoteConnectionRecovery {
                 return .cooldown
             }
             lastPresenceAttemptAt = now
-        case .systemWake:
-            // Eligibility is decided by the bridge from "was Ready before
-            // suspension" and "this wake already attempted". The failure
-            // budget itself must not block a real system wake.
+        case .systemWake, .screenWake:
+            // Eligibility is decided by the bridge. The failure budget itself
+            // must not block a real wake; a screen wake additionally clears
+            // the dark-wake failure latch in the bridge.
             break
         }
         activeTrigger = trigger
@@ -145,10 +160,18 @@ final class RemoteConnectionRecovery {
             attemptCount += 1
             automaticAttempts.append(now)
             return true
-        case .manual, .systemWake, .voiceKey, .devicePresence:
-            // Assisted episodes are one shot. If the one attempt fails, the
-            // device stays paused until the next explicit trigger.
+        case .manual:
+            // A manual action is one shot; the user can press the button again.
             guard attemptCount < 1 else {
+                finish(at: now)
+                return false
+            }
+            attemptCount += 1
+            return true
+        case .systemWake, .screenWake, .voiceKey, .devicePresence:
+            // Assisted episodes keep one bounded retry so a single failed
+            // handshake does not immediately leave the device paused.
+            guard attemptCount < Self.assistedAttemptLimit else {
                 finish(at: now)
                 return false
             }
@@ -159,18 +182,49 @@ final class RemoteConnectionRecovery {
 
     func retryDelay(at now: TimeInterval) -> TimeInterval? {
         guard isActive else { return nil }
-        guard activeTrigger == .automatic else {
+        switch activeTrigger {
+        case .automatic:
+            let delay: TimeInterval = attemptCount == 1 ? 3 : 10
+            guard !isManual, attemptCount < 3, automaticAttempts.count < 6,
+                  let deadline, now + delay < deadline
+            else {
+                finish(at: now)
+                return nil
+            }
+            return delay
+        case .systemWake, .screenWake, .voiceKey, .devicePresence:
+            guard attemptCount > 0,
+                  attemptCount < Self.assistedAttemptLimit,
+                  let deadline, now + Self.assistedRetryDelay < deadline
+            else {
+                finish(at: now)
+                return nil
+            }
+            return Self.assistedRetryDelay
+        case .manual, .none:
             finish(at: now)
             return nil
         }
-        let delay: TimeInterval = attemptCount == 1 ? 3 : 10
-        guard !isManual, attemptCount < 3, automaticAttempts.count < 6,
-              let deadline, now + delay < deadline
-        else {
-            finish(at: now)
-            return nil
+    }
+
+    /// Whether an episode interrupted by system sleep can continue after
+    /// resume. An attempt that had already started is charged to the budget
+    /// even though the handshake was cancelled; when the budget is exhausted,
+    /// the next user-present wake must start a fresh bounded episode instead
+    /// of joining this one and immediately failing its attempt claim.
+    func canResumeInterruptedAttempt(at now: TimeInterval) -> Bool {
+        guard isActive, let trigger = activeTrigger, let deadline, now < deadline else {
+            return false
         }
-        return delay
+        switch trigger {
+        case .automatic:
+            let recentAttempts = automaticAttempts.filter { now - $0 < 600 }.count
+            return attemptCount < 3 && recentAttempts < 6
+        case .manual:
+            return attemptCount < 1
+        case .systemWake, .screenWake, .voiceKey, .devicePresence:
+            return attemptCount < Self.assistedAttemptLimit
+        }
     }
 
     @discardableResult

@@ -279,7 +279,7 @@ struct TranscriptCaptureCoordinatorTests {
         #expect(harness.logs.contains { $0.contains("saved reason=discontinuous_after_finish") })
     }
 
-    @Test func discontinuousTextChangeAfterFinishWithoutCandidateStillCancels() {
+    @Test func discontinuousTextChangeAfterFinishWithoutCandidateStillCancels() throws {
         let harness = CaptureHarness()
         harness.snapshot = CaptureHarness.safeSnapshot(
             text: "草稿",
@@ -294,7 +294,48 @@ struct TranscriptCaptureCoordinatorTests {
         harness.scheduler.advance(by: 0.125)
 
         #expect(harness.captures.isEmpty)
-        #expect(harness.logs.contains("TRANSCRIPT CAPTURE canceled reason=discontinuous_after_finish"))
+        let canceled = try #require(harness.logs.first {
+            $0.hasPrefix("TRANSCRIPT CAPTURE canceled reason=discontinuous_after_finish ")
+        })
+        // 只记录变化前后的长度和光标位置，不记录文字。
+        #expect(canceled.contains("text_before_characters=2 text_after_characters=8"))
+        #expect(canceled.contains("selection_before=2:0 selection_after=8:0"))
+        #expect(!canceled.contains("草稿"))
+    }
+
+    @Test func sessionWithoutTextReportsAnUnchangedTimeline() throws {
+        let harness = CaptureHarness()
+        harness.snapshot = CaptureHarness.safeSnapshot(text: "草稿", selection: NSRange(location: 2, length: 0))
+        harness.coordinator.startSession(startedAt: Date(), source: .bluetoothRemote)
+        // 按住期间也采样，所以松开前的时间点在时间线内。
+        harness.scheduler.advance(by: 0.3)
+        harness.coordinator.finishSession(endedAt: Date())
+        harness.scheduler.advance(by: 8)
+
+        #expect(harness.captures.isEmpty)
+        let canceled = try #require(harness.logs.first {
+            $0.hasPrefix("TRANSCRIPT CAPTURE canceled reason=timeout ")
+        })
+        #expect(canceled.contains("text_changes=0 text_decreases=0 text_first_change_ms=none"))
+        #expect(canceled.contains("text_initial_characters=2 text_final_characters=2"))
+        #expect(canceled.contains("text_selection_location=2 text_selection_length=0"))
+        #expect(canceled.contains("text_focus_changed_samples=0 text_unavailable_samples=0"))
+    }
+
+    @Test func savedTranscriptReportsTheFieldTimeline() throws {
+        let harness = CaptureHarness()
+        harness.snapshot = CaptureHarness.safeSnapshot(text: "", selection: NSRange(location: 0, length: 0))
+        harness.coordinator.startSession(startedAt: Date(), source: .bluetoothRemote)
+        harness.snapshot = CaptureHarness.safeSnapshot(text: "你好", selection: NSRange(location: 2, length: 0))
+        harness.coordinator.finishSession(endedAt: Date())
+        harness.scheduler.advance(by: 1)
+
+        #expect(harness.captures.first?.text == "你好")
+        let saved = try #require(harness.logs.first { $0.contains("TRANSCRIPT CAPTURE saved reason=stable") })
+        #expect(saved.contains("text_changes=1 text_decreases=0"))
+        #expect(saved.contains("text_initial_characters=0 text_final_characters=2 text_max_characters=2"))
+        #expect(saved.contains("text_selection_location=2 text_selection_length=0"))
+        #expect(harness.logs.contains { $0.contains("target_ready retry=false field_role=") })
     }
 
     @Test func unavailableInitialFocusEndsWithADiagnosticReason() {

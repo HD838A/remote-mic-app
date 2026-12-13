@@ -1,5 +1,5 @@
 Privacy policy
-Updated: 2026-11-29
+Updated: 2026-12-04
 
 Scope
 
@@ -41,17 +41,17 @@ Membership and payments
 
 We process your membership email, WeChat account identifier (mini program only), orders, payment results, and membership status to sign you in, process purchases, verify refunds, and restore membership. We use verification codes only to verify your email address. WeChat or Apple processes payments, and we do not receive bank card information. Membership data and usage statistics are stored separately; statistical reports do not contain membership identity.
 
-To enforce the six-computer device limit for an account, the Mac and Windows clients read the machine identifier on the device when they establish an installation session, including an anonymous session, and send only an irreversible hash generated on the device to the membership service. The service processes it with a peppered hash under a separate domain and stores only the result. This identifier is used only to merge installations on the same computer and count devices. It is not used for advertising, profiling, or cross-account tracking.
+To enforce the six-computer device limit for an account, the Mac and Windows clients read the machine identifier on the device when they establish an installation session, including an anonymous session, compute an irreversible hash on the device, and send the hash to the membership service. The service hashes it again with a key under a separate domain and stores only the final result; it does not store the raw machine identifier. This identifier is used only to merge installations on the same computer and count devices. It is not used for advertising, profiling, or cross-account tracking.
 
 Usage statistics
 
 The personal center (Statistics page) shows button presses, voice duration, and longest single session on your device. To understand overall product usage, the SayAll app uploads the day's anonymous usage values and a random report ID to our statistics service after each statistical day ends. The report includes the platform (for example, macOS or Windows) and the running App version. We use them to count reporting installations by platform and by version. The upload does not include your name, email, account, membership information, orders, device identifiers, IP address, voice, text, button content, or app names, and it does not require sign-in or membership.
 
-The report ID only deduplicates the same upload and cannot be used to look up a user. We use these values only for aggregate statistics, not for billing, rewards, advertising profiles, or personal profiles. The statistics are enabled by default and have no separate switch in the current version; uninstalling the app stops future uploads, and aggregate values already produced are not rolled back. Cloud service providers still process connection IPs and routine request logs for transmission and security.
+The report ID only deduplicates the same upload and cannot be used to look up a user. We use these values only for aggregate statistics, not for billing, rewards, advertising profiles, or personal profiles. The statistics are enabled by default. You can turn off “Share anonymous usage data” in the app’s Settings → Feedback. Turning it off stops future uploads and clears unsent reports on the device; local personal statistics and diagnostic logs are unaffected. Uninstalling the app stops future uploads, and aggregate values already produced are not rolled back. Cloud service providers still process connection IPs and routine request logs for transmission and security.
 
 Diagnostics and error records
 
-The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. The Mac stores diagnostic logs encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
+The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. Client diagnostic logs are encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
 
 Website visits
 
