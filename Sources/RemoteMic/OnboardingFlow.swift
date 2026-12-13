@@ -192,10 +192,10 @@ enum OnboardingVoiceGesturePrompt {
     static func text(for mode: VoiceGestureMode, locale: Locale) -> String {
         let isChinese = locale.identifier.lowercased().hasPrefix("zh")
         switch (isChinese, mode) {
-        case (true, .hold): return "按住语音键说话，说完松开。"
-        case (true, .toggle): return "按一下语音键开始说话，再按一下结束。"
-        case (false, .hold): return "Hold the voice button while speaking, then release it."
-        case (false, .toggle): return "Press the voice button once to start, then once more to finish."
+        case (true, .hold): return "按住语音键说话，说完松开"
+        case (true, .toggle): return "按一下语音键开始说话，再按一下结束"
+        case (false, .hold): return "Hold the voice button while speaking, then release it"
+        case (false, .toggle): return "Press the voice button once to start, then once more to finish"
         }
     }
 }

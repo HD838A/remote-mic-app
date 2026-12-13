@@ -12,6 +12,9 @@ struct LocalizationTests {
             let copy = try #require(PropertyListSerialization.propertyList(
                 from: Data(contentsOf: url), format: nil
             ) as? [String: String])
+            for (key, value) in copy where key.hasPrefix("onboarding.") {
+                #expect(!value.hasSuffix("。") && (!value.hasSuffix(".") || value.hasSuffix("...")), "\(language): \(key)")
+            }
             #expect(copy["onboarding.control_source.siri_remote.detail"]?.contains(language == "en" ? "membership" : "会员") == true)
             #expect(copy["onboarding.complete.siri_membership"]?.isEmpty == false)
             for key in [
@@ -24,8 +27,8 @@ struct LocalizationTests {
                 .contains("MiRemoteV 2ch") == true)
             let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
             #expect(recommendation == (language == "en"
-                ? "We recommend a keyboard with voice typing."
-                : "推荐使用支持语音输入功能的输入法。"))
+                ? "We recommend a keyboard with voice typing"
+                : "推荐使用支持语音输入功能的输入法"))
             let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
             for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
                 #expect(shortcut.contains(term))
@@ -152,7 +155,7 @@ struct LocalizationTests {
 
         #expect(
             localization.text("onboarding.control_source.detail") ==
-                "优先选择实体遥控器；只有当前安装包实际支持的设备和备用方式会显示。"
+                "优先选择实体遥控器；只有当前安装包实际支持的设备和备用方式会显示"
         )
     }
 
