@@ -1,26 +1,26 @@
-# 语音键与豆包绑定不是同一个键时只有电平、没有文字
+# 语音键与语音工具绑定不是同一个键时只有电平、没有文字
 
 - 时间：2026-11-11
-- 状态：用户改回标准配法（SayAll 语音触发键 = Fn，豆包长按模式 = fn，免按模式留空）后自述恢复；未在本机复现。提示形态已由 PR #1010 改为可执行内联条，见下方「后续处理」。
-- 影响范围：SayAll 1.9.21（build 174），小米蓝牙遥控器 2 Pro（rc003），豆包输入法
-- 功能点：语音触发键模式、豆包输入法「长按模式／免按模式」、虚拟音频 `MiRemoteV 2ch`
-- 简单描述：按住语音键时 App 内电平正常、回眸录音可回放，豆包侧也有收音提示，但输入框始终没有文字。原因是 SayAll 发出的语音键与豆包「长按模式」所绑定的键不是同一个。
+- 状态：用户改回标准配法（SayAll 语音触发键 = Fn，语音工具长按模式 = fn，免按模式留空）后自述恢复；未在本机复现。提示形态已由 PR #1010 改为可执行内联条，见下方「后续处理」。
+- 影响范围：SayAll 1.9.21（build 174），小米蓝牙遥控器 2 Pro（rc003），语音输入法
+- 功能点：语音触发键模式、语音输入法「长按模式／免按模式」、虚拟音频 `MiRemoteV 2ch`
+- 简单描述：按住语音键时 App 内电平正常、回眸录音可回放，语音工具侧也有收音提示，但输入框始终没有文字。原因是 SayAll 发出的语音键与语音工具「长按模式」所绑定的键不是同一个。
 - 原始记录：微信群反馈中的 runtime.log 截图与三张设置截图；日志未复制语音内容。
 
 ## 现场配置
 
 - SayAll 语音触发键：**右 Command**，日志中每一段会话均为 `VOICE KEY mode=right_command`。
-- 豆包「语音输入」：长按模式 = `fn`；免按模式原为 `右⌘`，反馈过程中已清空；麦克风选择 = `MiRemoteV 2ch`。
+- 语音工具「语音输入」：长按模式 = `fn`；免按模式原为 `右⌘`，反馈过程中已清空；麦克风选择 = `MiRemoteV 2ch`。
 - 权限：蓝牙、输入监控、辅助功能三项全部已开启。
 - 未安装 Karabiner 等改键工具；系统「修饰键 → 选择键盘：小米蓝牙语音遥控器」五项均为默认映射。
-- 现象：15:35 至 15:43 之间多段会话，豆包有收音提示、输入框无文字，App 内录音可正常回放。
+- 现象：15:35 至 15:43 之间多段会话，语音工具有收音提示、输入框无文字，App 内录音可正常回放。
 
 ## 日志观察
 
 以 15:43 那段（session=127，目标为微信 `com.tencent.xinWeChat`）为例，逐条为原始字段：
 
 ```
-VOICE INPUT source_prepare tool=doubao result=selected managed=false
+VOICE INPUT source_prepare tool=[已匿名化] result=selected managed=false
 VOICE KEY mode=right_command edge=down result=event_submitted target_response=unknown
 ATVV STREAM accepted trace=3 model=rc003
 ATVV AUDIO routed trace=3 model=rc003 route=virtual_audio accepted=true first_batch_samples=240 pending_buffers=1
@@ -28,7 +28,7 @@ ATVV STREAM STOP session=127 partial_frame_bytes=0
 ATVV STREAM summary trace=3 model=rc003 duration_ms=3213 batches=193 samples=46320 enqueue_failures=0 route=virtual_audio pending_buffers=2 flush=false audio_ready=true audio_state={engine_running=true player_playing=true selected={name=MiRemoteV 2ch id=90} actual_output={name=MiRemoteV 2ch id=90} bound_to_selected=true default_input={name=MacBook Pro麦克风 id=126}}
 ```
 
-会话起止完整、`enqueue_failures=0`、虚拟设备已绑定且播放器在播放，说明按键触发、音频入队、设备路由三段都正常。`target_response=unknown` 表示 SayAll 无法观测目标工具是否真的收到按键，因此日志本身不能证明豆包收到了右 Command。
+会话起止完整、`enqueue_failures=0`、虚拟设备已绑定且播放器在播放，说明按键触发、音频入队、设备路由三段都正常。`target_response=unknown` 表示 SayAll 无法观测目标工具是否真的收到按键，因此日志本身不能证明语音工具收到了右 Command。
 
 同一时段另外三项观察：
 
@@ -38,9 +38,9 @@ ATVV STREAM summary trace=3 model=rc003 duration_ms=3213 batches=193 samples=463
 
 ## 根因
 
-豆包「语音输入」只有长按模式和免按模式两种绑定，没有「右 Command 长按」这一类。用户把 SayAll 设为右 Command 之后：
+语音工具「语音输入」只有长按模式和免按模式两种绑定，没有「右 Command 长按」这一类。用户把 SayAll 设为右 Command 之后：
 
-1. 豆包长按模式绑的是 `fn`，收到的是右 Command，不会进入长按收音；
+1. 语音工具长按模式绑的是 `fn`，收到的是右 Command，不会进入长按收音；
 2. 右⌘ 当时被设为免按模式（按下开始、再按任意键结束），SayAll 按下时被它接住，所以出现收音提示；
 3. 小米遥控器松手即停麦（固件行为），SayAll 松开时发出的 up 不被免按模式当作结束键，收音无法收尾，文字也就不会上屏。
 
@@ -72,7 +72,7 @@ ATVV STREAM summary trace=3 model=rc003 duration_ms=3213 batches=193 samples=463
 
 ## 边界
 
-- 未在本机复现；现场日志只能证明 SayAll 侧正常，不能证明豆包侧的按键接收与文字提交（`target_response=unknown`）。
+- 未在本机复现；现场日志只能证明 SayAll 侧正常，不能证明语音工具侧的按键接收与文字提交（`target_response=unknown`）。
 - 「改回后恢复」是用户自述，尚未回收改后日志做前后对照。
 - 与 2026-11-06 的 `i` 泄漏、2026-11-10 的 build 320 语音回归不是同一现象：本次音频与按键链路均正常，差异只在目标工具的按键绑定。
 - 同一群里另一名用户「遥控器和手机都用不了」的反馈机制不同且缺日志，不并入本条。

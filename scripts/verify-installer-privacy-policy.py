@@ -59,7 +59,7 @@ def fetch_policy(source_url, policy_json):
 
 
 def read_lock(root):
-    lock_path = root / "packaging/doubao-driver/privacy-policy.lock.json"
+    lock_path = root / "packaging/virtual-mic-driver/privacy-policy.lock.json"
     if not lock_path.is_file():
         fail(f"missing lock file: {lock_path}")
     try:
@@ -184,7 +184,7 @@ def main():
     parser.add_argument("--package", help="expand and verify an installer package")
     args = parser.parse_args()
 
-    resources = Path(args.root) / "packaging/doubao-driver/distribution/Resources"
+    resources = Path(args.root) / "packaging/virtual-mic-driver/distribution/Resources"
     if not resources.is_dir():
         fail(f"installer resources directory does not exist: {resources}")
     lock, updated, languages = read_lock(Path(args.root))

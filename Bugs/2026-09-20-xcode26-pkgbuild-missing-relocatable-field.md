@@ -14,7 +14,7 @@
 EXPECTED_DEVELOPER_TEAM_ID=L3QHLDRPAY \
 INSTALLER_SIGNING_IDENTITY="Developer ID Installer: lei qian (L3QHLDRPAY)" \
 REQUIRE_DEVELOPER_ID_SIGNING=1 \
-scripts/build-doubao-driver-pkg.sh
+scripts/build-virtual-mic-driver-pkg.sh
 ```
 
 `pkgbuild --analyze` 能识别 `Applications/SayAll.app`，但生成的对应字典
@@ -49,7 +49,7 @@ App 签名和 payload 本身均正常，失败边界仅是对可选 plist 键使
 - `swift test --disable-keychain --filter releaseBundleNameMatchesBrandingAndInstallerPaths`：
   守护发布脚本包含两条兼容路径。
 - 使用原始复现命令重新构建真实 Developer ID 安装/卸载 PKG，并运行
-  `scripts/verify-doubao-driver-pkg.sh` 做结构验证。
+  `scripts/verify-virtual-mic-driver-pkg.sh` 做结构验证。
 
 自动化和结构验证不能替代从旧 receipt 升级后的真实 Installer.app 流程；
 正式发布前仍需按 `Testing/FirstUseSuccess.md` 执行升级与实机硬件回归。

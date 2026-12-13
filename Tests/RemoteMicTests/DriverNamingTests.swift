@@ -45,7 +45,7 @@ struct DriverNamingTests {
           assert_blocked other none "$evidence"
         done
         assert_blocked none none other
-        """, "driver-naming-test", root.appendingPathComponent("packaging/doubao-driver/install/driver-naming.zsh").path]
+        """, "driver-naming-test", root.appendingPathComponent("packaging/virtual-mic-driver/install/driver-naming.zsh").path]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output

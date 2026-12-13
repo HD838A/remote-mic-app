@@ -21,8 +21,8 @@ RELEASE_VARIANT=intel ./scripts/test.sh
 RELEASE_VARIANT=intel swift build --disable-keychain -c release --triple x86_64-apple-macosx13.0
 RELEASE_VARIANT=intel ./scripts/build-app.sh
 RELEASE_VARIANT=intel ./scripts/verify-app.sh
-RELEASE_VARIANT=intel ./scripts/build-doubao-driver.sh
-RELEASE_VARIANT=intel ./scripts/build-doubao-driver-pkg.sh
+RELEASE_VARIANT=intel ./scripts/build-virtual-mic-driver.sh
+RELEASE_VARIANT=intel ./scripts/build-virtual-mic-driver-pkg.sh
 RELEASE_VARIANT=intel BUILD_COMPONENTS=0 ./scripts/build-dmg.sh
 RELEASE_VARIANT=intel ./scripts/verify-dmg.sh
 ./scripts/test-installer-architecture-guard.sh

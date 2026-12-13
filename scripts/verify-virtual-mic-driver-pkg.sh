@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-variant.sh"
-PACKAGE="${1:?usage: verify-doubao-driver-pkg.sh PACKAGE install|uninstall}"
-MODE="${2:?usage: verify-doubao-driver-pkg.sh PACKAGE install|uninstall}"
+PACKAGE="${1:?usage: verify-virtual-mic-driver-pkg.sh PACKAGE install|uninstall}"
+MODE="${2:?usage: verify-virtual-mic-driver-pkg.sh PACKAGE install|uninstall}"
 VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$ROOT/Resources/Info.plist")"
 BUILD="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$ROOT/Resources/Info.plist")"
 EXPECTED_DEVELOPER_TEAM_ID="${EXPECTED_DEVELOPER_TEAM_ID:-}"
@@ -332,8 +332,8 @@ case "$MODE" in
     PAYLOAD_APP="$(/usr/bin/find "$FULL_EXPANDED" -type d -path '*/Applications/SayAll.app' -print -quit)"
     PAYLOAD_DRIVER="$(/usr/bin/find "$FULL_EXPANDED" -type d -path '*/Library/Application Support/RemoteMic/Installer/MiRemoteV2ch.driver' -print -quit)"
     PAYLOAD_LEGACY_DRIVER="$(/usr/bin/find "$FULL_EXPANDED" -type d -path '*/Library/Application Support/RemoteMic/Installer/legacy/MiRemoteV2ch.driver' -print -quit)"
-    "$ROOT/scripts/verify-doubao-driver.sh" "$PAYLOAD_DRIVER" brand
-    "$ROOT/scripts/verify-doubao-driver.sh" "$PAYLOAD_LEGACY_DRIVER" legacy
+    "$ROOT/scripts/verify-virtual-mic-driver.sh" "$PAYLOAD_DRIVER" brand
+    "$ROOT/scripts/verify-virtual-mic-driver.sh" "$PAYLOAD_LEGACY_DRIVER" legacy
     PAYLOAD_HCI_SERVICE="$(/usr/bin/find "$FULL_EXPANDED" -type f -path '*/Library/PrivilegedHelperTools/com.hd838a.SayAll.AppleRemoteHCIService' -print -quit)"
     PAYLOAD_HCI_PLIST="$(/usr/bin/find "$FULL_EXPANDED" -type f -path '*/Library/LaunchDaemons/com.hd838a.SayAll.AppleRemoteHCIService.plist' -print -quit)"
     test -n "$PAYLOAD_APP"
@@ -380,7 +380,7 @@ case "$MODE" in
     ;;
   uninstall)
     test -f "$EXPANDED/Scripts/driver-naming.zsh"
-    /usr/bin/cmp "$ROOT/packaging/doubao-driver/install/driver-naming.zsh" "$EXPANDED/Scripts/driver-naming.zsh"
+    /usr/bin/cmp "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh" "$EXPANDED/Scripts/driver-naming.zsh"
     /usr/bin/grep -Fq 'source "${0:A:h}/driver-naming.zsh"' "$EXPANDED/Scripts/postinstall"
     /usr/bin/grep -Fq 'queue_owned_driver_naming' "$EXPANDED/Scripts/postinstall"
     /usr/bin/grep -Fq 'ITEM_KINDS+=("driver_naming")' "$EXPANDED/Scripts/postinstall"
@@ -471,5 +471,5 @@ if [[ "$REQUIRE_NOTARIZATION" == "1" ]]; then
   xcrun stapler validate "$PACKAGE"
   /usr/sbin/spctl -a -vv -t install "$PACKAGE"
 fi
-print "DOUBAO DRIVER PACKAGE VERIFY PASS: $PACKAGE ($MODE)"
+print "VIRTUAL MICROPHONE DRIVER PACKAGE VERIFY PASS: $PACKAGE ($MODE)"
 print "RELEASE VARIANT: $RELEASE_VARIANT"

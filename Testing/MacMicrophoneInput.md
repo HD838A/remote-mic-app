@@ -7,7 +7,7 @@
 1. 使用本次源码构建的 Developer ID 签名、公证测试包。记录 Commit、版本、macOS、输入工具和设备类别，不在公开证据中记录身份或内容。
 2. 在输入工具中选择与 SayAll 连接页相同的虚拟麦克风。准备内置麦克风、可设为系统默认输入的 AirPods 或外接耳机麦克风、可插拔物理麦克风及实体遥控器。
 3. 准备一个公开辅助功能可访问的普通文本框。测试文字使用不含个人信息的短句。记录原系统输入、输出和输入法设置。
-4. 分别测试豆包、微信输入法、Typeless，以及用户实际使用的其他工具。分别覆盖按住模式和 Fn 点按模式。
+4. 分别测试Typeless，以及用户实际使用的其他工具。分别覆盖按住模式和 Fn 点按模式。
 
 ## 三入口与界面
 
@@ -37,11 +37,11 @@
 
 | 状态与操作 | 预期与失败判定 |
 | --- | --- |
-| 豆包已配置 Fn 语音快捷键，SayAll 已待命 | 按住 Fn：SayAll 日志出现 `phase=voice_key edge=down`，随后 `MAC MICROPHONE CAPTURE phase=started`；豆包同时打开自己的语音输入；原 Fn 不被 SayAll 吞掉。 |
-| 松开 Fn | SayAll 尽快进入 stopping 并排空尾音；豆包收到原 release；SayAll 不重复触发。 |
-| 豆包先按 Fn、SayAll 后启用 | 启用后按 Fn 仍必须触发；不能因豆包已占用 Fn 而只显示待命。 |
+| 语音输入工具已配置 Fn 语音快捷键，SayAll 已待命 | 按住 Fn：SayAll 日志出现 `phase=voice_key edge=down`，随后 `MAC MICROPHONE CAPTURE phase=started`；语音输入工具同时打开自己的语音输入；原 Fn 不被 SayAll 吞掉。 |
+| 松开 Fn | SayAll 尽快进入 stopping 并排空尾音；语音输入工具收到原 release；SayAll 不重复触发。 |
+| 语音输入工具先按 Fn、SayAll 后启用 | 启用后按 Fn 仍必须触发；不能因语音输入工具已占用 Fn 而只显示待命。 |
 | 快速连按 20 次 | 每次一组 down/up；不丢第一次、不等待长按阈值、不出现第二次才成功。 |
-| 退出豆包后按 Fn | 行为不变；“退出豆包”不能作为通过条件。 |
+| 退出语音输入工具后按 Fn | 行为不变；“退出语音输入工具”不能作为通过条件。 |
 
 ## 默认选择与系统默认输入
 
@@ -160,7 +160,7 @@
 - 本地检查：`SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` 48 项通过；`scripts/verify-localizations.sh` 通过；`scripts/verify-repository-governance.sh` 通过；`git diff --check` 通过。
 - 本机包：`scripts/package-local-test-app.sh` 构建并安装 `~/Applications/SayAll.app`，Build 375，source `822014ac`，dirty=true。
 - 生产页面离屏截图：使用 Build 371/374 和 `REMOTE_MIC_SETTINGS_SCREENSHOT_*` 入口，在 1020×772 生产最小窗口下生成中英、浅色/深色、idle/armed/recording 共 12 张，无可用输入状态 4 张，以及 1 张 800×650 窄宽压力图。1020×772 图片为 2040×1544 PNG，压力图为 1600×1300。无设备时选择器显示“无”且启停按钮隐藏；选择器只显示可用设备；启用后选择器禁用；快捷键行隐藏；按钮显示设备名。中文不小于 12pt；设备名按规范截断并可悬停读取全名。截图原件保存在仓库外持久目录，未入库；交付时需以 PR 附件或持久链接提供。
-- 未完成：AirPods 长准备与第二次 Fn 的真实复测、Fn 与豆包共存、物理 Fn 首尾字、20 次真实连续会话。构建、签名、安装包校验和离屏渲染只证明各自边界；通过前保持候选。
+- 未完成：AirPods 长准备与第二次 Fn 的真实复测、Fn 与语音输入工具共存、物理 Fn 首尾字、20 次真实连续会话。构建、签名、安装包校验和离屏渲染只证明各自边界；通过前保持候选。
 
 ## 2026-11-23 iPhone/iPad 连续互通麦克风排除
 

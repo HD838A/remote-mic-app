@@ -24,9 +24,9 @@
 - `Sources/RemoteMic/AppSettings.swift`
 - `Sources/RemoteMic/OnboardingFlow.swift`
 - `Sources/RemoteMic/OnboardingView.swift`
-- `packaging/doubao-driver/install/postinstall`
+- `packaging/virtual-mic-driver/install/postinstall`
 - `scripts/build-dmg.sh`
-- `scripts/build-doubao-driver-pkg.sh`
+- `scripts/build-virtual-mic-driver-pkg.sh`
 - `Testing/FirstUseSuccess.md`
 
 ## 当前状态与验证边界

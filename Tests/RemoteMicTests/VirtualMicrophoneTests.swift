@@ -1,34 +1,34 @@
 import Testing
 @testable import RemoteMic
 
-@Suite("Doubao-compatible virtual audio device")
-struct DoubaoAudioDeviceTests {
+@Suite("Virtual microphone compatibility")
+struct VirtualMicrophoneTests {
     @Test func recognizesTheDerivedBlackHoleDeviceByUID() {
         let device = AudioDeviceInfo(
             id: 1,
-            uid: DoubaoAudioDevicePolicy.deviceUID,
+            uid: VirtualMicrophonePolicy.deviceUID,
             name: "renamed by user"
         )
 
-        #expect(DoubaoAudioDevicePolicy.device(in: [device])?.id == device.id)
+        #expect(VirtualMicrophonePolicy.device(in: [device])?.id == device.id)
     }
 
     @Test func recognizesTheDerivedBlackHoleDeviceByName() {
         let device = AudioDeviceInfo(
             id: 2,
             uid: "unknown",
-            name: DoubaoAudioDevicePolicy.legacyDeviceName
+            name: VirtualMicrophonePolicy.legacyDeviceName
         )
 
-        #expect(DoubaoAudioDevicePolicy.device(in: [device])?.id == device.id)
+        #expect(VirtualMicrophonePolicy.device(in: [device])?.id == device.id)
     }
 
     @Test func brandNameRequiresStableUID() {
         let unrelated = AudioDeviceInfo(id: 4, uid: "physical", name: "SayAll")
-        let brand = AudioDeviceInfo(id: 5, uid: DoubaoAudioDevicePolicy.deviceUID, name: "SayAll")
+        let brand = AudioDeviceInfo(id: 5, uid: VirtualMicrophonePolicy.deviceUID, name: "SayAll")
         let legacy = AudioDeviceInfo(id: 6, uid: "unknown", name: "MiRemoteV 2ch")
-        #expect(DoubaoAudioDevicePolicy.device(in: [unrelated]) == nil)
-        #expect(DoubaoAudioDevicePolicy.device(in: [legacy, unrelated, brand]) == brand)
+        #expect(VirtualMicrophonePolicy.device(in: [unrelated]) == nil)
+        #expect(VirtualMicrophonePolicy.device(in: [legacy, unrelated, brand]) == brand)
         #expect(OnboardingAudioSelectionPolicy.isSupportedDevice(uid: brand.uid, name: brand.name))
         #expect(!OnboardingAudioSelectionPolicy.isSupportedDevice(uid: unrelated.uid, name: unrelated.name))
         #expect(VirtualAudioDeviceDiagnosticKind.classify(brand) == .miRemoteV2ch)
@@ -43,6 +43,6 @@ struct DoubaoAudioDeviceTests {
     @Test func reportsWhenTheCompatibilityDriverIsMissing() {
         let physicalDevice = AudioDeviceInfo(id: 3, uid: "BuiltIn", name: "MacBook 麦克风")
 
-        #expect(DoubaoAudioDevicePolicy.device(in: [physicalDevice]) == nil)
+        #expect(VirtualMicrophonePolicy.device(in: [physicalDevice]) == nil)
     }
 }

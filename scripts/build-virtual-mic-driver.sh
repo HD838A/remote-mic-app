@@ -5,7 +5,7 @@ ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-variant.sh"
 BLACKHOLE_TAG="v0.7.1"
 BLACKHOLE_COMMIT="e2b22aaaba4e507a097131704bf96dabc004d9cf"
-WORK_ROOT="$ROOT/.build/doubao-driver$RELEASE_WORK_SUFFIX"
+WORK_ROOT="$ROOT/.build/virtual-mic-driver$RELEASE_WORK_SUFFIX"
 SOURCE_ROOT="$WORK_ROOT/BlackHole"
 PATCH="$ROOT/third_party/blackhole/blackhole-device-usb.patch"
 OUTPUT="$RELEASE_OUTPUT_DIR/MiRemoteV2ch.driver"
@@ -49,7 +49,7 @@ if ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 if ! command -v xcodebuild >/dev/null 2>&1; then
-  print -u2 "Missing required command: xcodebuild. Install Xcode before building the Doubao compatibility driver."
+  print -u2 "Missing required command: xcodebuild. Install Xcode before building the virtual microphone driver."
   exit 1
 fi
 case "$REQUIRE_DEVELOPER_ID_SIGNING" in
@@ -81,7 +81,7 @@ if [[ "$REQUIRE_DEVELOPER_ID_SIGNING" == "1" && "$SIGNING_IDENTITY" == "-" ]]; t
 fi
 
 case "$WORK_ROOT" in
-  "$ROOT"/.build/doubao-driver|"$ROOT"/.build/doubao-driver-intel) ;;
+  "$ROOT"/.build/virtual-mic-driver|"$ROOT"/.build/virtual-mic-driver-intel) ;;
   *) print -u2 "refusing to clean unexpected work path: $WORK_ROOT"; exit 1 ;;
 esac
 case "$OUTPUT" in
@@ -143,7 +143,7 @@ for naming_variant in brand legacy; do
       --sign "$SIGNING_IDENTITY" \
       "$variant_output"
   fi
-  "$ROOT/scripts/verify-doubao-driver.sh" "$variant_output" "$naming_variant"
+  "$ROOT/scripts/verify-virtual-mic-driver.sh" "$variant_output" "$naming_variant"
 
 done
 
@@ -151,4 +151,4 @@ print "Built: $OUTPUT"
 print "Built: $LEGACY_OUTPUT"
 print "RELEASE VARIANT: $RELEASE_VARIANT"
 print "SIGNING IDENTITY: $SIGNING_IDENTITY"
-print "Next: $ROOT/scripts/build-doubao-driver-pkg.sh"
+print "Next: $ROOT/scripts/build-virtual-mic-driver-pkg.sh"

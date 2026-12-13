@@ -45,5 +45,5 @@ strings "$BINARY" | rg -qx 'MiRemoteV%ich_UID'
 strings "$BINARY" | rg -qx 'MiRemoteV%ich_ModelUID'
 strings "$BINARY" | rg -qx 'MiRemoteV%ich_2_UID'
 
-print "DOUBAO DRIVER VERIFY PASS: $DRIVER"
+print "VIRTUAL MICROPHONE DRIVER VERIFY PASS: $DRIVER"
 print "RELEASE VARIANT: $RELEASE_VARIANT"

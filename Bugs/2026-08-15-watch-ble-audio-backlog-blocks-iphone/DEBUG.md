@@ -69,4 +69,4 @@ Watch BLE 发送端用无上限逐包确认 FIFO 传输实时音频，导致停�
 - `sayall-mac-remote swift test`：24 项通过，新增成功后才发送 `voiceReady`、失败不发送、停止取消迟到开始结果三项时序回归。
 - Mac 主仓 `swift test`：226 项、20 个 suite 通过，新增 `voiceStart → Mac 准备完成 → voiceReady` 首次旅程回归。
 - iOS/Watch iPhone 12 Simulator：72 项通过，新增写入失败清队列、可选能力旧版兼容、等待业务就绪与超时接线回归。
-- 未完成真实 Watch BLE 吞吐、停止实际到达延迟、Watch 停止后立即使用 iPhone、MiRemoteV 2ch 输出、豆包响应和实体遥控器 RC003 基线；开发代理当前 Mac 不是用户的实际测试 Mac，不能替代该验收。
+- 未完成真实 Watch BLE 吞吐、停止实际到达延迟、Watch 停止后立即使用 iPhone、MiRemoteV 2ch 输出、语音工具响应和实体遥控器 RC003 基线；开发代理当前 Mac 不是用户的实际测试 Mac，不能替代该验收。

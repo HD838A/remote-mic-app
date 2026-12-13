@@ -12,9 +12,9 @@ APPLE_REMOTE_HCI_PLIST="$ROOT/packaging/apple-remote-hci/com.hd838a.SayAll.Apple
 VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$ROOT/Resources/Info.plist")"
 BUILD="$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$ROOT/Resources/Info.plist")"
 INSTALL_PACKAGE="$OUTPUT_DIR/$RELEASE_INSTALL_PACKAGE_NAME"
-LEGACY_INSTALL_PACKAGE="$OUTPUT_DIR/安装豆包兼容麦克风.pkg"
+LEGACY_INSTALL_PACKAGE="$OUTPUT_DIR/安装虚拟麦克风.pkg"
 UNINSTALL_PACKAGE="$OUTPUT_DIR/$RELEASE_UNINSTALL_PACKAGE_NAME"
-LEGACY_UNINSTALL_PACKAGE="$OUTPUT_DIR/卸载豆包兼容麦克风.pkg"
+LEGACY_UNINSTALL_PACKAGE="$OUTPUT_DIR/卸载虚拟麦克风.pkg"
 INSTALLER_SIGNING_IDENTITY="${INSTALLER_SIGNING_IDENTITY:--}"
 REQUIRE_DEVELOPER_ID_SIGNING="${REQUIRE_DEVELOPER_ID_SIGNING:-0}"
 RELEASE_STAGE_TIMEOUTS="${RELEASE_STAGE_TIMEOUTS:-0}"
@@ -24,7 +24,7 @@ RELEASE_PRODUCTSIGN_TIMEOUT_SECONDS="${RELEASE_PRODUCTSIGN_TIMEOUT_SECONDS:-45}"
 INSTALLER_SIGNING_LOCK_TIMEOUT_SECONDS="${INSTALLER_SIGNING_LOCK_TIMEOUT_SECONDS:-30}"
 INSTALLER_SIGNING_LOCK_PATH="${INSTALLER_SIGNING_LOCK_PATH:-/private/tmp/remote-mic-installer-signing.lock}"
 RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
-WORK_DIR="$(/usr/bin/mktemp -d "$OUTPUT_DIR/.doubao-driver-package.XXXXXX")"
+WORK_DIR="$(/usr/bin/mktemp -d "$OUTPUT_DIR/.virtual-mic-driver-package.XXXXXX")"
 PAYLOAD_ROOT="$WORK_DIR/payload"
 SIRI_REMOTE_PAYLOAD_ROOT="$WORK_DIR/siri-remote-payload"
 INSTALL_SCRIPTS="$WORK_DIR/install-scripts"
@@ -37,8 +37,8 @@ UNSIGNED_INSTALL_PACKAGE="$WORK_DIR/Install SayAll-unsigned.pkg"
 UNSIGNED_UNINSTALL_PACKAGE="$WORK_DIR/Uninstall SayAll-unsigned.pkg"
 SIGNING_PROBE_UNSIGNED_PACKAGE="$WORK_DIR/Installer Signing Probe-unsigned.pkg"
 SIGNING_PROBE_PACKAGE="$WORK_DIR/Installer Signing Probe.pkg"
-DISTRIBUTION="$ROOT/packaging/doubao-driver/distribution/$RELEASE_VARIANT.xml"
-DISTRIBUTION_RESOURCES="$ROOT/packaging/doubao-driver/distribution/Resources"
+DISTRIBUTION="$ROOT/packaging/virtual-mic-driver/distribution/$RELEASE_VARIANT.xml"
+DISTRIBUTION_RESOURCES="$ROOT/packaging/virtual-mic-driver/distribution/Resources"
 
 move_existing_path_to_trash() {
   local source_path="$1"
@@ -66,7 +66,7 @@ move_existing_path_to_trash() {
 
 cleanup() {
   case "$WORK_DIR" in
-    "$OUTPUT_DIR/.doubao-driver-package."*)
+    "$OUTPUT_DIR/.virtual-mic-driver-package."*)
       move_existing_path_to_trash "$WORK_DIR" "sayall-driver-package-work"
       ;;
     *) print -u2 "refusing to clean unexpected work path: $WORK_DIR" ;;
@@ -81,7 +81,7 @@ test -d "$DISTRIBUTION_RESOURCES/en.lproj"
 test -d "$DISTRIBUTION_RESOURCES/zh-Hans.lproj"
 test -f "$DISTRIBUTION_RESOURCES/en.lproj/License.txt"
 test -f "$DISTRIBUTION_RESOURCES/zh-Hans.lproj/License.txt"
-test -f "$ROOT/packaging/doubao-driver/privacy-policy.lock.json"
+test -f "$ROOT/packaging/virtual-mic-driver/privacy-policy.lock.json"
 "$ROOT/scripts/verify-installer-privacy-policy.py"
 case "$REQUIRE_DEVELOPER_ID_SIGNING" in
   0|1) ;;
@@ -141,8 +141,8 @@ if [[ "$REQUIRE_DEVELOPER_ID_SIGNING" == "1" && "$INSTALLER_SIGNING_IDENTITY" ==
   print -u2 "Developer ID Installer signing is required"
   exit 1
 fi
-"$ROOT/scripts/verify-doubao-driver.sh" "$DRIVER" brand
-"$ROOT/scripts/verify-doubao-driver.sh" "$LEGACY_DRIVER" legacy
+"$ROOT/scripts/verify-virtual-mic-driver.sh" "$DRIVER" brand
+"$ROOT/scripts/verify-virtual-mic-driver.sh" "$LEGACY_DRIVER" legacy
 "$ROOT/scripts/verify-app.sh" "$APP"
 if [[ ! -x "$APPLE_REMOTE_HCI_SERVICE" ]]; then
   print -u2 "Siri Remote helper is missing from the release App; configure SAYALL_SIRI_REMOTE_PACKAGE_PATH before building the Installer package"
@@ -169,7 +169,7 @@ move_existing_path_to_trash "$LEGACY_UNINSTALL_PACKAGE" "${LEGACY_UNINSTALL_PACK
   "$LEGACY_DRIVER" \
   "$PAYLOAD_ROOT/Library/Application Support/RemoteMic/Installer/legacy/MiRemoteV2ch.driver"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/packaging/doubao-driver/install" "$INSTALL_SCRIPTS"
+  "$ROOT/packaging/virtual-mic-driver/install" "$INSTALL_SCRIPTS"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
   "$APPLE_REMOTE_HCI_SERVICE" \
   "$SIRI_REMOTE_PAYLOAD_ROOT/Library/PrivilegedHelperTools/com.hd838a.SayAll.AppleRemoteHCIService"
@@ -177,7 +177,7 @@ move_existing_path_to_trash "$LEGACY_UNINSTALL_PACKAGE" "${LEGACY_UNINSTALL_PACK
   "$APPLE_REMOTE_HCI_PLIST" \
   "$SIRI_REMOTE_PAYLOAD_ROOT/Library/LaunchDaemons/com.hd838a.SayAll.AppleRemoteHCIService.plist"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/packaging/doubao-driver/siri-remote/install" "$SIRI_REMOTE_INSTALL_SCRIPTS"
+  "$ROOT/packaging/virtual-mic-driver/siri-remote/install" "$SIRI_REMOTE_INSTALL_SCRIPTS"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
   "$RELEASE_CONFIG_PLIST" "$INSTALL_SCRIPTS/release-variant.plist"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
@@ -185,9 +185,9 @@ move_existing_path_to_trash "$LEGACY_UNINSTALL_PACKAGE" "${LEGACY_UNINSTALL_PACK
 write_package_build_metadata "$INSTALL_SCRIPTS/release-variant.plist"
 write_package_build_metadata "$SIRI_REMOTE_INSTALL_SCRIPTS/release-variant.plist"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/packaging/doubao-driver/uninstall" "$UNINSTALL_SCRIPTS"
+  "$ROOT/packaging/virtual-mic-driver/uninstall" "$UNINSTALL_SCRIPTS"
 /usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/packaging/doubao-driver/install/driver-naming.zsh" "$UNINSTALL_SCRIPTS/driver-naming.zsh"
+  "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh" "$UNINSTALL_SCRIPTS/driver-naming.zsh"
 
 run_release_stage installer-component-analysis "$RELEASE_PKGBUILD_TIMEOUT_SECONDS" \
   /usr/bin/pkgbuild \
@@ -289,8 +289,8 @@ else
   /bin/mv "$UNSIGNED_UNINSTALL_PACKAGE" "$UNINSTALL_PACKAGE"
 fi
 
-"$ROOT/scripts/verify-doubao-driver-pkg.sh" "$INSTALL_PACKAGE" install
-"$ROOT/scripts/verify-doubao-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
+"$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$INSTALL_PACKAGE" install
+"$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
 
 print "Built: $INSTALL_PACKAGE"
 print "Built: $UNINSTALL_PACKAGE"

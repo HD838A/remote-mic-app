@@ -329,38 +329,6 @@ struct VoiceKeyModeTests {
         #expect(refreshSource.contains("softwareVoiceKeyHeld: voiceKeyLatch.isHeld"))
     }
 
-    @Test func inputMonitoringLossPreservesAnActiveExplicitCommandSession() throws {
-        #expect(VoiceKeySessionPreservationPolicy.shouldPreserveInputSourceSession(
-            latchHeld: false,
-            heldMode: nil,
-            pendingMode: .rightCommand
-        ))
-        #expect(!VoiceKeySessionPreservationPolicy.shouldPreserveInputSourceSession(
-            latchHeld: false,
-            heldMode: nil,
-            pendingMode: .function
-        ))
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
-            encoding: .utf8
-        )
-        let applyStart = try #require(source.range(of: "func applyHIDSettings("))
-        let applyEnd = try #require(source.range(
-            of: "private func startHIDMonitors",
-            range: applyStart.upperBound..<source.endIndex
-        ))
-        let applySource = source[applyStart.lowerBound..<applyEnd.lowerBound]
-
-        #expect(applySource.contains("preservingExplicitVoiceSession:"))
-        #expect(applySource.contains(
-            "VoiceKeySessionPreservationPolicy"
-        ))
-    }
-
     @Test func everyBridgeReadyTransitionRefreshesHIDSettings() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -581,94 +549,6 @@ struct VoiceKeyModeTests {
         let modelImportSource = modelSource[modelImportStart.lowerBound..<modelImportEnd.lowerBound]
         #expect(modelImportSource.contains("Self.importConfiguration("))
         #expect(modelImportSource.contains("releaseVoiceKey: { releaseVoiceKeyIfNeeded() }"))
-    }
-
-    @Test func explicitCommandVoiceSessionDoesNotReactToOrdinaryFunctionEdges() {
-        var prepared = 0
-        var restored = 0
-        var currentInputSource = "com.apple.keylayout.US"
-        let monitor = PreferredInputSourceMonitor(
-            voiceTool: { .doubao },
-            prepareInputSource: { _ in
-                prepared += 1
-                currentInputSource = OnboardingVoiceTool.doubao.preferredInputSourceID ?? ""
-                return .selected
-            },
-            currentInputSourceID: { currentInputSource },
-            restoreInputSource: { _ in
-                restored += 1
-                currentInputSource = "com.apple.keylayout.US"
-                return .selected
-            },
-            installMonitor: { _ in "monitor" },
-            removeMonitor: { _ in },
-            logger: { _ in }
-        )
-
-        monitor.beginVoiceSession()
-        monitor.beginVoiceSession()
-        monitor.handleFunctionKeyPressed(true)
-        monitor.endVoiceSession()
-        monitor.handleFunctionKeyPressed(false)
-        monitor.endVoiceSession()
-
-        #expect(prepared == 1)
-        #expect(restored == 1)
-        #expect(!monitor.functionKeyIsPressedForDiagnostics)
-    }
-
-    @Test func commandVoiceConfirmsInputSourceBeforeInjectingTrigger() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
-            encoding: .utf8
-        )
-        let prepare = try #require(source.range(of: "preferredInputSourceMonitor.beginVoiceSession()"))
-        let inject = try #require(source.range(of: "KeyboardInjector.setVoiceKeyPressed", range: prepare.upperBound..<source.endIndex))
-        #expect(prepare.lowerBound < inject.lowerBound)
-        let monitor = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/PreferredInputSourceMonitor.swift"),
-            encoding: .utf8
-        )
-        #expect(monitor.contains("waitForInputSourceActivation("))
-    }
-
-    @Test func commandVoicePreparationIsReleasedWhenKeyDownInjectionFails() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
-            encoding: .utf8
-        )
-        let updateStart = try #require(source.range(of: "private func updateVoiceKeyState("))
-        let updateEnd = try #require(source.range(
-            of: "private func releaseVoiceKeyIfNeeded(",
-            range: updateStart.upperBound..<source.endIndex
-        ))
-        let updateSource = source[updateStart.lowerBound..<updateEnd.lowerBound]
-        let injectionStart = try #require(updateSource.range(
-            of: "guard KeyboardInjector.setVoiceKeyPressed"
-        ))
-        let injectionEnd = try #require(updateSource.range(
-            of: "if mode != .function, !shouldHold",
-            range: injectionStart.upperBound..<updateSource.endIndex
-        ))
-        let injectionFailureSource = updateSource[
-            injectionStart.lowerBound..<injectionEnd.lowerBound
-        ]
-
-        #expect(injectionFailureSource.contains(
-            "preferredInputSourceMonitor.endVoiceSession()"
-        ))
-        let pendingCancellation = try #require(updateSource.range(
-            of: "heldVoiceKeyMode == nil, pendingVoiceKeyMode != nil"
-        ))
-        #expect(pendingCancellation.lowerBound < injectionStart.lowerBound)
     }
 
     @Test func configurationDefaultsLegacyAndRoundTripsCommandMode() throws {

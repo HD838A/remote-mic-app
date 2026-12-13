@@ -114,8 +114,6 @@ enum AgentConfigurationCommand {
         } else if isAvailable(settings.onboardingVoiceTool),
                   settings.onboardingVoiceTool != .unselected {
             voiceTool = settings.onboardingVoiceTool
-        } else if let current = currentInputSourceVoiceTool(from: toolCandidates) {
-            voiceTool = current
         } else {
             let running = toolCandidates.filter {
                 OnboardingInputSourceSwitcher.runtimeState(for: $0) == .running
@@ -273,7 +271,7 @@ enum AgentConfigurationCommand {
 
     private static func availableVoiceTools() -> [OnboardingVoiceTool] {
         [
-            .doubao, .weixin, .vokie, .typeless,
+            .vokie, .typeless,
         ].filter { OnboardingInputSourceSwitcher.availability(for: $0) == .available }
     }
 
@@ -282,19 +280,10 @@ enum AgentConfigurationCommand {
         switch tool {
         case .other:
             return true
-        case .doubao, .weixin, .vokie, .typeless:
+        case .vokie, .typeless:
             return OnboardingInputSourceSwitcher.availability(for: tool) == .available
         case .unselected:
             return false
-        }
-    }
-
-    private static func currentInputSourceVoiceTool(
-        from candidates: [OnboardingVoiceTool]
-    ) -> OnboardingVoiceTool? {
-        candidates.first { tool in
-            guard tool.preferredInputSourceID != nil else { return false }
-            return OnboardingInputSourceSwitcher.isSelected(tool)
         }
     }
 
@@ -320,8 +309,8 @@ enum AgentConfigurationCommand {
     private static func supportedAudioDevice() -> AudioDeviceInfo? {
         let devices = CoreAudioDeviceCatalog.outputDevices()
         return devices.first { device in
-            device.uid == DoubaoAudioDevicePolicy.deviceUID ||
-                device.name == DoubaoAudioDevicePolicy.legacyDeviceName ||
+            device.uid == VirtualMicrophonePolicy.deviceUID ||
+                device.name == VirtualMicrophonePolicy.legacyDeviceName ||
                 device.name.localizedCaseInsensitiveContains("BlackHole 2ch")
         }
     }

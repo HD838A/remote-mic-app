@@ -1,10 +1,10 @@
-# 系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按
+# 系统唤醒后语音键保持原始 F5，语音工具收不到 Fn 长按
 
 - 时间：2026-11-30
 - 状态：候选修复与自动化完成；Sentry 上传与用户提供的 5 份日志**都不是报障机**，现场根因仍未知；真实 RC003 睡眠唤醒待验收
 - 影响范围：macOS；SayAll 2.0.x（用户反馈 2.0.12，同一设备在 1.9.21 正常）；小米 RC001 / RC003；语音触发键为 Fn 或 Fn 点按
 - 功能点：语音键 `F5 → Fn` 原生映射、系统唤醒恢复、HID 服务重新附着
-- 简单描述：休眠唤醒后长按语音键只剩连续系统提示音，豆包语音输入不启动；在豆包重新录制快捷键时显示遥控器语音键是 `f5`。
+- 简单描述：休眠唤醒后长按语音键只剩连续系统提示音，语音输入无法启动；在语音工具重新录制快捷键时显示遥控器语音键是 `f5`。
 - 原始记录：用户反馈（2026-11-30）。用户提供的 5 份日志经核对来自另一台 Mac，不是报障机；本文的判定来自当前 `origin/main` 的代码路径与 `v1.9.21` 对照，不表述为已在反馈机复现。
 
 ## 现场证据
@@ -12,10 +12,10 @@
 用户描述（按原意整理）：
 
 - SayAll 2.0.12 出现，同一只遥控器在 1.9.21 正常。
-- 休眠一段时间唤醒后长按语音键，持续播放「哒哒哒哒」提示音，豆包语音输入不启动。
-- 用户以为豆包里的 Fn 绑定被改动，重新录制快捷键时，豆包把遥控器语音键录成 `f5`。
+- 休眠一段时间唤醒后长按语音键，持续播放「哒哒哒哒」提示音，语音输入无法启动。
+- 用户以为语音工具里的 Fn 绑定被改动，重新录制快捷键时，语音工具把遥控器语音键录成 `f5`。
 
-`f5` 这一项是直接证据：按键到达系统时仍是原始 F5，说明 SayAll 的 `F5 → Fn` 映射当时不在。系统收到的是一串无人处理的 F5 连发，与提示音持续播放的现象一致；豆包绑定的是 Fn，因此不会进入语音输入。
+`f5` 这一项是直接证据：按键到达系统时仍是原始 F5，说明 SayAll 的 `F5 → Fn` 映射当时不在。系统收到的是一串无人处理的 F5 连发，与提示音持续播放的现象一致；语音工具绑定的是 Fn，因此不会进入语音输入。
 
 ## Sentry 公开诊断事件（2026-11-30 补充，同日修正归属）
 
@@ -30,11 +30,11 @@
 
 macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（北京时间，约 72 小时），有 220 次 `started/accepted`。这批**不能当作健康证据**：
 
-- `phase=started result=accepted reason=trigger_observed` 是在 `ATVV STREAM accepted` 之后立即记录的，只表示 **App 这一侧**接受了遥控器音频流，不代表系统收到了 Fn，更不代表豆包出字；同一 schema 的 `native_delivery` 与 `target_response` 都是 `unknown`。
+- `phase=started result=accepted reason=trigger_observed` 是在 `ATVV STREAM accepted` 之后立即记录的，只表示 **App 这一侧**接受了遥控器音频流，不代表系统收到了 Fn，更不代表语音工具出字；同一 schema 的 `native_delivery` 与 `target_response` 都是 `unknown`。
 - Fn 硬件模式下 `updateVoiceKeyState` 走 `hardware_path_unobserved` 提前返回，本来就不会产生 `voice_key_press_failed`。0 次提交失败不能证明按键送达。
 - 用户不会在一切正常时点「发送诊断信息」。这批应当按「故障状态下主动上传」来读，而不是健康基线。
 
-所以这批与反馈的故障并不矛盾：它只能证明 App 侧音频链路在工作；F5 有没有被重新映射、豆包有没有收到 Fn，事件里看不到。5 次 `no_samples`（收到触发但解码 0 样本）和若干 `bridge_failed` / `bluetooth_unavailable` 是其中仅有的负面信号。
+所以这批与反馈的故障并不矛盾：它只能证明 App 侧音频链路在工作；F5 有没有被重新映射、语音工具有没有收到 Fn，事件里看不到。5 次 `no_samples`（收到触发但解码 0 样本）和若干 `bridge_failed` / `bluetooth_unavailable` 是其中仅有的负面信号。
 
 结论：Sentry 目前既不能证实也不能否定本条的代码路径。要定论需要故障时段的 `runtime.log`（`HID PERMISSIONS`、`VOICE FN MAPPING`、`HID START rejected`、`BLE RECOVERY ... trigger=system_wake`），或者在复现后重新点击一次「发送诊断信息」。
 
@@ -68,7 +68,7 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 
 结论：本 PR 把「无限期缺失」拉回「1 秒级」，但**不能把真空压到 1.9.x 以下**。下限由 IOHID service 的枚举时刻决定（日志实测 0.3–0.6 秒），任何代码都无法在服务出现前写入；要再短只能改成「F5 按下时映射未就绪就注入 Fn」的软件兜底。
 
-后续取证：需要报障那台 Mac 的 `runtime.log`，或在该机上复现后重新发送诊断；重点看按下前最后一次 `VOICE FN MAPPING`、是否出现 `wake_not_eligible`、`HID START rejected`。另外确认豆包「长按模式」仍然绑定 `fn`——用户重新录制过快捷键，若保存成 `f5`，映射生效时反而永远收不到。
+后续取证：需要报障那台 Mac 的 `runtime.log`，或在该机上复现后重新发送诊断；重点看按下前最后一次 `VOICE FN MAPPING`、是否出现 `wake_not_eligible`、`HID START rejected`。另外确认语音工具「长按模式」仍然绑定 `fn`——用户重新录制过快捷键，若保存成 `f5`，映射生效时反而永远收不到。
 
 ## 代码事实
 
@@ -92,7 +92,7 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 
 | 记录 | 已覆盖的缺口 | 与本条的区别 |
 | --- | --- | --- |
-| [2026-08-25 休眠唤醒后蓝牙失效](./2026-08-25-sleep-wake-and-doubao-voice-failure.md) | 唤醒后 `matched=0` 时按 0.5/1/2/4/8 秒重试 `applyHIDSettings()` | 仍然依赖 ready 跃迁；唤醒完全没有跃迁时不会触发 |
+| [2026-08-25 休眠唤醒后蓝牙失效](./2026-08-25-sleep-wake-and-voice-failure.md) | 唤醒后 `matched=0` 时按 0.5/1/2/4/8 秒重试 `applyHIDSettings()` | 仍然依赖 ready 跃迁；唤醒完全没有跃迁时不会触发 |
 | [2026-11-13 断连后映射没有写回](./2026-11-13-voice-key-reconnect-mapping-not-reapplied.md) | 设备匹配后校验失败的重试接线 | 修的是「写入失败不重试」，不覆盖「根本没有写入」 |
 | [2026-11-23 唤醒后自动重连暂停](./2026-11-23-fn-voice-recovery-paused.md) | 唤醒与语音键意图不再消耗自动失败预算 | 修的是恢复预算，不改变「唤醒不写 HID 映射」的结构 |
 | [2026-11-23 校验失败后整场不接管](./2026-11-23-native-mapping-verify-failure-no-retry.md) | 服务存在但回读不一致时的有限重试 | 同上，属于写入后的失败路径 |
@@ -147,7 +147,7 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 ### 已用过的公开数据源
 
 - Sentry Logs：`sentry log list sayall/sayall-mac-prod --period 14d --limit 1000 --json`，再按 `app_version` / `app_build` / `os_major` 过滤。本次只有 `2.0.12 (471)` 两批，明细见上文。
-- 公开事件流不含权限状态、`HID PERMISSIONS` 和 `UserKeyMapping` 结果，不能替代 `runtime.log`；`voice session started/accepted` 也不能当作「豆包收到了 Fn」。
+- 公开事件流不含权限状态、`HID PERMISSIONS` 和 `UserKeyMapping` 结果，不能替代 `runtime.log`；`voice session started/accepted` 也不能当作「语音工具收到了 Fn」。
 
 ### 需要从反馈机取得的日志
 
@@ -168,11 +168,11 @@ macOS 14 这批的 `occurred_at_ms` 跨度约为 11-26 18:49 至 11-29 18:44（�
 
 1. 睡眠 → 唤醒 → 不点「立即重新连接」→ 第一次长按语音键。
 2. 日志应出现 `VOICE FN MAPPING wake_recovery phase=scheduled`、`phase=applied ... matched>=1`，最后 `phase=completed attempts=4`。
-3. 只有 `matched>=1` 不能证明系统收到了 Fn，仍须豆包实际出字。
+3. 只有 `matched>=1` 不能证明系统收到了 Fn，仍须语音工具实际出字。
 4. 如果看到 `phase=cancelled reason=voice_active`，说明唤醒后立刻按了键，属于预期跳过，需要换一次唤醒重测。
 
 ## 未覆盖
 
 - 未取得 2.0.12 反馈机的 `runtime.log`，无法区分「唤醒没有触发写入」与「写入后回读失败」。本条修的是前者；后者由 2026-11-23 的校验失败重试覆盖，两者可以同时存在。
-- 未在真实 RC003 上执行「睡眠 → 唤醒 → 不点立即重新连接 → 第一次长按语音键」。验收时应确认日志出现 `VOICE FN MAPPING wake_recovery phase=completed`、`matched=1`，且豆包能出字。
+- 未在真实 RC003 上执行「睡眠 → 唤醒 → 不点立即重新连接 → 第一次长按语音键」。验收时应确认日志出现 `VOICE FN MAPPING wake_recovery phase=completed`、`matched=1`，且语音工具能出字。
 - 自动化只能证明策略与接线，不能证明 CoreBluetooth 唤醒时序、IOHIDSystem 服务重建或第三方工具收到 Fn。

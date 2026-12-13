@@ -1,6 +1,6 @@
 import Foundation
 
-enum DoubaoAudioDevicePolicy {
+enum VirtualMicrophonePolicy {
     static let deviceUID = "MiRemoteV2ch_UID"
     static let deviceName = "SayAll"
     static let legacyDeviceName = "MiRemoteV 2ch"

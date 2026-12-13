@@ -24,17 +24,6 @@ The app connects only to the supported Xiaomi Bluetooth remote. It does not fuzz
 
 SayAll never changes system default input or output, so it and the target app must use the same device.
 
-## QuickTime has input level but Doubao does not react
-
-This usually means the remote and audio path work, but Doubao is not using an ordinary virtual audio device.
-
-1. Install MiRemoteV 2ch from **Install SayAll.pkg** in the DMG.
-2. Quit Doubao completely and reopen it.
-3. In SayAll, choose **Refresh Audio Devices** and select MiRemoteV 2ch.
-4. Click an editable text field so that its insertion cursor is visible, then hold the remote voice button.
-
-For details, read the [Doubao Input Method Compatibility Guide](Resources/豆包输入法兼容说明.en.md).
-
 ## Ordinary buttons do not work
 
 1. Open **Button Mapping** and enable **Custom Button Controls**.

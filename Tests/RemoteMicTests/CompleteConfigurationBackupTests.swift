@@ -26,7 +26,7 @@ struct CompleteConfigurationBackupTests {
         let app = CustomApplicationProfile(displayName: "Unused app", bundleIdentifier: "com.example.unused", applicationPath: "")
         source.addCustomApplicationProfile(app)
         source.gainDB = 17
-        source.setOnboardingVoiceTool(.weixin)
+        source.setOnboardingVoiceTool(.other)
         source.localTranscriptHistoryEnabled = false
         source.localOriginalAudioRecordingEnabled = true
         source.siriRemoteScrollArrowReversed = true
@@ -50,7 +50,7 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.unifiedBaseBindings == source.unifiedBaseBindings)
         #expect(destination.customApplicationProfiles.map(\.id) == [app.id])
         #expect(destination.gainDB == 17)
-        #expect(destination.onboardingVoiceTool == .weixin)
+        #expect(destination.onboardingVoiceTool == .other)
         #expect(!destination.localTranscriptHistoryEnabled)
         #expect(destination.localOriginalAudioRecordingEnabled)
         #expect(destination.siriRemoteScrollArrowReversed)

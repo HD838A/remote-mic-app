@@ -47,7 +47,7 @@ final class MacMicrophoneVoiceKeyMonitor {
         self.mode = mode
         lock.unlock()
 
-        // A voice tool such as Doubao may consume Fn in an earlier session tap.
+        // A voice tool may consume Fn in an earlier session tap.
         // Try the HID-level listen-only tap first so the physical edge remains
         // observable; fall back to the session-level head tap when unavailable.
         if let installed = installTap(level: .hid, mode: mode) {

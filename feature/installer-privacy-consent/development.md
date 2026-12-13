@@ -8,7 +8,7 @@
   → apps/official-sites/sayall-app/scripts/sync-legal-pages.mjs
   → 两站 /privacy/、/en/privacy/ 页面 + sayall.app 的 /privacy/policy.json
   → scripts/sync-installer-privacy-policy.py
-  → Resources/<lang>.lproj/License.txt + packaging/doubao-driver/privacy-policy.lock.json
+  → Resources/<lang>.lproj/License.txt + packaging/virtual-mic-driver/privacy-policy.lock.json
   → Distribution <license file="License.txt"/>
   → productbuild / productsign / notarize / staple
 ```
@@ -19,13 +19,13 @@
 
 ## 涉及文件
 
-- `packaging/doubao-driver/distribution/apple-silicon.xml`、`intel.xml`：增加 `<license file="License.txt"/>`。
-- `packaging/doubao-driver/distribution/Resources/zh-Hans.lproj/License.txt`、`en.lproj/License.txt`：官网政策逐字快照。
-- `packaging/doubao-driver/privacy-policy.lock.json`：更新日期、政策 URL、每种语言的正文 SHA-256，以及同步来源的 `source_commit`。干净 checkout 记录 40 位提交，脏工作树记录 `working-tree`（`--remote` 会拒绝发布），无法取得时为 `unknown`。
+- `packaging/virtual-mic-driver/distribution/apple-silicon.xml`、`intel.xml`：增加 `<license file="License.txt"/>`。
+- `packaging/virtual-mic-driver/distribution/Resources/zh-Hans.lproj/License.txt`、`en.lproj/License.txt`：官网政策逐字快照。
+- `packaging/virtual-mic-driver/privacy-policy.lock.json`：更新日期、政策 URL、每种语言的正文 SHA-256，以及同步来源的 `source_commit`。干净 checkout 记录 40 位提交，脏工作树记录 `working-tree`（`--remote` 会拒绝发布），无法取得时为 `unknown`。
 - `scripts/sync-installer-privacy-policy.py`：从线上或本地 `policy.json` 更新快照与锁；`--check` 只检查不写入。
 - `scripts/verify-installer-privacy-policy.py`：离线校验快照、锁和展开后的 PKG；`--remote` 校验线上政策。
-- `scripts/build-doubao-driver-pkg.sh`：打包前确认许可资源存在并运行离线校验。
-- `scripts/verify-doubao-driver-pkg.sh`：安装包校验阶段检查许可声明、两份本地化文本和逐字一致性。
+- `scripts/build-virtual-mic-driver-pkg.sh`：打包前确认许可资源存在并运行离线校验。
+- `scripts/verify-virtual-mic-driver-pkg.sh`：安装包校验阶段检查许可声明、两份本地化文本和逐字一致性。
 - `scripts/notarize-release.sh`：签名发布流程在构建 PKG 前增加 `privacy-policy-remote-verify` 阶段。
 - 私有官网仓 `tools/sync-payment-policies.mjs`：唯一源稿校验器，比对两站镜像的内嵌源稿并生成小程序正文。
 - 私有官网仓 `apps/official-sites/sayall-app/scripts/sync-legal-pages.mjs`：从 `docs/product/policies/privacy.md` 生成两站页面正文、`policy.json` 和 sitemap 日期；保留线上政策页视觉壳，`--check` 纳入 CI。它是手动运行的内容同步器，不挂在构建前置，避免在 Cloudflare 构建时改写已提交页面。
@@ -81,7 +81,7 @@ scripts/verify-installer-privacy-policy.py --remote
 
 ## 兼容与签名
 
-`productbuild --resources` 会把 `Resources/<lang>.lproj/License.txt` 写入产品包，并被后续 `productsign`、公证和 staple 视为包内容；许可资源不改变组件包、安装脚本、payload、Bundle ID、receipt 或卸载逻辑。锁文件位于 `packaging/doubao-driver/`，不进入安装包，只用于本仓审计。
+`productbuild --resources` 会把 `Resources/<lang>.lproj/License.txt` 写入产品包，并被后续 `productsign`、公证和 staple 视为包内容；许可资源不改变组件包、安装脚本、payload、Bundle ID、receipt 或卸载逻辑。锁文件位于 `packaging/virtual-mic-driver/`，不进入安装包，只用于本仓审计。
 
 ## 已知限制
 

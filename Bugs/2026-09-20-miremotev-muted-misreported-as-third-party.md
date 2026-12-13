@@ -16,7 +16,7 @@
 
 ## Observations
 
-- 用户在 Onboarding 语音测试页按住遥控器语音键说话时，豆包输入法的麦克风电平
+- 用户在 Onboarding 语音测试页按住遥控器语音键说话时，语音输入法的麦克风电平
   完全没有反应。
 - SayAll 侧连续 6 次 attempt 全部报告成功送达，例如其中一次：
 
@@ -60,12 +60,12 @@
   **均属主机侧渲染状态，不包含目标设备的 mute 与 volume。**
 - Conflicts：无。
 
-### H2：第三方工具（豆包）内部麦克风选择错误
+### H2：第三方工具（语音工具）内部麦克风选择错误
 
 - Supports：[Onboarding 语音测试页隐藏第三方配置](./2026-09-05-onboarding-voice-test-hidden-tool-configuration.md)
-  记录的现场根因即为豆包麦克风选择错误，手动改为 `MiRemoteV 2ch` 后立即恢复。
+  记录的现场根因即为语音工具麦克风选择错误，手动改为 `MiRemoteV 2ch` 后立即恢复。
 - Conflicts：该假设要求设备上确实有音频可供第三方读取；E1 证明恢复前设备侧为
-  纯静音，第三方无从接收。用户本次亦确认豆包麦克风已正确设置。
+  纯静音，第三方无从接收。用户本次亦确认语音工具麦克风已正确设置。
 - 结论：本次现场不是该原因。但**两者会产生完全相同的诊断外观**，
   这正是本问题值得记录的原因。
 
@@ -152,7 +152,7 @@ scope 主声道的 `kAudioDevicePropertyMute` 与 `kAudioDevicePropertyVolumeSca
 
 - 设备属性读回：`mute=0`、`volume=1.00`。
 - 回环：0/12 → 10/12 窗口有信号，`peak` 与写入振幅一致。
-- 真机：实体 RC003 遥控器 + 真实豆包输入法，语音测试 `result=passed`，
+- 真机：实体 RC003 遥控器 + 实际使用的输入法，语音测试 `result=passed`，
   `transcript_wait_ms=40`。
 - 自动化：`VirtualAudioConnectionLifecycleTests` 覆盖明确静音、`0.19`、`0.20`、`0.21`、
   未知属性、修复成功、写入/读回后仍低于阈值，以及未知设备不适用；设置测试锁定

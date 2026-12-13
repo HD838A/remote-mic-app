@@ -1314,7 +1314,7 @@ case_number=0
 for test_case in \
   '.github/workflows/mac-ci.yml:true:true' \
   'scripts/notarize-release.sh:true:true' \
-  'scripts/install-doubao-driver.sh:true:true' \
+  'scripts/install-virtual-mic-driver.sh:true:true' \
   'scripts/verify-release-dependency-pins.sh:false:true' \
   'scripts/test-macos-release-flow.sh:false:true' \
   'scripts/test-verify-release-asset-source.sh:false:true' \

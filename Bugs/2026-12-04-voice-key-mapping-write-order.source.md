@@ -6,9 +6,9 @@ source: issue #1294 · issue #1295
 ---
 - 时间：2026-12-04
 - 状态：候选修复，等待 Intel 真机验证
-- 影响范围：Intel MacBook Pro，macOS 14.2.1。SayAll 2.0.18（build 496、498）。小米蓝牙遥控器 2 Pro（RC003）。豆包输入法。语音键模式为 Fn。
+- 影响范围：Intel MacBook Pro，macOS 14.2.1。SayAll 2.0.18（build 496、498）。小米蓝牙遥控器 2 Pro（RC003）。语音输入法。语音键模式为 Fn。
 - 功能点：语音键 `F5→Fn` 映射、HID 设备接管、系统唤醒恢复
-- 简单描述：休眠唤醒后按住语音键，系统收到未映射的 F5，豆包不启动。重启 App 后恢复。
+- 简单描述：休眠唤醒后按住语音键，系统收到未映射的 F5，语音工具不启动。重启 App 后恢复。
 - 原始记录：issue #1294 的会话 `5DE5D5D6`、`F1B0B1E6` 与测试包 499。`Bugs/2026-11-30-voice-key-stays-f5-after-system-wake.md`。PR #982 的现场记录。
 
 ## 错误证据

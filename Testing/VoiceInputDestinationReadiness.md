@@ -142,4 +142,4 @@ ATVV STREAM summary
 - 自动化覆盖 0、200 ms、1 秒、3 秒就绪延迟、5 秒缓存、提前松开、超时、目标切换、App 退出、新请求覆盖、敏感字段、无 pending 原时间线。
 - 独立硬件模拟器覆盖 RC001 与 RC003 的生产 ATVV 解码和 `STREAM_START → AUDIO → STREAM_STOP` 首次语音旅程。
 - 构建、签名、公证、Sparkle 和安装包验证只能证明各自边界，不能证明第三方 App 最终文字上屏。
-- 当前代理不会要求用户解锁屏幕；如果图形会话不可用，真实 Codex、Claude、cmux、豆包、Typeless、自定义 App 和实体遥控器用例明确保留为预览版用户验收边界。
+- 当前代理不会要求用户解锁屏幕；如果图形会话不可用，真实 Codex、Claude、cmux、语音输入工具、Typeless、自定义 App 和实体遥控器用例明确保留为预览版用户验收边界。
