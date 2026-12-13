@@ -32,6 +32,68 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Public system probes for installation and activation.
+    ///
+    /// Input methods are detected through the public Text Input Sources API.
+    /// Applications are detected through Launch Services. No third-party bundle
+    /// contents or private preference files are read.
+    var inputSourceID: String? {
+        switch self {
+        case .doubao: "com.bytedance.inputmethod.doubaoime.pinyin"
+        case .weixin: "com.tencent.inputmethod.wetype.pinyin"
+        case .chatterfly: "com.tencent.inputmethod.chatterfly.pinyin"
+        case .vokie, .typeless, .qianwen, .other: nil
+        }
+    }
+
+    var applicationBundleIdentifier: String? {
+        switch self {
+        case .vokie: "com.vokie.desktop"
+        case .typeless: "now.typeless.desktop"
+        case .doubao, .weixin, .qianwen, .chatterfly, .other: nil
+        }
+    }
+
+    var isInputMethod: Bool { inputSourceID != nil }
+    var isApplication: Bool { applicationBundleIdentifier != nil }
+
+    /// Missing input methods are omitted from the settings page. The two app
+    /// tools remain visible so the user can see that they are not installed and
+    /// open the official download page.
+    var hidesWhenUnavailable: Bool { isInputMethod }
+
+    var settingsDestination: VoiceInputToolSettingsDestination {
+        switch self {
+        case .typeless: return .applicationMenu
+        case .vokie: return .applicationOnly
+        case .doubao, .weixin, .qianwen, .chatterfly: return .keyboardSettings
+        case .other: return .manual
+        }
+    }
+
+    func installationState(
+        inputSourceInstalled: (String) -> Bool,
+        applicationURL: (String) -> URL?
+    ) -> VoiceInputToolInstallationState {
+        if let inputSourceID {
+            return inputSourceInstalled(inputSourceID) ? .installed : .notInstalled
+        }
+        if let applicationBundleIdentifier {
+            return applicationURL(applicationBundleIdentifier) == nil ? .notInstalled : .installed
+        }
+        return .manual
+    }
+
+    static func pageTools(
+        installation: (VoiceInputTool) -> VoiceInputToolInstallationState
+    ) -> [VoiceInputTool] {
+        allCases.filter { tool in
+            guard tool != .qianwen else { return false }
+            guard tool.hidesWhenUnavailable else { return true }
+            return installation(tool) == .installed
+        }
+    }
+
     var requiresFunctionTap: Bool {
         self == .typeless || self == .other
     }
@@ -82,6 +144,42 @@ enum VoiceInputMode: String, Codable, CaseIterable, Identifiable {
         case .custom: "自"
         }
     }
+}
+
+struct VoiceToolHandoff: Equatable {
+    let oldTool: VoiceInputTool
+    let oldKey: VoiceKeyMode
+    var oldOpened = false
+    var oldConfirmed = false
+    var currentOpened = false
+    var currentConfirmed = false
+
+    var completedCount: Int {
+        [oldConfirmed, currentConfirmed].filter { $0 }.count
+    }
+
+    var isComplete: Bool { completedCount == 2 }
+}
+
+
+enum VoiceInputToolInstallationState: Equatable {
+    case installed
+    case notInstalled
+    case manual
+}
+
+enum VoiceInputToolSettingsDestination: Equatable {
+    /// The tool exposes a normal Settings/Preferences menu item. SayAll can
+    /// activate the app and press that public menu item through Accessibility.
+    case applicationMenu
+    /// The app is installed, but no public Settings entry was observed. SayAll
+    /// can open the app and leave the user to its visible UI.
+    case applicationOnly
+    /// Input methods use the system keyboard settings page; vendor-specific
+    /// settings are not publicly addressable.
+    case keyboardSettings
+    /// The user supplied a tool SayAll cannot discover or open.
+    case manual
 }
 
 /// What a tool needs for one voice session. The caller still gates this on the

@@ -82,14 +82,14 @@ struct VoiceInputSettingsTests {
         #expect(VoiceInputTool.typeless.requiresFunctionTap)
     }
 
-    @Test func qianwenPrefersRightOptionWithoutChangingOtherTools() {
+    @Test func legacyQianwenPrefersRightOptionWithoutChangingOtherTools() {
         #expect(VoiceInputTool.qianwen.preferredVoiceKeyMode == .rightOption)
         for tool in [VoiceInputTool.vokie, .doubao, .weixin, .typeless, .chatterfly, .other] {
             #expect(tool.preferredVoiceKeyMode == nil)
         }
     }
 
-    @Test @MainActor func selectingQianwenSwitchesVoiceKeyAndDoesNotRestoreOnLeave() throws {
+    @Test @MainActor func legacyQianwenSelectionStillWorksForStoredSettings() throws {
         let (settings, defaults, suiteName) = try isolatedSettings("qianwen-mode")
         defer { defaults.removePersistentDomain(forName: suiteName) }
         settings.voiceKeyMode = .function
@@ -99,7 +99,7 @@ struct VoiceInputSettingsTests {
         #expect(settings.voiceInputTool == .qianwen)
         #expect(settings.voiceKeyMode == .rightOption)
 
-        // 已选中千问时再点一次，仍应恢复其默认键。
+        // 千问已从页面隐藏；模型层保留旧配置的默认键兼容行为。
         settings.voiceKeyMode = .leftCommand
         model.setVoiceInputTool(.qianwen)
         #expect(settings.voiceKeyMode == .rightOption)
@@ -124,4 +124,67 @@ struct VoiceInputSettingsTests {
         settings.voiceKeyMode = .leftCommand
         #expect(settings.effectiveVoiceInputTriggerPlan.startShortcut == nil)
     }
+
+    @Test func handoffRequiresBothOldAndCurrentSteps() {
+        var handoff = VoiceToolHandoff(oldTool: .typeless, oldKey: .function)
+        #expect(handoff.completedCount == 0)
+        #expect(!handoff.isComplete)
+        handoff.oldConfirmed = true
+        #expect(handoff.completedCount == 1)
+        #expect(!handoff.isComplete)
+        handoff.currentConfirmed = true
+        #expect(handoff.completedCount == 2)
+        #expect(handoff.isComplete)
+    }
+
+    @Test func toolsUsePublicInstallationProbesAndSettingsDestinations() {
+        #expect(VoiceInputTool.doubao.inputSourceID == "com.bytedance.inputmethod.doubaoime.pinyin")
+        #expect(VoiceInputTool.weixin.inputSourceID == "com.tencent.inputmethod.wetype.pinyin")
+        #expect(VoiceInputTool.chatterfly.inputSourceID == "com.tencent.inputmethod.chatterfly.pinyin")
+        #expect(VoiceInputTool.typeless.applicationBundleIdentifier == "now.typeless.desktop")
+        #expect(VoiceInputTool.vokie.applicationBundleIdentifier == "com.vokie.desktop")
+
+        #expect(VoiceInputTool.typeless.settingsDestination == .applicationMenu)
+        #expect(VoiceInputTool.vokie.settingsDestination == .applicationOnly)
+        #expect(VoiceInputTool.doubao.settingsDestination == .keyboardSettings)
+        #expect(VoiceInputTool.weixin.settingsDestination == .keyboardSettings)
+        #expect(VoiceInputTool.chatterfly.settingsDestination == .keyboardSettings)
+        #expect(VoiceInputTool.other.settingsDestination == .manual)
+    }
+
+    @Test func missingInputMethodsAreHiddenButAppToolsRemainVisible() {
+        let tools = VoiceInputTool.pageTools { tool in
+            switch tool {
+            case .doubao, .chatterfly:
+                return .installed
+            case .weixin:
+                return .notInstalled
+            case .vokie, .typeless, .qianwen, .other:
+                return .manual
+            }
+        }
+
+        #expect(tools == [.vokie, .typeless, .doubao, .chatterfly, .other])
+        #expect(!tools.contains(.qianwen))
+    }
+
+    @Test func installationStateUsesInjectedPublicProbes() {
+        #expect(VoiceInputTool.typeless.installationState(
+            inputSourceInstalled: { _ in false },
+            applicationURL: { _ in URL(fileURLWithPath: "/Applications/Typeless.app") }
+        ) == .installed)
+        #expect(VoiceInputTool.doubao.installationState(
+            inputSourceInstalled: { _ in true },
+            applicationURL: { _ in nil }
+        ) == .installed)
+        #expect(VoiceInputTool.weixin.installationState(
+            inputSourceInstalled: { _ in false },
+            applicationURL: { _ in nil }
+        ) == .notInstalled)
+        #expect(VoiceInputTool.other.installationState(
+            inputSourceInstalled: { _ in false },
+            applicationURL: { _ in nil }
+        ) == .manual)
+    }
+
 }

@@ -167,6 +167,18 @@ enum OnboardingInputSourceSwitcher {
         return currentInputSourceID() == targetID
     }
 
+    static func isInputSourceInstalled(withID targetID: String) -> Bool {
+        inputSource(withID: targetID, includeAllInstalled: true) != nil
+    }
+
+    static func selectInputSource(withID targetID: String) -> OnboardingInputSourceSwitchResult {
+        guard let source = inputSource(withID: targetID, includeAllInstalled: true) else {
+            return .unavailable
+        }
+        guard TISEnableInputSource(source) == noErr else { return .failed }
+        return TISSelectInputSource(source) == noErr ? .selected : .failed
+    }
+
     private static func inputSource(
         withID targetID: String,
         includeAllInstalled: Bool

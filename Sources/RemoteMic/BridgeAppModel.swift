@@ -787,6 +787,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var voiceSessionWarningLevel: VoiceSessionWarningLevel = .none
     @Published private(set) var isConnected = false
     @Published private(set) var isVoiceTriggerEnabled = false
+    @Published private(set) var pendingVoiceToolHandoff: VoiceToolHandoff?
     @Published private(set) var activeRemoteButtons = Set<RemoteButton>()
     @Published private(set) var buttonGestureLearningStatus = RemoteButtonGestureLearningStatus()
     @Published private(set) var buttonGestureLearningResult: RemoteButtonGestureLearningResult?
@@ -5712,6 +5713,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     var isVoiceTriggerShortcutEditingBlocked: Bool {
         isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping
+    }
+
+    func setPendingVoiceToolHandoff(_ handoff: VoiceToolHandoff?) {
+        pendingVoiceToolHandoff = handoff
     }
 
     func setVoiceInputTool(_ tool: VoiceInputTool) {

@@ -342,6 +342,18 @@ enum SettingsScreenshotRenderer {
             recordingAssetStore: recordingStore
         )
         model.configureSettingsScreenshotDefaults()
+        if let scenario = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_HANDOFF"
+        ], !scenario.isEmpty {
+            let selected = settings.voiceInputTool
+            let oldTool: VoiceInputTool = selected == .typeless ? .vokie : .typeless
+            var handoff = VoiceToolHandoff(oldTool: oldTool, oldKey: .function)
+            if scenario == "done" {
+                handoff.oldConfirmed = true
+                handoff.currentConfirmed = true
+            }
+            model.setPendingVoiceToolHandoff(handoff)
+        }
         if let rawModel = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
         ], let remoteModel = XiaomiRemoteModel(rawValue: rawModel) {

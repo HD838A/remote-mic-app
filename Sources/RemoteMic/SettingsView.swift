@@ -1258,6 +1258,7 @@ struct SettingsView: View {
     private func showsSidebarBadge(for section: SettingsSection) -> Bool {
         SettingsPageBehavior.showsUpdateBadge(for: section, hasUnseenUpdate: updateInformation.hasUnseenUpdate)
             || showsSupplementalBadge(for: section)
+            || (section == .voiceInput && model.pendingVoiceToolHandoff?.isComplete == false)
     }
 
     private var visibleSections: [SettingsSection] {
@@ -1295,9 +1296,18 @@ struct SettingsView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
             showsBadge
-                ? Text(showsSupplementalBadge ? "settings.supplemental_badge.accessibility_value" : "settings.update_badge.accessibility_value")
+                ? Text(badgeAccessibilityValue(for: section))
                 : Text("")
         )
+    }
+
+    private func badgeAccessibilityValue(for section: SettingsSection) -> LocalizedStringKey {
+        if section == .voiceInput, model.pendingVoiceToolHandoff?.isComplete == false {
+            return "voice_input.handoff.badge.accessibility_value"
+        }
+        return showsSupplementalBadge(for: section)
+            ? "settings.supplemental_badge.accessibility_value"
+            : "settings.update_badge.accessibility_value"
     }
 
     private func sidebarTitle(_ section: SettingsSection) -> Text {
