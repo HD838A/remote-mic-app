@@ -1,6 +1,7 @@
 import Foundation
 
 enum VirtualMicrophonePolicy {
+    // The display name changed to SayAll. Existing device selections use the same UID.
     static let deviceUID = "MiRemoteV2ch_UID"
     static let deviceName = "SayAll"
     static let legacyDeviceName = "MiRemoteV 2ch"

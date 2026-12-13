@@ -26,7 +26,7 @@
 - 页面：连接与语音、按键映射、统计、回眸、设置（含权限与隐私、通用、诊断与日志）；
 - 各页面顶部仅显示主标题，不显示重复说明页面内容的副标题；
 - 仓库截图：
-  - [连接与语音](Screenshots/connection-and-voice-zh.png)
+  - [连接与语音（浅色）](Screenshots/connection-and-voice-zh.png) · [深色](Screenshots/connection-and-voice-dark-zh.png)
   - [按键映射](Screenshots/key-mapping.png)
   - [设置（权限与隐私）](Screenshots/permissions-and-privacy.png)
 

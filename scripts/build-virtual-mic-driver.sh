@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-variant.sh"
+# The source revision is also documented in THIRD_PARTY_NOTICES.md.
 BLACKHOLE_TAG="v0.7.1"
 BLACKHOLE_COMMIT="e2b22aaaba4e507a097131704bf96dabc004d9cf"
 WORK_ROOT="$ROOT/.build/virtual-mic-driver$RELEASE_WORK_SUFFIX"

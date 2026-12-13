@@ -3,6 +3,7 @@ import Testing
 
 @Suite("Virtual microphone compatibility")
 struct VirtualMicrophoneTests {
+    // The UID still identifies the driver when its display name changes.
     @Test func recognizesTheDerivedBlackHoleDeviceByUID() {
         let device = AudioDeviceInfo(
             id: 1,

@@ -5,6 +5,7 @@ TARGET_VOLUME="${3:-/}"
 SCRIPT_DIR="${0:A:h}"
 RELEASE_CONFIG="$SCRIPT_DIR/release-variant.plist"
 LEGACY_APP_TRASH_HELPER="$SCRIPT_DIR/trash-legacy-app.zsh"
+# Keep the existing bundle path when upgrading installations that display MiRemoteV 2ch.
 DESTINATION="${TARGET_VOLUME%/}/Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver"
 PLIST="$DESTINATION/Contents/Info.plist"
 BINARY="$DESTINATION/Contents/MacOS/MiRemoteV2ch"
