@@ -704,6 +704,14 @@ assert source.count("--skip releaseControlPlaneFixtureHasExecutableRegressionCov
 assert "Run release metadata checks" in source
 assert "release_metadata_only" in source
 PYTHON
+python3 - "$package_workflow" <<'PYTHON'
+from pathlib import Path
+import sys
+source = Path(sys.argv[1]).read_text()
+sign_step = source.split("- name: Sign, notarize, staple, and verify both variants", 1)[1]
+sign_step = sign_step.split("- name: Prepare canonical public asset bundle", 1)[0]
+assert "EXPECTED_COMMIT: ${{ inputs.expected_commit }}" in sign_step
+PYTHON
 
 private_ci_workflow="$ROOT/.github/workflows/mac-private-ci.yml"
 notarize_release="$ROOT/scripts/notarize-release.sh"
@@ -932,6 +940,23 @@ readiness_source="$ROOT/scripts/verify-release-readiness.sh"
 /usr/bin/grep -Fq 'check_runner' "$readiness_source"
 /usr/bin/grep -Fq 'check_feed_preflight' "$readiness_source"
 /usr/bin/grep -Fq 'check_stable_and_baseline' "$readiness_source"
+if "$readiness_source" preview v9.9.9 999 main invalid >/dev/null 2>&1; then
+  print -u2 "readiness gate accepted an invalid source commit"
+  exit 1
+fi
+fake_readiness_bin="$WORK_DIR/fake-readiness-bin"
+/bin/mkdir -p "$fake_readiness_bin"
+print -r -- '#!/bin/zsh
+exit 0' > "$fake_readiness_bin/gh"
+/bin/chmod 755 "$fake_readiness_bin/gh"
+if PATH="$fake_readiness_bin:$PATH" GH_BIN="$fake_readiness_bin/gh" \
+    REPOSITORY_ROOT="$ROOT" GITHUB_REPOSITORY=HD838A/remote-mic-app \
+    "$readiness_source" preview v9.9.9 999 main "$(/usr/bin/git -C "$ROOT" rev-parse HEAD)" \
+    > "$WORK_DIR/readiness-offline.log" 2>&1; then
+  print -u2 "readiness gate accepted an offline private runner"
+  exit 1
+fi
+/usr/bin/grep -Fq 'no online sayall-private-ci runner' "$WORK_DIR/readiness-offline.log"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/publish-staged-preview.sh"
 /usr/bin/grep -Fq 'origin/main' "$ROOT/scripts/promote-preview-release.sh"
 /usr/bin/grep -Fq 'provenance_schema' "$ROOT/scripts/promote-preview-release.sh"

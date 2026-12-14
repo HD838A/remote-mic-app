@@ -290,9 +290,6 @@ RELEASE_CACHE_SOURCE_KEY="${SAYALL_RELEASE_CACHE_SOURCE_KEY:-}"
 if [[ -z "$RELEASE_CACHE_SOURCE_KEY" ]]; then
   if [[ -n "${EXPECTED_COMMIT:-}" ]]; then
     RELEASE_CACHE_SOURCE_KEY="$EXPECTED_COMMIT"
-  elif [[ -n "${RELEASE_BASELINE_REF:-}" ]] && \
-       RELEASE_CACHE_SOURCE_KEY="$(git -C "$ROOT" rev-parse --verify "$RELEASE_BASELINE_REF^{commit}" 2>/dev/null)"; then
-    :
   elif git -C "$ROOT" merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
     RELEASE_CACHE_SOURCE_KEY="$(git -C "$ROOT" rev-parse origin/main)"
   else

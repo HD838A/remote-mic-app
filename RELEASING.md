@@ -142,7 +142,7 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
 
 脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch 和 expected_commit；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
 
-dispatch 前，`scripts/verify-release-readiness.sh` 并行执行 readiness gate：私有 `sayall-private-ci` runner 在线；调度 `mac-update-feed-preflight.yml` 让私有仓 preflight 检查 `cf auth whoami`、OAuth 配置可读以及 `assets.sayall.app`、GitHub API、R2 的只读连通性；校验 stable latest 并实际下载基线 ZIP；探测 10 个 CDN 固定路径。任一项失败都在 staging 前停止，CDN 已占用时返回版本递增信号（exit 42）。该 gate 只读，不创建 Release、Tag、Draft 或 R2 对象。
+dispatch 前，`scripts/verify-release-readiness.sh` 先确认私有 `sayall-private-ci` runner 在线，再并行执行其余 readiness gate：调度 `mac-update-feed-preflight.yml` 让私有仓 preflight 检查 `cf auth whoami`、OAuth 配置可读以及 `assets.sayall.app`、GitHub API、R2 的只读连通性；校验 stable latest 并实际下载基线 ZIP；探测 10 个 CDN 固定路径。任一项失败都在 staging 前停止，CDN 已占用时返回版本递增信号（exit 42）。该 gate 只读，不创建 Release、Tag、Draft 或 R2 对象。
 
 `config/release-assets.json` 是资产名称、源文件映射和 manifest schema 的公共契约。打包、manifest 验证和 CDN 探测共用 `scripts/release-assets.py`。该长期入口集中渲染契约，现有 Shell 入口继续负责各自的校验。下载服务公开 `/mac/release-contract.json`，必须返回相同契约；缺失、无效或不同即停止。此检查在本机 staging 和受保护 workflow 的无凭据 validate job 执行，smoke 同样执行。路径 404 只有在契约一致后才表示未占用。
 
@@ -159,7 +159,7 @@ dispatch 前，`scripts/verify-release-readiness.sh` 并行执行 readiness gate
 - UI 专用 payload 只包含 Apple Silicon ZIP、appcast、双语说明和完整 `staged-assets.json`，用于减少本机 UI 验收下载；publication 仍只使用完整 payload。UI 恢复必须用 stage record 绑定的完整签名 artifact 身份核对，不能用 UI 子集替代签名身份；
 - 不创建 Tag、GitHub Release、appcast 公开地址或任何产品分支。
 
-签名阶段内部 supervisor 1200 秒，单个架构变体预算为 1140 秒，Swift 编译单架构预算 750 秒，App 组装预算 900 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。SwiftPM scratch/cache 以产品源码 Commit（`origin/main`，Hotfix 用精确源码 Commit）而不是 Build 号为键，版本和 Build 只在 Info.plist 注入，因此同一源码的新打包 worktree 或 Build 号可以复用编译缓存。
+签名阶段内部 supervisor 1200 秒，单个架构变体预算为 1140 秒，Swift 编译单架构预算 750 秒，App 组装预算 900 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。SwiftPM scratch/cache 以产品源码 Commit 建键：优先 `EXPECTED_COMMIT`，基于 main 的打包分支使用 `origin/main`，Hotfix 使用当前精确源码 HEAD；版本和 Build 只在 Info.plist 注入，因此同一源码的新打包 worktree 或 Build 号可以复用编译缓存。
 
 ## 真实 Sparkle UI 验收
 

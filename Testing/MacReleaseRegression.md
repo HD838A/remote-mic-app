@@ -20,7 +20,7 @@
 | 公开 Preview payload | 10 项 payload 加 `candidate-provenance.json`，不发布 DMG | `config/release-assets.json`；`Testing/MacReleaseAssetMatrix.md` |
 | manifest / provenance schema | manifest `2`；新 publication 生成 provenance `6` | `config/release-assets.json`；`scripts/publish-preview-release.sh` |
 | staging 超时 | supervisor `1200` 秒；单架构 lane `1140` 秒；App 组装 `900` 秒；Swift 编译 `750` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
-| staging 前 readiness | 私有 `sayall-private-ci` runner 在线；feed preflight 检查 `cf auth whoami`、OAuth 配置、`assets.sayall.app`、GitHub API 与 R2 只读访问；stable latest 与基线 ZIP 可下载；10 个 CDN 路径为 404 | `scripts/verify-release-readiness.sh`；`mac-update-feed-preflight.yml` |
+| staging 前 readiness | 先确认私有 `sayall-private-ci` runner 在线；feed preflight 并行检查 `cf auth whoami`、OAuth 配置、`assets.sayall.app`、GitHub API 与 R2 只读访问；stable latest 与基线 ZIP 可下载；10 个 CDN 路径为 404 | `scripts/verify-release-readiness.sh`；`mac-update-feed-preflight.yml` |
 | 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 7 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
 | 当前依赖清单 | 以 `config/release-dependencies.json` 为准，不在本表固定 Tag | `config/release-dependencies.json` |
 | 公开资产下载 | ZIP、Install/Uninstall PKG、appcast、中英文说明、provenance；无 DMG、无 `.sha256` 资产 | `Testing/MacReleaseAssetMatrix.md`；`config/release-assets.json` |

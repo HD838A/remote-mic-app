@@ -31,7 +31,7 @@ if ! [[ "$FEED_POLL_SECONDS" =~ ^[1-9][0-9]*$ && "$FEED_WAIT_SECONDS" =~ ^[1-9][
   echo "feed wait values must be positive integers" >&2
   exit 2
 fi
-for command_name in git jq curl shasum unzip python3 node "$GH_BIN"; do
+for command_name in jq curl shasum unzip python3 "$GH_BIN"; do
   command -v "$command_name" >/dev/null 2>&1 || {
     echo "Missing required command: $command_name" >&2
     exit 1
@@ -211,13 +211,22 @@ run_check() {
   fi
 }
 
-checks=(runner cdn)
+runner_status=0
+check_runner > "$WORK_DIR/runner.log" 2>&1 || runner_status=$?
+if (( runner_status != 0 )); then
+  echo "READINESS runner failed exit=$runner_status"
+  cat "$WORK_DIR/runner.log" >&2
+  exit 1
+fi
+echo "READINESS runner passed"
+cat "$WORK_DIR/runner.log"
+
+checks=(cdn)
 if [[ "$MODE" == preview ]]; then
   checks+=(feed stable)
 fi
 
 pids=()
-run_check runner check_runner & pids+=("$!")
 run_check cdn check_cdn & pids+=("$!")
 if [[ "$MODE" == preview ]]; then
   run_check feed check_feed_preflight & pids+=("$!")
