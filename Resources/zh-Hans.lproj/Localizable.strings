@@ -1120,7 +1120,6 @@
 "statistics.transcripts.allowed_apps.empty_detail" = "回眸只保存你添加的 App。添加后，才会开始记录并显示记录。";
 "statistics.transcripts.allowed_apps.empty_warning" = "还没有允许的 App，文字和原始录音都不会保存。";
 "statistics.transcripts.allowed_apps.note" = "未添加的 App 不记录，也不显示。";
-"statistics.transcripts.allowed_apps.not_installed" = "未安装";
 "statistics.transcripts.allowed_apps.remove" = "移除";
 "statistics.transcripts.allowed_apps.remove_confirm.title" = "从回眸中移除这个 App？";
 "statistics.transcripts.allowed_apps.remove_confirm.message" = "之后不再保存这个 App 的新记录。已有记录会保留，但不再显示。";

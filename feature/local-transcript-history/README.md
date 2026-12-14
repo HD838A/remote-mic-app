@@ -8,7 +8,7 @@
 
 - 在侧边栏“统计”下方打开“回眸”（英文为 “Reflections”）。
 - “记录回眸”（英文为 “Save to Reflections”）是总开关，默认关闭。关闭时不记录文字，也不保存原始录音；已有记录仍保留在磁盘上，但页面不显示。
-- 开启后必须在“允许保存历史的 App”中通过系统 App 选择器添加至少一个 App。只有明确添加的 App 才会被读取和保存；未添加的 App 不读取、不保存，也不显示。
+- 开启后必须在唯一的“允许保存历史的 App”应用列表中添加至少一个 App。该列表同时承担添加、移除和按 App 筛选；只有明确添加的 App 才会被读取和保存，未添加的 App 不读取、不保存，也不显示。
 - 选项为空时，页面显示空状态和“添加 App”入口；记录开关仍可关闭。移除 App 后，该 App 的新记录停止保存，已有记录保留但不再显示。
 - 新完成的语音输入按目标 App 和语音结束时的本机日期分组。页面只显示允许列表内的 App 和记录，支持复制单条记录、删除单条记录、删除当前 App 的全部记录和删除全部记录。
 - 删除全部记录会删除本机全部回眸文字和录音，包括当前没有显示的记录。删除内容移到废纸篓，可手动恢复。
@@ -41,7 +41,7 @@
 - `Sources/RemoteMic/TranscriptCaptureCoordinator.swift`：安全输入框快照、文字稳定等待和本次差异提取。
 - `Sources/RemoteMic/TranscriptArchiveStore.swift`：按 App/日期落盘、加载和可恢复删除。
 - `Sources/RemoteMic/BridgeAppModel.swift`：按允许列表决定是否开始捕获/录音，切换目标时取消，并写入 MCP 策略快照。
-- `Sources/RemoteMic/TranscriptHistorySection.swift`：允许列表管理、可折叠日期时间线、录音回放、复制和删除界面。
+- `Sources/RemoteMic/TranscriptHistorySection.swift`：唯一应用列表（添加、移除、筛选）、可折叠日期时间线、录音回放、复制和删除界面。
 - `Sources/RemoteMic/SettingsView.swift`：回眸页面、统计日历过滤和录音开关状态。
 - `Sources/SayAllMCPKit/SayAllMCPTranscriptAccessPolicy.swift`：MCP 策略文件读写与失败关闭。
 - `Sources/SayAllMCPKit/SayAllMCPHistoryStore.swift`：按策略过滤应用和记录。

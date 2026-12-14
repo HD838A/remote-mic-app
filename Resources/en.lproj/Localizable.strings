@@ -1121,7 +1121,6 @@
 "statistics.transcripts.allowed_apps.empty_detail" = "Reflections only saves apps you add. Recording and history start after you add one.";
 "statistics.transcripts.allowed_apps.empty_warning" = "No apps are allowed yet. Text and original audio are not saved.";
 "statistics.transcripts.allowed_apps.note" = "Apps you do not add are not recorded or shown.";
-"statistics.transcripts.allowed_apps.not_installed" = "Not installed";
 "statistics.transcripts.allowed_apps.remove" = "Remove";
 "statistics.transcripts.allowed_apps.remove_confirm.title" = "Remove this app from Reflections?";
 "statistics.transcripts.allowed_apps.remove_confirm.message" = "New records from this app will stop. Existing records are kept but no longer shown.";

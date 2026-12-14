@@ -192,39 +192,36 @@ struct TranscriptHistorySection: View {
     private var presentationNow: Date { Date() }
 
     private var applications: [TranscriptApplicationSummary] {
-        let keys = Set(
-            filteredRecords.map(\.applicationKey)
-                + filteredAssets.map { $0.applicationKey ?? "__unknown__" }
-        )
-        return keys.map { key in
-                let records = filteredRecords.filter { $0.applicationKey == key }
-                let assets = filteredAssets.filter {
-                    ($0.applicationKey ?? "__unknown__") == key
-                }
-                return TranscriptApplicationSummary(
-                    id: key,
-                    name: applicationDisplayName(
-                        name: records.first?.applicationName.nilIfBlank
-                            ?? assets.first?.applicationName.flatMap { $0.nilIfBlank },
-                        bundleIdentifier: records.first?.bundleIdentifier
-                            ?? assets.first?.bundleIdentifier
-                    ),
-                    bundleIdentifier: records.first?.bundleIdentifier
-                        ?? assets.first?.bundleIdentifier
-                        ?? "",
-                    count: Set(records.map(\.sessionID) + assets.map(\.sessionID)).count,
-                    latestEndedAt: max(
-                        records.map(\.endedAt).max() ?? .distantPast,
-                        assets.map(\.endedAt).max() ?? .distantPast
-                    )
+        allowedBundleIdentifiers.map { bundleIdentifier in
+            let records = filteredRecords.filter {
+                $0.bundleIdentifier == bundleIdentifier
+            }
+            let assets = filteredAssets.filter {
+                $0.bundleIdentifier == bundleIdentifier
+            }
+            let applicationKey = records.first?.applicationKey
+                ?? assets.first?.applicationKey
+                ?? TranscriptArchiveStore.applicationKey(
+                    bundleIdentifier: bundleIdentifier,
+                    applicationName: ""
                 )
+            return TranscriptApplicationSummary(
+                id: applicationKey,
+                name: allowedApplicationDisplayName(bundleIdentifier),
+                bundleIdentifier: bundleIdentifier,
+                count: Set(records.map(\.sessionID) + assets.map(\.sessionID)).count,
+                latestEndedAt: max(
+                    records.map(\.endedAt).max() ?? .distantPast,
+                    assets.map(\.endedAt).max() ?? .distantPast
+                )
+            )
+        }
+        .sorted {
+            if $0.latestEndedAt == $1.latestEndedAt {
+                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }
-            .sorted {
-                if $0.latestEndedAt == $1.latestEndedAt {
-                    return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-                }
-                return $0.latestEndedAt > $1.latestEndedAt
-            }
+            return $0.latestEndedAt > $1.latestEndedAt
+        }
     }
 
     private var activeApplicationKey: String? {
@@ -274,8 +271,8 @@ struct TranscriptHistorySection: View {
                     emptyAllowedApplicationsState
                 }
             } else {
-                allowedApplicationsSection
                 if filteredRecords.isEmpty && filteredAssets.isEmpty {
+                    applicationManagementPanel
                     GlassPanel {
                         emptyState
                     }
@@ -375,7 +372,7 @@ struct TranscriptHistorySection: View {
         .padding(.horizontal, 22)
     }
 
-    private var allowedApplicationsSection: some View {
+    private var applicationManagementPanel: some View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(alignment: .center, spacing: 12) {
@@ -407,19 +404,27 @@ struct TranscriptHistorySection: View {
                     .tint(.green)
                     .controlSize(.small)
                     .fixedSize()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isApplicationSwitcherExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(isApplicationSwitcherExpanded
+                                ? "statistics.transcripts.collapse_applications"
+                                : "statistics.transcripts.expand_applications")
+                            Image(systemName: isApplicationSwitcherExpanded
+                                ? "chevron.up"
+                                : "chevron.down")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .fixedSize()
                 }
 
-                LazyVGrid(
-                    columns: [
-                        GridItem(.adaptive(minimum: 180, maximum: 260), spacing: 8)
-                    ],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    ForEach(allowedBundleIdentifiers, id: \.self) { bundleIdentifier in
-                        allowedApplicationRow(bundleIdentifier)
-                    }
-                }
+                applicationSwitcherContent
 
                 Text("statistics.transcripts.allowed_apps.note")
                     .font(.system(size: 12))
@@ -429,48 +434,53 @@ struct TranscriptHistorySection: View {
         }
     }
 
-    private func allowedApplicationRow(_ bundleIdentifier: String) -> some View {
-        HStack(spacing: 8) {
-            applicationIcon(bundleIdentifier: bundleIdentifier, size: 26)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(allowedApplicationDisplayName(bundleIdentifier))
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    if !allowedApplicationIsInstalled(bundleIdentifier) {
-                        Text("statistics.transcripts.allowed_apps.not_installed")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.orange)
-                            .lineLimit(1)
+    @ViewBuilder
+    private var applicationSwitcherContent: some View {
+        if isApplicationSwitcherExpanded {
+            LazyVGrid(
+                columns: [
+                    GridItem(
+                        .adaptive(minimum: 142, maximum: 220),
+                        spacing: 8,
+                        alignment: .leading
+                    )
+                ],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                allApplicationsButton(fillsAvailableWidth: true)
+                ForEach(applications) { application in
+                    applicationButton(application, fillsAvailableWidth: true)
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                allApplicationsButton(fillsAvailableWidth: false)
+
+                Divider()
+                    .frame(height: 42)
+
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 8) {
+                            ForEach(applications) { application in
+                                applicationButton(
+                                    application,
+                                    fillsAvailableWidth: false
+                                )
+                                .id(application.id)
+                            }
+                        }
+                    }
+                    .onChange(of: activeApplicationKey) { applicationKey in
+                        guard let applicationKey else { return }
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            proxy.scrollTo(applicationKey, anchor: .center)
+                        }
                     }
                 }
-                Text(localizedEntryCount(allowedApplicationEntryCount(bundleIdentifier)))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            Button("statistics.transcripts.allowed_apps.remove") {
-                deletionRequest = .removeAllowedApplication(
-                    bundleIdentifier: bundleIdentifier
-                )
-            }
-            .font(.system(size: 12, weight: .medium))
-            .buttonStyle(.borderless)
-            .foregroundStyle(.red)
-            .help(localization.text("statistics.transcripts.allowed_apps.remove"))
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .controlBackgroundColor).opacity(0.55),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .stroke(Color.primary.opacity(0.07), lineWidth: 0.5)
-        )
     }
 
     private func allowedApplicationDisplayName(_ bundleIdentifier: String) -> String {
@@ -493,19 +503,6 @@ struct TranscriptHistorySection: View {
                 ?? bundleIdentifier
         }
         return bundleIdentifier
-    }
-
-    private func allowedApplicationIsInstalled(_ bundleIdentifier: String) -> Bool {
-        TranscriptApplicationIconCache.applicationURL(for: bundleIdentifier) != nil
-    }
-
-    private func allowedApplicationEntryCount(_ bundleIdentifier: String) -> Int {
-        Set(
-            filteredRecords.filter { $0.bundleIdentifier == bundleIdentifier }
-                .map(\.sessionID)
-                + filteredAssets.filter { $0.bundleIdentifier == bundleIdentifier }
-                .map(\.sessionID)
-        ).count
     }
 
     private func presentAllowedApplicationsPicker() {
@@ -562,25 +559,6 @@ struct TranscriptHistorySection: View {
 
                 Spacer(minLength: 16)
 
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        isApplicationSwitcherExpanded.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(isApplicationSwitcherExpanded
-                            ? "statistics.transcripts.collapse_applications"
-                            : "statistics.transcripts.expand_applications")
-                        Image(systemName: isApplicationSwitcherExpanded
-                            ? "chevron.up"
-                            : "chevron.down")
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-
                 if let selectedApplication {
                     Button("statistics.transcripts.delete_application", role: .destructive) {
                         deletionRequest = .application(
@@ -594,7 +572,7 @@ struct TranscriptHistorySection: View {
                 }
             }
 
-            applicationSwitcher
+            applicationManagementPanel
 
             if let playbackFailure = model.recordingPlaybackError {
                 GlassPanel {
@@ -642,57 +620,6 @@ struct TranscriptHistorySection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
-    private var applicationSwitcher: some View {
-        GlassPanel {
-            if isApplicationSwitcherExpanded {
-                LazyVGrid(
-                    columns: [
-                        GridItem(
-                            .adaptive(minimum: 142, maximum: 220),
-                            spacing: 8,
-                            alignment: .leading
-                        )
-                    ],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    allApplicationsButton(fillsAvailableWidth: true)
-                    ForEach(applications) { application in
-                        applicationButton(application, fillsAvailableWidth: true)
-                    }
-                }
-            } else {
-                HStack(spacing: 10) {
-                    allApplicationsButton(fillsAvailableWidth: false)
-
-                    Divider()
-                        .frame(height: 42)
-
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 8) {
-                                ForEach(applications) { application in
-                                    applicationButton(
-                                        application,
-                                        fillsAvailableWidth: false
-                                    )
-                                    .id(application.id)
-                                }
-                            }
-                        }
-                        .onChange(of: activeApplicationKey) { applicationKey in
-                            guard let applicationKey else { return }
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                proxy.scrollTo(applicationKey, anchor: .center)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     private func allApplicationsButton(fillsAvailableWidth: Bool) -> some View {
@@ -745,28 +672,55 @@ struct TranscriptHistorySection: View {
         _ application: TranscriptApplicationSummary,
         fillsAvailableWidth: Bool
     ) -> some View {
-        Button {
-            selectedApplicationKey = application.id
-        } label: {
-            HStack(spacing: 9) {
-                applicationIcon(application, size: 32)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(application.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
-                    Text(localizedCount(application.count))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        HStack(spacing: 0) {
+            Button {
+                selectedApplicationKey = application.id
+            } label: {
+                HStack(spacing: 9) {
+                    applicationIcon(application, size: 32)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(application.name)
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                        Text(localizedCount(application.count))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                 }
-                Spacer(minLength: 4)
+                .padding(.leading, 9)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .foregroundStyle(
+                activeApplicationKey == application.id ? Color.accentColor : Color.primary
+            )
+            .accessibilityAddTraits(
+                activeApplicationKey == application.id ? .isSelected : []
+            )
+            .accessibilityValue(localizedEntryCount(application.count))
+
+            Button {
+                deletionRequest = .removeAllowedApplication(
+                    bundleIdentifier: application.bundleIdentifier
+                )
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help(localization.text("statistics.transcripts.allowed_apps.remove"))
+            .accessibilityLabel(Text(
+                "\(localization.text("statistics.transcripts.allowed_apps.remove")) " +
+                    application.name
+            ))
+            .padding(.trailing, 8)
+            .padding(.leading, 4)
         }
-        .buttonStyle(.plain)
         .frame(width: fillsAvailableWidth ? nil : 158)
         .frame(maxWidth: fillsAvailableWidth ? .infinity : nil, alignment: .leading)
         .background(
@@ -775,11 +729,7 @@ struct TranscriptHistorySection: View {
                 : Color.clear,
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
-        .foregroundStyle(
-            activeApplicationKey == application.id ? Color.accentColor : Color.primary
-        )
-        .accessibilityAddTraits(activeApplicationKey == application.id ? .isSelected : [])
-        .accessibilityValue(localizedEntryCount(application.count))
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func dayHeaderView(_ group: TranscriptDayGroup) -> some View {
