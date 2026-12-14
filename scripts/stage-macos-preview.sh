@@ -29,10 +29,10 @@ for command_name in git jq plutil python3 "$GH_BIN"; do
     exit 1
   }
 done
-CDN_PROBE_BIN="$ROOT/scripts/verify-preview-cdn-availability.sh"
+READINESS_BIN="$ROOT/scripts/verify-release-readiness.sh"
 SOURCE_GUARD_BIN="$ROOT/scripts/verify-public-release-source.sh"
-[[ -x "$CDN_PROBE_BIN" ]] || {
-  print -u2 "Missing executable CDN occupancy checker: $CDN_PROBE_BIN"
+[[ -x "$READINESS_BIN" ]] || {
+  print -u2 "Missing executable release readiness gate: $READINESS_BIN"
   exit 1
 }
 [[ -x "$SOURCE_GUARD_BIN" ]] || {
@@ -97,38 +97,23 @@ if [[ "$MODE" == preview ]]; then
     print -u2 "$tag is already a public identity; prepare the next patch version and continue automatically"
     exit 42
   fi
-
-  cdn_status=0
-  "$CDN_PROBE_BIN" "$tag" "$build" >/dev/null || cdn_status=$?
-  case "$cdn_status" in
-    0)
-      ;;
-    42)
-      print -u2 "$tag already has immutable CDN assets; prepare the next patch version and continue automatically"
-      exit 42
-      ;;
-    *)
-      print -u2 "unable to establish CDN availability for $tag"
-      exit 1
-      ;;
-  esac
-
-  stable_release="$($GH_BIN api "repos/$REPOSITORY/releases/latest")" || {
-    print -u2 "unable to verify the current stable latest Release"
-    exit 1
-  }
-  stable_latest="$(print -r -- "$stable_release" | jq -r '.tag_name')"
-  print -r -- "$stable_release" | jq -e \
-    --arg tag "$stable_latest" \
-    '.tag_name == $tag and ($tag | test("^v[0-9]+[.][0-9]+[.][0-9]+$")) and .draft == false and .prerelease == false' >/dev/null || {
-    print -u2 "Preview staging requires releases/latest to be a formal stable Release; found $stable_latest"
-    exit 1
-  }
 fi
 
-if [[ "$MODE" == smoke ]]; then
-  "$CDN_PROBE_BIN" "$tag" "$build" --contract-only
-fi
+readiness_status=0
+REPOSITORY_ROOT="$ROOT" GITHUB_REPOSITORY="$REPOSITORY" GH_BIN="$GH_BIN" \
+  "$READINESS_BIN" "$MODE" "$tag" "$build" "$source_branch" "$commit" || readiness_status=$?
+case "$readiness_status" in
+  0)
+    ;;
+  42)
+    print -u2 "$tag already has immutable CDN assets; prepare the next patch version and continue automatically"
+    exit 42
+    ;;
+  *)
+    print -u2 "release readiness gate failed before staging dispatch"
+    exit 1
+    ;;
+esac
 
 GITHUB_REPOSITORY="$REPOSITORY" GH_BIN="$GH_BIN" \
   "$ROOT/scripts/verify-release-ready-main-ci.sh" "$commit" "$source_branch"

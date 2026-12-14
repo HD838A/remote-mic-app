@@ -271,9 +271,10 @@ RELEASE_STAPLE_TIMEOUT_SECONDS="${RELEASE_STAPLE_TIMEOUT_SECONDS:-45}"
 RELEASE_CODESIGN_TIMEOUT_SECONDS="${RELEASE_CODESIGN_TIMEOUT_SECONDS:-45}"
 RELEASE_VERIFY_TIMEOUT_SECONDS="${RELEASE_VERIFY_TIMEOUT_SECONDS:-60}"
 # Both architectures can incur a cold SwiftPM dependency build and dSYM
-# generation. Keep one bounded budget for both lanes so a transiently slower
-# runner cannot terminate a valid release build at the previous 420s limit.
-RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-600}"
+# generation. A 600s limit still clipped valid cold builds on hosted runners;
+# 750s keeps the child budget below the 900s app-build envelope while leaving
+# room for compile-time variance.
+RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-750}"
 # The app-build envelope wraps the cold Swift build. Keep it above the Swift
 # budget so the outer timer cannot kill a valid build before the inner budget.
 RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-900}"
@@ -281,8 +282,29 @@ RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
 PRIVATE_PRODUCTION_ENV="$ROOT/Apps/MobileWeb/.private/production.env"
 CDN_DOWNLOAD_PREFIX="${RELEASE_DOWNLOAD_PREFIX:-https://download.sayall.app/mac/releases/$RELEASE_TAG/}"
 RELEASE_PAGE="${RELEASE_PAGE_URL:-https://github.com/HD838A/remote-mic-app/releases/tag/$RELEASE_TAG}"
-DEFAULT_RELEASE_BUILD_SCRATCH_PATH="/private/tmp/remote-mic-swiftpm/$VERSION-$BUILD/$RELEASE_VARIANT-sayall-ai-macro-platform"
-DEFAULT_RELEASE_BUILD_CACHE_PATH="/private/tmp/remote-mic-swiftpm-cache/$VERSION-$BUILD/$RELEASE_VARIANT-sayall-ai-macro-platform"
+# Build caches are keyed by product source, not by the packaging Build number.
+# Version/build only live in Info.plist and are injected after the Swift build,
+# so a new packaging worktree for the same main source can reuse compiled
+# objects instead of paying for another cold build.
+RELEASE_CACHE_SOURCE_KEY="${SAYALL_RELEASE_CACHE_SOURCE_KEY:-}"
+if [[ -z "$RELEASE_CACHE_SOURCE_KEY" ]]; then
+  if [[ -n "${EXPECTED_COMMIT:-}" ]]; then
+    RELEASE_CACHE_SOURCE_KEY="$EXPECTED_COMMIT"
+  elif [[ -n "${RELEASE_BASELINE_REF:-}" ]] && \
+       RELEASE_CACHE_SOURCE_KEY="$(git -C "$ROOT" rev-parse --verify "$RELEASE_BASELINE_REF^{commit}" 2>/dev/null)"; then
+    :
+  elif git -C "$ROOT" merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
+    RELEASE_CACHE_SOURCE_KEY="$(git -C "$ROOT" rev-parse origin/main)"
+  else
+    RELEASE_CACHE_SOURCE_KEY="$(git -C "$ROOT" rev-parse HEAD)"
+  fi
+fi
+[[ "$RELEASE_CACHE_SOURCE_KEY" =~ ^[0-9a-f]{40}$ ]] || {
+  print -u2 "release build cache source key must be a full 40-character SHA"
+  exit 1
+}
+DEFAULT_RELEASE_BUILD_SCRATCH_PATH="/private/tmp/remote-mic-swiftpm/$RELEASE_CACHE_SOURCE_KEY/$RELEASE_VARIANT-sayall-ai-macro-platform"
+DEFAULT_RELEASE_BUILD_CACHE_PATH="/private/tmp/remote-mic-swiftpm-cache/$RELEASE_CACHE_SOURCE_KEY/$RELEASE_VARIANT-sayall-ai-macro-platform"
 RELEASE_BUILD_SCRATCH_PATH="${REMOTE_MIC_BUILD_SCRATCH_PATH:-$DEFAULT_RELEASE_BUILD_SCRATCH_PATH}"
 RELEASE_BUILD_CACHE_PATH="${REMOTE_MIC_BUILD_CACHE_PATH:-$DEFAULT_RELEASE_BUILD_CACHE_PATH}"
 GENERATE_APPCAST="$RELEASE_BUILD_SCRATCH_PATH/artifacts/sparkle/Sparkle/bin/generate_appcast"

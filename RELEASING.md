@@ -125,6 +125,8 @@ scripts/verify-release-baseline.sh --require <本次要发布的合并提交>
 
 有产品变化时，release bundle PR 的 full-product CI 可以作为 main merge commit 的证明复用条件仅限：PR 已合入、merge commit tree 与 PR head tree 完全相同、PR head 的 full-product CI 成功，且 merge commit 是当前 main。满足时 main 只做轻量证明接收，不重复跑全量；merge tree 不同或 main 已前进时自动回退全量。该复用只减少重复构建，不跳过 staging、签名、公证或真实 UI。
 
+`config/release-dependencies.json` 或任何 Sources/Tests/Package/发布脚本变化都必须跑完整产品 CI，不能走元数据快速通道；2026-12-13 的 2.0.22 release bundle PR 约 29 分钟即属于此边界。若 PR 合并期间 main 先合入其他 PR，merge commit tree 不再等于 PR head tree，main 会保守回退全量 CI（2.0.22 合并后约 21 分钟）。在“精确树证明”规则未通过独立治理变更前，不得用 product-equivalent tree 或缓存命中跳过该验证；下一阶段只能先以缓存和并行测量证明不削弱双架构产品证明。
+
 staging 仍从该精确 `main` SHA 真实构建双架构并签名、公证，快速通道不生成发布字节。
 
 ReleaseHistory 的版本标题由 `scripts/sync-release-history-labels.mjs` 按 GitHub Release 状态统一标记：正式版使用“正式版 / Stable”，公开候选使用“预发布 / Pre-release”。同步工作流会在 Release 状态变化时运行，并每三天兜底检查一次，也可以手动触发；官网只同步这两份已标记的主仓库文件，不在官网单独判断版本渠道。
@@ -139,6 +141,8 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
     scripts/stage-macos-preview.sh preview
 
 脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch 和 expected_commit；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
+
+dispatch 前，`scripts/verify-release-readiness.sh` 并行执行 readiness gate：私有 `sayall-private-ci` runner 在线；调度 `mac-update-feed-preflight.yml` 让私有仓 preflight 检查 `cf auth whoami`、OAuth 配置可读以及 `assets.sayall.app`、GitHub API、R2 的只读连通性；校验 stable latest 并实际下载基线 ZIP；探测 10 个 CDN 固定路径。任一项失败都在 staging 前停止，CDN 已占用时返回版本递增信号（exit 42）。该 gate 只读，不创建 Release、Tag、Draft 或 R2 对象。
 
 `config/release-assets.json` 是资产名称、源文件映射和 manifest schema 的公共契约。打包、manifest 验证和 CDN 探测共用 `scripts/release-assets.py`。该长期入口集中渲染契约，现有 Shell 入口继续负责各自的校验。下载服务公开 `/mac/release-contract.json`，必须返回相同契约；缺失、无效或不同即停止。此检查在本机 staging 和受保护 workflow 的无凭据 validate job 执行，smoke 同样执行。路径 404 只有在契约一致后才表示未占用。
 
@@ -155,13 +159,13 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
 - UI 专用 payload 只包含 Apple Silicon ZIP、appcast、双语说明和完整 `staged-assets.json`，用于减少本机 UI 验收下载；publication 仍只使用完整 payload。UI 恢复必须用 stage record 绑定的完整签名 artifact 身份核对，不能用 UI 子集替代签名身份；
 - 不创建 Tag、GitHub Release、appcast 公开地址或任何产品分支。
 
-签名阶段内部 supervisor 1200 秒，单个架构变体预算为 1140 秒，Swift 编译单架构预算 600 秒，App 组装预算 900 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。
+签名阶段内部 supervisor 1200 秒，单个架构变体预算为 1140 秒，Swift 编译单架构预算 750 秒，App 组装预算 900 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。SwiftPM scratch/cache 以产品源码 Commit（`origin/main`，Hotfix 用精确源码 Commit）而不是 Build 号为键，版本和 Build 只在 Info.plist 注入，因此同一源码的新打包 worktree 或 Build 号可以复用编译缓存。
 
 ## 真实 Sparkle UI 验收
 
 受保护 staging 成功后，在公开 Tag/Release 建立前执行：
 
-1. scripts/prepare-staged-preview-ui-test.sh 下载指定 Run、attempt 和 artifact ID，不使用 latest artifact；存在 UI 专用 payload 时优先使用，旧 Run 没有该 artifact 时回退到完整 payload。它同时动态下载并验证发布开始时记录的 stable latest 公开归档。
+1. scripts/prepare-staged-preview-ui-test.sh 下载指定 Run、attempt 和 artifact ID，不使用 latest artifact；存在 UI 专用 payload 时优先使用，旧 Run 没有该 artifact 时回退到完整 payload。它同时动态下载并验证发布开始时记录的 stable latest 公开归档。staging 接近完成时可先下载 stable baseline ZIP 并通过 `PREVIEW_UI_BASELINE_ZIP` 传入；脚本仍按 GitHub 摘要和长度复验同一字节，不会信任本地文件名或缓存。真实 Sparkle 点击、下载、安装和首次启动仍必须在 staging 完成后手工执行。
 2. 用本地固定 feed，只把生产 appcast 的不可变 URL 前缀替换为本地地址，确保 enclosure 是 staging 的同一 ZIP。
 3. 使用稳定版 App 的真实 Sparkle UI 完成 check、download、install、首次启动、退出和二次启动；验证版本/Build、Team ID L3QHLDRPAY、公证、Gatekeeper、Sparkle helper 的 0755 权限和 Versions/Current 链接。
    会员客户端证明接入或变更时，还须从当前公开会员 Preview 原位升级，验证安装身份、会话和权益延续，并使用隔离测试环境验收首次注册和登录。服务端强制校验独立评估和变更。
