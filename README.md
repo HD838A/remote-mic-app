@@ -87,13 +87,12 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 ### 说过有回眸（候选能力，等待完整真实语音验收）
 
-主动开启“记录回眸”后，无线麦 SayAll 只保存通过 SayAll 输入并最终稳定出现的文字，按 App 和日期整理在当前 Mac。开启“本地 Agent 访问”后，可以为每个 AI 客户端创建独立、可撤销的只读 MCP 授权。
+主动开启“记录回眸”后，无线麦 SayAll 只保存通过 SayAll 输入并最终稳定出现的文字，按 App 和日期整理在当前 Mac。
 
-- 回眸和本地 Agent 访问默认关闭；
+- 回眸默认关闭；
 - 不保存音频，不读取完整聊天、其他人的回复或输入框前后文；
 - 不提供云同步或跨设备同步；
-- MCP 通过本机 `stdio` 工作，不监听 HTTP/TCP；
-- 无线麦 SayAll 不会主动上传回眸记录，但第三方 AI 客户端可能把读取结果发送给其云端模型。
+- 无线麦 SayAll 不会主动上传回眸记录。
 
 ## 使用要求
 
@@ -252,12 +251,6 @@ Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝�
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/statistics-dark-zh.png">
   <img alt="无线麦 SayAll 使用统计页" src="Screenshots/statistics-zh.png">
 </picture>
-
-## AI / Agent 本地配置
-
-无线麦 SayAll 可以在用户明确授权后，通过随 App 安装的 Swift MCP Helper，让 Codex、Claude Code、Cursor、OpenCode 等客户端只读访问本机“回眸”历史。用户无需安装 Node.js 或其他开发依赖。
-
-需要由 AI 协助完成安装、授权、客户端连接和验证时，请让 AI 阅读：[AI 安装与 MCP 配置指南](AI_SETUP.md)。
 
 ## 权限与隐私
 

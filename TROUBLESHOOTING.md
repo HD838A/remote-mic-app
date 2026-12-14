@@ -59,6 +59,10 @@
 
 无线麦 SayAll 退出时会恢复启动前的遥控器语音键设置。
 
+## AI 客户端提示 sayall_history 已下线
+
+本地 Agent 访问已经下线。旧 MCP 配置由客户端自己保存，无线麦 SayAll 不会自动修改。请在 Codex、Claude Code、Cursor、OpenCode 或 WorkBuddy 中删除名为 `sayall_history` 的 MCP Server，然后重新打开客户端。若客户端只显示通用启动失败，也按同样方式删除。回眸历史和语音输入不受影响。
+
 ## 安装包被 macOS 阻止
 
 自 v1.3.0 起，正式 Release 的应用、安装/卸载 PKG 和 DMG 均使用 Developer ID 签名并已完成 Apple 公证。若 macOS 仍阻止安装，请删除本地下载件，从本项目 GitHub Releases 重新下载，并核对同一 Release 中的 SHA-256 清单；不要使用来源不明的副本。

@@ -2426,7 +2426,6 @@ struct SettingsPageRegressionTests {
         #expect(integration.contains("onBindingEditorActivityChanged"))
         #expect(integration.contains("@Published private(set) var isEditorActive"))
         #expect(settings.contains("macroFeature.settingsView"))
-        #expect(!settings.contains("macro.integration.focus_mcp_boundary"))
         #expect(settings.contains(".font(.system(size: 12))"))
         #expect(settings.contains("macroFeature.enrollmentView"))
         #expect(settings.contains("macroFeature.setEditorActive(false)"))
@@ -2436,9 +2435,7 @@ struct SettingsPageRegressionTests {
         #expect(model.contains("!holdConfiguredActionForPendingIdentity"))
         #expect(model.contains("if macroFeature.isEditorActive"))
         #expect(chinese.contains("输入框"))
-        #expect(chinese.contains("MCP / TOML"))
         #expect(english.contains("Select Input Field"))
-        #expect(english.contains("MCP settings"))
         #expect(!settings.contains("macro_buttons"))
         #expect(!settings.contains("EarlyAccessController"))
     }
@@ -2625,12 +2622,6 @@ struct SettingsPageRegressionTests {
             ),
             encoding: .utf8
         )
-        let agentAccessSource = try String(
-            contentsOf: root.appendingPathComponent(
-                "Sources/RemoteMic/TranscriptAgentAccessSection.swift"
-            ),
-            encoding: .utf8
-        )
         let modelSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
@@ -2704,11 +2695,7 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("dayGroupView(group)"))
         #expect(!historySource.contains(".frame(width: 250, alignment: .topLeading)"))
         #expect(historySource.contains("private var deleteAllRow"))
-        let agentAccessPosition = try #require(
-            historySource.range(of: "TranscriptAgentAccessSection()")
-        )
-        let deleteAllPosition = try #require(historySource.range(of: "deleteAllRow"))
-        #expect(agentAccessPosition.lowerBound < deleteAllPosition.lowerBound)
+        #expect(!historySource.contains("TranscriptAgentAccessSection"))
         #expect(historySource.contains(".buttonStyle(.borderless)"))
         #expect(!historySource.contains("private var overviewPanel"))
         #expect(!historySource.contains("private var privacyPanel"))
@@ -2729,19 +2716,6 @@ struct SettingsPageRegressionTests {
         #expect(historySource.contains("TRANSCRIPT HISTORY display_failed"))
         #expect(historySource.contains("reason = \"date_groups_collapsed\""))
         #expect(historySource.contains("displayed_count=\\(displayedCount)"))
-        #expect(agentAccessSource.contains("statistics.transcripts.agent_access.enable"))
-        #expect(agentAccessSource.contains("model.copyInstallPrompt("))
-        #expect(agentAccessSource.contains("statistics.transcripts.agent_access.install_prompt_preview"))
-        #expect(!agentAccessSource.contains("statistics.transcripts.agent_access.copy_standard"))
-        #expect(!agentAccessSource.contains("statistics.transcripts.agent_access.copy_codex"))
-        #expect(agentAccessSource.contains("model.revoke(authorization)"))
-        #expect(agentAccessSource.contains("ForEach(MCPClientKind.allCases)"))
-        #expect(agentAccessSource.contains("LazyVGrid("))
-        #expect(agentAccessSource.contains("model.connect(client)"))
-        #expect(agentAccessSource.contains("model.removeConnection(client)"))
-        #expect(agentAccessSource.contains("client.displayName"))
-        #expect(!agentAccessSource.contains(".sheet("))
-        #expect(!agentAccessSource.contains("Popover"))
 
         #expect(modelSource.contains(
             "transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)"

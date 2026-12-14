@@ -59,6 +59,10 @@ The Fn function applies only to the supported Xiaomi Bluetooth remote; it never 
 
 SayAll restores the remote voice-button setting that existed before launch when it quits.
 
+## An AI client reports that sayall_history is retired
+
+Local Agent access has been retired. The old MCP configuration is stored by the client, and SayAll does not modify it automatically. Remove the MCP server named `sayall_history` in Codex, Claude Code, Cursor, OpenCode, or WorkBuddy, then reopen the client. If the client only shows a generic start failure, remove the same entry. Revisit history and voice input are not affected.
+
 ## macOS blocks the installer
 
 Starting with v1.3.0, official releases sign the app, install/uninstall PKGs, and DMG with Developer ID identities and notarize them with Apple. If macOS still blocks installation, delete the local download, download it again from this project's GitHub Releases, and verify it with the SHA-256 manifest from the same release; do not use an untrusted copy.
