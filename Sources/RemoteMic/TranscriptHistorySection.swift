@@ -709,8 +709,8 @@ struct TranscriptHistorySection: View {
                 )
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.red)
             }
             .buttonStyle(.borderless)
             .help(localization.text("statistics.transcripts.allowed_apps.remove"))
