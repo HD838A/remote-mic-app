@@ -144,7 +144,7 @@ struct SayAllMCPHistoryStoreTests {
         #expect(empty.skippedFileCount == 0)
     }
 
-    @Test func accessPolicyFailsClosedWhenMissingDisabledOrOutsideAllowlist() throws {
+    @Test func accessPolicyFailsClosedWhenDisabledOrOutsideAllowlist() throws {
         let root = try makeHistoryFixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SayAllMCPHistoryStore(transcriptRoot: root)
@@ -153,8 +153,7 @@ struct SayAllMCPHistoryStoreTests {
             SayAllMCPTranscriptAccessPolicy(
                 enabled: false,
                 allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: []
+                allowedApplicationKeys: ["com.openai.codex-abc123"]
             ),
             transcriptRoot: root
         )
@@ -165,20 +164,7 @@ struct SayAllMCPHistoryStoreTests {
             SayAllMCPTranscriptAccessPolicy(
                 enabled: true,
                 allowedBundleIdentifiers: ["com.example.other"],
-                allowedApplicationKeys: [],
-                blockedBundleIDSubstrings: []
-            ),
-            transcriptRoot: root
-        )
-        #expect(try store.listApplications().applications.isEmpty)
-        #expect(try store.query(.init()).records.isEmpty)
-
-        try SayAllMCPTranscriptAccessPolicyStore.write(
-            SayAllMCPTranscriptAccessPolicy(
-                enabled: true,
-                allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: ["openai"]
+                allowedApplicationKeys: []
             ),
             transcriptRoot: root
         )
@@ -212,8 +198,7 @@ struct SayAllMCPHistoryStoreTests {
             SayAllMCPTranscriptAccessPolicy(
                 enabled: false,
                 allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: []
+                allowedApplicationKeys: ["com.openai.codex-abc123"]
             ),
             transcriptRoot: root
         )
@@ -229,8 +214,7 @@ struct SayAllMCPHistoryStoreTests {
             SayAllMCPTranscriptAccessPolicy(
                 enabled: true,
                 allowedBundleIdentifiers: ["com.example.other"],
-                allowedApplicationKeys: [],
-                blockedBundleIDSubstrings: []
+                allowedApplicationKeys: []
             ),
             transcriptRoot: root
         )
@@ -271,25 +255,7 @@ struct SayAllMCPHistoryStoreTests {
                 schemaVersion: 1,
                 enabled: true,
                 allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: []
-            ),
-            transcriptRoot: root
-        )
-        let store = SayAllMCPHistoryStore(transcriptRoot: root)
-        #expect(try store.listApplications().applications.isEmpty)
-        #expect(try store.query(.init()).records.isEmpty)
-    }
-
-    @Test func blockedAccessPolicyFailsClosed() throws {
-        let root = try makeHistoryFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try SayAllMCPTranscriptAccessPolicyStore.write(
-            SayAllMCPTranscriptAccessPolicy(
-                enabled: true,
-                allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: ["openai"]
+                allowedApplicationKeys: ["com.openai.codex-abc123"]
             ),
             transcriptRoot: root
         )
@@ -321,8 +287,7 @@ struct SayAllMCPHistoryStoreTests {
             SayAllMCPTranscriptAccessPolicy(
                 enabled: true,
                 allowedBundleIdentifiers: ["com.openai.codex"],
-                allowedApplicationKeys: ["com.openai.codex-abc123"],
-                blockedBundleIDSubstrings: []
+                allowedApplicationKeys: ["com.openai.codex-abc123"]
             ),
             transcriptRoot: root
         )

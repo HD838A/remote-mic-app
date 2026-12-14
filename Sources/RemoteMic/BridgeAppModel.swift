@@ -2228,23 +2228,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func persistTranscriptAccessPolicy() {
+        guard started else { return }
         // The settings screenshot harness uses isolated history stores. Never let it
         // rewrite the real MCP policy for the user's archive.
         guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] == nil
         else { return }
         let accessPolicy = settings.transcriptAccessPolicy
+        let allowedIdentifiers = TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+            accessPolicy.allowedBundleIdentifiers.sorted()
+        )
         let policy = SayAllMCPTranscriptAccessPolicy(
             enabled: accessPolicy.isEnabled,
-            allowedBundleIdentifiers: accessPolicy.allowedBundleIdentifiers.sorted(),
-            allowedApplicationKeys: accessPolicy.allowedBundleIdentifiers.sorted().map {
+            allowedBundleIdentifiers: allowedIdentifiers,
+            allowedApplicationKeys: allowedIdentifiers.map {
                 TranscriptArchiveStore.applicationKey(
                     bundleIdentifier: $0,
                     applicationName: ""
                 )
-            },
-            // The host already removed blocked identifiers from the allowlist. Do not
-            // duplicate the internal keyword table in the policy file.
-            blockedBundleIDSubstrings: []
+            }
         )
         let transcriptRoot = SayAllMCPPaths.defaults().transcriptRoot
         transcriptAccessPolicyQueue.async {
@@ -2487,16 +2488,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
-    func deleteRecordingApplication(applicationKey: String) {
+    func deleteRecordingApplication(bundleIdentifier: String) {
         stopRecordingPlayback(reason: "application_deleted")
+        let applicationKeys = Set(recordingAssets.lazy
+            .filter { $0.bundleIdentifier == bundleIdentifier }
+            .compactMap(\.applicationKey))
+        guard !applicationKeys.isEmpty else { return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
-            do {
-                try self.recordingAssetStore.deleteApplication(applicationKey: applicationKey)
-                self.refreshRecordingAssets()
-            } catch {
-                AppLogger.shared.write("RECORDING ASSET delete_application_failed")
+            for applicationKey in applicationKeys {
+                do {
+                    try self.recordingAssetStore.deleteApplication(
+                        applicationKey: applicationKey
+                    )
+                } catch {
+                    AppLogger.shared.write("RECORDING ASSET delete_application_failed")
+                }
             }
+            self.refreshRecordingAssets()
         }
     }
 
@@ -2534,9 +2543,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         deleteRecording(recording)
     }
 
-    func deleteTranscriptApplication(applicationKey: String) {
+    func deleteTranscriptApplication(bundleIdentifier: String) {
+        let applicationKeys = Set(transcriptRecords.lazy
+            .filter { $0.bundleIdentifier == bundleIdentifier }
+            .map(\.applicationKey))
+        guard !applicationKeys.isEmpty else { return }
         updateTranscriptArchive {
-            try self.transcriptArchiveStore.deleteApplication(applicationKey: applicationKey)
+            for applicationKey in applicationKeys {
+                do {
+                    try self.transcriptArchiveStore.deleteApplication(
+                        applicationKey: applicationKey
+                    )
+                } catch {
+                    AppLogger.shared.write("TRANSCRIPT ARCHIVE delete_application_failed")
+                }
+            }
         }
     }
 

@@ -274,6 +274,8 @@ struct TranscriptHistorySection: View {
                 GlassPanel {
                     emptyAllowedApplicationsState
                 }
+                TranscriptAgentAccessSection()
+                deleteAllRow
             } else {
                 if filteredRecords.isEmpty && filteredAssets.isEmpty {
                     applicationManagementPanel
@@ -1121,7 +1123,7 @@ struct TranscriptHistorySection: View {
 
     private func confirmationAlert(_ request: TranscriptHistoryConfirmation) -> Alert {
         switch request {
-        case let .removeAllowedApplication(applicationKey, bundleIdentifier, name):
+        case let .removeAllowedApplication(_, bundleIdentifier, name):
             let title = String(
                 format: localization.text(
                     "statistics.transcripts.allowed_apps.remove_confirm.title"
@@ -1138,8 +1140,8 @@ struct TranscriptHistorySection: View {
                     "statistics.transcripts.allowed_apps.remove"
                 ))) {
                     settings.removeAllowedTranscriptApplication(bundleIdentifier)
-                    model.deleteTranscriptApplication(applicationKey: applicationKey)
-                    model.deleteRecordingApplication(applicationKey: applicationKey)
+                    model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)
+                    model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)
                 },
                 secondaryButton: .cancel(Text(localization.text("common.action.cancel")))
             )
@@ -1272,7 +1274,7 @@ private final class TranscriptAllowedAppsPickerDelegate: NSObject, NSOpenSavePan
         guard let bundleIdentifier = Bundle(url: url)?.bundleIdentifier else {
             return true
         }
-        return !TranscriptAccessPolicy.isBlocked(bundleIdentifier: bundleIdentifier)
+        return !TranscriptAccessPolicy.isExcluded(bundleIdentifier: bundleIdentifier)
     }
 }
 

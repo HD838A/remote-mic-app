@@ -4,67 +4,68 @@ import Foundation
 /// Local policy for Reflections. The feature is off unless the user enables it and
 /// explicitly allows at least one application.
 struct TranscriptAccessPolicy: Equatable {
-    /// Internal Bundle ID substring denylist. The source stores only digests so the
-    /// keywords are not visible as plaintext. This is obfuscation, not a secret: a
-    /// local user can still brute-force low-entropy keywords.
-    private static let blockedKeywordDigests: Set<String> = [
-        "d5c77f87655091762342b42f1ae54036be88c9ac8bb218885289fd4dc0bd502a",
-        "c0910fbffd6cbfc1074b7c300f8d02710d180e17ed15e7df0389498244de3c0d",
-        "dc805e85c3e7b7cecf6bfc21fb22a95de7611873feb4c554712d3f5b9ca3e43c",
-        "20502a2a68cb9686c1a83c7c7bd0702a9aef1f6da2c61173e1f5de1cf8bd3dee",
-        "06ec6290af42a081a7ee66a18c6e479a37dff5b8175e0e677cd6d8f96701779d",
-        "5a1d61c921f52cf2dfa9f81b48c7cb1d604c56ac63fe720f6007a5b17f9ee306",
-        "46001a755629012db87ae974d38b9aee26b7c9201a077a4a53900970cc09da75",
+    private static let digestSalt = "309a5fdfdc0f20fe75f0265bc131bf9832d8720b5fd5ac14b4e58a93eca2065e"
+    private static let digestValues: Set<String> = [
+        "11e21478a3054895d17d2d2792dab9f7402f5dbdcfa5e675a1fd70c4a36a78df",
+        "3b166e838b54f8dba03fe9f74afcc0665e3c844ba3dd447e5779de53c31605a2",
+        "0959fc21e75e1de72de7c4c2ee16ac32be59ddb5339eaf3ffc7326d71bd9dfa7",
+        "eb6793a22629a1c543e0aa22778615440daafb83ee6445e2a56fbd3c6f96cd58",
+        "926f59e0480d1fd23d12a2e21cd314e27bb950801f74e370eeb29b956f0da06d",
+        "2c4ce2c1f5ea91252771b9593b04d07a2412110818ea93331180393bd06dd879",
+        "db771b3851d6780e39067a7e61c8d955478234138549f7fe04aae9746f3728b6",
     ]
-    private static let blockedKeywordLengths: Set<Int> = [2, 6, 7, 9]
-    private static let blockedCache = NSCache<NSString, NSNumber>()
+    private static let digestLengths: Set<Int> = [2, 6, 7, 9]
+    private static let digestCache = NSCache<NSString, NSNumber>()
 
     let isEnabled: Bool
     let isRecordingEnabled: Bool
     let allowedBundleIdentifiers: Set<String>
 
-    static func isBlocked(bundleIdentifier: String) -> Bool {
+    static func isExcluded(bundleIdentifier: String) -> Bool {
         let normalized = normalizedIdentifier(bundleIdentifier)
         guard !normalized.isEmpty else { return true }
         let key = normalized as NSString
-        if let cached = blockedCache.object(forKey: key) {
+        if let cached = digestCache.object(forKey: key) {
             return cached.boolValue
         }
-        let result = isBlocked(
+        let result = isExcluded(
             normalizedIdentifier: normalized,
-            keywordDigests: blockedKeywordDigests,
-            keywordLengths: blockedKeywordLengths
+            digests: digestValues,
+            lengths: digestLengths,
+            salt: digestSalt
         )
-        blockedCache.setObject(NSNumber(value: result), forKey: key)
+        digestCache.setObject(NSNumber(value: result), forKey: key)
         return result
     }
 
-    /// Deterministic matcher used by tests and by the production digest table.
-    static func isBlocked(
+    static func isExcluded(
         bundleIdentifier: String,
-        keywordDigests: Set<String>,
-        keywordLengths: Set<Int>
+        digests: Set<String>,
+        lengths: Set<Int>,
+        salt: String
     ) -> Bool {
         let normalized = normalizedIdentifier(bundleIdentifier)
         guard !normalized.isEmpty else { return true }
-        return isBlocked(
+        return isExcluded(
             normalizedIdentifier: normalized,
-            keywordDigests: keywordDigests,
-            keywordLengths: keywordLengths
+            digests: digests,
+            lengths: lengths,
+            salt: salt
         )
     }
 
-    private static func isBlocked(
+    private static func isExcluded(
         normalizedIdentifier: String,
-        keywordDigests: Set<String>,
-        keywordLengths: Set<Int>
+        digests: Set<String>,
+        lengths: Set<Int>,
+        salt: String
     ) -> Bool {
-        guard !keywordDigests.isEmpty else { return false }
+        guard !digests.isEmpty else { return false }
         let characters = Array(normalizedIdentifier)
-        for length in keywordLengths where length > 0 && length <= characters.count {
+        for length in lengths where length > 0 && length <= characters.count {
             for start in 0...(characters.count - length) {
                 let candidate = String(characters[start..<(start + length)])
-                if keywordDigests.contains(keywordDigest(candidate)) {
+                if digests.contains(digest(candidate, salt: salt)) {
                     return true
                 }
             }
@@ -76,8 +77,8 @@ struct TranscriptAccessPolicy: Equatable {
         value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private static func keywordDigest(_ value: String) -> String {
-        let data = Data(("Reflections.BlockedKeyword.v1:" + value).utf8)
+    private static func digest(_ value: String, salt: String) -> String {
+        let data = Data((salt + ":" + value).utf8)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -87,7 +88,7 @@ struct TranscriptAccessPolicy: Equatable {
         guard !identifier.isEmpty,
               allowedBundleIdentifiers.contains(identifier)
         else { return false }
-        return !Self.isBlocked(bundleIdentifier: identifier)
+        return !Self.isExcluded(bundleIdentifier: identifier)
     }
 
     func canRecord(bundleIdentifier: String) -> Bool {
@@ -100,7 +101,7 @@ struct TranscriptAccessPolicy: Equatable {
             let identifier = rawIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !identifier.isEmpty,
                   identifier.count <= 500,
-                  !isBlocked(bundleIdentifier: identifier),
+                  !isExcluded(bundleIdentifier: identifier),
                   seen.insert(identifier).inserted
             else { return nil }
             return identifier

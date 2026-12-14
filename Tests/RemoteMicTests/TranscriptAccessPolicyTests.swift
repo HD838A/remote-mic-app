@@ -55,30 +55,32 @@ struct TranscriptAccessPolicyTests {
         #expect(!recordingOn.canRecord(bundleIdentifier: "com.example.other"))
     }
 
-    @Test func blockedSubstringMatchingIsCaseInsensitiveAndIgnoresBlankEntries() {
-        let keyword = "blocked"
-        let digest = SHA256.hash(
-            data: Data(("Reflections.BlockedKeyword.v1:" + keyword).utf8)
-        )
-        .map { String(format: "%02x", $0) }
-        .joined()
+    @Test func excludedIdentifierMatchingIsCaseInsensitiveAndHandlesEmptyInput() {
+        let salt = "test-salt"
+        let value = "restricted"
+        let digest = SHA256.hash(data: Data((salt + ":" + value).utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
         let digests: Set<String> = [digest]
-        let lengths: Set<Int> = [keyword.count]
+        let lengths: Set<Int> = [value.count]
 
-        #expect(TranscriptAccessPolicy.isBlocked(
-            bundleIdentifier: "com.Example.BlockedApp",
-            keywordDigests: digests,
-            keywordLengths: lengths
+        #expect(TranscriptAccessPolicy.isExcluded(
+            bundleIdentifier: "com.Example.RestrictedApp",
+            digests: digests,
+            lengths: lengths,
+            salt: salt
         ))
-        #expect(!TranscriptAccessPolicy.isBlocked(
+        #expect(!TranscriptAccessPolicy.isExcluded(
             bundleIdentifier: "com.example.allowed",
-            keywordDigests: digests,
-            keywordLengths: lengths
+            digests: digests,
+            lengths: lengths,
+            salt: salt
         ))
-        #expect(TranscriptAccessPolicy.isBlocked(
+        #expect(TranscriptAccessPolicy.isExcluded(
             bundleIdentifier: "   ",
-            keywordDigests: [],
-            keywordLengths: []
+            digests: [],
+            lengths: [],
+            salt: salt
         ))
     }
 

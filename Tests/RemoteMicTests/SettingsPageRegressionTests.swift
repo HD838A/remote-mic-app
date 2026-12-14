@@ -2719,13 +2719,21 @@ struct SettingsPageRegressionTests {
         #expect(historySource.contains(
             "removeAllowedApplication(\n                    applicationKey: application.id"
         ))
-        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: applicationKey)"))
-        #expect(historySource.contains("model.deleteRecordingApplication(applicationKey: applicationKey)"))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(modelSource.contains("let applicationKeys = Set(transcriptRecords.lazy"))
+        #expect(modelSource.contains("let applicationKeys = Set(recordingAssets.lazy"))
         #expect(!historySource.contains("statistics.transcripts.delete_application"))
         let agentAccessPosition = try #require(
             historySource.range(of: "TranscriptAgentAccessSection()")
         )
-        let deleteAllPosition = try #require(historySource.range(of: "deleteAllRow"))
+        let deleteAllPosition = try #require(
+            historySource.range(of: "deleteAllRow", options: .backwards)
+        )
         #expect(agentAccessPosition.lowerBound < deleteAllPosition.lowerBound)
         #expect(historySource.contains(".buttonStyle(.borderless)"))
         #expect(!historySource.contains("private var overviewPanel"))
@@ -2741,8 +2749,12 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("waveform.badge.minus"))
         #expect(historySource.contains("recordingPlaybackButton"))
         #expect(historySource.contains("recordingStopButton"))
-        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: applicationKey)"))
-        #expect(historySource.contains("model.deleteRecordingApplication(applicationKey: applicationKey)"))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
         #expect(historySource.contains("model.deleteAllTranscripts()"))
         #expect(historySource.contains("model.recordingPlaybackError"))
         #expect(historySource.contains("TRANSCRIPT HISTORY display_failed"))
@@ -2784,6 +2796,9 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("accessPolicy.canRecord("))
         #expect(modelSource.contains("cancelTranscriptAccessIfPolicyRevoked()"))
         #expect(modelSource.contains("reason: \"policy_revoked\""))
+        #expect(modelSource.contains(
+            "let allowedIdentifiers = TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers("
+        ))
         #expect(modelSource.contains("recordingPlaybackAssetID"))
         #expect(modelSource.contains("isRecordingPlaybackPlaying"))
         #expect(modelSource.contains("audioPlayerDidFinishPlaying"))

@@ -4,7 +4,7 @@ import Foundation
 /// The host app writes this small policy file before any Reflections record can be
 /// read. A missing or invalid file fails closed, so the MCP helper returns no history.
 public struct SayAllMCPTranscriptAccessPolicy: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     public let schemaVersion: Int
     public let enabled: Bool
@@ -12,20 +12,17 @@ public struct SayAllMCPTranscriptAccessPolicy: Codable, Equatable, Sendable {
     /// Application directory keys derived by the host for every allowed Bundle ID.
     /// The helper uses these to skip disallowed day files before decoding them.
     public let allowedApplicationKeys: [String]
-    public let blockedBundleIDSubstrings: [String]
 
     public init(
         schemaVersion: Int = SayAllMCPTranscriptAccessPolicy.currentSchemaVersion,
         enabled: Bool,
         allowedBundleIdentifiers: [String],
-        allowedApplicationKeys: [String],
-        blockedBundleIDSubstrings: [String]
+        allowedApplicationKeys: [String]
     ) {
         self.schemaVersion = schemaVersion
         self.enabled = enabled
         self.allowedBundleIdentifiers = allowedBundleIdentifiers
         self.allowedApplicationKeys = allowedApplicationKeys
-        self.blockedBundleIDSubstrings = blockedBundleIDSubstrings
     }
 
     public func isAllowed(bundleIdentifier: String) -> Bool {
@@ -34,13 +31,7 @@ public struct SayAllMCPTranscriptAccessPolicy: Codable, Equatable, Sendable {
         guard !identifier.isEmpty,
               allowedBundleIdentifiers.contains(identifier)
         else { return false }
-        let normalized = identifier.lowercased()
-        return !blockedBundleIDSubstrings.contains { substring in
-            let value = substring
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            return !value.isEmpty && normalized.contains(value)
-        }
+        return true
     }
 }
 
