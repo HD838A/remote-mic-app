@@ -114,7 +114,15 @@ struct SayAllMCPRetiredServerTests {
         #expect(error["code"] as? Int == -32600)
     }
 
-    @Test func retiredHelperHasNoFileOrEnvironmentAccess() throws {
+    @Test func invalidNotificationWithoutIDIsIgnored() {
+        #expect(
+            SayAllMCPRetiredServer().response(
+                forLine: #"{"jsonrpc":"2.0"}"#
+            ) == nil
+        )
+    }
+
+    @Test func retiredHelperSourceHasNoFileOrEnvironmentAccess() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

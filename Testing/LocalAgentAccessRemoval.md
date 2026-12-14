@@ -59,6 +59,8 @@
 
 失败判定：任一工具返回历史数据，或调用后写文件、读目录、启动其他进程。
 
+客户端边界：墓碑保留旧 `outputSchema` 以维持工具契约，但 `tools/call` 只返回 `isError` 文本，不返回 `structuredContent`。少数严格校验输出 Schema 的客户端可能显示通用错误而不是这段文案；此时仍按本手册和 TROUBLESHOOTING 手动删除配置。
+
 ## 用例 4：协议边界
 
 1. 发送无 `id` 的 `notifications/initialized`。

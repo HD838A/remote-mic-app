@@ -49,16 +49,16 @@ public final class SayAllMCPRetiredServer {
     }
 
     public func response(for request: [String: Any]) -> Data? {
+        guard let identifier = request["id"] else { return nil }
         guard request["jsonrpc"] as? String == "2.0",
               let method = request["method"] as? String
         else {
             return errorResponse(
-                id: request["id"] ?? NSNull(),
+                id: identifier,
                 code: -32600,
                 message: "Invalid Request"
             )
         }
-        guard let identifier = request["id"] else { return nil }
 
         let parameters = request["params"] as? [String: Any] ?? [:]
         switch method {
