@@ -274,7 +274,6 @@ struct TranscriptHistorySection: View {
                 GlassPanel {
                     emptyAllowedApplicationsState
                 }
-                TranscriptAgentAccessSection()
                 deleteAllRow
             } else {
                 if filteredRecords.isEmpty && filteredAssets.isEmpty {
@@ -286,7 +285,6 @@ struct TranscriptHistorySection: View {
                     historyContent
                 }
 
-                TranscriptAgentAccessSection()
                 deleteAllRow
             }
         }

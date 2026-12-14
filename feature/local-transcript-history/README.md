@@ -16,7 +16,7 @@
 
 ## 范围与非目标
 
-本功能只接入 Mac 已有的公共语音开始/结束生命周期，不修改蓝牙、ATVV、PCM、Fn 注入、iOS、Watch 或网页协议。它不提供云同步、全文搜索、智能后处理、跨设备同步或服务端备份。可授权的只读 MCP 由独立功能档案 [`本地 Agent 访问集成`](../sayall-mcp-integration/) 记录，仍不改变本功能的写入和删除链路；MCP 读取同样受允许列表过滤。
+本功能只接入 Mac 已有的公共语音开始/结束生命周期，不修改蓝牙、ATVV、PCM、Fn 注入、iOS、Watch 或网页协议。它不提供云同步、全文搜索、智能后处理、跨设备同步或服务端备份。可授权的只读 MCP 已于 2026-12-15 下线；该下线不改变本功能的写入和删除链路。
 
 ## 关键设计与开发过程
 
@@ -30,7 +30,7 @@
 
 `~/Library/Application Support/RemoteMic/Transcripts/v1/<app-key>/<YYYY-MM-DD>.json`
 
-目录权限为 `0700`，正文文件权限为 `0600`，原子写入。MCP 允许列表快照保存在同目录的 `policy.json`（`0600`）；其中包含允许的 App 目录 key，Helper 在解码前跳过未允许目录。文件缺失、损坏或版本不匹配时，MCP 读取按空结果失败关闭。删除单条记录会先把原日期文件移到 macOS 废纸篓再重写剩余内容；按 App 或全部删除会把对应目录移到废纸篓。
+目录权限为 `0700`，正文文件权限为 `0600`，原子写入。删除单条记录会先把原日期文件移到 macOS 废纸篓再重写剩余内容；按 App 或全部删除会把对应目录移到废纸篓。
 
 详细研究和实施计划保存在私有产品资料库，不复制到公开源码仓库。
 
@@ -40,13 +40,11 @@
 - `Sources/RemoteMic/TranscriptAccessPolicy.swift`：Bundle ID 允许列表和录音门禁。
 - `Sources/RemoteMic/TranscriptCaptureCoordinator.swift`：安全输入框快照、文字稳定等待和本次差异提取。
 - `Sources/RemoteMic/TranscriptArchiveStore.swift`：按 App/日期落盘、加载和可恢复删除。
-- `Sources/RemoteMic/BridgeAppModel.swift`：按允许列表决定是否开始捕获/录音，切换目标时取消，并写入 MCP 策略快照。
+- `Sources/RemoteMic/BridgeAppModel.swift`：按允许列表决定是否开始捕获/录音，切换目标时取消。
 - `Sources/RemoteMic/TranscriptHistorySection.swift`：唯一应用列表（添加、移除、筛选）、可折叠日期时间线、录音回放、复制和删除界面。
 - `Sources/RemoteMic/SettingsView.swift`：回眸页面、统计日历过滤和录音开关状态。
-- `Sources/SayAllMCPKit/SayAllMCPTranscriptAccessPolicy.swift`：MCP 策略文件读写与失败关闭。
-- `Sources/SayAllMCPKit/SayAllMCPHistoryStore.swift`：按策略过滤应用和记录。
 - `Resources/*/Localizable.strings`：中英文界面文字。
-- `Tests/RemoteMicTests/Transcript*Tests.swift`、`Tests/RemoteMicTests/SayAllMCPHistoryStoreTests.swift`：策略、迁移、MCP 过滤和 UI 回归。
+- `Tests/RemoteMicTests/Transcript*Tests.swift`：策略、迁移和 UI 回归。
 
 ## 隐私与兼容边界
 
@@ -56,9 +54,9 @@ Accessibility 不提供统一的跨应用“语音结果事件”，因此当前
 
 ## 验证与当前状态
 
-当前状态：允许列表、默认关闭迁移、录音门禁、删除全部（包含隐藏记录）、统计日历过滤和 MCP 过滤已完成实现。自动化、构建和真实语音流程验收结果记录在本次分支的 PR 中。
+当前状态：允许列表、默认关闭迁移、录音门禁、删除全部（包含隐藏记录）和统计日历过滤已完成实现。自动化、构建和真实语音流程验收结果记录在本次分支的 PR 中。
 
-自动化覆盖按 App/日期写入、排序、`0600/0700` 权限、可恢复删除、默认关闭及迁移、允许列表规范化、录音开关依赖、MCP 策略缺失/禁用/失败关闭，以及关闭总开关后不再捕获。真实 RC003、Nearby iOS、Watch、Web 和第三方 App 文字上屏仍需按测试手册验收。
+自动化覆盖按 App/日期写入、排序、`0600/0700` 权限、可恢复删除、默认关闭及迁移、允许列表规范化、录音开关依赖，以及关闭总开关后不再捕获。真实 RC003、Nearby iOS、Watch、Web 和第三方 App 文字上屏仍需按测试手册验收。
 
 人工测试步骤见 [`Testing/LocalTranscriptHistory.md`](../../Testing/LocalTranscriptHistory.md)。
 

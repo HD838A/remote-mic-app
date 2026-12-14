@@ -5,7 +5,6 @@ import CoreAudio
 import CoreBluetooth
 import Foundation
 import SayAllMacRemoteCore
-import SayAllMCPKit
 
 enum MobileVoiceSource: Equatable {
     case nearbyPhone
@@ -1137,10 +1136,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var transcriptHistoryToggleCancellable: AnyCancellable?
     private var recordingToggleCancellable: AnyCancellable?
     private var transcriptAccessPolicyCancellable: AnyCancellable?
-    private let transcriptAccessPolicyQueue = DispatchQueue(
-        label: "com.sayall.transcript-access-policy",
-        qos: .utility
-    )
     private var membershipAccessCancellable: AnyCancellable?
     private var membershipCompanionAccessCancellable: AnyCancellable?
     private var membershipAccountCancellable: AnyCancellable?
@@ -1984,7 +1979,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             settings.$localTranscriptHistoryEnabled.removeDuplicates(),
             settings.$localTranscriptAllowedBundleIdentifiers.removeDuplicates()
         ).sink { [weak self] _, _ in
-            self?.persistTranscriptAccessPolicy()
             self?.cancelTranscriptAccessIfPolicyRevoked()
         }
     }
@@ -1992,7 +1986,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func startIfNeeded() {
         guard !started else { return }
         started = true
-        persistTranscriptAccessPolicy()
         startAudioSubsystem()
 #if SAYALL_SIRI_REMOTE_ENABLED
         if settings.siriRemoteEnabled, !settings.siriRemoteNeedsUserAction {
@@ -2225,41 +2218,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         AppLogger.shared.write("APP STOP")
-    }
-
-    private func persistTranscriptAccessPolicy() {
-        guard started else { return }
-        // The settings screenshot harness uses isolated history stores. Never let it
-        // rewrite the real MCP policy for the user's archive.
-        guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] == nil
-        else { return }
-        let accessPolicy = settings.transcriptAccessPolicy
-        let allowedIdentifiers = TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
-            accessPolicy.allowedBundleIdentifiers.sorted()
-        )
-        let policy = SayAllMCPTranscriptAccessPolicy(
-            enabled: accessPolicy.isEnabled,
-            allowedBundleIdentifiers: allowedIdentifiers,
-            allowedApplicationKeys: allowedIdentifiers.map {
-                TranscriptArchiveStore.applicationKey(
-                    bundleIdentifier: $0,
-                    applicationName: ""
-                )
-            }
-        )
-        let transcriptRoot = SayAllMCPPaths.defaults().transcriptRoot
-        transcriptAccessPolicyQueue.async {
-            do {
-                try SayAllMCPTranscriptAccessPolicyStore.write(
-                    policy,
-                    transcriptRoot: transcriptRoot
-                )
-            } catch {
-                AppLogger.shared.write(
-                    "TRANSCRIPT POLICY write_failed " + AppLogger.errorFields(error)
-                )
-            }
-        }
     }
 
     private func cancelTranscriptAccessIfTargetChanged() {
