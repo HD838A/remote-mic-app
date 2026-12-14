@@ -940,6 +940,7 @@ readiness_source="$ROOT/scripts/verify-release-readiness.sh"
 /usr/bin/grep -Fq 'check_runner' "$readiness_source"
 /usr/bin/grep -Fq 'check_feed_preflight' "$readiness_source"
 /usr/bin/grep -Fq 'check_stable_and_baseline' "$readiness_source"
+/usr/bin/grep -Fq 'gh_read' "$readiness_source"
 if "$readiness_source" preview v9.9.9 999 main invalid >/dev/null 2>&1; then
   print -u2 "readiness gate accepted an invalid source commit"
   exit 1

@@ -56,9 +56,23 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Read-only GitHub queries are retried within the gate's bounded wait. A single
+# transient connection reset must not discard a successful staging readiness
+# check or force a duplicate dispatch.
+gh_read() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "$GH_BIN" "$@"; then
+      return 0
+    fi
+    (( attempt < 3 )) && /bin/sleep 5
+  done
+  return 1
+}
+
 check_runner() {
   local runners
-  runners="$("$GH_BIN" api "repos/$PRIVATE_REPOSITORY/actions/runners" --jq '
+  runners="$(gh_read api "repos/$PRIVATE_REPOSITORY/actions/runners" --jq '
     .runners[] | select(.status == "online") |
     select([.labels[].name] | index("sayall-private-ci")) |
     .name
@@ -75,7 +89,7 @@ check_runner() {
 
 check_feed_preflight() {
   local previous last_id deadline now response matches count run_status run_conclusion run_url
-  previous="$("$GH_BIN" run list --repo "$REPOSITORY" \
+  previous="$(gh_read run list --repo "$REPOSITORY" \
     --workflow "$FEED_WORKFLOW" --branch main --event workflow_dispatch --limit 20 \
     --json databaseId)" || {
     echo "unable to inspect previous feed readiness Runs" >&2
@@ -93,7 +107,7 @@ check_feed_preflight() {
   }
   deadline=$(( $(/bin/date +%s) + FEED_WAIT_SECONDS ))
   while :; do
-    response="$("$GH_BIN" run list --repo "$REPOSITORY" \
+    response="$(gh_read run list --repo "$REPOSITORY" \
       --workflow "$FEED_WORKFLOW" --branch main --event workflow_dispatch --limit 20 \
       --json databaseId,displayTitle,status,conclusion,url)" || {
       echo "unable to query the feed readiness workflow" >&2
@@ -146,7 +160,7 @@ check_cdn() {
 check_stable_and_baseline() {
   local release stable_tag baseline_version assets count name digest size url
   local zip_path actual_size actual_digest
-  release="$("$GH_BIN" api "repos/$REPOSITORY/releases/latest")" || {
+  release="$(gh_read api "repos/$REPOSITORY/releases/latest")" || {
     echo "unable to resolve releases/latest" >&2
     return 1
   }
