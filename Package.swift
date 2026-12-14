@@ -18,7 +18,6 @@ var remoteMicDependencies: [Target.Dependency] = [
     "AppleRemoteAudioCore",
     "AppleRemoteHCIProtocol",
     "AppleRemotePacketLogger",
-    "SayAllMCPKit",
     .product(name: "Sparkle", package: "Sparkle"),
 ]
 var remoteMicTestDependencies: [Target.Dependency] = [
@@ -773,17 +772,17 @@ let package = Package(
             ]
         ),
         .target(
-            name: "SayAllMCPKit",
-            path: "Sources/SayAllMCPKit"
+            name: "SayAllMCPProtocol",
+            path: "Sources/SayAllMCPProtocol"
         ),
         .executableTarget(
             name: "SayAllMCP",
-            dependencies: ["SayAllMCPKit"],
+            dependencies: ["SayAllMCPProtocol"],
             path: "Sources/SayAllMCP"
         ),
         .testTarget(
             name: "RemoteMicTests",
-            dependencies: remoteMicTestDependencies + ["SayAllMCPKit", "AppleRemoteHCIProtocol"],
+            dependencies: remoteMicTestDependencies + ["SayAllMCPProtocol", "AppleRemoteHCIProtocol"],
             path: "Tests/RemoteMicTests",
             // This suite exercises internal source-only BLE hooks. Distribution binaries do not export them.
             exclude: macRemoteEnabled && !privateArtifactsAvailable ? [] : ["WatchBluetoothVoiceJourneyTests.swift"],

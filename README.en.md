@@ -87,13 +87,12 @@ One remote can keep multiple complete button profiles. Switch them manually or e
 
 ### Revisit what you said (candidate capability awaiting full voice validation)
 
-After you enable Revisit, SayAll keeps only final text entered through SayAll and organizes it by app and date on this Mac. Local Agent Access can then create separate, revocable, read-only MCP authorization for each AI client.
+After you enable Revisit, SayAll keeps only final text entered through SayAll and organizes it by app and date on this Mac.
 
-- Revisit and Local Agent Access are off by default.
+- Revisit is off by default.
 - No audio, complete conversations, other people's replies, or surrounding text is stored.
 - There is no cloud sync or cross-device sync.
-- MCP uses local `stdio` and opens no HTTP or TCP listener.
-- SayAll does not upload Revisit data, but a third-party AI client may send retrieved text to its cloud model.
+- SayAll does not upload Revisit data.
 
 ## Requirements
 
@@ -199,12 +198,6 @@ The **Statistics** page shows remote button presses, voice duration, and the lon
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/statistics-dark-en.png">
   <img alt="SayAll usage statistics" src="Screenshots/statistics-en.png">
 </picture>
-
-## Local AI / Agent setup
-
-After explicit user consent, SayAll can expose local Reflections history as read-only data to Codex, Claude Code, Cursor, OpenCode, and other clients through the bundled Swift MCP Helper. No Node.js or development runtime is required.
-
-For AI-assisted installation, consent, client connection, and verification, give the agent the [AI Installation and MCP Setup Guide](AI_SETUP.en.md).
 
 ## Permissions and privacy
 
