@@ -2673,10 +2673,13 @@ struct SettingsPageRegressionTests {
         #expect(privacyPosition.lowerBound < spacerPosition.lowerBound)
         #expect(spacerPosition.lowerBound < togglePosition.lowerBound)
         #expect(transcriptPage.contains("$settings.localTranscriptHistoryEnabled"))
+        #expect(transcriptPage.contains(".disabled(!settings.localTranscriptHistoryEnabled)"))
+        #expect(settingsSource.contains("let policy = settings.transcriptAccessPolicy"))
+        #expect(settingsSource.contains("policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)"))
         #expect(transcriptPage.contains(".lineLimit(2)"))
         #expect(transcriptPage.contains(".fixedSize(horizontal: false, vertical: true)"))
         #expect(!transcriptPage.contains("StatusPill("))
-        #expect(historySource.contains("model.transcriptRecords.map(\\.applicationKey)"))
+        #expect(historySource.contains("filteredRecords.map(\\.applicationKey)"))
         #expect(historySource.contains("Dictionary(grouping: entries"))
         #expect(historySource.contains("allApplicationsButton"))
         #expect(historySource.contains("selectedApplicationKey = nil"))
@@ -2704,6 +2707,9 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("dayGroupView(group)"))
         #expect(!historySource.contains(".frame(width: 250, alignment: .topLeading)"))
         #expect(historySource.contains("private var deleteAllRow"))
+        #expect(historySource.contains("let panel = NSOpenPanel()"))
+        #expect(historySource.contains("panel.allowedContentTypes = [.application]"))
+        #expect(historySource.contains("TranscriptAllowedAppsPickerDelegate"))
         let agentAccessPosition = try #require(
             historySource.range(of: "TranscriptAgentAccessSection()")
         )
@@ -2743,9 +2749,8 @@ struct SettingsPageRegressionTests {
         #expect(!agentAccessSource.contains(".sheet("))
         #expect(!agentAccessSource.contains("Popover"))
 
-        #expect(modelSource.contains(
-            "transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)"
-        ))
+        #expect(modelSource.contains("transcriptCaptureCoordinator.startSession("))
+        #expect(modelSource.contains("if canCapture {"))
         #expect(modelSource.contains(
             "transcriptCaptureCoordinator.finishSession(endedAt: endedAt)"
         ))
@@ -2760,7 +2765,12 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("sha256_match=\\(diagnostics.sha256Matches)"))
         #expect(modelSource.contains("transcriptCaptureCoordinator.cancel()"))
         #expect(modelSource.contains("FrontmostApplicationMetadata.current()"))
-        #expect(modelSource.contains("self?.settings.localTranscriptHistoryEnabled ?? false"))
+        #expect(modelSource.contains("self.settings.localTranscriptHistoryEnabled &&"))
+        #expect(modelSource.contains("!self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty"))
+        #expect(modelSource.contains("settings.transcriptAccessPolicy.isAllowed("))
+        #expect(modelSource.contains("accessPolicy.canRecord("))
+        #expect(modelSource.contains("cancelTranscriptAccessIfPolicyRevoked()"))
+        #expect(modelSource.contains("reason: \"policy_revoked\""))
         #expect(modelSource.contains("recordingPlaybackAssetID"))
         #expect(modelSource.contains("isRecordingPlaybackPlaying"))
         #expect(modelSource.contains("audioPlayerDidFinishPlaying"))

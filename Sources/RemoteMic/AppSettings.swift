@@ -357,6 +357,8 @@ final class AppSettings: ObservableObject {
         static let chromecastVoiceMode = "chromecast.voiceMode"
         static let localTranscriptHistoryEnabled = "localTranscriptHistoryEnabled"
         static let localOriginalAudioRecordingEnabled = "localOriginalAudioRecordingEnabled"
+        static let localTranscriptAllowedBundleIdentifiers = "localTranscript.allowedBundleIdentifiers"
+        static let localTranscriptPolicyVersion = "localTranscript.policyVersion"
         static let continuousRecordingPowerBindingBackup = "continuousRecordingPowerBindingBackup"
         static let lastLaunchedBuild = "launch.lastLaunchedBuild"
         static let totalButtonPressCount = "usage.totalButtonPressCount"
@@ -405,6 +407,7 @@ final class AppSettings: ObservableObject {
         "remoteDeviceProfilesPreviousBackup"
     static let remoteProfilesSchemaVersionKey = "remoteDeviceProfilesSchemaVersion"
     static let currentRemoteProfilesSchemaVersion = 1
+    static let currentLocalTranscriptPolicyVersion = 1
     static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
     static let customApplicationProfilesSchemaVersionKey = "customApplicationProfilesSchemaVersion"
     static let currentCustomApplicationProfilesSchemaVersion = 1
@@ -943,6 +946,9 @@ final class AppSettings: ObservableObject {
                 localTranscriptHistoryEnabled,
                 forKey: Keys.localTranscriptHistoryEnabled
             )
+            if !localTranscriptHistoryEnabled, localOriginalAudioRecordingEnabled {
+                localOriginalAudioRecordingEnabled = false
+            }
         }
     }
 
@@ -953,6 +959,38 @@ final class AppSettings: ObservableObject {
                 forKey: Keys.localOriginalAudioRecordingEnabled
             )
         }
+    }
+
+    /// Applications the user explicitly allowed. Empty means Reflections records nothing.
+    @Published var localTranscriptAllowedBundleIdentifiers: [String] {
+        didSet {
+            defaults.set(
+                localTranscriptAllowedBundleIdentifiers,
+                forKey: Keys.localTranscriptAllowedBundleIdentifiers
+            )
+        }
+    }
+
+    var transcriptAccessPolicy: TranscriptAccessPolicy {
+        TranscriptAccessPolicy(
+            isEnabled: localTranscriptHistoryEnabled,
+            isRecordingEnabled: localOriginalAudioRecordingEnabled,
+            allowedBundleIdentifiers: Set(localTranscriptAllowedBundleIdentifiers)
+        )
+    }
+
+    func addAllowedTranscriptApplications(_ bundleIdentifiers: [String]) {
+        let merged = TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+            localTranscriptAllowedBundleIdentifiers + bundleIdentifiers
+        )
+        guard merged != localTranscriptAllowedBundleIdentifiers else { return }
+        localTranscriptAllowedBundleIdentifiers = merged
+    }
+
+    func removeAllowedTranscriptApplication(_ bundleIdentifier: String) {
+        let updated = localTranscriptAllowedBundleIdentifiers.filter { $0 != bundleIdentifier }
+        guard updated != localTranscriptAllowedBundleIdentifiers else { return }
+        localTranscriptAllowedBundleIdentifiers = updated
     }
 
     private var continuousRecordingPowerBindingBackup: ConfiguredButtonAction? {
@@ -1398,12 +1436,17 @@ final class AppSettings: ObservableObject {
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .productDefault
-        localTranscriptHistoryEnabled = defaults.bool(
+        let storedTranscriptHistoryEnabled = defaults.bool(
             forKey: Keys.localTranscriptHistoryEnabled
         )
-        localOriginalAudioRecordingEnabled = defaults.bool(
+        localTranscriptHistoryEnabled = storedTranscriptHistoryEnabled
+        localOriginalAudioRecordingEnabled = storedTranscriptHistoryEnabled && defaults.bool(
             forKey: Keys.localOriginalAudioRecordingEnabled
         )
+        localTranscriptAllowedBundleIdentifiers =
+            TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+                defaults.stringArray(forKey: Keys.localTranscriptAllowedBundleIdentifiers) ?? []
+            )
         continuousRecordingPowerBindingBackup = Self.decodeSetting(
             ConfiguredButtonAction.self,
             forKey: Keys.continuousRecordingPowerBindingBackup,
@@ -1810,12 +1853,31 @@ final class AppSettings: ObservableObject {
         )
         corruptedSettingKeys = corruptedKeys
         isLoadingStoredSettings = false
+        migrateTranscriptAccessPolicyIfNeeded()
         persistRemoteProfiles(updatePreviousBackup: false)
         if let data = try? JSONEncoder().encode(interactionSettings) {
             persistConfigData(data, forKey: "buttonInteractionSettings")
         }
         recoverRemoteProfileDataIfNeeded()
         _ = localUsageLedger
+    }
+
+    private func migrateTranscriptAccessPolicyIfNeeded() {
+        let storedVersion = defaults.integer(forKey: Keys.localTranscriptPolicyVersion)
+        guard storedVersion < Self.currentLocalTranscriptPolicyVersion else { return }
+        // This policy version deliberately turns Reflections off for every existing user.
+        // Existing archive files stay on disk; the page hides them until the user enables
+        // the feature and explicitly allows applications.
+        localTranscriptHistoryEnabled = false
+        localOriginalAudioRecordingEnabled = false
+        localTranscriptAllowedBundleIdentifiers = []
+        defaults.set(
+            Self.currentLocalTranscriptPolicyVersion,
+            forKey: Keys.localTranscriptPolicyVersion
+        )
+        AppLogger.shared.write(
+            "SETTINGS TRANSCRIPT_POLICY phase=migrated result=default_off"
+        )
     }
 
     func setOnboardingStep(_ step: OnboardingStep) {
@@ -3873,6 +3935,7 @@ final class AppSettings: ObservableObject {
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
             localOriginalAudioRecordingEnabled: localOriginalAudioRecordingEnabled,
+            localTranscriptAllowedBundleIdentifiers: localTranscriptAllowedBundleIdentifiers,
             voiceTool: onboardingVoiceTool)
     }
 
@@ -3996,7 +4059,13 @@ final class AppSettings: ObservableObject {
             siriRemoteEnabled = preferences.siriRemoteEnabled
             siriRemoteNeedsUserAction = preferences.siriRemoteNeedsUserAction
             localTranscriptHistoryEnabled = preferences.localTranscriptHistoryEnabled
-            localOriginalAudioRecordingEnabled = preferences.localOriginalAudioRecordingEnabled
+            localOriginalAudioRecordingEnabled =
+                preferences.localTranscriptHistoryEnabled &&
+                preferences.localOriginalAudioRecordingEnabled
+            localTranscriptAllowedBundleIdentifiers =
+                TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+                    preferences.localTranscriptAllowedBundleIdentifiers ?? []
+                )
             if let voiceTool = preferences.voiceTool { onboardingVoiceTool = voiceTool }
         }
         if let supplement, try configurationSupplementSnapshot?() != supplement {

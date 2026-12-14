@@ -144,6 +144,169 @@ struct SayAllMCPHistoryStoreTests {
         #expect(empty.skippedFileCount == 0)
     }
 
+    @Test func accessPolicyFailsClosedWhenMissingDisabledOrOutsideAllowlist() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: false,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
+        )
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: true,
+                allowedBundleIdentifiers: ["com.example.other"],
+                allowedApplicationKeys: [],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
+        )
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: true,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: ["openai"]
+            ),
+            transcriptRoot: root
+        )
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func accessPolicyAllowsMatchingApplicationOnly() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.map(\.bundleIdentifier) == ["com.openai.codex"])
+        #expect(try store.query(.init()).records.count == 2)
+    }
+
+    @Test func missingAccessPolicyFailsClosed() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.removeItem(
+            at: SayAllMCPTranscriptAccessPolicyStore.policyURL(transcriptRoot: root)
+        )
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func disabledAccessPolicyFailsClosed() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: false,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
+        )
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func accessPolicyHidesApplicationsNotInAllowlist() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: true,
+                allowedBundleIdentifiers: ["com.example.other"],
+                allowedApplicationKeys: [],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
+        )
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func disallowedApplicationDirectoriesAreNotDecoded() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hiddenDirectory = root.appendingPathComponent(
+            "com.example.hidden-abc",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(
+            at: hiddenDirectory,
+            withIntermediateDirectories: true
+        )
+        try Data("not-json".utf8).write(
+            to: hiddenDirectory.appendingPathComponent("2001-01-02.json")
+        )
+
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        let page = try store.query(.init())
+        #expect(page.records.count == 2)
+        #expect(page.skippedFileCount == 0)
+        let applications = try store.listApplications()
+        #expect(applications.applications.map(\.bundleIdentifier) == ["com.openai.codex"])
+        #expect(applications.skippedFileCount == 0)
+    }
+
+    @Test func unsupportedAccessPolicySchemaFailsClosed() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                schemaVersion: 1,
+                enabled: true,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
+        )
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func blockedAccessPolicyFailsClosed() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: true,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: ["openai"]
+            ),
+            transcriptRoot: root
+        )
+        let store = SayAllMCPHistoryStore(transcriptRoot: root)
+        #expect(try store.listApplications().applications.isEmpty)
+        #expect(try store.query(.init()).records.isEmpty)
+    }
+
+    @Test func accessPolicyFileIsPrivate() throws {
+        let root = try makeHistoryFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policyURL = SayAllMCPTranscriptAccessPolicyStore.policyURL(transcriptRoot: root)
+        let attributes = try FileManager.default.attributesOfItem(atPath: policyURL.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        #expect(SayAllMCPTranscriptAccessPolicyStore.load(transcriptRoot: root)?.enabled == true)
+    }
+
     private func makeHistoryFixture(recordCount: Int? = nil) throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sayall-mcp-history-\(UUID().uuidString)", isDirectory: true)
@@ -153,6 +316,15 @@ struct SayAllMCPHistoryStoreTests {
             at: directory,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
+        )
+        try SayAllMCPTranscriptAccessPolicyStore.write(
+            SayAllMCPTranscriptAccessPolicy(
+                enabled: true,
+                allowedBundleIdentifiers: ["com.openai.codex"],
+                allowedApplicationKeys: ["com.openai.codex-abc123"],
+                blockedBundleIDSubstrings: []
+            ),
+            transcriptRoot: root
         )
         let firstID = UUID()
         let secondID = UUID()

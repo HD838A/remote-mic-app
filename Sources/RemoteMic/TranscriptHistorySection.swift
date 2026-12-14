@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct TranscriptApplicationSummary: Identifiable {
     let id: String
@@ -129,6 +130,7 @@ private enum TranscriptDeletionRequest: Identifiable {
     case entry(TranscriptRecord, recording: RecordingAssetManifest)
     case recording(RecordingAssetManifest)
     case application(key: String, name: String)
+    case removeAllowedApplication(bundleIdentifier: String)
     case all
 
     var id: String {
@@ -137,6 +139,8 @@ private enum TranscriptDeletionRequest: Identifiable {
         case let .entry(record, _): return "entry-\(record.id.uuidString)"
         case let .recording(asset): return "recording-\(asset.id.uuidString)"
         case let .application(key, _): return "application-\(key)"
+        case let .removeAllowedApplication(bundleIdentifier):
+            return "remove-allowed-\(bundleIdentifier)"
         case .all: return "all"
         }
     }
@@ -153,10 +157,34 @@ struct TranscriptHistorySection: View {
     @State private var copiedRecordID: UUID?
     @State private var deletionRequest: TranscriptDeletionRequest?
     @State private var lastDisplayDiagnosticSignature: String?
+    @State private var allowedAppsPickerDelegate = TranscriptAllowedAppsPickerDelegate()
+
+    private var accessPolicy: TranscriptAccessPolicy {
+        settings.transcriptAccessPolicy
+    }
+
+    private var allowedBundleIdentifiers: [String] {
+        settings.localTranscriptAllowedBundleIdentifiers
+    }
+
+    private var filteredRecords: [TranscriptRecord] {
+        guard accessPolicy.isEnabled else { return [] }
+        return model.transcriptRecords.filter {
+            accessPolicy.isAllowed(bundleIdentifier: $0.bundleIdentifier)
+        }
+    }
+
+    private var filteredAssets: [RecordingAssetManifest] {
+        guard accessPolicy.isEnabled else { return [] }
+        return model.recordingAssets.filter { asset in
+            guard let bundleIdentifier = asset.bundleIdentifier else { return false }
+            return accessPolicy.isAllowed(bundleIdentifier: bundleIdentifier)
+        }
+    }
 
     private var recordingAssetsBySessionID: [UUID: RecordingAssetManifest] {
         Dictionary(
-            model.recordingAssets.map { ($0.sessionID, $0) },
+            filteredAssets.map { ($0.sessionID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
     }
@@ -165,12 +193,12 @@ struct TranscriptHistorySection: View {
 
     private var applications: [TranscriptApplicationSummary] {
         let keys = Set(
-            model.transcriptRecords.map(\.applicationKey)
-                + model.recordingAssets.map { $0.applicationKey ?? "__unknown__" }
+            filteredRecords.map(\.applicationKey)
+                + filteredAssets.map { $0.applicationKey ?? "__unknown__" }
         )
         return keys.map { key in
-                let records = model.transcriptRecords.filter { $0.applicationKey == key }
-                let assets = model.recordingAssets.filter {
+                let records = filteredRecords.filter { $0.applicationKey == key }
+                let assets = filteredAssets.filter {
                     ($0.applicationKey ?? "__unknown__") == key
                 }
                 return TranscriptApplicationSummary(
@@ -213,8 +241,8 @@ struct TranscriptHistorySection: View {
 
     private var dayGroups: [TranscriptDayGroup] {
         TranscriptHistoryPresentationPolicy.dayGroups(
-            records: model.transcriptRecords,
-            assets: model.recordingAssets,
+            records: filteredRecords,
+            assets: filteredAssets,
             applicationKey: activeApplicationKey,
             now: presentationNow
         )
@@ -223,12 +251,12 @@ struct TranscriptHistorySection: View {
     private var visibleTotalEntryCount: Int {
         Set(
             TranscriptHistoryPresentationPolicy.visibleRecords(
-                model.transcriptRecords,
+                filteredRecords,
                 applicationKey: nil,
                 now: presentationNow
             ).map(\.sessionID)
                 + TranscriptHistoryPresentationPolicy.visibleAssets(
-                    model.recordingAssets,
+                    filteredAssets,
                     applicationKey: nil,
                     now: presentationNow
                 ).map(\.sessionID)
@@ -237,16 +265,27 @@ struct TranscriptHistorySection: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if model.transcriptRecords.isEmpty && model.recordingAssets.isEmpty {
+            if !settings.localTranscriptHistoryEnabled {
                 GlassPanel {
-                    emptyState
+                    offState
+                }
+            } else if allowedBundleIdentifiers.isEmpty {
+                GlassPanel {
+                    emptyAllowedApplicationsState
                 }
             } else {
-                historyContent
-            }
+                allowedApplicationsSection
+                if filteredRecords.isEmpty && filteredAssets.isEmpty {
+                    GlassPanel {
+                        emptyState
+                    }
+                } else {
+                    historyContent
+                }
 
-            TranscriptAgentAccessSection()
-            deleteAllRow
+                TranscriptAgentAccessSection()
+                deleteAllRow
+            }
         }
         .onAppear {
             model.refreshTranscriptRecords()
@@ -260,6 +299,16 @@ struct TranscriptHistorySection: View {
             logDisplayDiagnostics()
         }
         .onChange(of: activeApplicationKey) { _ in
+            resetExpandedDays()
+            logDisplayDiagnostics()
+        }
+        .onChange(of: settings.localTranscriptAllowedBundleIdentifiers) { _ in
+            normalizeSelection()
+            resetExpandedDays()
+            logDisplayDiagnostics()
+        }
+        .onChange(of: settings.localTranscriptHistoryEnabled) { _ in
+            normalizeSelection()
             resetExpandedDays()
             logDisplayDiagnostics()
         }
@@ -277,16 +326,213 @@ struct TranscriptHistorySection: View {
         .alert(item: $deletionRequest, content: deletionAlert)
     }
 
-    private var emptyState: some View {
+    private var offState: some View {
         VStack(spacing: 8) {
-            Image(systemName: settings.localTranscriptHistoryEnabled
-                ? "text.bubble"
-                : "text.bubble.fill")
+            Image(systemName: "text.bubble.fill")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text(settings.localTranscriptHistoryEnabled
-                ? "statistics.transcripts.empty"
-                : "statistics.transcripts.disabled")
+            Text("statistics.transcripts.disabled_title")
+                .font(.system(size: 14, weight: .semibold))
+            Text("statistics.transcripts.disabled_detail")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 160)
+        .padding(.horizontal, 22)
+    }
+
+    private var emptyAllowedApplicationsState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "plus.rectangle.on.rectangle")
+                .font(.system(size: 28))
+                .foregroundStyle(.tertiary)
+            Text("statistics.transcripts.allowed_apps.empty_title")
+                .font(.system(size: 14, weight: .semibold))
+            Text("statistics.transcripts.allowed_apps.empty_detail")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                presentAllowedApplicationsPicker()
+            } label: {
+                Label(
+                    "statistics.transcripts.allowed_apps.add",
+                    systemImage: "plus"
+                )
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+            .controlSize(.regular)
+            Text("statistics.transcripts.allowed_apps.empty_warning")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+        .padding(.horizontal, 22)
+    }
+
+    private var allowedApplicationsSection: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("statistics.transcripts.allowed_apps.title")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(
+                            String(
+                                format: localization.text(
+                                    "statistics.transcripts.allowed_apps.count"
+                                ),
+                                locale: localization.locale,
+                                localizedCount(allowedBundleIdentifiers.count)
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 16)
+                    Button {
+                        presentAllowedApplicationsPicker()
+                    } label: {
+                        Label(
+                            "statistics.transcripts.allowed_apps.add",
+                            systemImage: "plus"
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+
+                LazyVGrid(
+                    columns: [
+                        GridItem(.adaptive(minimum: 180, maximum: 260), spacing: 8)
+                    ],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    ForEach(allowedBundleIdentifiers, id: \.self) { bundleIdentifier in
+                        allowedApplicationRow(bundleIdentifier)
+                    }
+                }
+
+                Text("statistics.transcripts.allowed_apps.note")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func allowedApplicationRow(_ bundleIdentifier: String) -> some View {
+        HStack(spacing: 8) {
+            applicationIcon(bundleIdentifier: bundleIdentifier, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(allowedApplicationDisplayName(bundleIdentifier))
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    if !allowedApplicationIsInstalled(bundleIdentifier) {
+                        Text("statistics.transcripts.allowed_apps.not_installed")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                    }
+                }
+                Text(localizedEntryCount(allowedApplicationEntryCount(bundleIdentifier)))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button("statistics.transcripts.allowed_apps.remove") {
+                deletionRequest = .removeAllowedApplication(
+                    bundleIdentifier: bundleIdentifier
+                )
+            }
+            .font(.system(size: 12, weight: .medium))
+            .buttonStyle(.borderless)
+            .foregroundStyle(.red)
+            .help(localization.text("statistics.transcripts.allowed_apps.remove"))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(nsColor: .controlBackgroundColor).opacity(0.55),
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 0.5)
+        )
+    }
+
+    private func allowedApplicationDisplayName(_ bundleIdentifier: String) -> String {
+        let recordedName = model.transcriptRecords.first {
+            $0.bundleIdentifier == bundleIdentifier
+        }?.applicationName.nilIfBlank
+            ?? model.recordingAssets.first {
+                $0.bundleIdentifier == bundleIdentifier
+            }?.applicationName?.nilIfBlank
+        if let recordedName {
+            return recordedName
+        }
+        if let applicationURL = TranscriptApplicationIconCache.applicationURL(
+            for: bundleIdentifier
+        ), let bundle = Bundle(url: applicationURL) {
+            return (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)?
+                .nilIfBlank
+                ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)?
+                .nilIfBlank
+                ?? bundleIdentifier
+        }
+        return bundleIdentifier
+    }
+
+    private func allowedApplicationIsInstalled(_ bundleIdentifier: String) -> Bool {
+        TranscriptApplicationIconCache.applicationURL(for: bundleIdentifier) != nil
+    }
+
+    private func allowedApplicationEntryCount(_ bundleIdentifier: String) -> Int {
+        Set(
+            filteredRecords.filter { $0.bundleIdentifier == bundleIdentifier }
+                .map(\.sessionID)
+                + filteredAssets.filter { $0.bundleIdentifier == bundleIdentifier }
+                .map(\.sessionID)
+        ).count
+    }
+
+    private func presentAllowedApplicationsPicker() {
+        let panel = NSOpenPanel()
+        panel.title = localization.text("statistics.transcripts.allowed_apps.picker_title")
+        panel.prompt = localization.text("statistics.transcripts.allowed_apps.picker_prompt")
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        panel.delegate = allowedAppsPickerDelegate
+        panel.begin { response in
+            guard response == .OK else { return }
+            let identifiers = panel.urls.compactMap {
+                Bundle(url: $0)?.bundleIdentifier
+            }
+            settings.addAllowedTranscriptApplications(identifiers)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "text.bubble")
+                .font(.system(size: 28))
+                .foregroundStyle(.tertiary)
+            Text("statistics.transcripts.empty")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -600,7 +846,8 @@ struct TranscriptHistorySection: View {
                         .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
-                        .frame(width: 54, alignment: .leading)
+                        .lineLimit(1)
+                        .frame(width: 64, alignment: .leading)
                     HStack(spacing: 8) {
                         applicationIcon(bundleIdentifier: asset.bundleIdentifier ?? "", size: 24)
                         Text(applicationDisplayName(
@@ -725,13 +972,12 @@ struct TranscriptHistorySection: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 18)
 
-            if !model.transcriptRecords.isEmpty || !model.recordingAssets.isEmpty {
-                Button("statistics.transcripts.delete_all", role: .destructive) {
-                    deletionRequest = .all
-                }
-                .font(.system(size: 12, weight: .medium))
-                .buttonStyle(.borderless)
+            Button("statistics.transcripts.delete_all", role: .destructive) {
+                deletionRequest = .all
             }
+            .font(.system(size: 12, weight: .medium))
+            .buttonStyle(.borderless)
+            .foregroundStyle(.red)
         }
         .padding(.vertical, 4)
     }
@@ -743,7 +989,8 @@ struct TranscriptHistorySection: View {
                 .font(.system(size: 12, design: .rounded))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-                .frame(width: 54, alignment: .leading)
+                .lineLimit(1)
+                .frame(width: 64, alignment: .leading)
 
             HStack(spacing: 8) {
                 applicationIcon(bundleIdentifier: record.bundleIdentifier, size: 24)
@@ -932,6 +1179,21 @@ struct TranscriptHistorySection: View {
         let titleKey: String
         let message: String
         switch request {
+        case let .removeAllowedApplication(bundleIdentifier):
+            return Alert(
+                title: Text(localization.text(
+                    "statistics.transcripts.allowed_apps.remove_confirm.title"
+                )),
+                message: Text(localization.text(
+                    "statistics.transcripts.allowed_apps.remove_confirm.message"
+                )),
+                primaryButton: .destructive(Text(localization.text(
+                    "statistics.transcripts.allowed_apps.remove"
+                ))) {
+                    settings.removeAllowedTranscriptApplication(bundleIdentifier)
+                },
+                secondaryButton: .cancel(Text(localization.text("common.action.cancel")))
+            )
         case .record:
             titleKey = "statistics.transcripts.delete_record_confirm.title"
             message = localization.text("statistics.transcripts.delete_record_confirm.message")
@@ -973,6 +1235,8 @@ struct TranscriptHistorySection: View {
         case let .application(key, _):
             model.deleteTranscriptApplication(applicationKey: key)
             model.deleteRecordingApplication(applicationKey: key)
+        case .removeAllowedApplication:
+            break
         case .all:
             model.deleteAllTranscripts()
             model.deleteAllRecordings()
@@ -1025,6 +1289,15 @@ struct TranscriptHistorySection: View {
             locale: localization.locale,
             localizedCount(count)
         )
+    }
+}
+
+private final class TranscriptAllowedAppsPickerDelegate: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        guard let bundleIdentifier = Bundle(url: url)?.bundleIdentifier else {
+            return true
+        }
+        return !TranscriptAccessPolicy.isBlocked(bundleIdentifier: bundleIdentifier)
     }
 }
 

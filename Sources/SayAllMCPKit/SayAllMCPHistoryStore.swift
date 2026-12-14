@@ -110,8 +110,13 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
     }
 
     public func listApplications() throws -> SayAllMCPApplicationPage {
+        guard let policy = SayAllMCPTranscriptAccessPolicyStore.load(
+            transcriptRoot: transcriptRoot
+        ), policy.enabled else {
+            return SayAllMCPApplicationPage(applications: [], skippedFileCount: 0)
+        }
         var groups: [String: ApplicationAccumulator] = [:]
-        let skippedFileCount = try visitRecords { record in
+        let skippedFileCount = try visitRecords(policy: policy) { record in
             let key = record.bundleIdentifier.isEmpty ? record.applicationKey : record.bundleIdentifier
             if var group = groups[key] {
                 group.count += 1
@@ -160,6 +165,16 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
         }
         let bundleIdentifiers = try Self.normalizedBundleIdentifiers(query.bundleIdentifiers)
         let cursor = try query.cursor.map { try Self.decodeCursor($0, order: order) }
+        guard let policy = SayAllMCPTranscriptAccessPolicyStore.load(
+            transcriptRoot: transcriptRoot
+        ), policy.enabled else {
+            return SayAllMCPTranscriptPage(
+                records: [],
+                nextCursor: nil,
+                hasMore: false,
+                skippedFileCount: 0
+            )
+        }
         let candidateLimit = limit + 1
         var records: [StoredTranscriptRecord] = []
         records.reserveCapacity(candidateLimit * 2)
@@ -167,7 +182,7 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
             let comparison = Self.compare($0, $1)
             return order == .ascending ? comparison < 0 : comparison > 0
         }
-        let skippedFileCount = try visitRecords { record in
+        let skippedFileCount = try visitRecords(policy: policy) { record in
             if let startedAt, record.startedAt < startedAt { return }
             if let endedAt, record.endedAt >= endedAt { return }
             if let bundleIdentifiers, !bundleIdentifiers.contains(record.bundleIdentifier) { return }
@@ -194,18 +209,28 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
         )
     }
 
-    private func visitRecords(_ visit: (StoredTranscriptRecord) -> Void) throws -> Int {
-        try cacheLock.withLock {
+    private func visitRecords(
+        policy: SayAllMCPTranscriptAccessPolicy,
+        _ visit: (StoredTranscriptRecord) -> Void
+    ) throws -> Int {
+        func visitAllowed(_ records: [StoredTranscriptRecord]) {
+            for record in records where policy.isAllowed(
+                bundleIdentifier: record.bundleIdentifier
+            ) {
+                visit(record)
+            }
+        }
+        return try cacheLock.withLock {
             // Retain only files visited in this scan. Cached content never leaves this process
             // except through the same authorized query path used for a fresh decode.
             var nextCache: [URL: CachedDayFile] = [:]
             defer { dayFileCache = nextCache }
             var cachedBytes = dayFileCache.values.reduce(Int64(0)) { $0 + $1.status.size }
-            return try scanDayFiles { file, status, applicationKey, localDateKey in
+            return try scanDayFiles(policy: policy) { file, status, applicationKey, localDateKey in
                 let cached = dayFileCache.removeValue(forKey: file)
                 if let cached, cached.status == status {
                     nextCache[file] = cached
-                    cached.records.forEach(visit)
+                    visitAllowed(cached.records)
                     return
                 }
 
@@ -218,12 +243,13 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
                     nextCache[file] = CachedDayFile(status: status, records: records)
                     cachedBytes += status.size
                 }
-                records.forEach(visit)
+                visitAllowed(records)
             }
         }
     }
 
     private func scanDayFiles(
+        policy: SayAllMCPTranscriptAccessPolicy,
         _ visit: (URL, SayAllMCPFileSecurity.FileStatus, String, String) throws -> Void
     ) throws -> Int {
         guard FileManager.default.fileExists(atPath: transcriptRoot.path) else { return 0 }
@@ -241,6 +267,7 @@ public final class SayAllMCPHistoryStore: @unchecked Sendable {
         for applicationDirectory in applications {
             let applicationKey = applicationDirectory.lastPathComponent
             guard Self.isSafeApplicationKey(applicationKey),
+                  policy.allowedApplicationKeys.contains(applicationKey),
                   let status = try? SayAllMCPFileSecurity.fileStatus(at: applicationDirectory),
                   status.isDirectory,
                   !status.isSymbolicLink

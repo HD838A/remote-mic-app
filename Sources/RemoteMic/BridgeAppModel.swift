@@ -5,6 +5,7 @@ import CoreAudio
 import CoreBluetooth
 import Foundation
 import SayAllMacRemoteCore
+import SayAllMCPKit
 
 enum MobileVoiceSource: Equatable {
     case nearbyPhone
@@ -1107,7 +1108,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     )
     private lazy var transcriptCaptureCoordinator = TranscriptCaptureCoordinator(
         isEnabled: { [weak self] in
-            self?.settings.localTranscriptHistoryEnabled ?? false
+            guard let self else { return false }
+            return self.settings.localTranscriptHistoryEnabled &&
+                !self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty
         },
         onCapture: { [weak self] capture in
             self?.archiveCapturedTranscript(capture)
@@ -1122,7 +1125,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private lazy var recordingAssetCoordinator = RecordingAssetCoordinator(
         store: recordingAssetStore,
         isEnabled: { [weak self] in
-            self?.settings.localOriginalAudioRecordingEnabled ?? false
+            guard let self else { return false }
+            return self.settings.localTranscriptHistoryEnabled &&
+                self.settings.localOriginalAudioRecordingEnabled &&
+                !self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty
         },
         onCommit: { [weak self] _ in
             self?.refreshRecordingAssets()
@@ -1130,6 +1136,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     )
     private var transcriptHistoryToggleCancellable: AnyCancellable?
     private var recordingToggleCancellable: AnyCancellable?
+    private var transcriptAccessPolicyCancellable: AnyCancellable?
     private var membershipAccessCancellable: AnyCancellable?
     private var membershipCompanionAccessCancellable: AnyCancellable?
     private var membershipAccountCancellable: AnyCancellable?
@@ -1150,6 +1157,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceAudioDeliveryDiagnostic = VoiceAudioDeliveryDiagnostic()
     private var voiceSessionUsageSource: UsageEventSource?
     private var voiceSessionApplicationName: String?
+    private var voiceSessionTargetBundleIdentifier: String?
     private var bluetoothVoiceActive = false
     private var voiceSessionWarningTasks: [DispatchWorkItem] = []
     private var voiceSessionWarningGeneration: UInt64 = 0
@@ -1953,7 +1961,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             .removeDuplicates()
             .sink { [weak self] isEnabled in
                 guard let self else { return }
-                if isEnabled || self.settings.localOriginalAudioRecordingEnabled {
+                if isEnabled {
                     refreshTranscriptRecords()
                 } else {
                     transcriptCaptureCoordinator.cancel()
@@ -1968,11 +1976,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
                 self.refreshRecordingAssets()
             }
+        transcriptAccessPolicyCancellable = Publishers.CombineLatest(
+            settings.$localTranscriptHistoryEnabled.removeDuplicates(),
+            settings.$localTranscriptAllowedBundleIdentifiers.removeDuplicates()
+        ).sink { [weak self] _, _ in
+            self?.persistTranscriptAccessPolicy()
+            self?.cancelTranscriptAccessIfPolicyRevoked()
+        }
     }
 
     func startIfNeeded() {
         guard !started else { return }
         started = true
+        persistTranscriptAccessPolicy()
         startAudioSubsystem()
 #if SAYALL_SIRI_REMOTE_ENABLED
         if settings.siriRemoteEnabled, !settings.siriRemoteNeedsUserAction {
@@ -2004,6 +2020,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #if SAYALL_PHONE_POINTER_EVENTS
                     self.releasePhonePointer(reason: "environment_changed")
 #endif
+                } else {
+                    self.cancelTranscriptAccessIfTargetChanged()
                 }
             })
         }
@@ -2169,6 +2187,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         voiceSessionUsageSource = nil
         voiceSessionApplicationName = nil
+        voiceSessionTargetBundleIdentifier = nil
         releaseVoiceKeyIfNeeded()
         stopHIDMonitors()
         isAudioOutputReady = false
@@ -2202,6 +2221,64 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         AppLogger.shared.write("APP STOP")
+    }
+
+    private func persistTranscriptAccessPolicy() {
+        // The settings screenshot harness uses isolated history stores. Never let it
+        // rewrite the real MCP policy for the user's archive.
+        guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] == nil
+        else { return }
+        let accessPolicy = settings.transcriptAccessPolicy
+        let policy = SayAllMCPTranscriptAccessPolicy(
+            enabled: accessPolicy.isEnabled,
+            allowedBundleIdentifiers: accessPolicy.allowedBundleIdentifiers.sorted(),
+            allowedApplicationKeys: accessPolicy.allowedBundleIdentifiers.sorted().map {
+                TranscriptArchiveStore.applicationKey(
+                    bundleIdentifier: $0,
+                    applicationName: ""
+                )
+            },
+            blockedBundleIDSubstrings: TranscriptAccessPolicy.blockedBundleIDSubstrings
+        )
+        let transcriptRoot = SayAllMCPPaths.defaults().transcriptRoot
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                try SayAllMCPTranscriptAccessPolicyStore.write(
+                    policy,
+                    transcriptRoot: transcriptRoot
+                )
+            } catch {
+                AppLogger.shared.write(
+                    "TRANSCRIPT POLICY write_failed " + AppLogger.errorFields(error)
+                )
+            }
+        }
+    }
+
+    private func cancelTranscriptAccessIfTargetChanged() {
+        guard isStreaming, let targetBundleIdentifier = voiceSessionTargetBundleIdentifier else {
+            return
+        }
+        let currentBundleIdentifier =
+            NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        guard currentBundleIdentifier != targetBundleIdentifier else { return }
+        cancelTranscriptAccess(reason: "destination_changed")
+    }
+
+    private func cancelTranscriptAccessIfPolicyRevoked() {
+        guard isStreaming, let targetBundleIdentifier = voiceSessionTargetBundleIdentifier else {
+            return
+        }
+        guard !settings.transcriptAccessPolicy.isAllowed(
+            bundleIdentifier: targetBundleIdentifier
+        ) else { return }
+        cancelTranscriptAccess(reason: "policy_revoked")
+    }
+
+    private func cancelTranscriptAccess(reason: String) {
+        transcriptCaptureCoordinator.cancel(reason: reason)
+        recordingAssetCoordinator.cancel(reason: reason)
+        voiceSessionTargetBundleIdentifier = nil
     }
 
     func refreshTranscriptRecords() {
@@ -11360,7 +11437,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             applicationName: capture.applicationName,
             bundleIdentifier: capture.bundleIdentifier
         )
-        guard settings.localTranscriptHistoryEnabled, !transcript.isEmpty else { return }
+        guard settings.transcriptAccessPolicy.isAllowed(
+            bundleIdentifier: capture.bundleIdentifier
+        ), !transcript.isEmpty else { return }
         let record = TranscriptRecord(
             sessionID: capture.sessionID,
             startedAt: capture.startedAt,
@@ -11481,23 +11560,42 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         voiceSessionUsageSource = source
         let frontmostApplication = FrontmostApplicationMetadata.current()
         voiceSessionApplicationName = frontmostApplication?.applicationName
-        recordingAssetCoordinator.start(
-            sessionID: sessionID,
-            startedAt: startedAt,
-            source: source,
-            applicationMetadata: frontmostApplication,
-            diagnosticOperationID: audioDiagnosticOperationID
-        )
-        if let frontmostApplication {
-            AppLogger.shared.write(
-                "RECORDING ASSET application_fallback " +
-                    "name_present=\(!frontmostApplication.applicationName.isEmpty) " +
-                    "bundle=\(frontmostApplication.bundleIdentifier)"
+        let accessPolicy = settings.transcriptAccessPolicy
+        let targetBundleIdentifier = frontmostApplication?.bundleIdentifier ?? ""
+        let canCapture = accessPolicy.isAllowed(bundleIdentifier: targetBundleIdentifier)
+        let canRecord = accessPolicy.canRecord(bundleIdentifier: targetBundleIdentifier)
+        voiceSessionTargetBundleIdentifier = (canCapture || canRecord)
+            ? targetBundleIdentifier
+            : nil
+        if canRecord {
+            recordingAssetCoordinator.start(
+                sessionID: sessionID,
+                startedAt: startedAt,
+                source: source,
+                applicationMetadata: frontmostApplication,
+                diagnosticOperationID: audioDiagnosticOperationID
+            )
+            if let frontmostApplication {
+                AppLogger.shared.write(
+                    "RECORDING ASSET application_fallback " +
+                        "name_present=\(!frontmostApplication.applicationName.isEmpty) " +
+                        "bundle=\(frontmostApplication.bundleIdentifier)"
+                )
+            } else {
+                AppLogger.shared.write("RECORDING ASSET application_fallback unavailable")
+            }
+        } else {
+            AppLogger.shared.write("RECORDING ASSET skipped reason=not_allowed")
+        }
+        if canCapture {
+            transcriptCaptureCoordinator.startSession(
+                sessionID: sessionID,
+                startedAt: startedAt,
+                source: source
             )
         } else {
-            AppLogger.shared.write("RECORDING ASSET application_fallback unavailable")
+            AppLogger.shared.write("TRANSCRIPT CAPTURE skipped reason=not_allowed")
         }
-        transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)
         isStreaming = true
         if let activeMobileVoiceSource, activeMobileVoiceSource != .macMicrophone {
             voiceTargetActivityMonitor.start()
@@ -11533,6 +11631,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         voiceSessionUsageSource = nil
         voiceSessionApplicationName = nil
+        voiceSessionTargetBundleIdentifier = nil
         let sessionID = voiceSessionID
         voiceSessionID = nil
         voiceAudioDeliveryDiagnostic.sessionEnded = true
