@@ -1137,6 +1137,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var transcriptHistoryToggleCancellable: AnyCancellable?
     private var recordingToggleCancellable: AnyCancellable?
     private var transcriptAccessPolicyCancellable: AnyCancellable?
+    private let transcriptAccessPolicyQueue = DispatchQueue(
+        label: "com.sayall.transcript-access-policy",
+        qos: .utility
+    )
     private var membershipAccessCancellable: AnyCancellable?
     private var membershipCompanionAccessCancellable: AnyCancellable?
     private var membershipAccountCancellable: AnyCancellable?
@@ -2241,7 +2245,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             blockedBundleIDSubstrings: TranscriptAccessPolicy.blockedBundleIDSubstrings
         )
         let transcriptRoot = SayAllMCPPaths.defaults().transcriptRoot
-        DispatchQueue.global(qos: .utility).async {
+        transcriptAccessPolicyQueue.async {
             do {
                 try SayAllMCPTranscriptAccessPolicyStore.write(
                     policy,
