@@ -1257,7 +1257,13 @@ struct OnboardingView: View {
     private func voiceToolCard(for tool: OnboardingVoiceTool) -> some View {
         let isSelected = settings.onboardingVoiceTool == tool
 
-        VStack(alignment: .leading, spacing: tool == .vokie ? 2 : 0) {
+        let website: URL? = switch tool {
+        case .vokie: AppLinks.vokieWebsite
+        case .typeless: AppLinks.typelessWebsite
+        case .other, .unselected: nil
+        }
+
+        VStack(alignment: .leading, spacing: website == nil ? 0 : 2) {
             onboardingActionButton(id: "voice-tool.\(tool.rawValue)") {
                 selectVoiceTool(tool)
             } label: {
@@ -1294,9 +1300,9 @@ struct OnboardingView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if tool == .vokie {
-                onboardingLink(id: "voice-tool.vokie.website", destination: AppLinks.vokieWebsite) {
-                    Text(verbatim: localization.text("onboarding.voice_tool.vokie.website"))
+            if let website {
+                onboardingLink(id: "voice-tool.\(tool.rawValue).website", destination: website) {
+                    Text(verbatim: localization.text("onboarding.voice_tool.\(tool.rawValue).website"))
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.leading, 44)

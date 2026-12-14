@@ -2889,7 +2889,7 @@ struct OnboardingFlowTests {
             .other: .unknown,
         ]
         #expect(OnboardingVoiceToolVisibilityPolicy.visibleTools(availability: unavailable) == [
-            .vokie, .other,
+            .other, .vokie,
         ])
 
         let fixture = try OnboardingOffscreenFixture(
@@ -2906,7 +2906,7 @@ struct OnboardingFlowTests {
         var installed = unavailable
         installed[.typeless] = .available
         #expect(OnboardingVoiceToolVisibilityPolicy.visibleTools(availability: installed) == [
-            .vokie, .typeless, .other,
+            .other, .typeless, .vokie,
         ])
     }
 
@@ -4291,9 +4291,12 @@ struct OnboardingFlowTests {
         let vokieSource = try OnboardingOffscreenFixture(
             step: .voiceTool,
             voiceTool: .vokie,
-            controlSource: .webRemote
+            controlSource: .webRemote,
+            voiceToolAvailability: [.typeless: .available]
         )
         defer { vokieSource.close() }
+        invoke("voice-tool.typeless.website", on: vokieSource)
+        #expect(vokieSource.probe.openedURLs.last?.absoluteString == "https://www.typeless.com/?via=sayall")
         #expect(vokieSource.probe.actions["voice-tool.vokie.website"] != nil)
         invoke("voice-tool.vokie.website", on: vokieSource)
         #expect(vokieSource.probe.openedURLs.last == AppLinks.vokieWebsite)

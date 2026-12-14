@@ -879,12 +879,7 @@ enum OnboardingVoiceToolVisibilityPolicy {
     static func visibleTools(
         availability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]
     ) -> [OnboardingVoiceTool] {
-        var tools: [OnboardingVoiceTool] = [.vokie]
-        if availability[.typeless] == .available {
-            tools.append(.typeless)
-        }
-        tools.append(.other)
-        return tools
+        availability[.typeless] == .available ? [.other, .typeless, .vokie] : [.other, .vokie]
     }
 }
 

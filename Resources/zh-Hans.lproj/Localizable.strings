@@ -903,6 +903,7 @@
 "onboarding.voice_tool.system_fn.open_settings" = "打开键盘设置";
 "onboarding.voice_tool.vokie.title" = "Vokie";
 "onboarding.voice_tool.vokie.detail" = "实时显示并整理文字";
+"onboarding.voice_tool.typeless.website" = "typeless.com";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "请打开工具后继续";
 "onboarding.voice_tool.binding.title" = "快捷键配置来源";

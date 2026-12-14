@@ -149,7 +149,7 @@ Onboarding 不负责：
 - 固定 Fn 只约束本次 staged 配置；选择工具或返回页面不得立即覆盖正式设置。
 - 选择“其他语音工具”时，必须明确要求该工具支持 Fn 语音输入并配置正确麦克风。
 - 选择结果必须进入后续配置核对和诊断上下文。
-- 依次显示 Vokie、已安装的 Typeless 和其他语音工具。
+- 依次显示其他语音工具、已安装的 Typeless 和 Vokie。Typeless 卡片提供 [typeless.com](https://www.typeless.com/?via=sayall) 官网入口。
 - 其他语音工具在英文界面中显示为 Other Voice App。
 - Vokie 使用匹配当前外观的引导图，其他工具使用文字说明。
 - 工具卡片等高。其他语音工具的前两步分别说明麦克风选择 SayAll、将“按住说话”或“长按模式”快捷键设为 Fn。保留系统 Fn、微信 App 和飞书 App 快捷键冲突提示。
