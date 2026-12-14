@@ -2714,6 +2714,14 @@ struct SettingsPageRegressionTests {
         #expect(historySource.contains("let panel = NSOpenPanel()"))
         #expect(historySource.contains("panel.allowedContentTypes = [.application]"))
         #expect(historySource.contains("TranscriptAllowedAppsPickerDelegate"))
+        #expect(historySource.contains("confirmationRequest = .addAllowedApplication"))
+        #expect(historySource.contains("statistics.transcripts.allowed_apps.add_confirm.title"))
+        #expect(historySource.contains(
+            "removeAllowedApplication(\n                    applicationKey: application.id"
+        ))
+        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: applicationKey)"))
+        #expect(historySource.contains("model.deleteRecordingApplication(applicationKey: applicationKey)"))
+        #expect(!historySource.contains("statistics.transcripts.delete_application"))
         let agentAccessPosition = try #require(
             historySource.range(of: "TranscriptAgentAccessSection()")
         )
@@ -2733,7 +2741,8 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("waveform.badge.minus"))
         #expect(historySource.contains("recordingPlaybackButton"))
         #expect(historySource.contains("recordingStopButton"))
-        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: key)"))
+        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: applicationKey)"))
+        #expect(historySource.contains("model.deleteRecordingApplication(applicationKey: applicationKey)"))
         #expect(historySource.contains("model.deleteAllTranscripts()"))
         #expect(historySource.contains("model.recordingPlaybackError"))
         #expect(historySource.contains("TRANSCRIPT HISTORY display_failed"))

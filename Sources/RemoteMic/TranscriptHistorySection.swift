@@ -125,12 +125,16 @@ enum TranscriptHistoryPresentationPolicy {
     }
 }
 
-private enum TranscriptDeletionRequest: Identifiable {
+private enum TranscriptHistoryConfirmation: Identifiable {
     case record(TranscriptRecord)
     case entry(TranscriptRecord, recording: RecordingAssetManifest)
     case recording(RecordingAssetManifest)
-    case application(key: String, name: String)
-    case removeAllowedApplication(bundleIdentifier: String)
+    case removeAllowedApplication(
+        applicationKey: String,
+        bundleIdentifier: String,
+        name: String
+    )
+    case addAllowedApplication
     case all
 
     var id: String {
@@ -138,9 +142,9 @@ private enum TranscriptDeletionRequest: Identifiable {
         case let .record(record): return "record-\(record.id.uuidString)"
         case let .entry(record, _): return "entry-\(record.id.uuidString)"
         case let .recording(asset): return "recording-\(asset.id.uuidString)"
-        case let .application(key, _): return "application-\(key)"
-        case let .removeAllowedApplication(bundleIdentifier):
-            return "remove-allowed-\(bundleIdentifier)"
+        case let .removeAllowedApplication(applicationKey, bundleIdentifier, _):
+            return "remove-allowed-\(applicationKey)-\(bundleIdentifier)"
+        case .addAllowedApplication: return "add-allowed-application"
         case .all: return "all"
         }
     }
@@ -155,7 +159,7 @@ struct TranscriptHistorySection: View {
     @State private var isApplicationSwitcherExpanded = false
     @State private var expandedDayKeys: Set<String> = []
     @State private var copiedRecordID: UUID?
-    @State private var deletionRequest: TranscriptDeletionRequest?
+    @State private var confirmationRequest: TranscriptHistoryConfirmation?
     @State private var lastDisplayDiagnosticSignature: String?
     @State private var allowedAppsPickerDelegate = TranscriptAllowedAppsPickerDelegate()
 
@@ -320,7 +324,7 @@ struct TranscriptHistorySection: View {
         .onChange(of: expandedDayKeys) { _ in
             logDisplayDiagnostics()
         }
-        .alert(item: $deletionRequest, content: deletionAlert)
+        .alert(item: $confirmationRequest, content: confirmationAlert)
     }
 
     private var offState: some View {
@@ -353,7 +357,7 @@ struct TranscriptHistorySection: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
-                presentAllowedApplicationsPicker()
+                confirmationRequest = .addAllowedApplication
             } label: {
                 Label(
                     "statistics.transcripts.allowed_apps.add",
@@ -393,7 +397,7 @@ struct TranscriptHistorySection: View {
                     }
                     Spacer(minLength: 16)
                     Button {
-                        presentAllowedApplicationsPicker()
+                        confirmationRequest = .addAllowedApplication
                     } label: {
                         Label(
                             "statistics.transcripts.allowed_apps.add",
@@ -558,18 +562,6 @@ struct TranscriptHistorySection: View {
                 }
 
                 Spacer(minLength: 16)
-
-                if let selectedApplication {
-                    Button("statistics.transcripts.delete_application", role: .destructive) {
-                        deletionRequest = .application(
-                            key: selectedApplication.id,
-                            name: selectedApplication.name
-                        )
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .buttonStyle(.borderless)
-                    .fixedSize()
-                }
             }
 
             applicationManagementPanel
@@ -704,8 +696,10 @@ struct TranscriptHistorySection: View {
             .accessibilityValue(localizedEntryCount(application.count))
 
             Button {
-                deletionRequest = .removeAllowedApplication(
-                    bundleIdentifier: application.bundleIdentifier
+                confirmationRequest = .removeAllowedApplication(
+                    applicationKey: application.id,
+                    bundleIdentifier: application.bundleIdentifier,
+                    name: application.name
                 )
             } label: {
                 Image(systemName: "xmark.circle.fill")
@@ -826,7 +820,7 @@ struct TranscriptHistorySection: View {
                         .buttonStyle(.borderless)
                         .help(localization.text("statistics.transcripts.recording_export"))
                         Button(role: .destructive) {
-                            deletionRequest = .recording(asset)
+                            confirmationRequest = .recording(asset)
                         } label: {
                             Image(systemName: "trash")
                                 .frame(width: 20, height: 24)
@@ -923,7 +917,7 @@ struct TranscriptHistorySection: View {
             Spacer(minLength: 18)
 
             Button("statistics.transcripts.delete_all", role: .destructive) {
-                deletionRequest = .all
+                confirmationRequest = .all
             }
             .font(.system(size: 12, weight: .medium))
             .buttonStyle(.borderless)
@@ -989,9 +983,9 @@ struct TranscriptHistorySection: View {
 
                 Button(role: .destructive) {
                     if let linkedAsset {
-                        deletionRequest = .entry(record, recording: linkedAsset)
+                        confirmationRequest = .entry(record, recording: linkedAsset)
                     } else {
-                        deletionRequest = .record(record)
+                        confirmationRequest = .record(record)
                     }
                 } label: {
                     Image(systemName: "trash")
@@ -1125,15 +1119,18 @@ struct TranscriptHistorySection: View {
         }
     }
 
-    private func deletionAlert(_ request: TranscriptDeletionRequest) -> Alert {
-        let titleKey: String
-        let message: String
+    private func confirmationAlert(_ request: TranscriptHistoryConfirmation) -> Alert {
         switch request {
-        case let .removeAllowedApplication(bundleIdentifier):
-            return Alert(
-                title: Text(localization.text(
+        case let .removeAllowedApplication(applicationKey, bundleIdentifier, name):
+            let title = String(
+                format: localization.text(
                     "statistics.transcripts.allowed_apps.remove_confirm.title"
-                )),
+                ),
+                locale: localization.locale,
+                name
+            )
+            return Alert(
+                title: Text(title),
                 message: Text(localization.text(
                     "statistics.transcripts.allowed_apps.remove_confirm.message"
                 )),
@@ -1141,30 +1138,61 @@ struct TranscriptHistorySection: View {
                     "statistics.transcripts.allowed_apps.remove"
                 ))) {
                     settings.removeAllowedTranscriptApplication(bundleIdentifier)
+                    model.deleteTranscriptApplication(applicationKey: applicationKey)
+                    model.deleteRecordingApplication(applicationKey: applicationKey)
+                },
+                secondaryButton: .cancel(Text(localization.text("common.action.cancel")))
+            )
+        case .addAllowedApplication:
+            return Alert(
+                title: Text(localization.text(
+                    "statistics.transcripts.allowed_apps.add_confirm.title"
+                )),
+                message: Text(localization.text(
+                    "statistics.transcripts.allowed_apps.add_confirm.message"
+                )),
+                primaryButton: .default(Text(localization.text(
+                    "statistics.transcripts.allowed_apps.add_confirm.confirm"
+                ))) {
+                    DispatchQueue.main.async {
+                        presentAllowedApplicationsPicker()
+                    }
                 },
                 secondaryButton: .cancel(Text(localization.text("common.action.cancel")))
             )
         case .record:
-            titleKey = "statistics.transcripts.delete_record_confirm.title"
-            message = localization.text("statistics.transcripts.delete_record_confirm.message")
+            return deletionAlert(
+                titleKey: "statistics.transcripts.delete_record_confirm.title",
+                message: localization.text("statistics.transcripts.delete_record_confirm.message"),
+                request: request
+            )
         case .entry:
-            titleKey = "statistics.transcripts.delete_entry_confirm.title"
-            message = localization.text("statistics.transcripts.delete_entry_confirm.message")
+            return deletionAlert(
+                titleKey: "statistics.transcripts.delete_entry_confirm.title",
+                message: localization.text("statistics.transcripts.delete_entry_confirm.message"),
+                request: request
+            )
         case .recording:
-            titleKey = "statistics.transcripts.recording_delete_confirm.title"
-            message = localization.text("statistics.transcripts.recording_delete_confirm.message")
-        case let .application(_, name):
-            titleKey = "statistics.transcripts.delete_application_confirm.title"
-            message = String(
-                format: localization.text("statistics.transcripts.delete_application_confirm.message"),
-                locale: localization.locale,
-                name
+            return deletionAlert(
+                titleKey: "statistics.transcripts.recording_delete_confirm.title",
+                message: localization.text("statistics.transcripts.recording_delete_confirm.message"),
+                request: request
             )
         case .all:
-            titleKey = "statistics.transcripts.delete_all_confirm.title"
-            message = localization.text("statistics.transcripts.delete_all_confirm.message")
+            return deletionAlert(
+                titleKey: "statistics.transcripts.delete_all_confirm.title",
+                message: localization.text("statistics.transcripts.delete_all_confirm.message"),
+                request: request
+            )
         }
-        return Alert(
+    }
+
+    private func deletionAlert(
+        titleKey: String,
+        message: String,
+        request: TranscriptHistoryConfirmation
+    ) -> Alert {
+        Alert(
             title: Text(localization.text(titleKey)),
             message: Text(message),
             primaryButton: .destructive(Text(localization.text("common.action.delete"))) {
@@ -1174,7 +1202,7 @@ struct TranscriptHistorySection: View {
         )
     }
 
-    private func performDeletion(_ request: TranscriptDeletionRequest) {
+    private func performDeletion(_ request: TranscriptHistoryConfirmation) {
         switch request {
         case let .record(record):
             model.deleteTranscriptRecord(record)
@@ -1182,10 +1210,7 @@ struct TranscriptHistorySection: View {
             model.deleteTranscriptRecordAndRecording(record, recording: recording)
         case let .recording(asset):
             model.deleteRecording(asset)
-        case let .application(key, _):
-            model.deleteTranscriptApplication(applicationKey: key)
-            model.deleteRecordingApplication(applicationKey: key)
-        case .removeAllowedApplication:
+        case .removeAllowedApplication, .addAllowedApplication:
             break
         case .all:
             model.deleteAllTranscripts()

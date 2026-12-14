@@ -2242,7 +2242,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     applicationName: ""
                 )
             },
-            blockedBundleIDSubstrings: TranscriptAccessPolicy.blockedBundleIDSubstrings
+            // The host already removed blocked identifiers from the allowlist. Do not
+            // duplicate the internal keyword table in the policy file.
+            blockedBundleIDSubstrings: []
         )
         let transcriptRoot = SayAllMCPPaths.defaults().transcriptRoot
         transcriptAccessPolicyQueue.async {

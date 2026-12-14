@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import RemoteMic
@@ -55,17 +56,29 @@ struct TranscriptAccessPolicyTests {
     }
 
     @Test func blockedSubstringMatchingIsCaseInsensitiveAndIgnoresBlankEntries() {
+        let keyword = "blocked"
+        let digest = SHA256.hash(
+            data: Data(("Reflections.BlockedKeyword.v1:" + keyword).utf8)
+        )
+        .map { String(format: "%02x", $0) }
+        .joined()
+        let digests: Set<String> = [digest]
+        let lengths: Set<Int> = [keyword.count]
+
         #expect(TranscriptAccessPolicy.isBlocked(
-            bundleIdentifier: "com.Example.SecretApp",
-            blockedSubstrings: ["secret"]
+            bundleIdentifier: "com.Example.BlockedApp",
+            keywordDigests: digests,
+            keywordLengths: lengths
         ))
         #expect(!TranscriptAccessPolicy.isBlocked(
             bundleIdentifier: "com.example.allowed",
-            blockedSubstrings: ["secret", "  "]
+            keywordDigests: digests,
+            keywordLengths: lengths
         ))
         #expect(TranscriptAccessPolicy.isBlocked(
             bundleIdentifier: "   ",
-            blockedSubstrings: []
+            keywordDigests: [],
+            keywordLengths: []
         ))
     }
 
