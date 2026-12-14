@@ -2664,10 +2664,17 @@ struct SettingsPageRegressionTests {
         #expect(privacyPosition.lowerBound < spacerPosition.lowerBound)
         #expect(spacerPosition.lowerBound < togglePosition.lowerBound)
         #expect(transcriptPage.contains("$settings.localTranscriptHistoryEnabled"))
+        #expect(transcriptPage.contains(".disabled(!settings.localTranscriptHistoryEnabled)"))
+        #expect(settingsSource.contains("let policy = settings.transcriptAccessPolicy"))
+        #expect(settingsSource.contains("policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)"))
         #expect(transcriptPage.contains(".lineLimit(2)"))
         #expect(transcriptPage.contains(".fixedSize(horizontal: false, vertical: true)"))
         #expect(!transcriptPage.contains("StatusPill("))
-        #expect(historySource.contains("model.transcriptRecords.map(\\.applicationKey)"))
+        #expect(historySource.contains("allowedBundleIdentifiers.map { bundleIdentifier in"))
+        #expect(historySource.contains("private var applicationManagementPanel"))
+        #expect(historySource.contains("private var applicationSwitcherContent"))
+        #expect(!historySource.contains("private var allowedApplicationsSection"))
+        #expect(historySource.contains("xmark.circle.fill"))
         #expect(historySource.contains("Dictionary(grouping: entries"))
         #expect(historySource.contains("allApplicationsButton"))
         #expect(historySource.contains("selectedApplicationKey = nil"))
@@ -2695,6 +2702,23 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("dayGroupView(group)"))
         #expect(!historySource.contains(".frame(width: 250, alignment: .topLeading)"))
         #expect(historySource.contains("private var deleteAllRow"))
+        #expect(historySource.contains("let panel = NSOpenPanel()"))
+        #expect(historySource.contains("panel.allowedContentTypes = [.application]"))
+        #expect(historySource.contains("TranscriptAllowedAppsPickerDelegate"))
+        #expect(historySource.contains("confirmationRequest = .addAllowedApplication"))
+        #expect(historySource.contains("statistics.transcripts.allowed_apps.add_confirm.title"))
+        #expect(historySource.contains(
+            "removeAllowedApplication(\n                    applicationKey: application.id"
+        ))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(modelSource.contains("let applicationKeys = Set(transcriptRecords.lazy"))
+        #expect(modelSource.contains("let applicationKeys = Set(recordingAssets.lazy"))
+        #expect(!historySource.contains("statistics.transcripts.delete_application"))
         #expect(!historySource.contains("TranscriptAgentAccessSection"))
         #expect(historySource.contains(".buttonStyle(.borderless)"))
         #expect(!historySource.contains("private var overviewPanel"))
@@ -2710,16 +2734,20 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("waveform.badge.minus"))
         #expect(historySource.contains("recordingPlaybackButton"))
         #expect(historySource.contains("recordingStopButton"))
-        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: key)"))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
         #expect(historySource.contains("model.deleteAllTranscripts()"))
         #expect(historySource.contains("model.recordingPlaybackError"))
         #expect(historySource.contains("TRANSCRIPT HISTORY display_failed"))
         #expect(historySource.contains("reason = \"date_groups_collapsed\""))
         #expect(historySource.contains("displayed_count=\\(displayedCount)"))
 
-        #expect(modelSource.contains(
-            "transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)"
-        ))
+        #expect(modelSource.contains("transcriptCaptureCoordinator.startSession("))
+        #expect(modelSource.contains("if canCapture {"))
         #expect(modelSource.contains(
             "transcriptCaptureCoordinator.finishSession(endedAt: endedAt)"
         ))
@@ -2734,7 +2762,12 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("sha256_match=\\(diagnostics.sha256Matches)"))
         #expect(modelSource.contains("transcriptCaptureCoordinator.cancel()"))
         #expect(modelSource.contains("FrontmostApplicationMetadata.current()"))
-        #expect(modelSource.contains("self?.settings.localTranscriptHistoryEnabled ?? false"))
+        #expect(modelSource.contains("self.settings.localTranscriptHistoryEnabled &&"))
+        #expect(modelSource.contains("!self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty"))
+        #expect(modelSource.contains("settings.transcriptAccessPolicy.isAllowed("))
+        #expect(modelSource.contains("accessPolicy.canRecord("))
+        #expect(modelSource.contains("cancelTranscriptAccessIfPolicyRevoked()"))
+        #expect(modelSource.contains("reason: \"policy_revoked\""))
         #expect(modelSource.contains("recordingPlaybackAssetID"))
         #expect(modelSource.contains("isRecordingPlaybackPlaying"))
         #expect(modelSource.contains("audioPlayerDidFinishPlaying"))

@@ -7462,6 +7462,8 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .font(.system(size: 13, weight: .medium))
                 .fixedSize()
+                .disabled(!settings.localTranscriptHistoryEnabled)
+                .opacity(settings.localTranscriptHistoryEnabled ? 1 : 0.55)
             }
         } content: {
             CompatibilityGlassContainer(spacing: 14) {
@@ -8436,9 +8438,21 @@ struct SettingsView: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
         calendar.locale = localization.locale
+        let policy = settings.transcriptAccessPolicy
+        let records = policy.isEnabled
+            ? model.transcriptRecords.filter {
+                policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)
+            }
+            : []
+        let assets = policy.isEnabled
+            ? model.recordingAssets.filter { asset in
+                guard let bundleIdentifier = asset.bundleIdentifier else { return false }
+                return policy.isAllowed(bundleIdentifier: bundleIdentifier)
+            }
+            : []
         return StatisticsCalendarDay.recentDays(
             settings: settings, endingAt: date, calendar: calendar,
-            records: model.transcriptRecords, assets: model.recordingAssets
+            records: records, assets: assets
         )
     }
 

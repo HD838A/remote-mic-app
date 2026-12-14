@@ -27,8 +27,13 @@ struct CompleteConfigurationBackupTests {
         source.addCustomApplicationProfile(app)
         source.gainDB = 17
         source.setOnboardingVoiceTool(.other)
-        source.localTranscriptHistoryEnabled = false
+        source.localTranscriptHistoryEnabled = true
         source.localOriginalAudioRecordingEnabled = true
+        source.addAllowedTranscriptApplications([
+            " com.example.unused ",
+            "com.example.unused",
+            "",
+        ])
         source.siriRemoteScrollArrowReversed = true
         source.siriRemoteCursorFeedbackVisible = false
         source.mouseCursorIndicatorEnabled = false
@@ -51,8 +56,9 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.customApplicationProfiles.map(\.id) == [app.id])
         #expect(destination.gainDB == 17)
         #expect(destination.onboardingVoiceTool == .other)
-        #expect(!destination.localTranscriptHistoryEnabled)
+        #expect(destination.localTranscriptHistoryEnabled)
         #expect(destination.localOriginalAudioRecordingEnabled)
+        #expect(destination.localTranscriptAllowedBundleIdentifiers == ["com.example.unused"])
         #expect(destination.siriRemoteScrollArrowReversed)
         #expect(!destination.siriRemoteCursorFeedbackVisible)
         #expect(!destination.mouseCursorIndicatorEnabled)
