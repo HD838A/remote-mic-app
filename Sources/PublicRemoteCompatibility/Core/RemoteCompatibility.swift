@@ -49,6 +49,123 @@ public enum RemoteVoiceStartResult: Equatable, Sendable {
     case membershipRequired
 }
 
+public enum PhoneContentTransferDirection: String, Equatable, Sendable {
+    case sending
+    case receiving
+}
+
+public enum PhoneContentTransferPhase: String, Equatable, Sendable {
+    case unavailable
+    case ready
+    case preparing
+    case sending
+    case receiving
+    case finishing
+    case succeeded
+    case failed
+}
+
+public enum PhoneContentTransferFailureReason: String, Equatable, Sendable {
+    case phoneNotReady
+    case foregroundRequired
+    case connectionLost
+    case storageFull
+    case contentTooLarge
+    case ioError
+    case checksumMismatch
+    case sourceChanged
+    case cancelled
+    case unsupported
+    case busy
+    case protocolError
+    case timeout
+    case receiptMissing
+    case clipboardWriteFailed
+    case receiptWriteFailed
+}
+
+public struct PhoneContentTransferFailure: Equatable, Sendable {
+    public let reason: PhoneContentTransferFailureReason
+    public let savedFileCount: Int
+    public let unsavedFileNames: [String]
+
+    public init(
+        reason: PhoneContentTransferFailureReason,
+        savedFileCount: Int,
+        unsavedFileNames: [String]
+    ) {
+        self.reason = reason
+        self.savedFileCount = savedFileCount
+        self.unsavedFileNames = unsavedFileNames
+    }
+}
+
+public struct PhoneContentTransferSnapshot: Equatable, Sendable {
+    public static let unavailable = PhoneContentTransferSnapshot(
+        phase: .unavailable,
+        direction: nil,
+        fraction: nil,
+        itemCount: 0,
+        isTextOnly: false,
+        failure: nil,
+        isPhoneReady: false
+    )
+
+    public let phase: PhoneContentTransferPhase
+    public let direction: PhoneContentTransferDirection?
+    public let fraction: Double?
+    public let itemCount: Int
+    public let isTextOnly: Bool
+    public let failure: PhoneContentTransferFailure?
+    public let isPhoneReady: Bool
+
+    public init(
+        phase: PhoneContentTransferPhase,
+        direction: PhoneContentTransferDirection?,
+        fraction: Double?,
+        itemCount: Int,
+        isTextOnly: Bool,
+        failure: PhoneContentTransferFailure?,
+        isPhoneReady: Bool = false
+    ) {
+        self.phase = phase
+        self.direction = direction
+        self.fraction = fraction
+        self.itemCount = itemCount
+        self.isTextOnly = isTextOnly
+        self.failure = failure
+        self.isPhoneReady = isPhoneReady
+    }
+
+    public var canStartSending: Bool {
+        guard isPhoneReady else { return false }
+        switch phase {
+        case .ready, .succeeded, .failed:
+            return true
+        case .unavailable, .preparing, .sending, .receiving, .finishing:
+            return false
+        }
+    }
+
+    public var isTransferActive: Bool {
+        switch phase {
+        case .preparing, .sending, .receiving, .finishing:
+            return true
+        case .unavailable, .ready, .succeeded, .failed:
+            return false
+        }
+    }
+
+    public var isCancellable: Bool {
+        switch phase {
+        case .preparing, .sending, .receiving:
+            return true
+        case .unavailable, .ready, .finishing, .succeeded, .failed:
+            return false
+        }
+    }
+}
+
 public struct PhoneRemoteInvitation: Equatable, Sendable {
     public let listenerID: String
     public let invitationID: String
@@ -97,6 +214,7 @@ public final class PhoneRemoteServer: @unchecked Sendable {
     public var onAudio: (([Int16]) -> Void)?
     public var onConnectionStateChange: ((Bool) -> Void)?
     public var onInvitationChange: ((PhoneRemoteInvitation?) -> Void)?
+    public var onContentTransferStateChange: ((PhoneContentTransferSnapshot) -> Void)?
 
     private let logger: LogHandler
 
@@ -120,6 +238,46 @@ public final class PhoneRemoteServer: @unchecked Sendable {
     public func updateButtonTitles(_: [String: String]) {}
 
     public func notifyVoiceEnded(detail _: String = "") {}
+
+    public func configureContentTransfer(saveDirectory _: URL? = nil) {
+        onContentTransferStateChange?(.unavailable)
+    }
+
+    public func sendContentFiles(_: [URL]) {
+        onContentTransferStateChange?(
+            PhoneContentTransferSnapshot(
+                phase: .failed,
+                direction: .sending,
+                fraction: nil,
+                itemCount: 0,
+                isTextOnly: false,
+                failure: PhoneContentTransferFailure(
+                    reason: .unsupported,
+                    savedFileCount: 0,
+                    unsavedFileNames: []
+                )
+            )
+        )
+    }
+
+    public func sendContentClipboard(_: String) {
+        onContentTransferStateChange?(
+            PhoneContentTransferSnapshot(
+                phase: .failed,
+                direction: .sending,
+                fraction: nil,
+                itemCount: 1,
+                isTextOnly: true,
+                failure: PhoneContentTransferFailure(
+                    reason: .unsupported,
+                    savedFileCount: 0,
+                    unsavedFileNames: []
+                )
+            )
+        )
+    }
+
+    public func cancelContentTransfer() {}
 }
 
 public final class WatchBluetoothRemoteServer: @unchecked Sendable {

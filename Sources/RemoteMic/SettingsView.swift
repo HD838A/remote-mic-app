@@ -1739,6 +1739,9 @@ struct SettingsView: View {
                         Divider()
                         PhoneRemoteInvitationCard(invitation: invitation)
                     }
+
+                    Divider()
+                    contentTransferSendRow
                 }
 
                 Divider()
@@ -1836,6 +1839,215 @@ struct SettingsView: View {
                     .disabled(settings.trustedPhoneIdentityFingerprints.isEmpty)
                 }
             }
+        }
+    }
+
+    private var contentTransferSendRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                SettingsRowHeader(
+                    systemName: "arrow.left.arrow.right",
+                    spacing: 12,
+                    detailSpacing: 3,
+                    title: {
+                        HStack(spacing: 7) {
+                            Text(localization.text("content_transfer.title"))
+                                .font(.subheadline.weight(.semibold))
+                            Text(contentTransferStatusText)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(contentTransferStatusColor)
+                                .lineLimit(1)
+                        }
+                    },
+                    detail: {
+                        Text(contentTransferDetailText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(
+                                model.contentTransferSnapshot.phase == .failed
+                                    ? Color.red.opacity(0.9)
+                                    : .secondary
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                )
+
+                Spacer(minLength: 8)
+
+                if model.contentTransferSnapshot.isCancellable {
+                    Button(
+                        model.contentTransferSnapshot.direction == .receiving
+                            ? "content_transfer.stop_receiving"
+                            : "content_transfer.stop_sending"
+                    ) {
+                        model.cancelContentTransfer()
+                    }
+                    .compatibilityButtonStyle(.standard)
+                } else {
+                    Button("content_transfer.send_files") {
+                        chooseAndSendContentFiles()
+                    }
+                    .compatibilityButtonStyle(.prominent)
+                    .disabled(!model.canSendContentTransfer)
+                    .accessibilityIdentifier("content-transfer-send-files")
+
+                    Button("content_transfer.send_clipboard") {
+                        sendContentClipboard()
+                    }
+                    .compatibilityButtonStyle(.standard)
+                    .disabled(!model.canSendContentTransfer)
+                    .accessibilityIdentifier("content-transfer-send-clipboard")
+                }
+            }
+
+            if model.contentTransferSnapshot.phase == .failed,
+               let failure = model.contentTransferSnapshot.failure {
+                contentTransferFailureDetails(failure)
+            }
+        }
+        .accessibilityIdentifier("content-transfer-send-row")
+    }
+
+    private var contentTransferStatusText: String {
+        switch model.contentTransferSnapshot.phase {
+        case .unavailable:
+            return localization.text(
+                model.isPhoneRemoteConnected
+                    ? "content_transfer.status.not_ready"
+                    : "content_transfer.status.not_connected"
+            )
+        case .ready:
+            return localization.text("content_transfer.status.ready")
+        case .preparing:
+            return localization.text("content_transfer.status.preparing")
+        case .sending:
+            return localization.text(
+                model.contentTransferSnapshot.isTextOnly
+                    ? "content_transfer.status.sending_text"
+                    : "content_transfer.status.sending"
+            )
+        case .receiving:
+            return localization.text(
+                model.contentTransferSnapshot.isTextOnly
+                    ? "content_transfer.status.receiving_text"
+                    : "content_transfer.status.receiving"
+            )
+        case .finishing:
+            return localization.text("content_transfer.status.finishing")
+        case .succeeded:
+            return localization.text(
+                model.contentTransferSnapshot.isTextOnly
+                    ? "content_transfer.status.text_copied"
+                    : model.contentTransferSnapshot.direction == .receiving
+                        ? "content_transfer.status.received"
+                        : "content_transfer.status.succeeded"
+            )
+        case .failed:
+            return localization.text(
+                model.contentTransferSnapshot.direction == .receiving
+                    ? "content_transfer.status.receive_failed"
+                    : "content_transfer.status.send_failed"
+            )
+        }
+    }
+
+    private var contentTransferStatusColor: Color {
+        switch model.contentTransferSnapshot.phase {
+        case .succeeded:
+            return .green
+        case .failed:
+            return .red
+        case .preparing, .sending, .receiving, .finishing:
+            return .blue
+        case .ready:
+            return .green
+        case .unavailable:
+            return .secondary
+        }
+    }
+
+    private var contentTransferDetailText: String {
+        if model.contentTransferSnapshot.phase == .failed,
+           let failure = model.contentTransferSnapshot.failure {
+            return contentTransferFailureReason(failure.reason)
+        }
+        if model.contentTransferSnapshot.phase == .unavailable {
+            return localization.text(
+                model.isPhoneRemoteConnected
+                    ? "content_transfer.detail_waiting"
+                    : "content_transfer.detail_not_connected"
+            )
+        }
+        return localization.text("content_transfer.detail_ready")
+    }
+
+    @ViewBuilder
+    private func contentTransferFailureDetails(
+        _ failure: PhoneContentTransferFailure
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(
+                ContentTransferFailureCopy.savedCount(
+                    failure,
+                    isTextOnly: model.contentTransferSnapshot.isTextOnly,
+                    localization: localization
+                )
+            )
+            .fontWeight(.medium)
+            if !failure.unsavedFileNames.isEmpty {
+                Text(localization.text("content_transfer.unsaved_heading"))
+                    .fontWeight(.medium)
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 3) {
+                        ForEach(
+                            Array(failure.unsavedFileNames.enumerated()),
+                            id: \.offset
+                        ) { _, name in
+                            Text(name)
+                                .textSelection(.enabled)
+                                .frame(
+                                    maxWidth: .infinity,
+                                    alignment: .leading
+                                )
+                        }
+                    }
+                }
+                .frame(maxHeight: 140)
+                .accessibilityIdentifier(
+                    "content-transfer-unsaved-files"
+                )
+            }
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .padding(.leading, 46)
+    }
+
+    private func contentTransferFailureReason(
+        _ reason: PhoneContentTransferFailureReason
+    ) -> String {
+        localization.text(reason.localizationKey)
+    }
+
+    private func chooseAndSendContentFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = true
+        panel.message = localization.text("content_transfer.picker.message")
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        model.sendContentFiles(panel.urls)
+    }
+
+    private func sendContentClipboard() {
+        guard model.sendContentClipboard() else {
+            NoticeCenter.shared.show(
+                Notice(
+                    tier: .tip,
+                    title: localization.text("content_transfer.clipboard_empty")
+                )
+            )
+            return
         }
     }
 

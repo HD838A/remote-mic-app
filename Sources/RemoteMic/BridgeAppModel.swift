@@ -856,6 +856,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var isWatchRemoteConnected = false
     @Published private(set) var phoneRemoteInvitation: PhoneRemoteInvitation?
     @Published private(set) var phoneRemoteState: PhoneRemoteSessionState = .idle
+    @Published private(set) var contentTransferSnapshot: PhoneContentTransferSnapshot = .unavailable
     @Published private(set) var webRemoteState: WebRemoteSessionState = .disabled
     @Published private(set) var voiceShortcutStatus = LocalizedMessage("voice_button.status.preparing")
     @Published private(set) var voiceKeyCompatibilityWarning: VoiceKeyCompatibilityWarning?
@@ -1689,6 +1690,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 model.updateNearbyRemoteLifecycle(reason: "phone_connection_changed")
             }
         }
+        phoneRemoteServer.onContentTransferStateChange = { [weak self] snapshot in
+            DispatchQueue.main.async {
+                self?.contentTransferSnapshot = snapshot
+            }
+        }
+        phoneRemoteServer.configureContentTransfer()
         phoneRemoteServer.onInvitationChange = { [weak self] invitation in
             self?.deliverNearbyRemoteEvent { model in
                 model.phoneRemoteInvitation = invitation
@@ -3002,6 +3009,31 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else {
             enablePhoneRemoteConnection()
         }
+    }
+
+    var canSendContentTransfer: Bool {
+        isPhoneRemoteConnected && contentTransferSnapshot.canStartSending
+    }
+
+    var isContentTransferActive: Bool {
+        contentTransferSnapshot.isTransferActive
+    }
+
+    func sendContentFiles(_ urls: [URL]) {
+        phoneRemoteServer.sendContentFiles(urls)
+    }
+
+    @discardableResult
+    func sendContentClipboard() -> Bool {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
+            return false
+        }
+        phoneRemoteServer.sendContentClipboard(text)
+        return true
+    }
+
+    func cancelContentTransfer() {
+        phoneRemoteServer.cancelContentTransfer()
     }
 
     var isWatchRemoteConnectionEnabled: Bool {
