@@ -117,34 +117,29 @@ struct ChromecastIntegrationTests {
 
     // MARK: - 缺包时的退化行为
 
-    @Test func integrationIsInertWhenPrivatePackageIsAbsent() {
-        // 未编入私有包时，接入层必须完全惰性：不崩、不产生任何回调。
-        guard !ChromecastFeatureIntegration.isPackageIncluded else { return }
-        let integration = ChromecastFeatureIntegration()
-        var eventCount = 0
-        integration.onVoiceStart = { eventCount += 1 }
-        integration.onVoiceSustain = { eventCount += 1 }
-        integration.onVoiceStop = { _ in eventCount += 1 }
-        integration.onSamples = { _, _ in eventCount += 1 }
-        integration.onStatusChange = { _ in eventCount += 1 }
-        integration.onControlEvent = { _ in eventCount += 1 }
-        integration.onHIDPresenceChange = { _ in eventCount += 1 }
+    @Test func publicChromecastIntegrationProvidesVoiceWithoutHIDButtons() {
+        #expect(ChromecastFeatureIntegration.isPackageIncluded)
+        #expect(ChromecastFeatureIntegration.nativeInputProductIDs.isEmpty)
+        #expect(!ChromecastFeatureIntegration().isHIDRemotePresent)
+    }
 
-        integration.start()
-        integration.setVoiceMode(.hold)
-        integration.setControlMappingEnabled(true)
-        integration.setControlMappingEnabled(false)
-        integration.reconnect()
-        integration.notifyHostVoiceSessionEnded()
-        integration.stop()
-
-        #expect(eventCount == 0)
-        #expect(!integration.isHIDRemotePresent)
+    @Test func publicChromecastSettingsExposeVoiceSetupAndState() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("#elseif SAYALL_CHROMECAST_PUBLIC_ONLY\n                chromecastPublicVoicePage"))
+        #expect(source.contains("chromecastVoiceModeControl"))
+        #expect(source.contains("chromecast.public.voice_only"))
     }
 
     // MARK: - 打包与接线契约
 
-    @Test func chromecastPackageStaysOptionalForHostBuilds() throws {
+    @Test func publicChromecastVoiceBuildsWithoutPrivatePackage() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -165,7 +160,8 @@ struct ChromecastIntegrationTests {
         #expect(packageSource.contains("SAYALL_CHROMECAST_PACKAGE_PATH"))
         #expect(packageSource.contains("SAYALL_CHROMECAST_ENABLED"))
         #expect(packageSource.contains("SayAllChromecast"))
-        #expect(buildSource.contains("SAYALL_CHROMECAST_INCLUDED=false"))
+        #expect(buildSource.contains("SAYALL_CHROMECAST_INCLUDED=true"))
+        #expect(buildSource.contains("SAYALL_CHROMECAST_COMPONENT_INCLUDED=false"))
         #expect(buildSource.contains("SayAllChromecastIncluded"))
         #expect(modelSource.contains("#if SAYALL_CHROMECAST_ENABLED"))
         #expect(modelSource.contains("owner: .chromecast"))

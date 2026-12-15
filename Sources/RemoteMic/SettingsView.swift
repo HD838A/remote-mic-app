@@ -1437,6 +1437,8 @@ struct SettingsView: View {
             } else if settings.selectedRemoteProfile?.model.isChromecastRemote == true {
                 #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
                 chromecastMappingPage
+                #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+                chromecastPublicVoicePage
                 #else
                 mappingPage
                 #endif
@@ -2443,6 +2445,50 @@ struct SettingsView: View {
         case "mute": return .mute
         case "volume_down": return .volumeDown
         default: return nil
+        }
+    }
+    #endif
+
+    #if SAYALL_CHROMECAST_PUBLIC_ONLY
+    private var chromecastPublicVoicePage: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: localization.text("chromecast.section_title"))
+                .padding(.horizontal, 22)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+            Divider()
+            VStack(alignment: .leading, spacing: 16) {
+                Toggle(isOn: Binding(
+                    get: { settings.chromecastEnabled },
+                    set: { enabled in
+                        settings.chromecastEnabled = enabled
+                        model.applyChromecastSettings()
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("chromecast.enabled.title").font(.system(size: 13, weight: .semibold))
+                        Text("chromecast.enabled.detail").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                Text(LocalizedStringKey(model.chromecastStatus.localizationKey))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(model.chromecastStatus.isConnected ? .green : .secondary)
+                Text("chromecast.public.voice_only")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                chromecastVoiceModeControl
+                Button(localization.text("chromecast.action.reconnect")) {
+                    model.reconnectChromecast()
+                }
+                .compatibilityButtonStyle(.standard)
+                .disabled(!settings.chromecastEnabled)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            Spacer(minLength: 0)
         }
     }
     #endif

@@ -12130,6 +12130,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             chromecastVoiceActive = true
             isChromecastVoiceActive = true
             audioOutput.cancelPendingDrain()
+            chromecastFeature.notifyHostVoiceSessionReady()
             if let operationID = activeChromecastVoiceOperationID {
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -12215,6 +12216,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         beginVoiceSessionIfNeeded()
+        if outputReadyAtStart {
+            chromecastFeature.notifyHostVoiceSessionReady()
+        }
         if shouldStartConfiguration {
             AppLogger.shared.write(
                 "SYSTEM AUDIO voice_start_recovery configured=pending " +
@@ -12245,6 +12249,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         self.isChromecastVoiceActive = true
                     }
                     self.receiveChromecastAudio(bufferedAudio)
+                }
+                if self.chromecastVoiceActive {
+                    self.chromecastFeature.notifyHostVoiceSessionReady()
                 }
                 if let stopReason {
                     if !self.chromecastVoiceActive {

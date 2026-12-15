@@ -138,6 +138,7 @@
 "chromecast.mapping.voice.title" = "语音键";
 "chromecast.mapping.voice.fixed" = "固定语音输入";
 "chromecast.mapping.voice.detail" = "用语音键直接使用遥控器麦克风传输语音；该键不能作为普通按键重新配置。";
+"chromecast.public.voice_only" = "公开版支持遥控器语音输入和语音键模式。普通按键映射暂不可用。";
 "chromecast.mapping.photo.missing" = "Chromecast 遥控器图片不可用";
 "chromecast.mapping.system.left" = "上一首";
 "chromecast.mapping.system.right" = "下一首";

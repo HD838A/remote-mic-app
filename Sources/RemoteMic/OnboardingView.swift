@@ -5196,7 +5196,7 @@ struct OnboardingView: View {
         case .siriRemote:
             model.applyHIDSettings()
         case .chromecastRemote:
-            #if SAYALL_CHROMECAST_ENABLED
+            #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
             model.applyChromecastSettings()
             model.reconnectChromecast()
             #endif
@@ -5376,7 +5376,7 @@ struct OnboardingView: View {
 
     private func applyChromecastModeIfNeeded(_ plan: OnboardingVoicePairingPlan) {
         guard plan.chromecastVoiceMode != nil else { return }
-        #if SAYALL_CHROMECAST_ENABLED
+        #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         model.applyChromecastSettings()
         #endif
     }

@@ -201,6 +201,8 @@ final class ChromecastFeatureIntegration {
     static var nativeInputProductIDs: Set<Int> {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         return [0x9450]
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        return []
         #else
         return []
         #endif
@@ -222,6 +224,8 @@ final class ChromecastFeatureIntegration {
     /// 本次构建是否编入了私有包。
     static var isPackageIncluded: Bool {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
+        return true
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
         return true
         #else
         return false
@@ -249,6 +253,9 @@ final class ChromecastFeatureIntegration {
 
     #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
     private let feature: SayAllChromecastFeature
+    #endif
+    #if SAYALL_CHROMECAST_PUBLIC_ONLY
+    private let publicBridge = ChromecastBluetoothBridge()
     #endif
 
     init() {
@@ -278,17 +285,33 @@ final class ChromecastFeatureIntegration {
             ))
         }
         #endif
+        #if SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.onStatus = { [weak self] in self?.onStatusChange?($0) }
+        publicBridge.onCapabilities = { [weak self] in self?.onDeclaredCapabilitiesChange?($0) }
+        publicBridge.onVoiceStart = { [weak self] in self?.onVoiceStart?() }
+        publicBridge.onVoiceSustain = { [weak self] in self?.onVoiceSustain?() }
+        publicBridge.onVoiceStop = { [weak self] reason in
+            self?.onVoiceStop?(reason)
+            self?.publicBridge.notifyHostVoiceSessionEnded()
+        }
+        publicBridge.onSamples = { [weak self] in self?.onSamples?($0, $1) }
+        publicBridge.onLog = { [weak self] in self?.onLog?($0) }
+        #endif
     }
 
     func start() {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.start()
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.start()
         #endif
     }
 
     func stop() {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.stop()
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.stop()
         #endif
     }
 
@@ -296,12 +319,22 @@ final class ChromecastFeatureIntegration {
     func reconnect() {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.reconnect()
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.reconnect()
         #endif
     }
 
     func setVoiceMode(_ mode: ChromecastVoiceMode) {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.setVoiceGestureMode(mode == .hold ? .hold : .toggle)
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.setVoiceMode(mode)
+        #endif
+    }
+
+    func notifyHostVoiceSessionReady() {
+        #if SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.notifyHostVoiceSessionReady()
         #endif
     }
 
@@ -311,6 +344,8 @@ final class ChromecastFeatureIntegration {
     func setControlMappingEnabled(_ enabled: Bool) {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.setControlMappingEnabled(enabled)
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        if enabled { onLog?("CHROMECAST CONTROLS unavailable reason=public_voice_only") }
         #endif
     }
 
@@ -318,6 +353,8 @@ final class ChromecastFeatureIntegration {
     var isHIDRemotePresent: Bool {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         return feature.isHIDRemotePresent
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        return false
         #else
         return false
         #endif
@@ -327,6 +364,8 @@ final class ChromecastFeatureIntegration {
     func notifyHostVoiceSessionEnded() {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         feature.notifyHostVoiceSessionEnded()
+        #elseif SAYALL_CHROMECAST_PUBLIC_ONLY
+        publicBridge.notifyHostVoiceSessionEnded()
         #endif
     }
 

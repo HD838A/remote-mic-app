@@ -664,7 +664,7 @@ enum OnboardingBuildCapabilities {
         #if SAYALL_SIRI_REMOTE_ENABLED
         sources.append(.siriRemote)
         #endif
-        #if SAYALL_CHROMECAST_ENABLED
+        #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
         sources.append(.chromecastRemote)
         #endif
         #if SAYALL_MAC_REMOTE_ENABLED

@@ -31,7 +31,8 @@ SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH="${SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH:-}"
 SAYALL_SIRI_REMOTE_PACKAGE_PATH="${SAYALL_SIRI_REMOTE_PACKAGE_PATH:-}"
 SAYALL_CHROMECAST_PACKAGE_PATH="${SAYALL_CHROMECAST_PACKAGE_PATH:-}"
 SAYALL_SIRI_REMOTE_INCLUDED=false
-SAYALL_CHROMECAST_INCLUDED=false
+SAYALL_CHROMECAST_INCLUDED=true
+SAYALL_CHROMECAST_COMPONENT_INCLUDED=false
 SAYALL_MAC_REMOTE_INCLUDED=false
 SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64="${SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64:-}"
 SAYALL_CLIENT_PROOF_KEY="${SAYALL_CLIENT_PROOF_KEY:-}"
@@ -338,7 +339,7 @@ fi
 # Chromecast 走标准 CoreBluetooth（ATVV GATT），不产出 helper、LaunchDaemon 或安装器组件，
 # 因此不要求 Developer ID 签名，ad-hoc 构建即可用于真机验证。
 if [[ -n "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH" && -d "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Artifacts/SayAllChromecast.xcframework" ]]; then
-  SAYALL_CHROMECAST_INCLUDED=true
+  SAYALL_CHROMECAST_COMPONENT_INCLUDED=true
   CHROMECAST_RESOURCE_BUNDLE="$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Resources/SayAllChromecast_SayAllChromecast.bundle"
 elif [[ -n "$SAYALL_CHROMECAST_PACKAGE_PATH" ]]; then
   if [[ ! -f "$SAYALL_CHROMECAST_PACKAGE_PATH/Package.swift" ]]; then
@@ -347,7 +348,7 @@ elif [[ -n "$SAYALL_CHROMECAST_PACKAGE_PATH" ]]; then
   fi
   SAYALL_CHROMECAST_PACKAGE_PATH="${SAYALL_CHROMECAST_PACKAGE_PATH:A}"
   export SAYALL_CHROMECAST_PACKAGE_PATH
-  SAYALL_CHROMECAST_INCLUDED=true
+  SAYALL_CHROMECAST_COMPONENT_INCLUDED=true
   # 按键页的遥控器素材随私有包打进 App，因此解析器必须优先读 App 的 Resources；
   # 退回 SwiftPM 内嵌的构建机路径会让发布包找不到图片，界面只会显示占位块。
   CHROMECAST_SOURCE_ROOT="$SAYALL_CHROMECAST_PACKAGE_PATH/Sources/SayAllChromecast"
@@ -365,11 +366,9 @@ elif [[ -n "$SAYALL_CHROMECAST_PACKAGE_PATH" ]]; then
       exit 1
     fi
   done
-elif [[ "$SAYALL_CHROMECAST_INCLUDED" != "true" ]]; then
-  SAYALL_CHROMECAST_INCLUDED=false
 fi
-if [[ "$REQUIRE_SAYALL_CHROMECAST" == "1" && "$SAYALL_CHROMECAST_INCLUDED" != "true" ]]; then
-  print -u2 "A SayAll Chromecast package is required for this build"
+if [[ "$REQUIRE_SAYALL_CHROMECAST" == "1" && "$SAYALL_CHROMECAST_COMPONENT_INCLUDED" != "true" ]]; then
+  print -u2 "A SayAll Chromecast component is required for this integrated build"
   exit 1
 fi
 
@@ -623,7 +622,7 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
     SIRI_REMOTE_RESOURCE_BUNDLE="$BIN_DIR/SayAllSiriRemote_SayAllSiriRemote.bundle"
   fi
 fi
-if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" ]]; then
+if [[ "$SAYALL_CHROMECAST_COMPONENT_INCLUDED" == "true" ]]; then
   if [[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" != "true" ]]; then
     CHROMECAST_RESOURCE_BUNDLE="$BIN_DIR/SayAllChromecast_SayAllChromecast.bundle"
   fi
@@ -664,6 +663,18 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
   test -x "$APPLE_REMOTE_AUDIO_HELPER_PATH"
   test -x "$APPLE_REMOTE_HCI_SERVICE_PATH"
 fi
+if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" && "$SAYALL_CHROMECAST_COMPONENT_INCLUDED" != "true" ]]; then
+  PUBLIC_CHROMECAST_BUNDLE="$APP_DIR/Contents/Resources/SayAllChromecast_SayAllChromecast.bundle"
+  mkdir -p "$PUBLIC_CHROMECAST_BUNDLE"
+  cat > "$PUBLIC_CHROMECAST_BUNDLE/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.hd838a.SayAllChromecastPublic</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+</dict></plist>
+PLIST
+fi
 ditto --norsrc --noextattr --noqtn --noacl \
   "$BIN_PATH" "$APP_DIR/Contents/MacOS/$APP_NAME"
 strip -S -x "$APP_DIR/Contents/MacOS/$APP_NAME"
@@ -688,7 +699,7 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
   ditto --norsrc --noextattr --noqtn --noacl \
     "$SIRI_REMOTE_RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
 fi
-if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" ]]; then
+if [[ "$SAYALL_CHROMECAST_COMPONENT_INCLUDED" == "true" ]]; then
   if [[ ! -d "$CHROMECAST_RESOURCE_BUNDLE" ]]; then
     print -u2 "SayAllChromecast resource bundle is missing from the Swift build"
     exit 1
