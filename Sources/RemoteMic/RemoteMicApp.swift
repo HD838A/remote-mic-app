@@ -636,6 +636,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             "UI STATUS_MENU operation_id=\(operationID) phase=requested source=\(source)"
         )
         refreshMenuStatus()
+        refreshContentTransferMenu()
         AppLogger.shared.write(
             "UI STATUS_MENU operation_id=\(operationID) phase=started result=opening"
         )
@@ -1550,7 +1551,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.resolvesAliases = true
+        panel.resolvesAliases = false
         panel.message = localization.text("content_transfer.picker.message")
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         model.sendContentFiles(panel.urls)

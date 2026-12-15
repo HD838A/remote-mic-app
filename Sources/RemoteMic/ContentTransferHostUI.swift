@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SayAllMacRemoteCore
 import SwiftUI
 import UserNotifications
@@ -140,10 +141,13 @@ enum ContentTransferBadgeRenderer {
         background.setFill()
         circle.fill()
 
+        let configuration = NSImage.SymbolConfiguration(
+            paletteColors: [foreground]
+        )
         guard let symbol = NSImage(
             systemSymbolName: symbolName,
             accessibilityDescription: nil
-        ) else {
+        )?.withSymbolConfiguration(configuration) else {
             return
         }
         let symbolSize = rect.width * 0.54
@@ -153,8 +157,6 @@ enum ContentTransferBadgeRenderer {
             width: symbolSize,
             height: symbolSize
         )
-        symbol.isTemplate = true
-        foreground.set()
         symbol.draw(
             in: symbolRect,
             from: .zero,
@@ -183,21 +185,36 @@ final class ContentTransferNotificationController:
     private static let maximumCachedAttachments = 8
     private let center = UNUserNotificationCenter.current()
     private let lock = NSLock()
-    private let deliveryQueue = DispatchQueue(
-        label: "SayAll.contentTransfer.notifications"
-    )
-    private var authorizationRequested = false
+    private var authorizationPromptInFlight = false
     private var pendingAuthorizationCompletions: [(Bool) -> Void] = []
+    private var authorizationState: AuthorizationState = .unknown
+    private var authorizationGeneration: UInt64 = 0
     private var lastSignature: String?
+    private var lastDeliveredSignature: String?
     private var latestSnapshot: PhoneContentTransferSnapshot?
     private var latestCopy: NotificationCopy?
     private var localizedCategoryLanguage: String?
+    private var deliveryScheduled = false
+    private var deliveryGeneration: UInt64 = 0
     var onOpenDetails: (() -> Void)?
     var onCancel: (() -> Void)?
+
+    private enum AuthorizationState {
+        case unknown
+        case checking
+        case allowed
+        case denied
+    }
 
     override init() {
         super.init()
         center.delegate = self
+        center.removeDeliveredNotifications(
+            withIdentifiers: [Self.identifier]
+        )
+        center.removePendingNotificationRequests(
+            withIdentifiers: [Self.identifier]
+        )
     }
 
     func update(
@@ -207,15 +224,23 @@ final class ContentTransferNotificationController:
         registerCategoryIfNeeded(localization: localization)
         guard Self.isVisible(snapshot) else {
             lock.lock()
+            let wasVisible = lastSignature != nil || latestSnapshot != nil
             lastSignature = nil
+            lastDeliveredSignature = nil
             latestSnapshot = nil
             latestCopy = nil
+            authorizationState = .unknown
+            authorizationGeneration &+= 1
             lock.unlock()
-            deliveryQueue.async { [center] in
-                center.removeDeliveredNotifications(
+            guard wasVisible else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.deliveryScheduled = false
+                self.deliveryGeneration &+= 1
+                self.center.removeDeliveredNotifications(
                     withIdentifiers: [Self.identifier]
                 )
-                center.removePendingNotificationRequests(
+                self.center.removePendingNotificationRequests(
                     withIdentifiers: [Self.identifier]
                 )
             }
@@ -227,6 +252,14 @@ final class ContentTransferNotificationController:
         lock.lock()
         let shouldUpdate = lastSignature != signature
         if shouldUpdate {
+            let previousPhase = latestSnapshot?.phase
+            if snapshot.isTransferActive,
+               previousPhase == nil
+                || previousPhase == .succeeded
+                || previousPhase == .failed {
+                authorizationState = .unknown
+                authorizationGeneration &+= 1
+            }
             lastSignature = signature
             latestSnapshot = snapshot
             latestCopy = copy
@@ -234,16 +267,8 @@ final class ContentTransferNotificationController:
         lock.unlock()
         guard shouldUpdate else { return }
 
-        requestAuthorizationIfNeeded { [weak self] granted in
-            guard let self, granted else { return }
-            self.center.getNotificationSettings { [weak self] settings in
-                guard let self, Self.allowsPresentation(settings.authorizationStatus) else {
-                    return
-                }
-                self.deliveryQueue.async {
-                    self.deliverLatestIfAllowed()
-                }
-            }
+        DispatchQueue.main.async { [weak self] in
+            self?.scheduleDeliveryOnMain()
         }
     }
 
@@ -259,17 +284,18 @@ final class ContentTransferNotificationController:
                 completion(false)
             case .notDetermined:
                 self.lock.lock()
-                let alreadyRequested = self.authorizationRequested
-                self.authorizationRequested = true
-                if alreadyRequested {
+                if self.authorizationPromptInFlight {
                     self.pendingAuthorizationCompletions.append(completion)
+                    self.lock.unlock()
+                    return
                 }
+                self.authorizationPromptInFlight = true
                 self.lock.unlock()
-                guard !alreadyRequested else { return }
                 self.center.requestAuthorization(
                     options: [.alert, .sound]
                 ) { granted, _ in
                     self.lock.lock()
+                    self.authorizationPromptInFlight = false
                     let pending = self.pendingAuthorizationCompletions
                     self.pendingAuthorizationCompletions.removeAll()
                     self.lock.unlock()
@@ -314,15 +340,86 @@ final class ContentTransferNotificationController:
         center.add(request)
     }
 
-    private func deliverLatestIfAllowed() {
+    private func scheduleDeliveryOnMain() {
+        guard !deliveryScheduled else { return }
         lock.lock()
-        let snapshot = latestSnapshot
-        let copy = latestCopy
-        lock.unlock()
-        guard let snapshot, let copy else { return }
-        DispatchQueue.main.async { [weak self] in
-            self?.deliver(snapshot, copy: copy)
+        guard latestSnapshot != nil,
+              lastSignature != nil,
+              lastSignature != lastDeliveredSignature
+        else {
+            lock.unlock()
+            return
         }
+        let state = authorizationState
+        lock.unlock()
+
+        switch state {
+        case .denied, .checking:
+            return
+        case .unknown:
+            lock.lock()
+            guard latestSnapshot != nil,
+                  authorizationState == .unknown
+            else {
+                lock.unlock()
+                return
+            }
+            authorizationState = .checking
+            authorizationGeneration &+= 1
+            let generation = authorizationGeneration
+            lock.unlock()
+            requestAuthorizationIfNeeded { [weak self] granted in
+                guard let self else { return }
+                self.lock.lock()
+                let isCurrent = self.authorizationState == .checking
+                    && self.authorizationGeneration == generation
+                    && self.latestSnapshot != nil
+                if isCurrent {
+                    self.authorizationState = granted ? .allowed : .denied
+                }
+                self.lock.unlock()
+                guard isCurrent, granted else { return }
+                DispatchQueue.main.async { [weak self] in
+                    self?.scheduleDeliveryOnMain()
+                }
+            }
+        case .allowed:
+            let immediate: Bool
+            lock.lock()
+            immediate = latestSnapshot.map(Self.isTerminal) ?? false
+            lock.unlock()
+            deliveryScheduled = true
+            deliveryGeneration &+= 1
+            let generation = deliveryGeneration
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + (immediate ? 0 : 0.08)
+            ) { [weak self] in
+                guard let self,
+                      self.deliveryScheduled,
+                      self.deliveryGeneration == generation
+                else {
+                    return
+                }
+                self.deliveryScheduled = false
+                self.deliverLatestIfNeeded()
+            }
+        }
+    }
+
+    private func deliverLatestIfNeeded() {
+        lock.lock()
+        guard let snapshot = latestSnapshot,
+              let copy = latestCopy,
+              let signature = lastSignature,
+              signature != lastDeliveredSignature,
+              authorizationState == .allowed
+        else {
+            lock.unlock()
+            return
+        }
+        lastDeliveredSignature = signature
+        lock.unlock()
+        deliver(snapshot, copy: copy)
     }
 
     private func registerCategoryIfNeeded(
@@ -486,34 +583,37 @@ final class ContentTransferNotificationController:
         snapshot.phase == .succeeded || snapshot.phase == .failed
     }
 
-    private static func allowsPresentation(
-        _ status: UNAuthorizationStatus
-    ) -> Bool {
-        switch status {
-        case .authorized, .provisional, .ephemeral:
-            return true
-        default:
-            return false
-        }
-    }
-
     private static func signature(
         for snapshot: PhoneContentTransferSnapshot
     ) -> String {
         let direction = snapshot.direction?.rawValue ?? "none"
-        let fraction = Int(floor((snapshot.fraction ?? 0) * 100))
+        let fraction = snapshot.fraction.map {
+            String($0.bitPattern, radix: 16)
+        } ?? "none"
         let failure = snapshot.failure?.reason.rawValue ?? "none"
         let saved = snapshot.failure?.savedFileCount ?? 0
         let unsaved = snapshot.failure?.unsavedFileNames.count ?? 0
+        let unsavedDigest = Self.digest(
+            snapshot.failure?.unsavedFileNames.joined(separator: "\u{1f}") ?? ""
+        )
         return [
             snapshot.phase.rawValue,
             direction,
-            String(fraction),
+            fraction,
             failure,
             String(saved),
             String(unsaved),
+            unsavedDigest,
+            String(snapshot.itemCount),
             String(snapshot.isTextOnly),
         ].joined(separator: "-")
+    }
+
+    private static func digest(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8))
+            .prefix(8)
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 
     private struct NotificationCopy {
