@@ -1,5 +1,9 @@
 # Version History
 
+## 2.0.23 (Pre-release)
+
+- Changes to Recall and related features.
+
 ## 2.0.22 (Pre-release)
 
 - Fixed some bugs.
