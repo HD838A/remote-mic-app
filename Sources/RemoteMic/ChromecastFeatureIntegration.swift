@@ -69,6 +69,20 @@ enum ChromecastVoiceMode: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum ChromecastATVVVoicePolicy {
+    /// ATVV `MICROPHONE_SEARCH` (0x08) follows the physical AUDIO_START event.
+    /// That first hint must never be treated as a second press. The second press
+    /// is identified by the fresh physical stream while a software stream is open.
+    static func shouldStopOnMicrophoneSearch(
+        mode: ChromecastVoiceMode,
+        active: Bool,
+        streamReason: UInt8?,
+        ignoringPhysicalRestart: Bool
+    ) -> Bool {
+        mode == .toggle && active && streamReason == 0 && !ignoringPhysicalRestart
+    }
+}
+
 /// 语音结束原因，仅用于日志与统计，不参与业务判断。
 enum ChromecastVoiceEndReason: Equatable {
     case holdRelease
@@ -290,10 +304,7 @@ final class ChromecastFeatureIntegration {
         publicBridge.onCapabilities = { [weak self] in self?.onDeclaredCapabilitiesChange?($0) }
         publicBridge.onVoiceStart = { [weak self] in self?.onVoiceStart?() }
         publicBridge.onVoiceSustain = { [weak self] in self?.onVoiceSustain?() }
-        publicBridge.onVoiceStop = { [weak self] reason in
-            self?.onVoiceStop?(reason)
-            self?.publicBridge.notifyHostVoiceSessionEnded()
-        }
+        publicBridge.onVoiceStop = { [weak self] in self?.onVoiceStop?($0) }
         publicBridge.onSamples = { [weak self] in self?.onSamples?($0, $1) }
         publicBridge.onLog = { [weak self] in self?.onLog?($0) }
         #endif

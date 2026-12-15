@@ -894,7 +894,7 @@ struct OnboardingView: View {
 
     private var availablePhysicalControlSources: [OnboardingControlSource] {
         visibleControlSources.filter {
-            [.xiaomiRemote, .siriRemote].contains($0)
+            [.xiaomiRemote, .siriRemote, .chromecastRemote].contains($0)
         }
     }
 
@@ -905,6 +905,8 @@ struct OnboardingView: View {
         let actionID = "control-source.\(card.id)"
         let isSelected: Bool
         switch card {
+        case .chromecast:
+            isSelected = settings.onboardingControlSource == .chromecastRemote
         case let .xiaomi(model):
             isSelected = settings.onboardingControlSource == .xiaomiRemote &&
                 settings.onboardingXiaomiRemoteModel == model
@@ -914,6 +916,8 @@ struct OnboardingView: View {
         }
         return onboardingActionButton(id: actionID) {
             switch card {
+            case .chromecast:
+                selectControlSource(.chromecastRemote)
             case let .xiaomi(model):
                 selectXiaomiRemote(model)
             case let .apple(generation):
@@ -969,6 +973,7 @@ struct OnboardingView: View {
 
     private func physicalCardTitleKey(_ card: OnboardingPhysicalRemoteCard) -> String {
         switch card {
+        case .chromecast: return OnboardingControlSource.chromecastRemote.titleKey
         case let .xiaomi(model): return model.titleKey
         case let .apple(generation): return generation.titleKey
         }
@@ -976,6 +981,7 @@ struct OnboardingView: View {
 
     private func physicalCardDetailKey(_ card: OnboardingPhysicalRemoteCard) -> String {
         switch card {
+        case .chromecast: return OnboardingControlSource.chromecastRemote.detailKey
         case let .xiaomi(model): return model.detailKey
         case .apple: return OnboardingControlSource.siriRemote.detailKey
         }
@@ -987,6 +993,11 @@ struct OnboardingView: View {
         compact: Bool
     ) -> some View {
         switch card {
+        case .chromecast:
+            Image(systemName: "mic.circle.fill")
+                .font(.system(size: compact ? 28 : 34))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: compact ? 36 : 42, height: compact ? 60 : 72)
         case let .xiaomi(model):
             let photoKind = OnboardingRemotePhotoKind.resolve(
                 source: .xiaomiRemote,
@@ -1767,8 +1778,8 @@ struct OnboardingView: View {
 
     private var physicalRemoteContent: some View {
         VStack(alignment: .leading, spacing: 18) {
-            onboardingTitle("onboarding.remote.title")
-            Text(verbatim: localization.text("onboarding.remote.detail"))
+            onboardingTitle(settings.onboardingControlSource.isVoiceOnlyRemote ? "chromecast.section_title" : "onboarding.remote.title")
+            Text(verbatim: localization.text(settings.onboardingControlSource.isVoiceOnlyRemote ? "chromecast.public.voice_only" : "onboarding.remote.detail"))
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1808,27 +1819,29 @@ struct OnboardingView: View {
                 compact: true
             )
 
-            statusCard(
-                icon: remoteInputDiagnostic.shouldShowVoiceButtonCorrection
-                    ? "exclamationmark.triangle.fill"
-                    : observedRemoteButtons.isEmpty
-                        ? "button.programmable"
-                        : "checkmark.circle.fill",
-                title: localization.text(
-                    remoteInputDiagnostic.shouldShowVoiceButtonCorrection
-                        ? "onboarding.remote.voice_button_mistake.title"
+            if !settings.onboardingControlSource.isVoiceOnlyRemote {
+                statusCard(
+                    icon: remoteInputDiagnostic.shouldShowVoiceButtonCorrection
+                        ? "exclamationmark.triangle.fill"
                         : observedRemoteButtons.isEmpty
-                            ? "onboarding.remote.button_waiting"
-                            : "onboarding.remote.button_received"
-                ),
-                detail: physicalRemoteButtonStatusDetail,
-                isComplete: !observedRemoteButtons.isEmpty,
-                pendingColor: remoteInputDiagnostic.shouldShowVoiceButtonCorrection ? .orange : nil,
-                compact: true
-            )
+                            ? "button.programmable"
+                            : "checkmark.circle.fill",
+                    title: localization.text(
+                        remoteInputDiagnostic.shouldShowVoiceButtonCorrection
+                            ? "onboarding.remote.voice_button_mistake.title"
+                            : observedRemoteButtons.isEmpty
+                                ? "onboarding.remote.button_waiting"
+                                : "onboarding.remote.button_received"
+                    ),
+                    detail: physicalRemoteButtonStatusDetail,
+                    isComplete: !observedRemoteButtons.isEmpty,
+                    pendingColor: remoteInputDiagnostic.shouldShowVoiceButtonCorrection ? .orange : nil,
+                    compact: true
+                )
 
-            if shouldShowSecureInputWarning {
-                secureInputWarningCard
+                if shouldShowSecureInputWarning {
+                    secureInputWarningCard
+                }
             }
 
             if !selectedControlConnected {
@@ -1838,6 +1851,9 @@ struct OnboardingView: View {
     }
 
     private var physicalRemoteConnectionTitle: String {
+        if settings.onboardingControlSource.isVoiceOnlyRemote {
+            return localization.text(model.chromecastStatus.localizationKey)
+        }
         if selectedControlConnected {
             if let name = selectedXiaomiModelDisplayName {
                 return LocalizedMessage(
@@ -2672,7 +2688,9 @@ struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 featureLine("mic.fill", "onboarding.complete.voice")
-                featureLine("button.programmable", "onboarding.complete.controls")
+                if !settings.onboardingControlSource.isVoiceOnlyRemote {
+                    featureLine("button.programmable", "onboarding.complete.controls")
+                }
                 featureLine("gearshape", "onboarding.complete.settings")
             }
             .padding(.top, 8)
@@ -3679,7 +3697,7 @@ struct OnboardingView: View {
                         settings.onboardingControlSource,
                         xiaomiModel: settings.onboardingXiaomiRemoteModel
                     ),
-                validatedHIDButtonObserved: !observedRemoteButtons.isEmpty
+                validatedHIDButtonObserved: !settings.onboardingControlSource.isVoiceOnlyRemote && !observedRemoteButtons.isEmpty
             )
         }
         return model.isOnboardingControlSourceConnected(settings.onboardingControlSource)
@@ -4464,7 +4482,8 @@ struct OnboardingView: View {
                 return
             }
         }
-        if settings.onboardingControlSource == .chromecastRemote {
+        if settings.onboardingControlSource == .chromecastRemote,
+           !visibleControlSources.contains(.chromecastRemote) {
             selectControlSource(.unselected)
             settings.setOnboardingStep(.remoteAvailability)
             return
@@ -5196,9 +5215,10 @@ struct OnboardingView: View {
         case .siriRemote:
             model.applyHIDSettings()
         case .chromecastRemote:
-            #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
+            #if SAYALL_CHROMECAST_ENABLED
+            settings.chromecastEnabled = true
             model.applyChromecastSettings()
-            model.reconnectChromecast()
+            if !model.chromecastStatus.isConnected { model.reconnectChromecast() }
             #endif
         case .appleCompanion:
             model.enablePhoneRemoteConnection()
@@ -5345,12 +5365,17 @@ struct OnboardingView: View {
             return
         }
         if settings.onboardingStep == .permissions {
-            if settings.onboardingControlMethod == .physicalRemote {
+            if settings.onboardingControlMethod == .physicalRemote,
+               !settings.onboardingControlSource.isVoiceOnlyRemote {
                 settings.customMappingEnabled = true
             }
         }
         if settings.onboardingStep == .complete {
             model.completeOnboarding()
+            return
+        }
+        if settings.onboardingStep == .voiceTest, settings.onboardingControlSource.isVoiceOnlyRemote {
+            settings.setOnboardingStep(.complete)
             return
         }
         if let next = settings.onboardingStep.next {
@@ -5359,6 +5384,9 @@ struct OnboardingView: View {
     }
 
     private var previousStep: OnboardingStep? {
+        if settings.onboardingStep == .complete, settings.onboardingControlSource.isVoiceOnlyRemote {
+            return .voiceTest
+        }
         return settings.onboardingStep.previous
     }
 
@@ -5376,7 +5404,7 @@ struct OnboardingView: View {
 
     private func applyChromecastModeIfNeeded(_ plan: OnboardingVoicePairingPlan) {
         guard plan.chromecastVoiceMode != nil else { return }
-        #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
+        #if SAYALL_CHROMECAST_ENABLED
         model.applyChromecastSettings()
         #endif
     }

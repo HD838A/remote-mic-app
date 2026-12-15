@@ -78,11 +78,11 @@ struct OnboardingFlowTests {
     }
     #endif
 
-    @Test func onboardingSourceVisibilityHidesChromecastButKeepsOtherSources() {
+    @Test func onboardingSourceVisibilityIncludesChromecast() {
         let visible = OnboardingControlSourceVisibilityPolicy.visibleSources(
             OnboardingControlSource.allCases
         )
-        #expect(!visible.contains(.chromecastRemote))
+        #expect(visible.contains(.chromecastRemote))
         #expect(visible.contains(.xiaomiRemote))
         #expect(visible.contains(.appleCompanion))
         #expect(visible.contains(.webRemote))
@@ -197,15 +197,17 @@ struct OnboardingFlowTests {
         }
     }
 
-    @Test @MainActor func hiddenChromecastSelectionReturnsToTheSourcePage() throws {
+    @Test @MainActor func chromecastSelectionSurvivesReturningToTheSourcePage() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .remoteAvailability,
             controlSource: .chromecastRemote
         )
         defer { fixture.close() }
         #expect(fixture.settings.onboardingStep == .remoteAvailability)
-        #expect(fixture.settings.onboardingControlSource == .unselected)
-        #expect(fixture.probe.actions["control-source.chromecast_remote"] == nil)
+        #expect(fixture.settings.onboardingControlSource == .chromecastRemote)
+        #expect(fixture.probe.actions["control-source.chromecast_remote"] != nil)
+        fixture.probe.invoke("continue")
+        #expect(fixture.settings.onboardingStep == .permissions)
     }
 
     #if SAYALL_SIRI_REMOTE_ENABLED
@@ -649,6 +651,30 @@ struct OnboardingFlowTests {
             "\"onboarding.remote.first_pairing.wake_without_light\" = \"长按 TV 键约 2 秒，直到遥控器底部白灯开始闪烁\";"
         ))
     }
+
+    #if SAYALL_CHROMECAST_PUBLIC_ONLY
+    @Test func chromecastPairingRequiresVoiceConnectionWithoutButtonEvents() {
+        var capabilities = OnboardingCapabilities()
+        func ready(_ source: OnboardingControlSource) -> Bool {
+            OnboardingFlowPolicy.canContinue(
+                from: .remote, voiceTool: .other, remoteAvailability: .hasRemote,
+                controlMethod: .physicalRemote, controlSource: source, capabilities: capabilities
+            )
+        }
+        func failure(_ source: OnboardingControlSource) -> FirstUseFailureReason? {
+            FirstUseDiagnosticContext(
+                step: .remote, controlSource: source, capabilities: capabilities, hasSelectedAudioUID: false
+            ).failureReason
+        }
+        #expect(failure(.chromecastRemote) == .remoteNotFound)
+        #expect(!ready(.chromecastRemote))
+        capabilities.remoteConnected = true
+        #expect(ready(.chromecastRemote))
+        #expect(failure(.chromecastRemote) == nil)
+        #expect(failure(.xiaomiRemote) == .remoteButtonNotReady)
+        #expect(!ready(.xiaomiRemote))
+    }
+    #endif
 
     @Test func physicalRemoteCardsSplitXiaomiAndFollowRequiredOrder() {
         #expect(OnboardingXiaomiRemoteModel.allCases == [.rc003, .rc001])
@@ -4259,7 +4285,6 @@ struct OnboardingFlowTests {
             invoke("control-source.more", on: remoteSource)
         }
         #expect(!remoteSource.settings.siriRemoteEnabled)
-        #expect(remoteSource.probe.actions["control-source.chromecast_remote"] == nil)
         let visibleSources = OnboardingControlSourceVisibilityPolicy.visibleSources(
             OnboardingBuildCapabilities.availableControlSources
         )
@@ -4267,6 +4292,8 @@ struct OnboardingFlowTests {
             let id = "control-source.\(card.id)"
             invoke(id, on: remoteSource)
             switch card {
+            case .chromecast:
+                #expect(remoteSource.settings.onboardingControlSource == .chromecastRemote)
             case let .xiaomi(model):
                 #expect(remoteSource.settings.onboardingControlSource == .xiaomiRemote)
                 #expect(remoteSource.settings.onboardingXiaomiRemoteModel == model)

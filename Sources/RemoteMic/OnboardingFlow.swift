@@ -329,6 +329,14 @@ enum OnboardingControlSource: String, CaseIterable, Codable, Identifiable {
     var titleKey: String { "onboarding.control_source.\(rawValue).title" }
     var detailKey: String { "onboarding.control_source.\(rawValue).detail" }
 
+    var isVoiceOnlyRemote: Bool {
+        #if SAYALL_CHROMECAST_PUBLIC_ONLY
+        self == .chromecastRemote
+        #else
+        false
+        #endif
+    }
+
     var supportedGestureModes: Set<VoiceGestureMode> {
         switch self {
         case .unselected:
@@ -526,6 +534,7 @@ enum OnboardingXiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
 enum OnboardingPhysicalRemoteCard: Identifiable, Equatable {
     case xiaomi(OnboardingXiaomiRemoteModel)
     case apple(OnboardingAppleRemoteGeneration)
+    case chromecast
 
     var id: String {
         switch self {
@@ -533,6 +542,8 @@ enum OnboardingPhysicalRemoteCard: Identifiable, Equatable {
             return "xiaomi_remote.\(model.rawValue)"
         case let .apple(generation):
             return "siri_remote.\(generation.rawValue)"
+        case .chromecast:
+            return OnboardingControlSource.chromecastRemote.rawValue
         }
     }
 
@@ -544,6 +555,7 @@ enum OnboardingPhysicalRemoteCard: Identifiable, Equatable {
         if availableSources.contains(.siriRemote) {
             cards.append(contentsOf: OnboardingAppleRemoteGeneration.displayOrder.map(Self.apple))
         }
+        if availableSources.contains(.chromecastRemote) { cards.append(.chromecast) }
         return cards
     }
 }
@@ -664,7 +676,7 @@ enum OnboardingBuildCapabilities {
         #if SAYALL_SIRI_REMOTE_ENABLED
         sources.append(.siriRemote)
         #endif
-        #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
+        #if SAYALL_CHROMECAST_ENABLED
         sources.append(.chromecastRemote)
         #endif
         #if SAYALL_MAC_REMOTE_ENABLED
@@ -703,7 +715,7 @@ enum OnboardingControlSourceVisibilityPolicy {
     static func visibleSources(
         _ sources: [OnboardingControlSource]
     ) -> [OnboardingControlSource] {
-        sources.filter { $0 != .chromecastRemote }
+        sources.filter { $0 != .chromecastRemote || ChromecastFeatureIntegration.isPackageIncluded }
     }
 }
 
@@ -1084,7 +1096,7 @@ enum OnboardingFlowPolicy {
                     capabilities.inputMonitoringGranted) &&
                 capabilities.accessibilityGranted
         case .remote:
-            return capabilities.remoteConnected && capabilities.remoteButtonObserved
+            return capabilities.remoteConnected && (controlSource.isVoiceOnlyRemote || capabilities.remoteButtonObserved)
         case .audio:
             return OnboardingAudioReadinessPolicy.isSatisfied(
                 controlMethod: controlMethod,

@@ -49,6 +49,41 @@ struct ChromecastIntegrationTests {
         #expect(ChromecastVoiceMode.allCases == [.toggle, .hold])
     }
 
+    @Test func publicDiscoveryFindsPairedChromecastRemoteWithoutServiceAdvertisement() {
+        #expect(ChromecastRemoteDiscoveryPolicy.matches("Chromecast Remote"))
+        #expect(ChromecastRemoteDiscoveryPolicy.matches(" chromecast_remote "))
+        #expect(ChromecastRemoteDiscoveryPolicy.matches("Chromecast"))
+        #expect(!ChromecastRemoteDiscoveryPolicy.matches("Google TV"))
+        #expect(!ChromecastRemoteDiscoveryPolicy.matches(nil))
+    }
+
+    @Test func microphoneSearchHintDoesNotStopTheFirstPhysicalVoicePress() {
+        #expect(!ChromecastATVVVoicePolicy.shouldStopOnMicrophoneSearch(
+            mode: .toggle,
+            active: true,
+            streamReason: 3,
+            ignoringPhysicalRestart: false
+        ))
+        #expect(ChromecastATVVVoicePolicy.shouldStopOnMicrophoneSearch(
+            mode: .toggle,
+            active: true,
+            streamReason: 0,
+            ignoringPhysicalRestart: false
+        ))
+        #expect(!ChromecastATVVVoicePolicy.shouldStopOnMicrophoneSearch(
+            mode: .hold,
+            active: true,
+            streamReason: 0,
+            ignoringPhysicalRestart: false
+        ))
+        #expect(!ChromecastATVVVoicePolicy.shouldStopOnMicrophoneSearch(
+            mode: .toggle,
+            active: true,
+            streamReason: 0,
+            ignoringPhysicalRestart: true
+        ))
+    }
+
     @Test func everyLinkStatusHasALocalizationKey() {
         let statuses: [ChromecastLinkStatus] = [
             .unavailable,

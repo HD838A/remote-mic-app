@@ -25,6 +25,7 @@ final class ChromecastBluetoothBridge: NSObject {
     private var audio: CBCharacteristic?
     private var control: CBCharacteristic?
     private var mode: ChromecastVoiceMode = .toggle
+    private var deadline: DispatchWorkItem?
     private var running = false
     private var active = false
     private var hostReady = false
@@ -63,7 +64,7 @@ final class ChromecastBluetoothBridge: NSObject {
             closeMicrophoneIfNeeded()
             endVoice(reason: reason)
         }
-        if let central, let peripheral, peripheral.state == .connected {
+        if let central, let peripheral, central.state == .poweredOn {
             central.cancelPeripheralConnection(peripheral)
         }
         central?.stopScan()
@@ -73,10 +74,8 @@ final class ChromecastBluetoothBridge: NSObject {
 
     func reconnect() {
         guard running else { start(); return }
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-        clearConnection()
-        onStatus?(.searching)
-        scanIfReady()
+        stop()
+        start()
     }
 
     func setVoiceMode(_ mode: ChromecastVoiceMode) {
@@ -85,11 +84,10 @@ final class ChromecastBluetoothBridge: NSObject {
 
     func notifyHostVoiceSessionEnded() {
         guard active else { return }
+        closeMicrophoneIfNeeded()
         active = false
         hostReady = false
         microphoneOpenPending = false
-        possibleMicrophoneOpen = false
-        stream = nil
         onLog?("CHROMECAST VOICE state=stopped reason=host_session_ended")
     }
 
@@ -106,35 +104,51 @@ final class ChromecastBluetoothBridge: NSObject {
 
     fileprivate func centralStateChanged(_ state: CBManagerState) {
         guard running else { return }
+        onLog?("CHROMECAST BLE central_state=\(state.rawValue)")
         guard state == .poweredOn else {
-            onStatus?(state == .unauthorized ? .unauthorized : .unavailable)
+            endVoice(reason: .cancelled("bluetooth_unavailable"))
+            clearConnection()
+            onStatus?(state == .unauthorized ? .unauthorized : .disconnected)
             return
         }
         scanIfReady()
     }
 
-    fileprivate func discovered(_ peripheral: CBPeripheral, name: String?) {
+    fileprivate func discovered(
+        _ peripheral: CBPeripheral,
+        name: String?,
+        source: String
+    ) {
         guard running, self.peripheral == nil,
-              let name, name.localizedCaseInsensitiveContains("Chromecast Remote")
+              ChromecastRemoteDiscoveryPolicy.matches(name)
         else { return }
+        onLog?("CHROMECAST BLE discovery=matched source=\(source)")
         self.peripheral = peripheral
         onStatus?(.connecting)
         let proxy = ChromecastPeripheralDelegateProxy(owner: self)
         peripheralDelegateProxy = proxy
         peripheral.delegate = proxy
         central?.stopScan()
+        armDeadline(seconds: 12) { $0.failConnection("connection_timeout") }
         central?.connect(peripheral)
     }
 
     fileprivate func connected(_ peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
-        guard error == nil else { failConnection("connect_failed"); return }
+        if let error {
+            onLog?("CHROMECAST BLE connect=failed error=\(error.localizedDescription)")
+            failConnection("connect_failed")
+            return
+        }
+        onLog?("CHROMECAST BLE connect=connected")
         onStatus?(.connecting)
+        armDeadline(seconds: 8) { $0.failConnection("service_timeout") }
         peripheral.discoverServices([Self.serviceUUID])
     }
 
     fileprivate func disconnected(_ peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
+        onLog?("CHROMECAST BLE connect=disconnected error=\(error?.localizedDescription ?? "none")")
         if active { endVoice(reason: .cancelled("link_unavailable")) }
         clearConnection()
         onStatus?(running ? .searching : .disconnected)
@@ -143,17 +157,19 @@ final class ChromecastBluetoothBridge: NSObject {
 
     fileprivate func servicesDiscovered(_ peripheral: CBPeripheral, error: Error?) {
         guard self.peripheral === peripheral else { return }
+        onLog?("CHROMECAST BLE services=discovered error=\(error?.localizedDescription ?? "none") count=\(peripheral.services?.count ?? 0)")
         guard error == nil,
-              peripheral.services?.contains(where: { $0.uuid == Self.serviceUUID }) == true
+              let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID })
         else { failConnection("voice_service_missing"); return }
         peripheral.discoverCharacteristics(
             [Self.transmitUUID, Self.audioUUID, Self.controlUUID],
-            for: peripheral.services!.first(where: { $0.uuid == Self.serviceUUID })!
+            for: service
         )
     }
 
     fileprivate func characteristicsDiscovered(_ peripheral: CBPeripheral, service: CBService, error: Error?) {
         guard self.peripheral === peripheral, service.uuid == Self.serviceUUID else { return }
+        onLog?("CHROMECAST BLE characteristics=discovered error=\(error?.localizedDescription ?? "none") count=\(service.characteristics?.count ?? 0)")
         guard error == nil else { failConnection("characteristics_failed"); return }
         for characteristic in service.characteristics ?? [] {
             switch characteristic.uuid {
@@ -167,12 +183,14 @@ final class ChromecastBluetoothBridge: NSObject {
     }
 
     fileprivate func notificationChanged(_ characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic === control || characteristic === audio else { return }
+        onLog?("CHROMECAST BLE notify uuid=\(characteristic.uuid.uuidString) enabled=\(characteristic.isNotifying) error=\(error?.localizedDescription ?? "none")")
         guard error == nil else { failConnection("subscription_failed"); return }
         requestCapabilitiesIfReady()
     }
 
     fileprivate func valueUpdated(_ characteristic: CBCharacteristic, error: Error?) {
-        guard error == nil, let data = characteristic.value else { return }
+        guard characteristic === control || characteristic === audio, error == nil, let data = characteristic.value else { return }
         if characteristic.uuid == Self.controlUUID { handleControl(data) }
         else if characteristic.uuid == Self.audioUUID { handleAudio(data) }
     }
@@ -180,20 +198,33 @@ final class ChromecastBluetoothBridge: NSObject {
     fileprivate func canSendWithoutResponse(_ peripheral: CBPeripheral) {
         guard peripheral === self.peripheral else { return }
         requestCapabilitiesIfReady()
-        if microphoneOpenPending { notifyHostVoiceSessionReady() }
+        if hostReady && microphoneOpenPending { notifyHostVoiceSessionReady() }
+    }
+
+    private func armDeadline(seconds: Double, action: @escaping (ChromecastBluetoothBridge) -> Void) {
+        deadline?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.running else { return }
+            action(self)
+        }
+        deadline = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     private func scanIfReady() {
-        guard running, central?.state == .poweredOn else { return }
+        guard running, peripheral == nil, let central, central.state == .poweredOn else { return }
         onStatus?(.searching)
-        let connected = central?.retrieveConnectedPeripherals(withServices: [Self.serviceUUID]) ?? []
-        if let candidate = connected.first(where: {
-            $0.name?.localizedCaseInsensitiveContains("Chromecast Remote") == true
-        }) {
-            discovered(candidate, name: candidate.name)
+        central.stopScan()
+        let connected = central.retrieveConnectedPeripherals(withServices: [Self.serviceUUID, CBUUID(string: "1812")])
+        if let remote = connected.first(where: { ChromecastRemoteDiscoveryPolicy.matches($0.name) }) {
+            discovered(remote, name: remote.name, source: "system")
             return
         }
-        central?.scanForPeripherals(withServices: [Self.serviceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        armDeadline(seconds: 12) { $0.scanIfReady() }
+        // Chromecast Remote does not consistently include the ATVV UUID in its
+        // advertisement. A service-filtered scan misses the paired remote entirely.
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        onLog?("CHROMECAST BLE scan=started service_filter=none")
     }
 
     private func requestCapabilitiesIfReady() {
@@ -201,7 +232,7 @@ final class ChromecastBluetoothBridge: NSObject {
               audio.isNotifying, control.isNotifying, capabilities == nil,
               !capabilitiesRequested
         else { return }
-        capabilitiesRequested = submit(ATVVProtocol.getCapabilitiesV10)
+        capabilitiesRequested = submit(Data([0x0A, 1, 0, 0, 2, 3])) // Chromecast ATVV 1.0, 16 kHz only
     }
 
     @discardableResult
@@ -228,6 +259,7 @@ final class ChromecastBluetoothBridge: NSObject {
                   ATVVProtocol.supportsAudio(sampleRate: parsed.sampleRate),
                   parsed.selectedCodec == 0x02
             else { failConnection("unsupported_audio_format"); return }
+            deadline?.cancel()
             capabilities = parsed
             generation &+= 1
             onCapabilities?([.voiceStream, .toggleVoiceGesture])
@@ -235,15 +267,17 @@ final class ChromecastBluetoothBridge: NSObject {
             onLog?("CHROMECAST ATVV ready codec=2 sample_rate=16000 frame_size=\(parsed.frameSize)")
         case 0x08:
             guard capabilities != nil else { return }
-            if mode == .toggle, active {
+            if ChromecastATVVVoicePolicy.shouldStopOnMicrophoneSearch(
+                mode: mode,
+                active: active,
+                streamReason: stream?.reason,
+                ignoringPhysicalRestart: ignorePhysicalRestartUntilStop
+            ) {
                 closeMicrophoneIfNeeded()
                 endVoice(reason: .toggleSecondTap)
                 ignorePhysicalRestartUntilStop = true
-            } else if !active {
-                ignorePhysicalRestartUntilStop = false
-                beginVoice()
             } else {
-                onVoiceSustain?()
+                onLog?("CHROMECAST ATVV microphone_search=ignored active=\(active) stream_reason=\(stream.map { String($0.reason) } ?? "none")")
             }
         case 0x04:
             guard bytes.count == 4, bytes[2] == 0x02,
@@ -253,6 +287,7 @@ final class ChromecastBluetoothBridge: NSObject {
             let receivedSessionID = bytes[3]
             let physicalStart = reason == 0x03 && (1...128).contains(receivedSessionID)
             let hostStart = reason == 0x00 && receivedSessionID == 0
+            if hostStart && stream?.reason == 0 { return }
             guard physicalStart || (hostStart && possibleMicrophoneOpen) else {
                 failConnection("unsupported_voice_stream")
                 return
@@ -261,17 +296,17 @@ final class ChromecastBluetoothBridge: NSObject {
                 submit(ATVVProtocol.microphoneClose(version: parsed.version, sessionID: receivedSessionID))
                 return
             }
-            if mode == .toggle, active, physicalStart, stream?.reason == 0x00 {
-                closeMicrophoneIfNeeded()
+            if mode == .toggle, active, physicalStart, stream?.reason != 0x03 {
                 endVoice(reason: .toggleSecondTap)
                 ignorePhysicalRestartUntilStop = true
                 submit(ATVVProtocol.microphoneClose(version: parsed.version, sessionID: receivedSessionID))
                 return
             }
             if stream?.sessionID == receivedSessionID, stream?.reason == reason { return }
-            if !active { beginVoice() }
             sessionID = receivedSessionID
             stream = (receivedSessionID, reason)
+            if !active { beginVoice() }
+            guard active else { return }
             possibleMicrophoneOpen = false
             decoder.reset()
             accumulator.reset()
@@ -292,13 +327,11 @@ final class ChromecastBluetoothBridge: NSObject {
             }
             guard active else { return }
             if mode == .toggle, previous?.reason == 0x03, bytes[1] == 0x02 {
-                if hostReady {
-                    if submit(ATVVProtocol.microphoneOpen(version: capabilities?.version ?? 0x0100, codec: 0x02)) {
-                        possibleMicrophoneOpen = true
-                    }
-                } else {
-                    microphoneOpenPending = true
+                armDeadline(seconds: 4) { bridge in
+                    if bridge.active && bridge.stream == nil { bridge.failConnection("mic_open_timeout") }
                 }
+                microphoneOpenPending = true
+                if hostReady { notifyHostVoiceSessionReady() }
                 onLog?("CHROMECAST ATVV physical_release mode=toggle open_pending=\(microphoneOpenPending)")
                 return
             }
@@ -306,6 +339,8 @@ final class ChromecastBluetoothBridge: NSObject {
                 ? .holdRelease
                 : .hostStop
             endVoice(reason: stopReason)
+        case 0x0C:
+            if possibleMicrophoneOpen { endVoice(reason: .cancelled("mic_open_failed")) }
         case 0x0A:
             guard bytes.count >= 7, stream != nil else { return }
             let bits = UInt16(bytes[4]) << 8 | UInt16(bytes[5])
@@ -350,7 +385,7 @@ final class ChromecastBluetoothBridge: NSObject {
         guard stream != nil || possibleMicrophoneOpen else { return }
         submit(ATVVProtocol.microphoneClose(
             version: capabilities?.version ?? 0x0100,
-            sessionID: sessionID
+            sessionID: stream?.sessionID ?? 0
         ))
         stream = nil
         possibleMicrophoneOpen = false
@@ -363,12 +398,16 @@ final class ChromecastBluetoothBridge: NSObject {
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         clearConnection()
         onStatus?(.disconnected)
-        if running { scanIfReady() }
+        if running { armDeadline(seconds: 3) { $0.scanIfReady() } }
     }
 
     private func clearConnection() {
-        if capabilities != nil { onCapabilities?([]) }
+        deadline?.cancel()
+        peripheral?.delegate = nil
+        ignorePhysicalRestartUntilStop = false
+        let wasReady = capabilities != nil
         capabilities = nil
+        if wasReady { onCapabilities?([]) }
         capabilitiesRequested = false
         transmit = nil
         audio = nil
@@ -379,13 +418,30 @@ final class ChromecastBluetoothBridge: NSObject {
     }
 }
 
+enum ChromecastRemoteDiscoveryPolicy {
+    static func matches(_ name: String?) -> Bool {
+        guard let name else { return false }
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return ["chromecast remote", "chromecast", "chromecast 遥控器"].contains(normalized)
+    }
+
+
+}
+
 private final class ChromecastCentralDelegateProxy: NSObject, CBCentralManagerDelegate {
     weak var owner: ChromecastBluetoothBridge?
     init(owner: ChromecastBluetoothBridge) { self.owner = owner }
     func centralManagerDidUpdateState(_ central: CBCentralManager) { owner?.centralStateChanged(central.state) }
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        owner?.discovered(peripheral, name: advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name)
+        let advertised = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+        owner?.discovered(peripheral, name: ChromecastRemoteDiscoveryPolicy.matches(advertised) ? advertised : peripheral.name,
+                          source: "scan")
     }
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) { owner?.connected(peripheral, error: nil) }
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) { owner?.connected(peripheral, error: error) }
