@@ -689,6 +689,15 @@ class PublicationFlowTests(unittest.TestCase):
         self.assertGreater(events.index("hook"), publish_index)
         self.assertLess(events.index("hook"), min(public_cdn))
 
+    def test_public_verification_deadline_starts_after_public_hook(self):
+        result = self.publish(extra_env={
+            "PUBLISH_PUBLIC_HOOK": "sleep 6",
+            "RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS": "5",
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PUBLIC RELEASE HOOK PASS", result.stdout)
+        self.assertFalse(self.state()["release"]["isDraft"])
+
     def test_draft_readback_precedes_publication_and_retry_preserves_ids(self):
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
