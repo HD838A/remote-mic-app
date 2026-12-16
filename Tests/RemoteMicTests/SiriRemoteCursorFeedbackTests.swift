@@ -111,6 +111,17 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(AppSettings(defaults: defaults).siriRemoteScrollArrowReversed)
     }
 
+    @Test func touchEnabledDefaultsToOnAndPersists() throws {
+        let suiteName = "RemoteMicTests.SiriRemoteTouchEnabled.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.siriRemoteTouchEnabled)
+        settings.siriRemoteTouchEnabled = false
+        #expect(!AppSettings(defaults: defaults).siriRemoteTouchEnabled)
+    }
+
     @Test func cursorFeedbackVisibilityDefaultsToShownAndPersists() throws {
         let suiteName = "RemoteMicTests.SiriRemoteCursorFeedbackVisibility.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))
