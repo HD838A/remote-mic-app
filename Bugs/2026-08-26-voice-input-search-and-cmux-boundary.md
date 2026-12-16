@@ -32,4 +32,4 @@
 - 完整 `swift test`：404 项测试、36 个 suite 通过；新增候选测试确认搜索、设置和终端输入框可评分，API Key 仍被拒绝。
 - 本机尝试通过 Spotlight 进程和 Dock/系统事件激活 Spotlight、Launchpad；当前 Codex 桌面会话未显示系统搜索窗口，Launchpad 也不是可直接打开的独立 App，因此未完成真实系统窗口点击和语音输入验收。
 - 新增自动化覆盖：结束后 AX 快照短暂不可用再恢复时，已接受文字仍能保存。
-- cmux 真实 CLI、tmux/CLI 模式、Spotlight、Launchpad、飞书/Lark、豆包和实体遥控器尚未在反馈机器上完成完整语音验收；需要 1.9.13 日志关联 `APP FOCUS scan`、`APP FOCUS ... cmux_*`、`TRANSCRIPT CAPTURE waiting`、`TRANSCRIPT CAPTURE saved/canceled` 与同一语音会话的 `ATVV STREAM summary`。
+- cmux 真实 CLI、tmux/CLI 模式、Spotlight、Launchpad、飞书/Lark、语音工具和实体遥控器尚未在反馈机器上完成完整语音验收；需要 1.9.13 日志关联 `APP FOCUS scan`、`APP FOCUS ... cmux_*`、`TRANSCRIPT CAPTURE waiting`、`TRANSCRIPT CAPTURE saved/canceled` 与同一语音会话的 `ATVV STREAM summary`。

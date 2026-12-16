@@ -30,7 +30,7 @@ PackageKit: Install Failed: Error Domain=PKInstallErrorDomain Code=112 ... NSFil
 
 ## 调查
 
-`check_driver_naming_duplicates`（`packaging/doubao-driver/install/driver-naming.zsh`）在旧实现中用同一个 `reason=duplicate_driver` 覆盖三类互不相同的状态：
+`check_driver_naming_duplicates`（`packaging/virtual-mic-driver/install/driver-naming.zsh`）在旧实现中用同一个 `reason=duplicate_driver` 覆盖三类互不相同的状态：
 
 1. `/Library/Audio/Plug-Ins/HAL` 或 `/System/Library/Audio/Plug-Ins/HAL` 中除规范路径外还有 `*.driver` 声明同一 Bundle ID。
 2. HAL 路径链任意一级是符号链接。
@@ -59,7 +59,7 @@ PackageKit: Install Failed: Error Domain=PKInstallErrorDomain Code=112 ... NSFil
 ## 验证
 
 ```sh
-scripts/build-doubao-driver.sh
+scripts/build-virtual-mic-driver.sh
 scripts/test-driver-naming.sh
 ```
 

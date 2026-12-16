@@ -15,7 +15,7 @@ Copyright (C) 2026 SayAll contributors
 - CoreAudio 输出设备选择；
 - IOHID 权限、按键读取与 macOS 动作注入；
 - macOS 构建、测试、安装和发布流程；
-- 从固定 BlackHole 源码构建的 `MiRemoteV2ch.driver` 豆包兼容方案。
+- 从固定版本的 [BlackHole](THIRD_PARTY_NOTICES.md#blackhole) 源码构建的 `MiRemoteV2ch.driver` 虚拟麦克风方案。
 
 本适配作品的软件代码按 `GPL-3.0-only` 发布。完整许可见 [LICENSE.md](LICENSE.md)，第三方来源和归属见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

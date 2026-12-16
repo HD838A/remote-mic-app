@@ -8,7 +8,7 @@
 - `Sources/RemoteMic/AppSettings.swift`：流程版本、当前位置、语音工具、控制方式、完成/重新运行操作及旧安装一次性迁移的持久化。
 - `Sources/RemoteMic/RemoteMicRootView.swift`：在向导和既有设置页之间切换，并在进入硬件步骤时启动运行时。
 - `Sources/RemoteMic/OnboardingView.swift`：双栏页面、遥控器优先的两层控制选择、权限操作、连接与按键状态、真实语音文字测试和固定底部导航。
-- `Sources/RemoteMic/OnboardingInputSourceSwitcher.swift`：通过 macOS Text Input Sources API 检测并切换豆包/微信输入法，读取系统 Fn 动作是否已释放。
+- `Sources/RemoteMic/OnboardingInputSourceSwitcher.swift`：查询独立应用的可用状态。
 - `Sources/RemoteMic/PreferredInputSourceMonitor.swift`：监听全局 Fn 按下边沿，按 Onboarding 保存的工具选择准备对应输入法。
 - `Sources/RemoteMic/OnboardingScreenshotRenderer.swift`：通过离屏 AppKit 窗口渲染生产向导，支持浅色、深色和系统外观，使用隔离偏好域。
 - `Sources/RemoteMic/RemoteMicApp.swift`：未完成时强制显示主窗口并延迟完整运行时启动；专用环境变量存在时进入无界面截图模式。
@@ -16,17 +16,17 @@
 - `Sources/RemoteMic/RemoteVoiceFunctionMapper.swift`、`HIDRemoteMonitor.swift`：按 HID Location ID 限定电源键抑制成功的安全设备，部分失败时不再全局关闭普通按键，也不放宽锁屏保护。
 - `Sources/RemoteMic/SettingsView.swift`：关于页增加“重新运行设置向导”；设备卡显示完整名称并自适应状态布局，连接页删除重复信息。
 - `Resources/*/Localizable.strings`：中英文向导文案。
-- `Resources/Onboarding/*.png`：豆包、微信输入法、Vokie、系统 Fn 和微信 App 的浅色/深色原始设置截图。
+- `Resources/Onboarding/*.png`：Vokie、系统 Fn 和飞书引导图。
 - `Resources/首次安装说明*.md`：同步记录首次激活和蓝牙配对顺序。
 - `Tests/RemoteMicTests/OnboardingFlowTests.swift`：步骤、门禁、持久化、完成版本和重新运行测试。
 - `scripts/test.sh`：把 Onboarding 流程类型加入项目自检的显式编译文件列表。
-- `scripts/build-doubao-driver.sh`：驱动签名前移除调试符号，避免发布安装包包含本机构建路径。
+- `scripts/build-virtual-mic-driver.sh`：驱动签名前移除调试符号，避免发布安装包包含本机构建路径。
 
 ## 关键设计
 
 1. 访问过页面不能代表成功。所选控制方式需要的权限、真实连接、同一来源普通按键、语音输出设备、同一来源真实音频样本、会话停止、文字出现和三个不同按键均使用当前实时状态。
 2. 欢迎、语音工具与控制方式选择阶段不启动连接服务和音频，避免页面出现前主动触发系统权限；进入权限页后由根视图一次启动现有运行时。
-3. Typeless 分支在权限通过后启用现有 Fn 点按模式；豆包和其他工具关闭该模式。音频步骤复用生产设备列表与配置链路，但 Onboarding 只展示并接受 MiRemoteV 2ch 与 BlackHole 2ch；主设置页仍保留普通设备选择。
+3. Typeless 分支在权限通过后启用现有 Fn 点按模式；其他工具关闭该模式。音频步骤复用生产设备列表与配置链路，但 Onboarding 只展示并接受 MiRemoteV 2ch 与 BlackHole 2ch；主设置页仍保留普通设备选择。
 4. 实体遥控器、iPhone App 和网页版统一要求蓝牙、输入监控和辅助功能全部开启，确保后续切换控制方式、自定义按键和 Fn 输入法切换不因权限缺失而失效。三种分支分别复用 HID、Nearby 和网页 WSS 的生产按键与语音事件，没有新建第二套监听器或模拟成功状态。
 5. 关闭窗口不是旁路。未完成时下次启动仍强制显示保存的当前页，主设置页只在写入当前流程版本后出现。
 6. 已安装用户可从“关于”页重新运行设置向导；该操作只重置向导完成版本、当前位置、语音工具和控制方式选择，语音输出设备、连接、按键映射及其他应用设置保持不变。
@@ -39,17 +39,17 @@
 13. `FirstUseDiagnostics` 将当前失败归一化为稳定失败码，记录进入、阻塞、重试、恢复、通过和完成事件；相同阻塞不会被权限轮询重复写入，复制摘要只包含布尔能力、技术状态 key、阶段耗时和失败码。
 14. 每个未通过阶段只突出一个主要修复动作，复用现有权限请求、BLE 重连、HID 重建、设备刷新、音频重配和语音重试；完成页根据当前权限、BLE 和音频状态定向返回受影响页面。
 15. 遥控器页把首次连接分成两条静态说明：先长按 TV 键约 2 秒直到底部白灯闪烁，再同时长按 Home + Menu；说明不参与能力门禁，实际连接和普通实体按键仍由生产状态验证。
-16. 豆包和微信只通过公开输入源 ID 观察和按用户明确操作切换；选择卡本身不切换输入法或打开系统设置。
-17. 当前可见工具均在右栏显示四项设置指引：工具选择/启动、工具内语音方式、去除系统 Fn 占用、清空微信与飞书 App 的 Fn 快捷键。豆包、Vokie 和其他始终可见；微信与 Typeless 只有公开安装探测确认可用时才加入固定相对顺序。第 3 项显示 macOS 键盘设置截图、公开状态和打开设置操作；第 4 项用分组截图同时显示微信和飞书。麦克风匹配仍在后续真实语音文字页核对。
-18. Onboarding 左栏保持稳定选择区，右栏承载当前工具步骤；豆包、微信与 Vokie 按浅色/深色加载原始截图，Typeless 与其他工具显示简短说明。
-19. 完成后，全局 Fn 按下边沿复用同一精确输入源切换器准备 Onboarding 保存的豆包或微信输入法；语音结束或监听停止时，如果用户没有主动改选其他输入法，则恢复语音开始前的输入源，不拦截任何输入法快捷键。
+16. 选择卡片不切换系统输入源。
+17. 通用步骤说明语音键和 Fn 快捷键冲突。
+18. Vokie 显示引导图，其他工具显示操作说明。
+19. 语音会话不管理系统输入源。
 20. 控制选择使用两层页面：先并列询问“有遥控器 / 当前没有遥控器”并优先推荐实体遥控器；只有没有遥控器才继续选择推荐 iPhone App 或“没有 iPhone 时使用网页版”。生产模型已确认实体遥控器连接时直接进入实体权限页，不为自动判断提前启动蓝牙 discovery。中途升级根据已保存控制方式推导有无遥控器，主动重跑保持未选择。
 21. 普通按键和语音门禁都校验事件来源：实体遥控器只接受蓝牙/HID，iPhone 只接受 Nearby，网页版只接受 WSS；其他同时在线的控制方式不能替所选分支通过。
 22. 语音测试输入框不能只依赖父页面切换时的一次 `FocusState` 请求；输入框真正出现、App 回到前台和用户重试时都先复位再在下一次主队列调度重新聚焦。占位符使用与正文一致的 15pt 字号和内容起点，焦点日志只记录布尔状态，不记录用户文字。
 23. iPhone/网页语音输出采用按需生命周期：手机语音开始时配置，停止后释放。音频页和完成页要求 MiRemoteV 2ch 或 BlackHole 2ch 已选择且仍存在，真实会话、PCM、停止和文字继续在语音页验证；小米遥控器与 Chromecast 等桥接实体遥控器继续要求生产输出持续 Ready。三种控制方式统一检查蓝牙、输入监控和辅助功能；权限页不伪造无法可靠查询的本地网络授权状态，而是在连接页用 Nearby/WSS 真实会话作为门禁。
 24. 语音测试的文字状态不再等同于输入框非空。每次所选来源开始语音时清空旧文字；只有 `keyDown + hidSystemState + sourceUnixProcessID <= 0` 才确认物理手输并阻塞继续，合成/非零 PID/combined/private/缺失或未知事件来源全部 fail-open。视图只传事件类型、state ID 和 PID 给纯策略，诊断只记录布尔状态，不记录 PID、键码、文字或 App。
 25. SayAll.app 路径迁移后的私有 Draft 与公开 Pre-release 必须使用正式 Developer ID Team 签名并公证；Push 候选 CI 的 ad-hoc exact-SHA Artifact 只用于验证，不可分发或用于权限连续性验收。权限页的三张状态卡在已授予后仍保持可点击，直接打开对应系统隐私页；点击不改变权限门禁，App 不尝试修改 TCC 数据库，也不自动删除系统权限条目。正式 `Remote Mic.app` 与 `SayAll.app` 保持相同 Bundle ID、可执行文件、Team ID 和 designated requirement 时，文件名与显示名变化原则上延续既有权限。
-26. Onboarding 语音工具选择直接同步 Fn 点按偏好：Typeless 为开启，豆包、微信和其他工具为关闭；三种控制方式离开权限页时统一应用运行时设置，实体遥控器才额外开启自定义映射。实体遥控器连接页的“已识别”由语音 bridge Ready 或生产 HID 普通按键证明；后者不会替代后续真实语音流门禁，完成页仍要求当前 bridge Ready。
+26. Onboarding 语音工具选择直接同步 Fn 点按偏好：Typeless 为开启，其他工具为关闭；三种控制方式离开权限页时统一应用运行时设置，实体遥控器才额外开启自定义映射。实体遥控器连接页的“已识别”由语音 bridge Ready 或生产 HID 普通按键证明；后者不会替代后续真实语音流门禁，完成页仍要求当前 bridge Ready。
 27. 未绑定 HID discovery 不再等待未显式打开的设备自行产生首报告：匹配到通过 Location 安全门且未被其他 monitor 占用的候选后，以非独占模式打开但不绑定；第一份包含已知普通按键的报告提升实际发送设备并关闭其他候选，空闲/未知 usage 不抢占，随后沿用 fingerprint 路由和 Profile 注册。已绑定 monitor、双遥控器隔离及 Power→F20 安全门不变。
 28. 权限卡统一使用整卡 plain Button：蓝牙未决定时继续由生产重连触发系统请求，拒绝/受限和已授权时打开 `Privacy_Bluetooth`；输入监控与辅助功能复用现有 `BridgeAppModel` 系统设置入口。已授权蓝牙分支不调用重连，避免仅为排障入口扰动稳定连接。
 29. 完成更新后的权限恢复使用独立纯策略，不修改 Onboarding 完成版本：只有已完成用户、当前启动确认为版本更新且三项权限任一缺失时，设置窗口初始页为“权限与隐私”。这复用现有设置页的实时刷新与补授权操作，不引入新的修复向导或持久化状态。
@@ -94,7 +94,7 @@
 1. 单元测试覆盖步骤顺序、前后导航、能力门禁、延迟运行时、退出续接、完成版本、重新运行、MiRemoteV/BlackHole 白名单和手动键盘文字拒绝，防止 UI 调整改变流程语义。
 2. 静态 UI 验证必须为每种控制方式生成浅色、深色各 9 张真实实现截图并逐张查看；文件存在、尺寸正确或接触表正常都不足以证明页面没有裁切或黑白分栏。
 3. 发布验证覆盖 Release 构建、签名、公证、staple、锁屏启动、PKG/ZIP 等价、公开资产摘要和 Sparkle 候选更新发现；预览版必须是普通用户可选择检测的公开 Pre-release。
-4. 系统权限弹窗、真实 RC003、iPhone Nearby、手机 Safari 网页版、MiRemoteV 2ch、BlackHole 2ch、豆包、Typeless 和其他工具仍属于真实环境验收；自动化只能证明白名单策略，不能替代真实音频输出和文字写入来源判断。
+4. 系统权限弹窗、真实 RC003、iPhone Nearby、手机 Safari 网页版、MiRemoteV 2ch、BlackHole 2ch、Typeless 和其他工具仍属于真实环境验收；自动化只能证明白名单策略，不能替代真实音频输出和文字写入来源判断。
 
 ## 影响与回归边界
 
@@ -129,7 +129,7 @@
 - `scripts/build-app.sh`：通过；`codesign --verify --deep --strict` 通过。
 - 测试 App：`dist/SayAll.app`。
 - 实现截图：已完成。无需屏幕解锁，直接实例化生产 `OnboardingView`，通过离屏 AppKit 窗口缓存生成实体遥控器浅色/深色各 9 张、iPhone 和网页版浅色/深色各 10 张，共 58 张真实实现截图；逐页确认两层选择页、连接分支、底部导航和实时检查区域无裁切，未使用设计稿替代实现证据。
-- 2026-08-17 布局回归复验：豆包浅色/深色四个指引状态、微信浅色/深色语音工具页，以及实体遥控器浅色/深色各 9 页、iPhone 和网页版浅色/深色各 10 页均已生成并逐张检查；工具卡对齐，右栏被完整利用，全流程无页面内部滚动、裁切或黑白分栏。
+
 - 2026-08-17 系统 Fn 第 3 项复验：浅色、深色正常状态及浅色冲突状态均使用生产视图生成；原始系统设置截图、实时状态、冲突按钮和底部导航同时完整可见，无内部滚动或裁切。
 - 2026-08-18 语音测试输入框复验：实体遥控器路径浅色/深色生产视图均使用 15pt 占位符并与正文起点对齐；页面无内部滚动或裁切。离屏截图不能证明真实 first responder 或第三方输入法文字提交。
 - 深色模式右侧改为深蓝语义画布和自适应检查卡，与左侧同属深色体系；浅色继续使用浅蓝画布。两种外观均不存在黑白分栏。
@@ -139,7 +139,7 @@
 
 ## 已知限制
 
-自动化无法证明系统权限弹窗、真实 RC003、iPhone Nearby、手机 Safari 网页版、MiRemoteV 2ch、BlackHole 2ch、其他回环设备、豆包、微信输入法、Typeless、微信 App 快捷键、macOS 14/15 差异、文字上屏链路或来源判断在用户机器上可用。完成页只有在运行时检测通过后才可到达，但正式验收仍需执行 `Testing/FirstRunOnboarding.md`。
+自动化无法证明系统权限弹窗、真实 RC003、iPhone Nearby、手机 Safari 网页版、MiRemoteV 2ch、BlackHole 2ch、其他回环设备、Typeless、macOS 14/15 差异、文字上屏链路或来源判断在用户机器上可用。完成页只有在运行时检测通过后才可到达，但正式验收仍需执行 `Testing/FirstRunOnboarding.md`。
 
 ## 最近一次 Onboarding 修改的通用复盘
 

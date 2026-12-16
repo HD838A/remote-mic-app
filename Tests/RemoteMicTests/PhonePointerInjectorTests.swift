@@ -7,6 +7,7 @@ import SayAllMacRemoteCore
 final class PhonePointerInjectorTests: XCTestCase {
     private final class Recorder {
         var posted: [(type: CGEventType, point: CGPoint)] = []
+        var scrolls: [(dx: Double, dy: Double)] = []
         var promptCount = 0
     }
 
@@ -24,6 +25,10 @@ final class PhonePointerInjectorTests: XCTestCase {
             displayBounds: bounds,
             postEvent: { type, point in
                 recorder.posted.append((type, point))
+                return true
+            },
+            postScroll: { dx, dy in
+                recorder.scrolls.append((dx, dy))
                 return true
             },
             requestAccessibility: {
@@ -55,6 +60,19 @@ final class PhonePointerInjectorTests: XCTestCase {
             .applied
         )
         XCTAssertEqual(recorder.posted[1].point, CGPoint(x: 0, y: 0))
+    }
+
+    func testScrollAccumulatesFractionalDeltasIntoPixelEvents() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+
+        XCTAssertEqual(injector.handle(.scroll(dx: 0.4, dy: -0.6)), .applied)
+        XCTAssertEqual(recorder.scrolls.count, 0)
+
+        XCTAssertEqual(injector.handle(.scroll(dx: 0.7, dy: -0.5)), .applied)
+        XCTAssertEqual(recorder.scrolls.count, 1)
+        XCTAssertEqual(recorder.scrolls[0].dx, 1)
+        XCTAssertEqual(recorder.scrolls[0].dy, -1)
     }
 
     func testPressedStateFollowsButtonEvents() {

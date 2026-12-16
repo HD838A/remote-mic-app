@@ -14,6 +14,9 @@ final class PhonePointerInjector: @unchecked Sendable {
         var postEvent: (CGEventType, CGPoint) -> Bool = {
             PhonePointerInjector.postMouseEvent($0, at: $1)
         }
+        var postScroll: (Double, Double) -> Bool = {
+            PhonePointerInjector.postScrollEvent(dx: $0, dy: $1)
+        }
         var requestAccessibility: () -> Void = {
             _ = KeyboardInjector.requestAccessibilityAccess()
         }
@@ -26,6 +29,7 @@ final class PhonePointerInjector: @unchecked Sendable {
     private var needsRelease = false
     private var didRequestAccessibility = false
     private var lastPointerLocation: CGPoint?
+    private var scrollRemainder = CGSize.zero
 
     init(dependencies: Dependencies = Dependencies()) {
         self.dependencies = dependencies
@@ -95,6 +99,20 @@ final class PhonePointerInjector: @unchecked Sendable {
                 reason: "pointer_release",
                 trusted: true,
                 displays: displays
+            ) ? .applied : .unavailable
+
+        case let .scroll(dx, dy):
+            guard dx.isFinite, dy.isFinite else { return .unavailable }
+            scrollRemainder.width += dx
+            scrollRemainder.height += dy
+            let horizontal = scrollRemainder.width.rounded(.towardZero)
+            let vertical = scrollRemainder.height.rounded(.towardZero)
+            guard horizontal != 0 || vertical != 0 else { return .applied }
+            scrollRemainder.width -= horizontal
+            scrollRemainder.height -= vertical
+            return dependencies.postScroll(
+                Double(horizontal),
+                Double(vertical)
             ) ? .applied : .unavailable
         }
     }
@@ -194,6 +212,31 @@ final class PhonePointerInjector: @unchecked Sendable {
             }
         }
         return nearest
+    }
+
+    static func postScrollEvent(dx: Double, dy: Double) -> Bool {
+        guard let wheelX = Int32(exactly: dx.rounded(.towardZero)),
+              let wheelY = Int32(exactly: dy.rounded(.towardZero)),
+              let source = CGEventSource(stateID: .hidSystemState),
+              let event = CGEvent(
+                  scrollWheelEvent2Source: source,
+                  units: .pixel,
+                  wheelCount: 2,
+                  wheel1: wheelY,
+                  wheel2: wheelX,
+                  wheel3: 0
+              )
+        else { return false }
+        event.setIntegerValueField(
+            .scrollWheelEventIsContinuous,
+            value: 1
+        )
+        event.setIntegerValueField(
+            .eventSourceUserData,
+            value: KeyboardInjector.syntheticEventMarker
+        )
+        event.post(tap: .cghidEventTap)
+        return true
     }
 
     static func postMouseEvent(_ type: CGEventType, at point: CGPoint) -> Bool {

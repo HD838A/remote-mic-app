@@ -7,7 +7,7 @@
 ## 复现条件
 
 1. 使用 `main` 提交 `27bb43ad` 的公开本地构建（2.0.8 Build 175），完成权限、遥控器连接和音频设备选择。
-2. 进入首次设置向导的语音测试页，语音工具选择微信输入法，语音触发键使用默认 Fn。
+2. 进入首次设置向导的语音测试页，语音工具选择语音输入法，语音触发键使用默认 Fn。
 3. 点一下测试输入框，按住小米遥控器语音键说话，然后松开。
 4. 实际链路可以正常收音并把音频送到 `MiRemoteV 2ch`，但向导侧边第一项“语音键已按下并松开”不会完成，页面停在“已收到声音，正在等待文字出现”，无法进入下一步。
 
@@ -16,7 +16,7 @@
 - macOS 26.3，Apple Silicon
 - SayAll 2.0.8 Build 175（本地公开构建，源码 `27bb43ad`）
 - 小米蓝牙遥控器 2 Pro（RC003）
-- 微信输入法 WeType，Fn 按住说话
+- 语音输入法，Fn 按住说话
 - 虚拟麦克风 `MiRemoteV 2ch`
 
 ## 现场证据与日志结论
@@ -74,7 +74,7 @@ guard selectedControlAcceptsVoice(model.activeVoiceSource) else { return }
 - CI：Public Swift tests and dual-architecture build、Apple Silicon、Intel Ventura、Repository governance 全部通过。运行：https://github.com/HD838A/remote-mic-app/actions/runs/44472820670
 - 真实设备验收（Build 176，行为修复版本）：语音尝试 attempt 1 通过；`audio_received/scheduled/played=20400`，`interrupted/pending=0`，`focus_loss_count=0`，`transcript_wait_ms=728`；随后 `controls` 和 `complete` 步骤通过，Onboarding 已完成。
 - 验收边界：Build 176 使用与 PR 相同的行为修复的最小补丁；PR 的 `OnboardingVoiceStreamPolicy` 重构由 CI 和自检覆盖，未再单独用 PR 构建重跑真机。
-- 自动化边界：自检和单元测试覆盖状态转换策略；真实遥控器弱信号、微信输入法上屏时机和完整旅程仍需真机验收。
+- 自动化边界：自检和单元测试覆盖状态转换策略；真实遥控器弱信号、语音输入法上屏时机和完整旅程仍需真机验收。
 
 ## 独立复验与合入（2026-11-21）
 

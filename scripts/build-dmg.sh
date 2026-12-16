@@ -80,13 +80,13 @@ mkdir -p "$STAGING"
 
 if [[ "$BUILD_COMPONENTS" == "1" ]]; then
   "$ROOT/scripts/build-app.sh"
-  "$ROOT/scripts/build-doubao-driver.sh"
-  "$ROOT/scripts/build-doubao-driver-pkg.sh"
+  "$ROOT/scripts/build-virtual-mic-driver.sh"
+  "$ROOT/scripts/build-virtual-mic-driver-pkg.sh"
 else
   "$ROOT/scripts/verify-app.sh" "$APP_DIR"
-  "$ROOT/scripts/verify-doubao-driver.sh" "$OUTPUT_DIR/MiRemoteV2ch.driver"
-  "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$OUTPUT_DIR/$INSTALL_PACKAGE" install
-  "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$OUTPUT_DIR/$UNINSTALL_PACKAGE" uninstall
+  "$ROOT/scripts/verify-virtual-mic-driver.sh" "$OUTPUT_DIR/MiRemoteV2ch.driver"
+  "$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$OUTPUT_DIR/$INSTALL_PACKAGE" install
+  "$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$OUTPUT_DIR/$UNINSTALL_PACKAGE" uninstall
 fi
 
 ditto --norsrc --noqtn --noacl \

@@ -1,20 +1,20 @@
 # 运行时切换输入法反复触发系统确认且不会恢复原输入法
 
 - 时间：2026-08-23
-- 状态：候选修复完成，等待真实微信/豆包输入法与遥控器验收
-- 影响范围：完成 Onboarding 后使用豆包或微信输入法的 macOS 运行时语音路径
+- 状态：候选修复完成，等待两款输入法与遥控器验收
+- 影响范围：完成 Onboarding 后使用两款输入法的 macOS 运行时语音路径
 - 功能点：Fn 语音触发、macOS Text Input Sources、输入法会话生命周期
-- 简单描述：用户手动切到英文输入法后再次使用无线麦语音输入，系统可能反复弹出“允许 SayAll 启用微信输入法/豆包输入法”；语音结束后当前输入法也不会恢复为语音开始前的输入法。
+- 简单描述：用户手动切到英文输入法后再次使用无线麦语音输入，系统可能反复弹出启用所选输入法的确认框；语音结束后当前输入法也不会恢复为语音开始前的输入法。
 
 ## 复现证据
 
 用户现场截图显示 macOS 系统弹窗：
 
-> Allow “SayAll” to enable “微信输入法”?
+> Allow “SayAll” to enable “语音输入法”?
 
 用户描述的稳定触发顺序为：
 
-1. Onboarding 已选择微信输入法或豆包输入法；
+1. Onboarding 已选择其中一款输入法；
 2. 用户手动切换到英文输入法；
 3. 使用无线麦开始语音；
 4. macOS 弹出允许 SayAll 启用目标输入法的确认框。
@@ -82,7 +82,7 @@ TISSelectInputSource(source)
 - Release 构建与启动：`./script/build_and_run.sh --verify` 通过；Apple Silicon Release 构建成功，App 启动成功。
 - 代码签名校验：`codesign --verify --deep --strict dist/SayAll.app` 通过。
 - `git diff --check`：通过。
-- 真实 macOS 系统安全弹窗、微信/豆包输入法、遥控器 Fn 事件和最终文字上屏：待真机验收。
+- 真实 macOS 系统安全弹窗、两款输入法、遥控器 Fn 事件和最终文字上屏：待真机验收。
 
 ## 验证边界
 

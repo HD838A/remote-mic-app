@@ -27,7 +27,7 @@ installer_message() {
   print -r -- "$2" | /usr/bin/tee -a "$MESSAGES"
 }
 
-source "$ROOT/packaging/doubao-driver/install/trash-legacy-app.zsh"
+source "$ROOT/packaging/virtual-mic-driver/install/trash-legacy-app.zsh"
 
 make_app() {
   local path="$1"

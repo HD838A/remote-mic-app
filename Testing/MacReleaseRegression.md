@@ -58,7 +58,7 @@
 | --- | --- | --- | --- |
 | ONB-01 | 首次进入不可跳过；退出后从正确步骤续接；完成后进入设置；关于页可重跑；旧用户升级不重复进入；重跑不覆盖正式配置。 | `Testing/FirstRunOnboarding.md` 用例 0、1；`Testing/FirstUseSuccess.md` 用例 3 | `OnboardingFlowTests` 的导航/门禁/迁移用例；真实首次启动、Sparkle 升级和偏好迁移需人工 |
 | ONB-02 | 控制来源只显示当前包实际支持的入口；蓝牙、输入监控、辅助功能真实状态正确；权限拖动卡按系统设置窗口、屏幕和安全区定位，拖入真实 bundle 后完成授权并关闭；实体遥控器、iPhone、Watch 或网页版按所选路径完成真实连接和普通按键。 | `Testing/FirstRunOnboarding.md` 用例 2B–4C；`Testing/PermissionDragHelper.md` 用例 1–9 | `OnboardingFlowTests` 的来源可见性/门禁、`PermissionDragHelperTests`；真实 TCC、BLE、第三方 HID、系统设置窗口和多屏必须人工 |
-| ONB-03 | 音频回环设备可用；真实语音测试产生首个 PCM、松键尾音排空、目标工具真实文字上屏；三个普通按键完成；不可手动输入冒充语音。 | `Testing/FirstRunOnboarding.md` 用例 5–7；`Testing/HardwareVoiceAudioContract.md` | `OnboardingFlowTests` 的音频/文字策略；真实权限、音频、遥控器和豆包/微信/Typeless/Vokie 必须人工 |
+| ONB-03 | 音频回环设备可用；真实语音测试产生首个 PCM、松键尾音排空、目标工具真实文字上屏；三个普通按键完成；不可手动输入冒充语音。 | `Testing/FirstRunOnboarding.md` 用例 5–7；`Testing/HardwareVoiceAudioContract.md` | `OnboardingFlowTests` 的音频/文字策略；真实权限、音频、遥控器和语音输入工具/微信/Typeless/Vokie 必须人工 |
 | ONB-04 | Onboarding `1020 × 772` 下中英文、浅色/深色页面、标题、导航、状态卡、右栏、底部按钮无裁切；中文最终字号不小于 12pt；生产截图清单与实际页面一致。 | `Testing/FirstRunOnboarding.md` 用例 8、9 及生产页面与场景清单 | `OnboardingScreenshotRenderer`、`LocalizationTests`、`verify-localizations.sh`；截图只证明静态 UI |
 
 ## C. 语音、音频与实体硬件
@@ -116,7 +116,7 @@
 | DATA-04 | 应用从旧版本升级、重复档案合并、历史快照恢复或导入后，设备、选中项、自定义动作、快捷键、App 配置、双击/长按/连发、交互设置和按住模式保留；当前主档显式值不被旧迁移值覆盖；旧型号值解码不告警；损坏 JSON 保留 `.corrupt` 并显示可读告警，不静默覆盖健康配置；重置/导入后不回放旧快照。 | `Testing/RemoteProfileUpgrade.md` 准备与操作、用户数据完整性回归、跨版本档案连续性；`Testing/CompleteConfigurationBackup.md` 不兼容与失败路径 | `RemoteProfileContinuityTests`、`RemoteProfilePersistenceTests`、`SettingsCorruptionRecoveryTests`、`VoiceRemoteCatalogTests`；真实旧版本升级、重启、回滚和跨 Mac 必须人工 |
 | DATA-05 | 回眸默认关闭；只保存本次新增文字；RC003、Nearby iOS、Web 来源正确；快速发送、连续语音、焦点切换、敏感字段、日期/时区和删除恢复正确。 | `Testing/LocalTranscriptHistory.md` 用例 1–9 | `TranscriptCaptureCoordinatorTests`、`TranscriptArchiveStoreTests`；真实 AX、第三方输入法和硬件必须人工 |
 | DATA-06 | 原始录音默认关闭且与文字开关独立；仅录音、文字加录音、无输入框回退、播放/暂停/停止/导出/删除、损坏文件和磁盘失败正确。 | `Testing/LocalRecordingAssets.md` 核心用例 | `RecordingAssetStoreTests`；真实音频、磁盘和废纸篓必须人工 |
-| DATA-07 | 本地 Agent 默认关闭；授权、令牌哈希、四客户端配置、查询分页/时间/App 过滤、撤销、总开关、损坏/符号链接、`v1` 兼容和 stdout 协议纯净正确。 | `Testing/SayAllMCPIntegration.md` 用例 1–9；`Testing/WorkBuddyConnector.md` | `SayAllMCPAuthorizationStoreTests`、`SayAllMCPHistoryStoreTests`、`MCPClientIntegrationServiceTests`；真实四客户端和 stdio 必须人工 |
+| DATA-07 | 本地 Agent 访问已下线；旧客户端调用墓碑 Helper 时只返回“此 MCP 已经下线，请删除 sayall_history 配置”，不读取历史、授权或客户端配置；回眸历史与语音链路不受影响。 | `Testing/LocalAgentAccessRemoval.md` 用例 1–7 | `SayAllMCPRetiredServerTests`；真实四客户端提示显示和旧配置手动删除必须人工 |
 | DATA-08 | 登录时自动启动默认关闭；系统要求批准、注销/登录、更新后仍有效；单实例/多版本互斥和 Sparkle 交接正确。 | `Testing/LoginAtLogin.md` 用例 1–5 | `LoginItemServiceTests`、`ApplicationInstanceGuardTests`；真实登录项和 Finder/`open -n` 必须人工 |
 | DATA-09 | 个人中心统计的今日/本周/全部、语音次数/时长、上海时区跨午夜拆分、旧累计值兼容、异常中断计数和布局正确。 | `Testing/ProfileStatistics.md` 统计数据与兼容性、个人中心布局 | `LocalUsageLedgerTests`、`SettingsPageRegressionTests` 的统计页用例；真实长期使用历史和极端数据必须人工 |
 
@@ -157,7 +157,7 @@
 - 回眸文字：`LocalTranscriptHistory.md`；原始录音：`LocalRecordingAssets.md`；个人中心统计：`ProfileStatistics.md`。
 - 移动端附近连接：`iPhoneQRDirectConnection.md`、`NearbyMobileWaitingCancellation.md`。
 - 分享与社区入口：`MacAppSharing.md`、`IssueFeedbackLink.md`、`CommunityHelpEntries.md`。
-- MCP/Agent：`SayAllMCPIntegration.md`；WorkBuddy 平台包：`WorkBuddyConnector.md`。
+- 本地 Agent 访问下线：`Testing/LocalAgentAccessRemoval.md`。
 - 发布：`RELEASING.md`；资产：`MacReleaseAssetMatrix.md`；生命周期：`MacReleaseBranchLifecycle.md`；SLO：`MacReleaseSLO.md`；超时/并发：`MacSignedReleaseTimeout.md`；安装：`MacInstallerUninstaller.md`；Apple Remote helper 升级：`AppleRemoteHelperUpgrade.am.md`；升级后权限：`MacPreviewPermissionContinuity.md`；许可：`InstallerPrivacyConsent.md`；更新：`AboutUpdateCenter.md`；CDN：`CloudflareDownloadCDN.md`；发布后记录：`updates.json`。
 - 诊断：`RuntimeLogging.md`；受控 Sentry/内部事件：`EncryptedDiagnosticLogs.md`。
 
@@ -176,7 +176,7 @@
 以下项目不能在本表里用“通过”掩盖；发布前必须单独记录结论：
 
 1. **提示条无专项手册**：Notice 只有 `NoticeCenterTests`、`NoticePaletteTests` 和 `design-qa.md`，真实窗口/ VoiceOver 仍需人工。
-2. **MCP stdio 无仓库内真实进程测试**：公开测试覆盖存储、授权、历史和配置生成；`tools/list`、`invalid_arguments`、stdout 纯净度必须用真实客户端验收。
+2. **MCP 墓碑 Helper 只做协议提示**：公开测试覆盖初始化、工具列表、工具调用错误和通知边界；stdout 纯净度由本机打包后的 stdio 复核和代码审阅证明，真实客户端是否显示 `instructions` 必须人工验收。
 3. **市场合同默认不跑**：`PortableConfigurationCompatibilityTests` 的市场 `.sayall` 用例需要 `SAYALL_MARKET_CONTRACT_PATH`；发布前必须显式设置。
 4. **旧 personalBackup 双击路由未确认**：当前 `ConfigurationImportDestination.detect` 只识别完整备份和 `sayall-transfer`；如果旧文件只有 `formatVersion`，Finder 双击可能不进入设置页，必须实测。
 5. **英文文案和画布静态检查未全部接入 CI**：`scripts/verify-english-copy.py` 和 `scripts/verify-mapping-canvas-chrome.py` 仍需在受影响发布中手工执行。

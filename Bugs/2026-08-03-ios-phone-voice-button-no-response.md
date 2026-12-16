@@ -11,7 +11,7 @@
 
 ## Observations
 
-- 用户真机反馈：iOS App 已连接，普通遥控按键可用；按住麦克风时 iPhone 出现系统收音指示，但 Mac 与豆包没有响应。
+- 用户真机反馈：iOS App 已连接，普通遥控按键可用；按住麦克风时 iPhone 出现系统收音指示，但 Mac 与语音工具没有响应。
 - 用户真机反馈：麦克风键只有松开时能感到震动；期望按下、松开各震动一次。确定键也必须在按下时震动。
 - `RemoteControlScreen.setVoiceActive(_:)` 已分别请求按下与松开震动，但 `VoiceButton` 使用 `DragGesture.onChanged` 作为按下入口，不能提供与按钮按压状态同等明确的触摸落下语义。
 - 两个确定入口均通过普通 `Button` action 调用 `perform(.confirm)`；SwiftUI 的 Button action 在成功抬起后执行，所以现有确定键震动发生在松手时。
@@ -31,19 +31,19 @@
 ### H2: Mac 在 `voiceStart` 异步确认期间丢弃了全部音频
 
 - Supports: `PhoneRemoteServer.Client` 在 `isVoiceStarting` 阶段会忽略音频帧。
-- Conflicts: 确认窗口只覆盖开始时的少量帧；持续按住后 `isVoiceActive` 会变为 true，后续帧应继续进入输出，无法解释豆包始终没有触发。
+- Conflicts: 确认窗口只覆盖开始时的少量帧；持续按住后 `isVoiceActive` 会变为 true，后续帧应继续进入输出，无法解释语音工具始终没有触发。
 - Test: 为开始阶段缓存一帧或记录首帧到达状态，观察持续按住时是否仍无输出。
 
 ### H3: iOS 音频转换器没有产生 PCM
 
 - Supports: iPhone 的系统收音指示只证明录音会话已激活，不直接证明转换回调有输出。
-- Conflicts: 转换器、tap 和发送路径完整；当前症状首先表现为豆包没有被 Fn 唤起，且没有 iOS 端麦克风错误提示。
+- Conflicts: 转换器、tap 和发送路径完整；当前症状首先表现为语音工具没有被 Fn 唤起，且没有 iOS 端麦克风错误提示。
 - Test: 记录非零 PCM 帧计数，确认 tap 与转换回调是否持续运行。
 
 ### H4: Mac 虚拟音频输出未就绪
 
 - Supports: `startPhoneVoice()` 在输出未就绪时会拒绝手机语音。
-- Conflicts: 拒绝时 Mac 会回传通用可理解错误，iOS 会结束语音并显示处理提示；用户描述是保持收音但 Mac/豆包无响应。
+- Conflicts: 拒绝时 Mac 会回传通用可理解错误，iOS 会结束语音并显示处理提示；用户描述是保持收音但 Mac/语音工具无响应。
 - Test: 检查语音开始返回值与音频输出就绪状态。
 
 ## Experiments
@@ -74,4 +74,4 @@
 - 已实施：iOS 麦克风键使用明确的按下/抬起状态回调；两个确定入口在按下时震动、抬起时发送命令。
 - 不修改任何布局、网络协议、配对逻辑或音频编码格式。
 - 验证：85 项 Swift Testing、36 项 Self Test、macOS Release 构建和 iOS 模拟器构建均通过；模拟器独立 touch down/up 验证麦克风按钮值按“正在准备 → 未录音”变化，且无障碍树只有一个麦克风按钮。
-- 待真机验收：iPhone 的实际震动强度与 Mac 上豆包的真实唤起/收音，需要安装包含本修复的新包后确认。
+- 待真机验收：iPhone 的实际震动强度与 Mac 上语音工具的真实唤起/收音，需要安装包含本修复的新包后确认。

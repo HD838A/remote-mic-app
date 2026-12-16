@@ -551,8 +551,8 @@ staple_and_validate app "$APP"
 run_release_stage app-verify-notarized "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
   env REQUIRE_NOTARIZATION=1 "$ROOT/scripts/verify-app.sh" "$APP"
 
-run_release_stage driver-build 180 "$ROOT/scripts/build-doubao-driver.sh"
-run_release_stage driver-package-build 180 "$ROOT/scripts/build-doubao-driver-pkg.sh"
+run_release_stage driver-build 180 "$ROOT/scripts/build-virtual-mic-driver.sh"
+run_release_stage driver-package-build 180 "$ROOT/scripts/build-virtual-mic-driver-pkg.sh"
 
 if [[ "$PARALLEL_PACKAGE_NOTARIZATION" == "1" && "$PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION" != "1" ]]; then
   start_notarize installer-pkg-notary "$INSTALL_PACKAGE"
@@ -596,19 +596,19 @@ fi
 staple_and_validate installer-pkg "$INSTALL_PACKAGE"
 run_release_stage installer-pkg-verify "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
   env REQUIRE_NOTARIZATION=1 \
-  "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$INSTALL_PACKAGE" install
+  "$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$INSTALL_PACKAGE" install
 
 if [[ "$PRIVATE_DRAFT_SKIP_UNINSTALLER_NOTARIZATION" == "1" ]]; then
   # The uninstaller is never uploaded in a private Draft. Keep its structural
   # and Developer ID verification so the local package still matches policy,
   # but do not spend a notarization round on bytes that will not be distributed.
   run_release_stage uninstaller-pkg-verify "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
-    "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
+    "$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
 else
   staple_and_validate uninstaller-pkg "$UNINSTALL_PACKAGE"
   run_release_stage uninstaller-pkg-verify "$RELEASE_VERIFY_TIMEOUT_SECONDS" \
     env REQUIRE_NOTARIZATION=1 \
-    "$ROOT/scripts/verify-doubao-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
+    "$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$UNINSTALL_PACKAGE" uninstall
 fi
 
 if [[ "$PRIVATE_DRAFT_SKIP_DMG" == "1" ]]; then

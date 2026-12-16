@@ -2,6 +2,8 @@
 
 [简体中文](TROUBLESHOOTING.md)
 
+If the remote connects but your voice app receives no audio, open **Connection → Voice devices → Virtual Microphone Setup**. Check that the output device matches the microphone in your voice app.
+
 Confirm that your Mac is Apple Silicon and runs macOS 14 or later.
 
 ## The remote cannot be found or connected
@@ -23,17 +25,6 @@ The app connects only to the supported Xiaomi Bluetooth remote. It does not fuzz
 5. Confirm that the target app also uses the same device as its microphone.
 
 SayAll never changes system default input or output, so it and the target app must use the same device.
-
-## QuickTime has input level but Doubao does not react
-
-This usually means the remote and audio path work, but Doubao is not using an ordinary virtual audio device.
-
-1. Install MiRemoteV 2ch from **Install SayAll.pkg** in the DMG.
-2. Quit Doubao completely and reopen it.
-3. In SayAll, choose **Refresh Audio Devices** and select MiRemoteV 2ch.
-4. Click an editable text field so that its insertion cursor is visible, then hold the remote voice button.
-
-For details, read the [Doubao Input Method Compatibility Guide](Resources/豆包输入法兼容说明.en.md).
 
 ## Ordinary buttons do not work
 
@@ -67,6 +58,10 @@ The Fn function applies only to the supported Xiaomi Bluetooth remote; it never 
 4. Inspect **Voice Trigger** under **Connection & Voice**.
 
 SayAll restores the remote voice-button setting that existed before launch when it quits.
+
+## An AI client reports that sayall_history is retired
+
+Local Agent access has been retired. The old MCP configuration is stored by the client, and SayAll does not modify it automatically. Remove the MCP server named `sayall_history` in Codex, Claude Code, Cursor, OpenCode, or WorkBuddy, then reopen the client. If the client only shows a generic start failure, remove the same entry. Revisit history and voice input are not affected.
 
 ## macOS blocks the installer
 

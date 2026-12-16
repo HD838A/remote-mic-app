@@ -1,5 +1,7 @@
 # 功能档案
 
+首次使用流程见[设置向导](first-run-onboarding/README.md)，输入目标检查见[语音输入就绪条件](voice-input-destination-readiness/README.md)。
+
 每个正式功能使用独立的 kebab-case 子目录，记录公开行为、实现范围、验证方式、人工测试步骤和已知限制。详细研究与长期计划仍保存在私有 marketing 仓库。
 
 ## 功能索引
@@ -22,14 +24,12 @@
 | [Intel Ventura 独立发行](./intel-ventura-release/) | 已完成 | Intel 使用 macOS 13、x86_64、独立安装包与更新源，并与 Apple Silicon 分别打包。 |
 | [本地语音转写记录](./local-transcript-history/) | 界面迭代完成，等待人工验收 | 默认关闭；独立侧边栏页面使用顶部可展开应用栏、可折叠日期时间线和真实 App 图标筛选，不依赖 AI 或 API Key。 |
 | [Mac 本地原始录音资产](./local-recording-assets/) | 候选代码完成，等待真实硬件验收 | 默认关闭；将 Mac 音频管线中的 PCM 保存为本地 M4A/AAC，并与回眸 session 关联，支持播放、导出、Finder 和可恢复删除。 |
-| [本地 Agent 访问集成](./sayall-mcp-integration/) | 候选代码完成，等待客户端验收 | App 内 Swift Helper 是唯一运行时；`GetSayAll/sayall-mcp` 提供公开契约，访问默认关闭且不需要 Node.js。 |
 | [首次使用成功率优化](./first-use-success/) | 候选代码完成，等待安装验收 | 设置卡点提供单一修复动作与脱敏诊断；普通 DMG 只保留一个安装入口并保留健康驱动。 |
 | [iPhone 二维码局域网直连](./iphone-qr-direct/) | 代码与自动化验证完成，等待真机验收 | iPhone 扫码优先直连当前 Mac 监听周期，Bonjour/P2P 与 Watch 原路径保持不变。 |
 | [iPhone 打开 App 自动连接](./iphone-auto-connect/) | 方案提案，未开发 | 首版解决 Onboarding 手动配对、重启恢复/撤销信任、验证同一台 Mac 后开放输入；已有用户升级手动确认一次，每台 iPhone 独立自动权限；二维码/六位码/两阶段提交为可选加固。 |
 | [延长语音录音与 iOS 点按录音](./extended-voice-recording/) | 部分撤回，等待人工验收 | 普通遥控器 `MIC_EXTEND` 延长方案已撤回；iOS 支持点按切换与按住说话。 |
 | [系统占用快捷键录入](./reserved-shortcut-capture/) | 等待人工验收 | 点击录入后短暂捕获被系统或其他 APP 占用的组合键，并显示明确成功或失败反馈。 |
 | [首次使用设置向导](./first-run-onboarding/) | 等待人工验收 | 仅全新安装通过不可跳过的实时门禁完成语音工具、优先实体遥控器或无遥控器时的 iPhone/网页版、对应权限、兼容麦克风、真实语音文字和普通按键检查；旧安装升级自动迁移。 |
-| [首选输入法自动准备](./preferred-input-source-switching/) | 候选修复完成，等待真实输入法验收 | 语音期间临时切换到已启用的豆包或微信输入法，结束后在安全条件满足时恢复原输入源；不拦截用户输入法快捷键。 |
 | [唤起目标后的首次语音就绪协调](./voice-input-destination-readiness/) | 等待人工验收 | 目标输入位置真正就绪后再启动第一次 Fn 语音，并在等待期间完整缓存短语音。 |
 | [问题反馈入口](./issue-feedback-link/) | 等待人工验收 | 从“关于”页打开 SayAll 工作台最低权限页面，不接入账号或设备认证。 |
 | [Mac 官网分享入口](./mac-app-sharing/) | 代码完成，等待人工验收 | 关于、统计和全局侧边栏复用同一官网二维码与复制链接，不上传 App 数据。 |

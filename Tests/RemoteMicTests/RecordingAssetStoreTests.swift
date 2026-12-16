@@ -145,6 +145,7 @@ struct RecordingAssetStoreTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
         #expect(settings.localOriginalAudioRecordingEnabled == false)
+        settings.localTranscriptHistoryEnabled = true
         settings.localOriginalAudioRecordingEnabled = true
         #expect(AppSettings(defaults: defaults).localOriginalAudioRecordingEnabled)
     }
