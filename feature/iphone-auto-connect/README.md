@@ -5,7 +5,7 @@
 - 方案提案，未开发，PR 保持 Draft。
 - 本文记录首版范围、现有协议核对、兼容边界和验证计划，不改变当前产品行为。
 - 当前行为仍是：Mac App 每次启动后，用户需要主动点击“连接手机”或“连接 Apple Watch”。
-- 2026-12-11 按第三轮审查意见收敛首版：先复用现有握手和配对记录，二维码、六位短码和双端两阶段提交只作为实现选项。
+- 2026-12-11 按第三、四轮审查意见收敛首版；2026-12-17 完成代码审查修订：先复用现有握手和配对记录，二维码、六位短码和双端两阶段提交只作为实现选项。
 
 ## 结论
 
@@ -38,7 +38,7 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 - Onboarding 完成时重新评估一次自动连接条件。
 - 会员、账号和服务环境仍是手动配对与自动连接共同的硬门禁。
 
-现有代码支持这一点：`.remote` 步骤会启动运行时，`enablePhoneRemoteConnection()` 没有 Onboarding 完成检查。[OnboardingFlow.swift](../../Sources/RemoteMic/OnboardingFlow.swift#L26-L33)、[BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2824) 实现时不要把 Onboarding 检查加到手动入口。
+现有代码支持这一点：`.remote` 步骤会启动运行时，`enablePhoneRemoteConnection()` 没有 Onboarding 完成检查。[OnboardingFlow.swift](../../Sources/RemoteMic/OnboardingFlow.swift#L26-L33)、[BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2869) 实现时不要把 Onboarding 检查加到手动入口。
 
 ### 2. 重启按保存的选择恢复监听，撤销信任立即生效
 
@@ -52,11 +52,14 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
   - 至少一台已授权 iPhone 为 `true`，且 Onboarding 完成：恢复监听。
   - 所有已授权 iPhone 都为 `false`：保持关闭，只允许手动打开配对窗口。
 - 自动模式只接受 `autoConnectEnabled=true` 且已授权的 iPhone；未知设备、旧授权或撤销后的设备不得自动批准。
+- `autoConnectEnabled` 以 Mac 端设备记录为准；iPhone 端只显示状态并发起连接，不能自行声明权限。
+- 首版自动模式只启动 iPhone 监听；Apple Watch 保持手动入口，不得因 iPhone 自动模式自动启动 BLE 监听。当前手机和 Watch 共用 `isPhoneRemoteConnectionEnabled` 和受信任集合，实现必须拆分，或显式把自动启动限定到 Phone server。
 
 多台 iPhone 必须分别判断：
 
 - 手机 A 开启自动连接、手机 B 关闭，两台都已受信任。
 - Mac 可以因 A 恢复监听，但 B 自动连接时必须拒绝，不弹批准框。
+- Mac 返回明确的拒绝原因（例如 `auto_connect_disabled`）；iPhone 显示“此设备未开启自动连接”，不进入紧密重试。
 - B 只有在 Mac 上显式打开临时配对窗口并批准后，才能手动连接；B 的自动权限仍保持关闭。
 - 用户可以在 Mac 上逐台切换自动连接开关；关闭最后一台时停止自动监听。
 - 当前仍是单客户端会话；A 和 B 不同时并发，接管按现有替换策略处理。
@@ -65,10 +68,12 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 
 - 增加按设备指纹撤销的入口，并保留“清空全部”。
 - 撤销时删除受信任指纹和 iPhone 配对记录，关闭该指纹的当前会话，拒绝待批准请求。
-- 撤销后的指纹进入拒绝集合；旧邀请、旧缓存直连和高风险重连都不能自动恢复信任。
-- 用户重新打开临时配对窗口并明确批准后，才允许再次配对。
+- 撤销后的指纹进入拒绝集合；服务端先检查撤销集合，再判断邀请或缓存直连。
+- 撤销指纹即使持有当前有效邀请令牌或缓存 listenerID，也不得自动重连或自动批准。
+- 撤销后重新协调自动监听；没有其他 `autoConnectEnabled=true` 的已授权 iPhone 时停止自动监听。
+- 拒绝旧授权不是永久封禁；用户重新打开临时配对窗口并明确批准后，可以清除撤销状态并再次配对。
 - 清空全部时关闭所有 iPhone 会话；Watch 是否一起关闭由产品决定。
-- 当前 `clearTrustedPhoneIdentities()` 只清空指纹，不会关闭活动会话。[AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3589) 首版必须补服务端断开和拒绝逻辑。
+- 当前 `clearTrustedPhoneIdentities()` 只清空指纹，不会关闭活动会话。[AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3651) 首版必须补服务端断开和拒绝逻辑。
 
 自动目标仍锁定上次选中的 Mac：
 
@@ -85,8 +90,11 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 - Mac 生成长期 P-256 身份密钥，存入钥匙串。
 - 在现有 `serverKey` 握手中附带 Mac 身份公钥和对完整握手转录的签名。
 - 签名绑定客户端临时公钥、服务端临时公钥和 Mac 长期身份公钥。
+- 新 iPhone 在 `hello` 中声明是否支持电脑身份 v1 以及是否已固定本机 Mac 身份。
 - iPhone 首次成功配对后固定 Mac 身份指纹。
 - 后续连接先验证 Mac 签名和固定指纹，验证通过后才发送 `pairingReady`。
+- 自动模式要求客户端声明支持电脑身份 v1 且已固定本机 Mac 身份；未声明、旧版或未固定的连接不得自动批准。
+- Mac 只有在本地授权记录允许且客户端声明已固定时才自动批准；未固定时强制人工批准。
 - 未验证或指纹不匹配时，iPhone 不显示已连接，不发送按键、指针、语音开始消息或音频。
 - Mac 继续只在批准并发送 `ready` 后处理命令和音频。
 
@@ -94,8 +102,10 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 
 - 两位码绑定包含 Mac 长期身份公钥的完整握手转录。
 - 两位码只用于首次人工确认，不作为自动授权。
-- 每个配对窗口最多 5 次确认尝试；尝试次数由 Mac 服务端计数。
-- 失败后关闭窗口并作废当前握手；至少冷却 30 秒；10 分钟内最多 3 个配对窗口。
+- 现有流程是“两端显示两位码 + 用户在 Mac 点击允许/拒绝”，不是输入校验码。
+- Mac 服务端把一次新的待批准连接（显示批准框，或客户端断开/拒绝）计为一次尝试；每个配对窗口最多 5 次。
+- 服务端可以限制待批准会话和批准次数，但不能验证用户是否真正比对两位码；若安全评审要求输入校验，改用二维码或六位码。
+- 达到上限或用户取消后，关闭窗口并作废当前握手；至少冷却 30 秒；10 分钟内最多 3 个配对窗口。
 - 两位码、握手密钥和身份指纹不写入日志。
 
 两位码只有 100 种取值，仍有残余风险。首版先复用现有流程；如果安全评审认为不足，再选二维码、六位 SAS 或双端两阶段提交作为替代实现。这些是选项，不是首版前置条件。
@@ -113,14 +123,16 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 | iPhone 证明身份 | 长期 P-256 签名；Mac 保存受信任指纹 | 无 | 复用 |
 | 会话加密 | X25519 + HKDF + ChaCha20-Poly1305 | 无 | 复用 |
 | Mac 证明身份 | 无 | iPhone 无法确认是原 Mac | 新增 Mac 长期身份签名 |
-| 首次人工确认 | 两位码 + Mac 批准 | 短码强度有限 | 复用并加尝试上限 |
-| Mac 授权记录 | 受信任 iPhone 指纹 | 无撤销断开；无版本标记 | 复用指纹，补撤销 |
+| 首次人工确认 | 两位码 + Mac 批准 | 用户只比对不输入，短码强度有限 | 复用并限制待批准会话 |
+| 客户端能力声明 | 无 | Mac 无法区分旧 iOS、未固定与已固定 | `hello` 增加可选支持/固定声明 |
+| Mac 授权记录 | 受信任 iPhone 指纹 | 无撤销断开；无自动权限 | 复用指纹，补每设备自动权限和撤销 |
 | iPhone 配对记录 | 无 Mac 身份固定 | 冷启动无法确认目标 Mac | 新增 Mac 指纹固定 |
 | 监听状态 | 每次启动重置 | 无法按用户选择恢复 | 新增持久化意图 |
 | 多 Mac 选择 | 只在电脑主动结束后按名称过滤 | 冷启动可能连接任意 Mac | 新增目标 Mac 锁定 |
 | 多 iPhone 自动权限 | 无 | 无法区分 A 开启、B 关闭 | 每设备 `autoConnectEnabled` |
-| 撤销设备 | 清空全部指纹 | 不结束活动会话，不拒绝旧授权 | 新增按指纹撤销和拒绝集合 |
-| 2 位码穷举 | 无尝试上限 | 首次配对可被反复尝试 | 加窗口上限、冷却和服务端计数 |
+| 自动权限关闭的拒绝原因 | 无 | iPhone 无法区分权限关闭与普通拒绝 | 拒绝消息增加可选原因 |
+| 撤销设备 | 清空全部指纹 | 不结束活动会话，不拒绝旧授权 | 新增按指纹撤销、拒绝集合和监听重评估 |
+| 2 位码穷举 | 无尝试上限 | 用户只比对不输入，服务端无法验证比对 | 限制待批准会话；安全评审决定是否改输入/二维码 |
 
 核对结论：现有握手和受信任指纹可以作为首版基础；必须补 Mac 身份签名、iPhone 固定、监听持久化和撤销清理。二维码、六位码和两阶段提交不是首版必需。
 
@@ -146,6 +158,8 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 - 之后打开 iOS App 才进入自动连接。
 - 用户拒绝或中断时，iPhone 不固定 Mac 身份，自动权限保持关闭；下次仍需手动确认。
 - 旧信任记录继续作为 Mac 侧授权依据，不要求迁移成新的配对记录。
+- 旧受信任集合只有指纹，没有设备类型，无法区分旧 iPhone 与 Watch；迁移时全部按 legacy/manual 处理，不自动启用任何旧记录。
+- 第一次新版 iPhone 配对确认后，创建带 iPhone 类型的设备记录并写入自动权限。
 - 只配对过 Apple Watch 的旧用户不得被推断为已开启 iPhone 自动连接；首次 iPhone 配对仍走手动流程。
 
 ### 统一协调入口
@@ -209,11 +223,11 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 - **本地网络权限必须允许**。
 - **会员权益必须有效**；失效时手动和自动都停止，恢复后重新评估。
 - **iOS 重装或更换手机**会产生新身份，必须重新批准并固定 Mac。
-- **旧 iOS + 新 Mac**：自动模式拒绝；用户手动打开配对窗口后仍可按旧流程批准。
+- **旧 iOS + 新 Mac**：未声明支持电脑身份 v1，自动模式拒绝；用户手动打开配对窗口后仍可按旧流程批准。
 - **旧 Mac + 新 iOS**：只能手动连接；不能进入自动模式；已固定 Mac 的 iPhone 收到缺少身份字段的握手必须拒绝。
 - **公开兼容包没有手机连接能力**。
 - **多台 Mac**必须锁定目标；另一台不得自动接管。
-- **iPhone 与 Watch 共用状态**时两者一起开启；如只想要 iPhone，需要拆分。
+- **首版自动模式只启动 iPhone 监听**；Watch 保持手动入口，不因 iPhone 自动模式自动启动 BLE。
 - **自动连接不等于自动开麦**；麦克风仍由用户动作触发。
 
 ## 验证计划
@@ -228,7 +242,8 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 2. **重启恢复与撤销**
    - 自动连接开启，退出并重启 Mac App，iPhone 打开后自动连接。
    - 自动连接关闭，重启后保持关闭。
-   - 撤销单台 iPhone 信任：当前会话立即断开，待批准请求取消，旧邀请/缓存重连被拒绝；手动重新配对可用。
+   - 撤销单台 iPhone 信任：当前会话立即断开，待批准请求取消；即使携带当前有效邀请令牌或缓存 listenerID，重连也被拒绝；手动重新配对可用。
+   - 撤销最后一台自动设备后停止自动监听。
    - 清空全部信任：所有 iPhone 会话断开。
    - 会员、账号或服务环境失效时，手动窗口关闭且待批准请求撤销。
    - 失败：重启后忽略用户关闭，或撤销后旧授权仍能自动连接。
@@ -236,26 +251,30 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 2.1 **多台 iPhone 独立权限**
    - 手机 A 自动连接开启、手机 B 关闭，两台都已受信任。
    - Mac 因 A 恢复监听后，B 自动连接被拒绝且不弹批准框。
+   - B 收到明确的自动权限关闭原因，显示“此设备未开启自动连接”，不进入紧密重试。
    - B 通过 Mac 手动配对窗口可以连接，但自动权限仍为关闭。
    - 关闭 A 的自动权限且 B 也为关闭时，自动监听停止。
+   - iPhone 自动模式不会启动 Watch BLE 监听；Watch 手动入口仍可用。
    - 失败：B 因 Mac 已为 A 启动监听而自动连上，或 B 的关闭状态影响 A。
 
 3. **同一台 Mac 验证**
    - 首次配对后 iPhone 固定 Mac 身份。
    - 再次连接验证签名和指纹后再开放按键和音频。
    - Mac 身份不匹配、缺少身份字段或指纹变化时拒绝，不发送按键、指针、语音或音频。
+   - 旧 iOS 未声明支持电脑身份 v1 时不进入自动模式。
    - 若采用多步确认，确认完成前 Mac 不开放输入，iPhone 不发送输入。
    - 失败：连接后先发送按键/音频再验证，或未验证就显示已连接。
 
 ### 附加回归
 
 - 已有用户升级：首次连接强制手动确认并固定 Mac 身份，之后才自动连接；拒绝后保持未固定。
+- 旧受信任集合无设备类型时全部按 legacy/manual 处理，不自动启用；首次新版 iPhone 确认后创建 iPhone 类型记录。
 - iPhone 与 Watch 信任分离；Watch-only 不触发 iPhone 自动连接。
 - 多台 Mac 只连接上次目标；目标离线时等待，手动切换后更新目标。
 - 暗唤醒、尾音排空、连接回调、会员恢复和屏幕唤醒组合；只在用户可见唤醒后恢复一次。
 - 登录项启动、菜单栏模式、崩溃重启；不打开窗口直接打开 iPhone 能连接。
 - 旧 iOS + 新 Mac、旧 Mac + 新 iOS、双旧版本和双新版本。
-- 两位码尝试上限、冷却和窗口上限由 Mac 服务端执行。
+- 待批准连接尝试上限、冷却和窗口上限由 Mac 服务端执行；服务端不假称能验证用户是否比对两位码。
 - 自动连接后按键、语音、尾音和文字上屏保持现有结果。
 
 ### 性能与文档
@@ -299,7 +318,7 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 
 以下不是首版前置条件，按安全评审和实测决定：
 
-- 首次配对改用一次性高熵二维码。
+- 首次配对改用一次性高熵二维码。若采用，必须与连接页共享动态连接二维码分开，并与并行移动 App 入口改动协调；不得把普通连接二维码当作身份固定凭据。
 - 两位码改为六位或八位 SAS，并加入承诺/揭示。
 - Mac 和 iPhone 双端两阶段配对记录。
 - 二维码按需生成。
@@ -317,7 +336,7 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 
 1. 首次配对沿用两位码并加尝试上限，还是首版直接采用二维码/六位码。建议先做安全评审。
 2. 每台 iPhone 首次配对成功后是否默认开启自动连接；建议默认开启，并允许逐台关闭。
-3. iPhone 与 Watch 是共用自动连接状态，还是拆分；建议拆分。
+3. iPhone 与 Watch 是否拆分自动连接状态；首版建议只自动启动 iPhone，Watch 保持手动。
 4. Mac 重启系统后是否提示开启“登录时启动”；建议提示，不静默注册。
 5. “断开当前连接”只抑制当前会话，还是同时关闭自动连接；建议保留自动意图，另设“关闭自动连接”。
 
@@ -334,19 +353,27 @@ manualWindowEligible = hardAvailability && 临时配对窗口打开
 1. **已有用户升级迁移**：旧用户首次连接必须手动确认一次并固定 Mac 身份，之后自动；拒绝或中断保持未固定；Watch-only 不迁移为 iPhone 自动连接。
 2. **多台 iPhone 独立权限**：每台 iPhone 独立保存 `autoConnectEnabled`；Mac 可因任一开启设备恢复监听，但关闭设备自动连接时必须拒绝；关闭最后一台时停止自动监听。
 
-前两轮修订仍保留：双向身份验证、仅受信任准入、目标锁定、会员恢复、暗唤醒门禁和后台启动初始化。
+### 代码审查修订（2026-12-17）
+
+1. **两位码尝试计数与现状对齐**：现有流程是用户比对并点击允许/拒绝，不是输入校验码；服务端只能把待批准连接计为尝试，不能验证用户是否正确比对。文档已明确该限制，并把是否改为输入校验或二维码留给安全评审。
+2. **客户端能力声明**：新增 `hello` 中“支持电脑身份 v1 / 已固定本机 Mac 身份”声明；自动模式要求声明支持且已固定，旧 iOS 或未固定连接不得自动批准。
+3. **撤销检查顺序**：撤销集合检查放在邀请/缓存直连判断之前；撤销设备即使持有当前有效邀请令牌也拒绝自动重连；撤销后重新协调监听。
+4. **Watch 隔离与设备类型迁移**：首版自动模式只启动 iPhone 监听，不自动启动 Watch BLE；旧受信任集合无设备类型时全部按 legacy/manual 处理。
+5. **多 iPhone 拒绝体验**：Mac 对自动权限关闭的已授权设备返回明确拒绝原因，不弹批准框；iPhone 显示状态且不紧密重试。
+
+此前各轮修订仍保留：双向身份验证、仅受信任准入、目标锁定、会员恢复、暗唤醒门禁和后台启动初始化。
 
 ## 代码证据
 
-- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L865)：手机连接开启状态。
-- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2154)：App 停止时重置。
-- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2824)：用户入口开启监听。
-- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L1687)：受信任设备判定。
-- [AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3584)：受信任指纹写入。
-- [AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3589)：清空受信任指纹。
+- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L854)：手机连接开启状态。
+- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2152)：App 停止时重置。
+- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L2869)：用户入口开启监听。
+- [BridgeAppModel.swift](../../Sources/RemoteMic/BridgeAppModel.swift#L1678)：受信任设备判定。
+- [AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3646)：受信任指纹写入。
+- [AppSettings.swift](../../Sources/RemoteMic/AppSettings.swift#L3651)：清空受信任指纹。
 - [OnboardingFlow.swift](../../Sources/RemoteMic/OnboardingFlow.swift#L26-L33)：Onboarding `.remote` 步骤启动运行时。
 - [NearbyRemoteLifecycle.swift](../../Sources/RemoteMic/NearbyRemoteLifecycle.swift#L72)：睡眠与唤醒生命周期。
-- [SettingsPageRegressionTests.swift](../../Tests/RemoteMicTests/SettingsPageRegressionTests.swift#L661)：现行“启动不自动监听”回归。
+- [SettingsPageRegressionTests.swift](../../Tests/RemoteMicTests/SettingsPageRegressionTests.swift#L659)：现行“启动不自动监听”回归。
 - [Localizable.strings](../../Resources/zh-Hans.lproj/Localizable.strings#L440)：现行“每次启动手动点击”文案。
 - [NearbyMobileWaitingCancellation.md](../../Testing/NearbyMobileWaitingCancellation.md)：现行启动关闭用例。
 
