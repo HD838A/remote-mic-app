@@ -143,6 +143,11 @@ enum SettingsScreenshotRenderer {
         settings.completeOnboarding()
         // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。
         if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE_TOUCH_DISABLED"
+        ] {
+            settings.siriRemoteTouchEnabled = value != "1"
+        }
+        if let value = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CLICK_ON_OK"
         ] {
             settings.mouseClickOnOKEnabled = value != "off"

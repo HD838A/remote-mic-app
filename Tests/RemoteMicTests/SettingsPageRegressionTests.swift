@@ -1821,9 +1821,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(
             "mappingHoldEditingButton = nil\n                    mappingEditingTarget = ShortcutEditingTarget("
         ))
-        // 点按键时落在它已配置动作所属的胶囊；未配置才回落到「全部」。
+        // 点按键时落在它已配置动作所属的胶囊；未配置、禁用或分类不可见时回落到「全部」。
         #expect(source.contains("mappingFilterForConfiguredAction("))
-        #expect(source.contains("guard action != .disabled else { return .all }"))
+        #expect(source.contains("MappingActionFilter.configuredAction("))
+        #expect(source.contains("action == .disabled ? nil : action.category"))
         // 打开编辑器滚到胶囊而不是面板顶部，否则胶囊会被顶出视口。
         #expect(source.contains("proxy.scrollTo(\"mapping-action-filter\", anchor: .top)"))
         #expect(source.contains("mappingActionFilterControl"))
