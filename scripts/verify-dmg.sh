@@ -102,7 +102,7 @@ ACTUAL_ROOT_ENTRIES="$(find "$MOUNT_POINT" -mindepth 1 -maxdepth 1 \
 
 test "$ACTUAL_ROOT_ENTRIES" = "$EXPECTED_ROOT_ENTRIES"
 test -f "$INSTALL_PACKAGE"
-"$ROOT/scripts/verify-doubao-driver-pkg.sh" "$INSTALL_PACKAGE" install
+"$ROOT/scripts/verify-virtual-mic-driver-pkg.sh" "$INSTALL_PACKAGE" install
 
 print "DMG VERIFY PASS: $DMG"
 print "VERSION: $VERSION ($BUILD)"

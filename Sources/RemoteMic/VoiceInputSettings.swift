@@ -95,7 +95,7 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         switch onboarding {
         case .vokie: .vokie
         case .typeless: .typeless
-        case .doubao, .weixin, .other, .unselected: .other
+        case .other, .unselected: .other
         }
     }
 }

@@ -15,7 +15,7 @@ This project adds:
 - CoreAudio output-device selection;
 - IOHID permissions, button reading, and macOS action injection;
 - macOS build, test, installer, and release workflows;
-- a Doubao-compatible MiRemoteV2ch.driver solution built from pinned BlackHole source.
+- the virtual microphone driver `MiRemoteV2ch.driver`, built from a pinned revision of [BlackHole](THIRD_PARTY_NOTICES.md#blackhole).
 
 The software code in this adaptation is released under GPL-3.0-only. See [LICENSE.md](LICENSE.md) for the complete license and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party sources and attribution.
 

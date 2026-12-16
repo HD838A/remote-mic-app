@@ -65,9 +65,11 @@ ATVV 通道为：
 
 测试音同样只在内存中生成。只有音频设备已经配置、RC003 未在传输语音且没有其他测试音播放时才允许发送；真实语音开始或设备重新配置时会取消测试音，避免阻塞语音缓冲。
 
-## 豆包兼容驱动
+## 虚拟麦克风驱动
 
-`scripts/build-doubao-driver.sh` 固定从 BlackHole `v0.7.1`、提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf` 构建 `MiRemoteV2ch.driver`。项目补丁只把实际 Audio Device transport 报告为 USB，并使用独立的 bundle identifier、设备 UID 和 CFPlugIn factory UUID。
+驱动的源码版本和许可信息见 [BlackHole 第三方声明](THIRD_PARTY_NOTICES.md#blackhole)。
+
+`scripts/build-virtual-mic-driver.sh` 固定从 BlackHole `v0.7.1`、提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf` 构建 `MiRemoteV2ch.driver`。项目补丁只把实际 Audio Device transport 报告为 USB，并使用独立的 bundle identifier、设备 UID 和 CFPlugIn factory UUID。
 
 发布设备名为 `MiRemoteV 2ch`，UID 为 `MiRemoteV2ch_UID`。它与 `BlackHole2ch.driver` 并存，不覆盖或删除 BlackHole。
 
@@ -193,9 +195,9 @@ Sparkle `2.9.6` 通过 SwiftPM 嵌入应用。更新源和 EdDSA 公钥位于应
 
 `1.4.5` 的安装 PKG 曾在 `postinstall` 中调用 `/usr/bin/lipo` 和 `/usr/bin/vtool` 检查架构与最低系统版本。这两个命令属于 Xcode Command Line Tools，不是普通 macOS 安装环境的组成部分；未安装开发工具的用户会在安装时被要求下载命令行开发者工具，并因 `set -e` 直接中止安装。该问题来自安装脚本，不是应用运行逻辑、Developer ID 签名或 Apple 公证。
 
-安装脚本运行在最终用户机器上，只能依赖产品最低系统版本保证存在的系统命令。`lipo`、`vtool`、`xcrun`、`xcode-select`、`xcodebuild`、`swift`、`swiftc` 和 `clang` 等开发工具不得出现在 PKG 的 `preinstall`、`postinstall` 或其他安装脚本中。架构和最低系统版本必须在发布机上由 `verify-app.sh`、`verify-doubao-driver.sh` 等构建验证脚本检查，不能在用户机器重复检查。
+安装脚本运行在最终用户机器上，只能依赖产品最低系统版本保证存在的系统命令。`lipo`、`vtool`、`xcrun`、`xcode-select`、`xcodebuild`、`swift`、`swiftc` 和 `clang` 等开发工具不得出现在 PKG 的 `preinstall`、`postinstall` 或其他安装脚本中。架构和最低系统版本必须在发布机上由 `verify-app.sh`、`verify-virtual-mic-driver.sh` 等构建验证脚本检查，不能在用户机器重复检查。
 
-`scripts/verify-doubao-driver-pkg.sh` 会展开最终 PKG 并拒绝包含上述开发工具调用的安装脚本。每次发布还必须对从 GitHub Release 回下载的最终 PKG 再执行同一检查；只检查仓库中的脚本源码不够，因为打包过程可能使用了不同或过期的脚本副本。
+`scripts/verify-virtual-mic-driver-pkg.sh` 会展开最终 PKG 并拒绝包含上述开发工具调用的安装脚本。每次发布还必须对从 GitHub Release 回下载的最终 PKG 再执行同一检查；只检查仓库中的脚本源码不够，因为打包过程可能使用了不同或过期的脚本副本。
 
 `1.4.2` / `1.4.3` 的安装 PKG 曾在 `postinstall` 中先把应用目录内的普通文件全部改为 `0644`，随后只把 `Contents/MacOS/RemoteMic` 恢复为 `0755`。这会在安装完成后移除 Sparkle、`Autoupdate`、Updater 及 XPC 服务的执行权限。原始 App、ZIP、PKG、DMG 的签名、公证和 Gatekeeper 检查仍可能全部通过，因为错误发生在安装后的文件权限改写阶段；因此只验证发布产物不足以发现该问题。
 
@@ -208,7 +210,7 @@ Sparkle `2.9.6` 通过 SwiftPM 嵌入应用。更新源和 EdDSA 公钥位于应
 - `Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer`；
 - `Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader`。
 
-`packaging/doubao-driver/install/postinstall` 逐项恢复并检查这些权限，`scripts/verify-doubao-driver-pkg.sh` 会拒绝缺少相应规则的安装包。每次正式发布还必须：
+`packaging/virtual-mic-driver/install/postinstall` 逐项恢复并检查这些权限，`scripts/verify-virtual-mic-driver-pkg.sh` 会拒绝缺少相应规则的安装包。每次正式发布还必须：
 
 1. 在隔离目标目录模拟 PKG 安装后的权限处理，而不是只检查 payload；
 2. 对安装后的应用执行 `codesign --verify --deep --strict`，并通过 launchd 实际启动 `Autoupdate`、Updater 与相关 XPC/Mach 服务；
@@ -220,4 +222,4 @@ Sparkle `2.9.6` 通过 SwiftPM 嵌入应用。更新源和 EdDSA 公钥位于应
 
 ## 许可与来源
 
-本仓库中的 macOS App、驱动及相关软件代码按 `GPL-3.0-only` 发布；iOS App 已由独立私有仓库维护。macOS App 的 Logo 与 App Icon 按独立的 [Logo 许可](LOGO-LICENSE.md) 管理。ATVV 与 RC003 行为参考 `xxb26553663-star/remote-bridge-hub`，豆包兼容驱动基于固定版本 BlackHole 构建；完整归属与限制见 [COPYRIGHT.md](COPYRIGHT.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本仓库中的 macOS App、驱动及相关软件代码按 `GPL-3.0-only` 发布；iOS App 已由独立私有仓库维护。macOS App 的 Logo 与 App Icon 按独立的 [Logo 许可](LOGO-LICENSE.md) 管理。ATVV 与 RC003 行为参考 `xxb26553663-star/remote-bridge-hub`，虚拟麦克风驱动基于固定版本 BlackHole 构建；完整归属与限制见 [COPYRIGHT.md](COPYRIGHT.md) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

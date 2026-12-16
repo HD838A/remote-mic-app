@@ -3,13 +3,13 @@
 ## 现象
 
 - 2026-12-08 安装 2.0.19 (524) 后，SayAll 显示首次引导欢迎页。
-- 磁盘上的 `~/Library/Preferences/com.hd838a.RemoteMic.plist` 仍包含 `onboarding.completedVersion=1`、`onboarding.voiceTool=doubao`、`selectedAudioDeviceUID=MiRemoteV2ch_UID`。
+- 磁盘上的 `~/Library/Preferences/com.hd838a.RemoteMic.plist` 仍包含 `onboarding.completedVersion=1`、`onboarding.voiceTool=[已匿名化]`、`selectedAudioDeviceUID=MiRemoteV2ch_UID`。
 
 ## 证据
 
 - cfprefsd agent 在最近 24 小时记录 80,723 次 `Couldn't open <private> due to Too many open files`；12-08 00:00–01:10 为 42,769 次。
 - cfprefsd 进程约有 510 个文件描述符，其中 505 个是 `~/Library/Preferences` 的目录句柄；重启用户级 cfprefsd 后降到 8 个，其中 1 个目录句柄。
-- 故障时 `NSUserDefaults(suiteName: "com.hd838a.RemoteMic")` 的业务键全部为 `nil`；重启 cfprefsd 后恢复为 `onboarding.completedVersion=1`、`onboarding.voiceTool=doubao`。
+- 故障时 `NSUserDefaults(suiteName: "com.hd838a.RemoteMic")` 的业务键全部为 `nil`；重启 cfprefsd 后恢复为 `onboarding.completedVersion=1`、`onboarding.voiceTool=[已匿名化]`。
 - `~/Library/Preferences` 有 47,142 个文件；其中 30,696 个匹配本仓库测试前缀：`RemoteMicTests.*` 11,026、`RemoteButtonsTests.*` 9,923、`RemoteProfileContinuityTests.*` 2,491、`SayAll.*` 1,354、`UnifiedButtons.*` 1,189、`RemoteMicSelfTest.*` 186。
 - 另有 790 个截图、面板预览和 Agent staging 临时偏好文件，包括 `RemoteMic.SettingsScreenshot.*`、`RemoteMic.OnboardingScreenshot.*` 和 `RemoteMic.ActionFeedbackScreenshot.*`。
 - 12-07 22:22:09 一秒内写入 1,904 个 `RemoteMicTests.Onboarding.Fixture.*.plist`，说明 cfprefsd 在测试进程退出后批量写回。
@@ -34,7 +34,7 @@
 - 完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --skip BuildSigningTests`：1,819 项 / 133 suites 通过。
 - 完整测试前后 `~/Library/Preferences` 文件数保持 15,656；`RemoteMicTests.*`、`SayAll.*`、`RemoteButtonsTests.*`、`RemoteMicSelfTest.*` 和截图前缀新增 0。
 - `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`：50/50 通过；`RemoteMicSelfTest.*` 新增 0。
-- 重启 cfprefsd 后 App 直接进入按键映射设置页；最新 `app_launch` 事件为 `audio_device_kind=sayall_virtual voice_tool=doubao`。
+- 重启 cfprefsd 后 App 直接进入按键映射设置页；最新 `app_launch` 事件为 `audio_device_kind=sayall_virtual voice_tool=[已匿名化]`。
 - 两次一次性清理将 30,696 个测试偏好文件和 790 个截图/staging 偏好文件移入备份：
   - `~/Library/Application Support/SayAll/backups/test-preferences-20261208T014038/`
   - `~/Library/Application Support/SayAll/backups/screenshot-preferences-20261208T014737/`

@@ -123,11 +123,14 @@ enum OnboardingControlMethod: String, CaseIterable, Codable, Identifiable {
 
 enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
     case unselected
-    case doubao
-    case weixin
     case typeless
     case vokie
     case other
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: value) ?? .other
+    }
 
     var id: String { rawValue }
 
@@ -139,22 +142,12 @@ enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
         "onboarding.voice_tool.\(rawValue).detail"
     }
 
-    var preferredInputSourceID: String? {
-        switch self {
-        case .doubao:
-            return "com.bytedance.inputmethod.doubaoime.pinyin"
-        case .weixin:
-            return "com.tencent.inputmethod.wetype.pinyin"
-        case .unselected, .typeless, .vokie, .other:
-            return nil
-        }
-    }
 
     var publicLaunchURL: URL? {
         switch self {
         case .vokie:
             return URL(string: "vokie://launch")
-        case .unselected, .doubao, .weixin, .typeless, .other:
+        case .unselected, .typeless, .other:
             return nil
         }
     }
@@ -163,13 +156,9 @@ enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .typeless:
             return "now.typeless.desktop"
-        case .unselected, .doubao, .weixin, .vokie, .other:
+        case .unselected, .vokie, .other:
             return nil
         }
-    }
-
-    var requiresFunctionKeySetup: Bool {
-        preferredInputSourceID != nil
     }
 }
 
@@ -203,10 +192,10 @@ enum OnboardingVoiceGesturePrompt {
     static func text(for mode: VoiceGestureMode, locale: Locale) -> String {
         let isChinese = locale.identifier.lowercased().hasPrefix("zh")
         switch (isChinese, mode) {
-        case (true, .hold): return "按住语音键说话，说完松开。"
-        case (true, .toggle): return "按一下语音键开始说话，再按一下结束。"
-        case (false, .hold): return "Hold the voice button while speaking, then release it."
-        case (false, .toggle): return "Press the voice button once to start, then once more to finish."
+        case (true, .hold): return "按住语音键说话，说完松开"
+        case (true, .toggle): return "按一下语音键开始说话，再按一下结束"
+        case (false, .hold): return "Hold the voice button while speaking, then release it"
+        case (false, .toggle): return "Press the voice button once to start, then once more to finish"
         }
     }
 }
@@ -239,7 +228,6 @@ enum VoiceToolEvidenceState: String, Codable {
 }
 
 enum VoiceToolInstallationProbe: String, Codable {
-    case inputSource
     case applicationBundle
     case publicURLScheme
     case none
@@ -254,41 +242,15 @@ struct VoiceToolAdapterProfile: Equatable {
     let evidenceState: VoiceToolEvidenceState
 
     /// 该工具是否有「全局唤起语音」这类开关，需要在测试前单独确认。
-    ///
-    /// 之前这里是在策略里写死 `voiceTool == .doubao`：行为对，但语音测试页的勾选文案和
-    /// 失败提示都跟着把「豆包」和「全局唤起」当成了所有工具的共性。一旦新增一个带该开关
-    /// 的工具，或者给无该开关的工具加提示，就得同时改三处。改成能力字段后只改这一张表。
-    ///
-    /// `nil` 表示未观察到该工具的设置界面（`.other`），此时不追问，避免让用户去找一个
-    /// 自己工具里并不存在的开关。
     var globalActivationSupport: Bool? {
         switch tool {
-        case .doubao: return true
-        case .weixin, .typeless, .vokie: return false
+        case .typeless, .vokie: return false
         case .unselected, .other: return nil
         }
     }
 
     static func profile(for tool: OnboardingVoiceTool) -> Self {
         switch tool {
-        case .doubao:
-            return Self(
-                tool: tool,
-                supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.hold: .function, .toggle: .rightCommand],
-                recommendedMode: .hold,
-                installationProbe: .inputSource,
-                evidenceState: .verified
-            )
-        case .weixin:
-            return Self(
-                tool: tool,
-                supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.hold: .function, .toggle: .rightCommand],
-                recommendedMode: .hold,
-                installationProbe: .inputSource,
-                evidenceState: .pending
-            )
         case .typeless:
             return Self(
                 tool: tool,
@@ -917,11 +879,7 @@ enum OnboardingVoiceToolVisibilityPolicy {
     static func visibleTools(
         availability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]
     ) -> [OnboardingVoiceTool] {
-        var tools: [OnboardingVoiceTool] = [.doubao]
-        if availability[.weixin] == .available {
-            tools.append(.weixin)
-        }
-        tools.append(.vokie)
+        var tools: [OnboardingVoiceTool] = [.vokie]
         if availability[.typeless] == .available {
             tools.append(.typeless)
         }
@@ -942,7 +900,7 @@ enum OnboardingVoiceToolRuntimePolicy {
         switch VoiceToolAdapterProfile.profile(for: tool).installationProbe {
         case .applicationBundle, .publicURLScheme:
             return true
-        case .inputSource, .none:
+        case .none:
             return false
         }
     }

@@ -46,7 +46,7 @@
 
 ```bash
 swift test --filter BuildSigningTests
-./scripts/verify-doubao-driver-pkg.sh "dist/Install Remote Mic.pkg" install
+./scripts/verify-virtual-mic-driver-pkg.sh "dist/Install Remote Mic.pkg" install
 ./scripts/verify-dmg.sh "dist/Remote-Mic-1.8.17.dmg"
 git diff --check
 ```

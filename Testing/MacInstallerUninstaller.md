@@ -172,7 +172,7 @@
 
 | 自动化或回放 | 结果 |
 | --- | --- |
-| `zsh -n packaging/doubao-driver/uninstall/postinstall` | 通过 |
+| `zsh -n packaging/virtual-mic-driver/uninstall/postinstall` | 通过 |
 | `scripts/test-uninstaller-cleanup.sh` | 通过：收据存在/缺失/不可确认归属/清除失败；Dock 匹配/无匹配/非启动卷/无控制台用户/写入失败；仅收据残留的早期退出 |
 | `scripts/test-installer-architecture-guard.sh` | 通过：静态门禁和上述回放 |
 | `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter BuildSigningTests` | 通过；CI 执行同一脚本 |

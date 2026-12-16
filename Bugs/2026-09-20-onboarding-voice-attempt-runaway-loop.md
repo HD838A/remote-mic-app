@@ -103,7 +103,7 @@ publisher，使订阅在每次求值后重建；新订阅无历史值，立即�
 
 - 自动化：`swift test --filter OnboardingFlowTests` 50 项通过。
 - 构建：`swift build` 通过。
-- 真机：实体 RC003 遥控器 + 真实 `MiRemoteV 2ch` + 真实豆包输入法，
+- 真机：实体 RC003 遥控器 + 真实 `MiRemoteV 2ch` + 实际使用的输入法，
   macOS 15.7.2 / arm64，完成一次通过的语音测试（数据见 E2）。
 - 日志：修复后语音测试页日志稳定在约 12 KB，无重复 attempt。
 - 未执行：macOS 26 上的运行验证；iPhone App 与网页版控制方式下的语音测试页；

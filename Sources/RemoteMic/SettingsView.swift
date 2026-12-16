@@ -2031,6 +2031,29 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var inputMethodHint: some View {
+        Label(localization.text("connection.voice_key_mode.input_method_hint"), systemImage: "info.circle")
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var virtualMicrophoneGuide: some View {
+        DisclosureGroup(localization.text("audio.virtual_mic.guide.title")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("audio.virtual_mic.guide.install")
+                Link(destination: AppLinks.githubRepository.appendingPathComponent("releases/latest")) {
+                    Label("audio.virtual_mic.guide.download", systemImage: "arrow.up.right.square")
+                }
+                Text("audio.virtual_mic.guide.refresh")
+                Text("audio.virtual_mic.guide.select")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        }
+        .font(.system(size: 12))
+    }
+
     /// 音频输出面板：设备选择 + 唯一的用户音量（0–1000%）+ 状态与刷新。
     private var audioSettingsPanel: some View {
         GlassPanel {
@@ -2039,6 +2062,7 @@ struct SettingsView: View {
                     .font(.headline)
 
                 macMicrophoneControls
+                inputMethodHint
                 Divider()
 
                 HStack(spacing: 14) {
@@ -2071,13 +2095,10 @@ struct SettingsView: View {
                         }
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
-                        Spacer(minLength: 8)
-                        Button("audio.compatibility.open_install_guide") {
-                            model.openDoubaoDriverInstructions(using: localization)
-                        }
-                        .compatibilityButtonStyle(.standard)
                     }
                 }
+
+                virtualMicrophoneGuide
 
                 VStack(alignment: .leading, spacing: 5) {
                     OutputVolumeSlider(settings: settings, model: model)
@@ -7293,6 +7314,8 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .font(.system(size: 13, weight: .medium))
                 .fixedSize()
+                .disabled(!settings.localTranscriptHistoryEnabled)
+                .opacity(settings.localTranscriptHistoryEnabled ? 1 : 0.55)
             }
         } content: {
             CompatibilityGlassContainer(spacing: 14) {
@@ -8267,9 +8290,21 @@ struct SettingsView: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
         calendar.locale = localization.locale
+        let policy = settings.transcriptAccessPolicy
+        let records = policy.isEnabled
+            ? model.transcriptRecords.filter {
+                policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)
+            }
+            : []
+        let assets = policy.isEnabled
+            ? model.recordingAssets.filter { asset in
+                guard let bundleIdentifier = asset.bundleIdentifier else { return false }
+                return policy.isAllowed(bundleIdentifier: bundleIdentifier)
+            }
+            : []
         return StatisticsCalendarDay.recentDays(
             settings: settings, endingAt: date, calendar: calendar,
-            records: model.transcriptRecords, assets: model.recordingAssets
+            records: records, assets: assets
         )
     }
 

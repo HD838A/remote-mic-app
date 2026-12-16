@@ -1,6 +1,9 @@
 # Bug 记录
 
+排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
+
 - [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
+- [Mac 下载入口测试仍匹配旧版 README](./2026-12-16-readme-mac-download-test.md)
 - [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
@@ -9,8 +12,8 @@
 - [休眠唤醒后语音键映射未生效：先写单条语音表，并先于设备打开写入](./2026-12-04-voice-key-mapping-write-order.html)
 - [运行中 F5→Fn 映射失效，小米遥控器语音键无反应](./2026-12-03-voice-key-mapping-neutralized-externally.md)
 - [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md)
-- [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md)
-- [系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md)
+- [遥控器音频已送达虚拟设备，语音工具有波形但不出字](./2026-12-01-no-transcript-with-delivered-audio.md)
+- [系统唤醒后语音键保持原始 F5，语音工具收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md)
 - [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md)
 - [PKG 未选苹果遥控器组件时 Onboarding 不显示来源](./2026-11-29-onboarding-siri-remote-hidden-without-component.html)
 - [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md)
@@ -84,7 +87,7 @@
 
 - [输入组合动作名称时的 Caps Lock 崩溃](./2026-11-12-caps-lock-event-tap-crash.html)
 
-- [语音键与豆包绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md)
+- [语音键与语音工具绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md)
 
 - [语音键映射、Fn 观察与构建来源诊断缺口](./2026-11-10-voice-key-diagnostic-gaps.md)
 
@@ -186,7 +189,7 @@
 - [Onboarding 语音测试页隐藏第三方配置](./2026-09-05-onboarding-voice-test-hidden-tool-configuration.md)
 - [1.9.19 偶发显示“暂时无法获取更新信息”](./2026-09-03-github-api-update-feed-unavailable/DEBUG.md)
 - [Onboarding 语音诊断无法区分焦点、音频输出与第三方未提交](./2026-08-31-onboarding-voice-attempt-diagnostics/DEBUG.md)
-- [Onboarding 选择其他语音工具时隐藏豆包官方安装入口](./2026-08-29-onboarding-doubao-install-link-hidden.md)
+- [首次设置中切换语音工具后安装入口消失](./2026-08-29-onboarding-install-link-hidden.md)
 - [Onboarding 已收到语音但没有文字，诊断事件反复跳变](./2026-08-29-onboarding-voice-test-focus-and-diagnostics.md)
 - [Onboarding 权限页返回按钮点击后停留原页](./2026-08-29-onboarding-permissions-back-auto-route.md)
 - [预览包 Build 回退导致更新误判与版本历史按钮误导](./2026-08-27-sparkle-preview-build-regression-and-history-button.md)
@@ -195,7 +198,7 @@
 
 - [回眸无可编辑输入框时录音归为未知应用且不可见](./2026-08-27-reflections-recording-metadata-fallback.md)
 - [1.9.13 搜索框与 cmux 语音输入边界](./2026-08-26-voice-input-search-and-cmux-boundary.md)
-- [休眠唤醒后蓝牙失效，以及豆包有电平但没有文字](./2026-08-25-sleep-wake-and-doubao-voice-failure.md)
+- [休眠唤醒后蓝牙失效，以及语音工具有电平但没有文字](./2026-08-25-sleep-wake-and-voice-failure.md)
 - [自定义快捷键连续快速按只有第一次生效](./2026-08-25-custom-shortcut-rapid-press-dropped.md)
 - [历史蓝牙缓存持续固定频率重连](./2026-08-24-ble-cached-reconnect-storm.md)
 - [运行日志缺少实例归属、轮转与有效降噪](./2026-08-24-runtime-log-operational-quality.md)
@@ -267,11 +270,11 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
-| 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实豆包与遥控器复测待完成 |
+| 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实语音工具与遥控器复测待完成 |
 | 2026-12-08 | [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md) | 已修复：macOS 27 及以后不设置可见 `toolTip`，保留无障碍标签；定向 12 项、本地化 15 项、全量 1857 项通过；Build 527 在 macOS 27.0.1 完成悬停、菜单、Esc、指针移动验证，无残留窗口；macOS 26 悬停基线待实测 |
 | 2026-12-01 | [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md) | 调查中：四次新进程均 `HID DEVICE OPEN FAILED seize/monitor=kIOReturnNotPermitted`；重启后对照会话显示同一权限快照（`input=true accessibility=true`）下 open 结果相反，接管恢复为 `mode=monitored`、卡片 `buttons=ready`。本次只补诊断（管理器级失败原先无日志、错误码还原符号名），打开策略与文案未改；具体卡住的系统组件仍待下一次复现指认 |
-| 2026-12-01 | [遥控器音频已送达虚拟设备，豆包有波形但不出字](./2026-12-01-doubao-no-transcript-with-delivered-audio.md) | 调查中（[#1268](https://github.com/HD838A/remote-mic-app/issues/1268)）：90 次按下 89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，`F5 → Fn` 全程 `matched`；已补写点回执（`output_level_percent` / `output_clipped_pct`）与整段电平分布（`session_level_pct_above`），只改诊断不改行为；定向 34 项、全量 1775 项通过；现场 12-01 复现时段无日志，待新日志判定。2026-12-05 补输入框文字长度时间线、变化前后的长度和光标位置、豆包面板观察，以及 `fn_snapshot` 的修饰键状态；2026-12-12 因面板观察器同步读取 AX 阻塞语音启动，已完整移除该观察器；用户确认出问题时豆包有反应、文字从未出现 |
-| 2026-11-30 | [系统唤醒后语音键保持原始 F5，豆包收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 候选修复：`screenDidWake` 后补写 `F5 → Fn`（`systemDidWake` 仅在屏幕已亮时触发），0.5/2/5/10 秒四次有界重试，只写语音键映射、不重建监视；定向 53 项、全量 1768 项通过；报障机日志未取得，真实 RC003 睡眠唤醒待验收 |
+| 2026-12-01 | [遥控器音频已送达虚拟设备，语音工具有波形但不出字](./2026-12-01-no-transcript-with-delivered-audio.md) | 调查中（[#1268](https://github.com/HD838A/remote-mic-app/issues/1268)）：90 次按下 89 次音频完整渲染进 `MiRemoteV 2ch`、0 丢样本，`F5 → Fn` 全程 `matched`；已补写点回执（`output_level_percent` / `output_clipped_pct`）与整段电平分布（`session_level_pct_above`），只改诊断不改行为；定向 34 项、全量 1775 项通过；现场 12-01 复现时段无日志，待新日志判定。2026-12-05 补输入框文字长度时间线、变化前后的长度和光标位置、语音工具面板观察，以及 `fn_snapshot` 的修饰键状态；2026-12-12 因面板观察器同步读取 AX 阻塞语音启动，已完整移除该观察器；用户确认出问题时语音工具有反应、文字从未出现 |
+| 2026-11-30 | [系统唤醒后语音键保持原始 F5，语音工具收不到 Fn 长按](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 候选修复：`screenDidWake` 后补写 `F5 → Fn`（`systemDidWake` 仅在屏幕已亮时触发），0.5/2/5/10 秒四次有界重试，只写语音键映射、不重建监视；定向 53 项、全量 1768 项通过；报障机日志未取得，真实 RC003 睡眠唤醒待验收 |
 | 2026-11-30 | [macOS 27 机器语音启动全部被拒，公开诊断无法区分失败阶段](./2026-11-30-macos-27-voice-start-rejected.md) | 已合入：`voice_key_press_failed` 拆成 pending/source/inject 四阶段，`bluetooth_unavailable` 拆成五种系统状态，只改诊断不改行为；定向 126 项、全量 1769 项通过；该机 `runtime.log` 或下一次上传待获取 |
 | 2026-11-29 | [遥控器 HID 被独占时 Onboarding 不再说明原因，用户无法完成普通按键检查](./2026-11-29-onboarding-hid-exclusive-hint-removed.md) | 候选修复：新增 `OnboardingHIDBusyPolicy`，只在遥控器页、小米来源、未收到普通按键且 HID 状态为 `kIOReturnExclusiveAccess` 时显示共享的 Karabiner/通用占用文案；恢复卡与重新检测不变；策略与静态引用测试通过，生产视图离屏渲染出图；真实 Karabiner-Elements 独占环境待验收 |
 | 2026-11-26 | [安装器因 HAL 目录带组可写位阻止升级](./2026-11-26-installer-blocked-by-writable-hal-parent.md) | 候选修复：`reconcile` 只对 root 所有、真实目录、唯一异常是可写位的 library 作用域 HAL 层级目录执行 `chmod go-w` 并输出 `phase=repaired`；非 root、符号链接、System 只读与其它异常仍停止。新增两项夹具并完成反向验证，治理检查通过；真实签名 PKG 的 Installer 与 CoreAudio 现场验收待完成 |
@@ -288,10 +291,10 @@
 | 2026-11-14 | [回眸页首次切换耗时过长](./2026-11-14-reflections-page-switch-latency.md) | 候选修复：日期头和记录行改为同一 LazyVStack 懒加载，去重刷新并缓存图标/格式化器；Build 381 本机实测首次显示从约 1.3–1.7 秒降到约 0.5–1.0 秒；更大归档与 Intel 复测待完成 |
 | 2026-11-13 | [断连后设备不再被接管，语音键的 F5→Fn 映射没有写回](./2026-11-13-voice-key-reconnect-mapping-not-reapplied.md) | 候选修复：映射校验失败回报上层，按 0.5/1/2/4/8 秒有界重试且不要求蓝牙桥 ready；1401 项自动化通过，反向验证两处断言变红后恢复；真实 Intel 复测待完成 |
 | 2026-11-13 | [蓝牙语音停止前等待虚拟麦克风尾音排空](./2026-11-13-bluetooth-tail-release.md) | 候选修复：正常停止先等待已入队音频自然排空，再释放语音键；不 flush；新会话清理旧按键保持；1399 项自动化通过，真实 RC003 尾字复测待完成 |
-| 2026-11-13 | [远端 60 秒停止后语音工具没有收到 Fn 抬起](./2026-11-13-remote-timeout-does-not-commit-voice-key.md) | 已修复并真机验收：仅对远端超时强制一次软件 Fn 抬起，正常松键不变；build 345 豆包 60 秒超时提交/结束通过，60 秒后音频仍不延长 |
+| 2026-11-13 | [远端 60 秒停止后语音工具没有收到 Fn 抬起](./2026-11-13-remote-timeout-does-not-commit-voice-key.md) | 已修复并真机验收：仅对远端超时强制一次软件 Fn 抬起，正常松键不变；build 345 语音工具 60 秒超时提交/结束通过，60 秒后音频仍不延长 |
 | 2026-11-13 | [远端 60 秒停止后本地转写候选被取消](./2026-11-13-transcript-capture-canceled-on-remote-stop.md) | 候选修复：结束时已有合法候选则保存最后一个，只有没有候选才取消；定向自动化与真实 60 秒复测待完成 |
 | 2026-11-12 | [附近连接空闲等待未随系统睡眠暂停](./2026-11-12-nearby-idle-sleep-lifecycle.md) | 2026-11-13 build 352 真机：iPhone 自动重连、音量 +、唤醒后语音、连续三轮睡眠/唤醒和 Watch 两次回归通过。自动化覆盖暂停恢复、迟到事件、语音排空和重启上限。整夜功耗、实际 Bonjour/Watch 广播停止仍待验收，现场周期性唤醒归因未确认 |
-| 2026-11-11 | [语音键与豆包绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md) | 用户改回标准配法（SayAll 语音触发键 = Fn，豆包长按模式 = fn，免按模式留空）后自述恢复；提示形态已由 PR #1010 改为可执行内联条；未在本机复现，`target_response=unknown`，尚未回收改后日志做前后对照 |
+| 2026-11-11 | [语音键与语音工具绑定不是同一个键时只有电平、没有文字](./2026-11-11-voice-key-binding-mismatch.md) | 用户改回标准配法（SayAll 语音触发键 = Fn，语音工具长按模式 = fn，免按模式留空）后自述恢复；提示形态已由 PR #1010 改为可执行内联条；未在本机复现，`target_response=unknown`，尚未回收改后日志做前后对照 |
 | 2026-11-07 | [Intel 上方向键一次按下移动两格](./2026-11-07-intel-directional-double-step.md) | 已修复并验收（方向键登记事件级兜底，默认只在 Intel 构建启用；Apple Silicon 保持零差异）；5 项回归随 CI 1227 tests 全绿；Intel build 289 验收通过，Apple Silicon build 290 日志确认零登记、零待匹配窗口 |
 | 2026-11-07 | [只有一只 Siri Remote 时 Onboarding 永久卡在音频页](./2026-11-07-siri-remote-onboarding-audio-gate.md) | 已修复（音频门禁改为按控制来源区分：Siri Remote 的语音音频在按下语音键时才建立，不再要求它提前持续 Ready；小米与 Chromecast 仍要求持续 Ready，设备消失时两种来源都继续阻塞）；新增 2 项回归，反向验证策略与视图接线各自变红后恢复通过；2026-11-08 真机复验通过（只有一只苹果遥控器的机器上重跑向导可走完，音频页显示「语音开始时连接音频」） |
 | 2026-11-07 | [APP 适配的聚焦方式选项空白区域无法点击](./2026-11-07-focus-option-hit-area.md) | 已修复（`SettingsView.applicationFocusOption` 在标签布局后补与背景一致的 `contentShape`）；实际设置窗口文字、图标、左右留白、边框内侧与按钮外部/间隙坐标点击通过，Tab、Shift-Tab、空格与重启保留通过；未覆盖遥控器、第三方 APP 聚焦执行与 VoiceOver |
@@ -316,30 +319,30 @@
 | 2026-10-10 | [使用日历最后一格未锚定当天](./2026-10-10-calendar-ending-today.html) | 连续日期修复、自动化、生产截图与本机页面点击通过，用户真实统计待复验 |
 | 2026-09-27 | [后台长时间运行后累积大量 event tap，导致全系统界面卡顿](./2026-09-27-event-tap-port-not-invalidated.md) | 修复完成；构建、定向回归与修复前后对照通过，等待真机长时间运行与遥控器反复重连验收 |
 | 2026-09-26 | [同机多账户切回自己账户后遥控器按键可用但麦克风不拾音](./2026-09-26-multi-user-session-switch-mic-no-audio.md)（Issue #497） | 未复现、根因未确认；已补针对性日志与受门控的会话恢复，等待双账户真机复现验收 |
-| 2026-09-21 | [Onboarding 语音文字在松键后消失](./2026-09-21-onboarding-voice-text-disappears-on-release.md) | 修复已实现，等待微信输入法、豆包、Typeless 与实体遥控器真实验收 |
+| 2026-09-21 | [Onboarding 语音文字在松键后消失](./2026-09-21-onboarding-voice-text-disappears-on-release.md) | 修复已实现，等待两款输入法、Typeless 与实体遥控器真实验收 |
 | 2026-09-20 | [Onboarding 语音测试页失控循环：`removeDuplicates()` 重订阅反复触发语音 attempt](./2026-09-20-onboarding-voice-attempt-runaway-loop.md) | 已修复（候选）；`OnboardingFlowTests` 50 项与本机真机语音测试通过，等待合入与发布后验证 |
 | 2026-09-20 | [虚拟设备被静音或音量过低时仍判定「送达成功」，并把失败归因为第三方工具配置](./2026-09-20-miremotev-muted-misreported-as-third-party.md) | 自动解除静音与低于 0.2 的音量保护完成；MiRemoteV 2ch 属性自愈实测通过，等待 BlackHole 与完整语音链路验收 |
 | 2026-09-20 | [Onboarding 重新运行后无法可靠完成并进入可用主页面](./2026-09-20-onboarding-rerun-cannot-complete.md)（Issue #456） | 调查中；产品边界已确认，#468 的语音 attempt 失控循环是最强根因候选但证据版本不一致，等待最新主线复现与日志定位 |
 | 2026-09-11 | [苹果遥控器 Command 语音键再次无法唤醒目标输入法](./2026-09-11-siri-remote-command-voice-regression.md) | 候选修复与失败门禁完成，等待真实遥控器和目标输入法验收 |
-| 2026-09-05 | [排空尾音期间音频重配置导致语音会话永久卡死](./2026-09-05-voice-session-wedges-when-audio-reconfigures-mid-drain.md) | 修复已实现，自动化覆盖多等待方与 normal/forced 结果；等待真实 RC003 + Typeless/豆包在排空间隙切换设备、睡眠唤醒与断连重连验收 |
+| 2026-09-05 | [排空尾音期间音频重配置导致语音会话永久卡死](./2026-09-05-voice-session-wedges-when-audio-reconfigures-mid-drain.md) | 修复已实现，自动化覆盖多等待方与 normal/forced 结果；等待真实 RC003 + Typeless/语音工具在排空间隙切换设备、睡眠唤醒与断连重连验收 |
 | 2026-09-05 | [未完成语音握手的外设留下无法删除的幽灵遥控器卡片](./2026-09-05-ghost-remote-profile-from-unready-peripheral.md)（PR #359） | 当前主线已复现；758 项 Swift 测试、48 项项目自检、Release 构建与仓库边界通过，等待双架构 CI 和真实双设备蓝牙验收 |
 | 2026-09-03 | [1.9.19 偶发显示“暂时无法获取更新信息”](./2026-09-03-github-api-update-feed-unavailable/DEBUG.md) | 候选修复、自动化与生产通道部署完成，等待 `1.9.21` 真实 Sparkle UI 验收 |
 | 2026-09-01 | [1.9.18「语音键模拟 Fn 点按」自动关闭](./2026-09-01-fn-tap-auto-disable/DEBUG.md) | 根因确认并完成候选修复；自动化通过，等待 RC003 与 Typeless 真机验收 |
-| 2026-08-31 | [Onboarding 语音诊断无法区分焦点、音频输出与第三方未提交](./2026-08-31-onboarding-voice-attempt-diagnostics/DEBUG.md) | 用户确认豆包麦克风配置根因；候选诊断、双端确认卡和本地完整验证完成，等待 PR CI 与独立真机验收 |
+| 2026-08-31 | [Onboarding 语音诊断无法区分焦点、音频输出与第三方未提交](./2026-08-31-onboarding-voice-attempt-diagnostics/DEBUG.md) | 用户确认语音工具麦克风配置根因；候选诊断、双端确认卡和本地完整验证完成，等待 PR CI 与独立真机验收 |
 | 2026-08-31 | [Onboarding 允许 Command 导致第三方语音工具不提交文字](./2026-08-31-onboarding-voice-key-policy-mismatch.md) | 修复完成，等待 PR CI 与真实第三方工具验收 |
 | 2026-08-29 | [Issue #101：卸载 PKG 运行后 App 仍保留](./2026-08-29-issue-101-uninstaller-keeps-app.md) | 候选修复完成，等待正式签名 PKG 与双架构真实卸载验收 |
-| 2026-08-29 | [Onboarding 选择其他语音工具时隐藏豆包官方安装入口](./2026-08-29-onboarding-doubao-install-link-hidden.md) | 候选修复完成，58 张生产截图复验通过 |
+| 2026-08-29 | [首次设置中切换语音工具后安装入口消失](./2026-08-29-onboarding-install-link-hidden.md) | 候选修复完成，58 张生产截图复验通过 |
 | 2026-08-29 | [Onboarding 已收到语音但没有文字，诊断事件反复跳变](./2026-08-29-onboarding-voice-test-focus-and-diagnostics.md) | 候选修复完成，等待真实第三方语音工具验收 |
 | 2026-08-29 | [Onboarding 权限页返回按钮点击后停留原页](./2026-08-29-onboarding-permissions-back-auto-route.md) | 候选修复完成，等待真实点击复验 |
 | 2026-08-27 | [回眸无可编辑输入框时录音归为未知应用且不可见](./2026-08-27-reflections-recording-metadata-fallback.md) | 候选修复完成，等待真实 RC003 与第三方 App 验收 |
-| 2026-08-26 | [1.9.13 搜索框与 cmux 语音输入边界](./2026-08-26-voice-input-search-and-cmux-boundary.md) | 最小候选修复完成，等待 Spotlight、Launchpad、飞书/Lark、cmux 和豆包真实验收 |
-| 2026-08-25 | [休眠唤醒后蓝牙失效，以及豆包有电平但没有文字](./2026-08-25-sleep-wake-and-doubao-voice-failure.md) | 补充 HID 晚到候选修复；真实休眠唤醒基础路径通过，等待现场命中重试分支 |
+| 2026-08-26 | [1.9.13 搜索框与 cmux 语音输入边界](./2026-08-26-voice-input-search-and-cmux-boundary.md) | 最小候选修复完成，等待 Spotlight、Launchpad、飞书/Lark、cmux 和语音工具真实验收 |
+| 2026-08-25 | [休眠唤醒后蓝牙失效，以及语音工具有电平但没有文字](./2026-08-25-sleep-wake-and-voice-failure.md) | 补充 HID 晚到候选修复；真实休眠唤醒基础路径通过，等待现场命中重试分支 |
 | 2026-08-25 | [自定义快捷键连续快速按只有第一次生效](./2026-08-25-custom-shortcut-rapid-press-dropped.md) | 候选修复完成；自动化与项目自检通过，等待 RC001 / RC003 真机连按验收 |
 | 2026-08-24 | [历史蓝牙缓存持续固定频率重连](./2026-08-24-ble-cached-reconnect-storm.md) | 自动化、硬件模拟与 Release App 验证通过，等待 RC001 / RC003 真机重连验收 |
 | 2026-08-24 | [运行日志缺少实例归属、轮转与有效降噪](./2026-08-24-runtime-log-operational-quality.md) | 候选修复完成；自动化、事务故障夹具与 Release App 验证通过，等待真实 BLE / CoreAudio、废纸篓权限与长时间运行验收 |
 | 2026-08-24 | [语音流期间进程 CPU 接近占满单核](./2026-08-24-voice-stream-cpu-saturation.md) | 候选修复完成；自动化、项目自检与 Release App 验证通过，等待真实 RC003 性能对照 |
 | 2026-08-24 | [不同版本的无线麦可同时运行](./2026-08-24-duplicate-app-instances.md) | 修复完成，等待双版本、登录项与 Sparkle 更新真实验收 |
-| 2026-08-24 | [语音结束时最后一个词偶发未识别](./2026-08-24-final-word-tail-loss/DEBUG.md) | 调查中，诊断日志已补充；尚未修复，等待 RC003/豆包标记会话 |
+| 2026-08-24 | [语音结束时最后一个词偶发未识别](./2026-08-24-final-word-tail-loss/DEBUG.md) | 调查中，诊断日志已补充；尚未修复，等待 RC003/语音工具标记会话 |
 | 2026-08-22 | [设置窗口在失去焦点后被移出屏幕](./2026-08-22-settings-window-hides-on-deactivate.md) | 第三轮候选修复完成，等待可见 App 验收 |
 | 2026-08-21 | [Intel macOS 13 将 SayAll App 图标显示为完整正方形](./2026-08-21-intel-macos13-square-app-icon.md) | 候选修复完成，等待真实 Intel macOS 13 图标与缓存验收 |
 | 2026-08-20 | [HID 遥控器被其他输入工具占用时 Onboarding 无法继续](./2026-08-20-hid-exclusive-access-input-tools.md) | 候选修复完成，等待 Karabiner-Elements 与其他 HID 工具真机验收 |
@@ -425,12 +428,12 @@
 | 2026-08-19 | [Onboarding 错误拒绝 BlackHole 2ch](./2026-08-19-onboarding-blackhole-support.md) | 候选修复完成，等待真实 BlackHole 验收 |
 | 2026-08-21 | [签名前失败的 attestation 阻止同版本预览恢复](./2026-08-21-pre-signing-attestation-blocks-preview-recovery.md) | 已修复，自动化验证通过；等待受保护预览发布验证 |
 | 2026-08-21 | [预览发布身份校验缺少 GH_TOKEN](./2026-08-21-release-identity-missing-gh-token.md) | 已修复，`v1.9.6` 受保护预览发布验证通过 |
-| 2026-08-21 | [Onboarding 离开输入法页后重复触发输入法确认](./2026-08-21-onboarding-input-source-confirmation-repeats.md) | 已修复，自动化通过；等待豆包/微信输入法真机验收 |
-| 2026-08-23 | [运行时切换输入法反复触发系统确认且不会恢复原输入法](./2026-08-23-runtime-input-source-confirmation-and-restore.md) | 候选修复完成，等待真实豆包/微信输入法与遥控器验收 |
+| 2026-08-21 | [Onboarding 离开输入法页后重复触发输入法确认](./2026-08-21-onboarding-input-source-confirmation-repeats.md) | 已修复，自动化通过；等待两款输入法真机验收 |
+| 2026-08-23 | [运行时切换输入法反复触发系统确认且不会恢复原输入法](./2026-08-23-runtime-input-source-confirmation-and-restore.md) | 候选修复完成，等待两款输入法与遥控器验收 |
 | 2026-08-21 | [设置页只展示已连接遥控器](./2026-08-21-settings-connected-remotes-only.md) | 已修复，自动化与构建通过；等待真实双遥控器和首次配对验收 |
 | 2026-08-20 | [重新授权后 HID 监听未恢复](./2026-08-20-hid-permission-recovery.md) | 候选修复完成，等待真实权限与遥控器验收 |
 | 2026-08-28 | [回眸记录过多时重复、空白、卡顿及应用记录不可见](./2026-08-28-transcript-history-list-identity-and-window.md) | 候选修复完成，等待大规模归档与微信真机 UI 验收 |
-| 2026-08-31 | [Issue #307 输入源激活顺序](./2026-08-31-input-source-trigger-order.md) | 候选修复完成，等待豆包/微信输入法真机验收 |
+| 2026-08-31 | [Issue #307 输入源激活顺序](./2026-08-31-input-source-trigger-order.md) | 候选修复完成，等待两款输入法真机验收 |
 | 2026-08-31 | [Issue #106 默认返回键](./2026-08-31-default-back-button.md) | 候选修复完成，等待实体遥控器真机验收 |
 | 2026-08-31 | [Issue #283 恢复最近物理输入](./2026-08-31-default-input-restore.md) | 候选修复完成，等待 Wave Link 真机验收 |
 | 2026-09-10 | [Siri Remote 触摸指示器缺失与移动/滚动边界不清](./2026-09-10-siri-remote-touch-feedback-and-mode-boundary.md) | 候选修复及自动化完成，等待签名包真机视觉与体感验收 |

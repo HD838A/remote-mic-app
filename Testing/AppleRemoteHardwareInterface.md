@@ -50,7 +50,7 @@
 
 上面的 `packetlogger_missing` 仅保留作旧构建日志兼容说明；当前安装包不要求用户安装 PacketLogger。新构建统一使用 `hci_voice_tracing_disabled` 或授权失败码，并且不会回退到 Mac 内置麦克风。
 
-2026-09-05 已在本机确认 `/Applications/PacketLogger.app` 不存在，并运行无 PacketLogger 探针：系统 PacketLogger XPC 可建立连接并收到 HCI 记录，10 秒内 `frames=0 samples=0`，结束后 HCI 配置由 helper 恢复；该结果只证明不依赖 PacketLogger.app 安装包，不证明真实 A2854 音频已通过。随后最新构建已在真实已配对 A2854 上进入 `packet_stream phase=ready result=authorized`，但尚未产生真实 PCM 或豆包转写。
+2026-09-05 已在本机确认 `/Applications/PacketLogger.app` 不存在，并运行无 PacketLogger 探针：系统 PacketLogger XPC 可建立连接并收到 HCI 记录，10 秒内 `frames=0 samples=0`，结束后 HCI 配置由 helper 恢复；该结果只证明不依赖 PacketLogger.app 安装包，不证明真实 A2854 音频已通过。随后最新构建已在真实已配对 A2854 上进入 `packet_stream phase=ready result=authorized`，但尚未产生真实 PCM 或语音输入工具转写。
 
 ## 最快测试流程（约 15 分钟）
 
@@ -113,14 +113,14 @@
 ### 4. 快速验证 Siri 语音键与遥控器麦克风
 
 1. 确认首次管理员授权已经完成；不需要安装或打开 PacketLogger。
-2. 在 SayAll 音频设置中确认输出设备为 `MiRemoteV 2ch`，并在豆包中把输入设备选择为同一个 `MiRemoteV 2ch`。
+2. 在 SayAll 音频设置中确认输出设备为 `MiRemoteV 2ch`，并在语音输入工具中把输入设备选择为同一个 `MiRemoteV 2ch`。
 3. 如果语音键模式选择左 Command 或右 Command，先在目标输入法中配置同一侧 Command；分别验证一次左侧和右侧，目标输入法必须能区分物理侧别。日志中的 `result=event_submitted target_response=unknown` 只表示系统事件已提交，不代表输入法已经响应。
 4. 连续做 10 次很快的“按下后立即松开”。
 5. 再做 3 次正常按住 2 至 5 秒后松开，说一小段可识别的话。
 6. 最后按住 Siri 键时关闭遥控器连接或退出 App，再重新连接并做一次正常按住。
 7. 每次语音按住期间分别移动手指、轻触和转动触摸盘；松键后继续保持当前接触，再抬手并开始一次新触摸。
 
-预期结果：按下立即开始会话，松开后等待尾音自然排空再完成；helper 报告 `capturing`，日志出现遥控器麦克风首批 PCM，并且 `MiRemoteV 2ch` 电平随遥控器说话变化；豆包最终收到遥控器声音。若 HCI/PacketLogger 尚未就绪，输入法仍保持唤醒，日志出现 `audio_capture_not_ready` 和有限重试，随后在就绪后开始捕获；不得在同一按键按住期间立即合成 Fn up。极速短按不丢失，断连或退出后 Fn/语音状态不会卡住，重连后的第一次操作即可成功。语音活动及尾音排空阶段不产生触摸移动、滚动或点击；语音期间已经开始的接触不会在恢复瞬间补发点击，抬手后的下一次新触摸正常工作。
+预期结果：按下立即开始会话，松开后等待尾音自然排空再完成；helper 报告 `capturing`，日志出现遥控器麦克风首批 PCM，并且 `MiRemoteV 2ch` 电平随遥控器说话变化；语音输入工具最终收到遥控器声音。若 HCI/PacketLogger 尚未就绪，输入法仍保持唤醒，日志出现 `audio_capture_not_ready` 和有限重试，随后在就绪后开始捕获；不得在同一按键按住期间立即合成 Fn up。极速短按不丢失，断连或退出后 Fn/语音状态不会卡住，重连后的第一次操作即可成功。语音活动及尾音排空阶段不产生触摸移动、滚动或点击；语音期间已经开始的接触不会在恢复瞬间补发点击，抬手后的下一次新触摸正常工作。
 
 失败判定：需要等到“长按阈值”才开始、尾音排空后仍在录音、日志只有 `audio_source=mac_microphone`、没有 `capturing`/PCM、`MiRemoteV 2ch` 电平始终为零、首次会话失败但第二次才成功、Siri 键触发聚焦输入框等附加动作，或语音期间触摸仍移动指针/滚动/点击。
 
@@ -163,7 +163,7 @@ AppSwitcher 连续使用专项：连续执行至少 10 轮 TV → 圆周顺/逆�
 
 ## 真实音频链路与接口边界
 
-真实音频路径为：遥控器内置麦克风 → 系统 PacketLogger XPC/HCI 捕获 → A2854 语音通知重组 → Opus 解码 → PCM → `MiRemoteV 2ch` → 豆包。PacketLogger 服务由系统提供并由安装包 helper 管理，用户不需要单独安装；没有系统 HCI 语音跟踪能力时只能验证失败可观测性，不能完成真机音频验收。
+真实音频路径为：遥控器内置麦克风 → 系统 PacketLogger XPC/HCI 捕获 → A2854 语音通知重组 → Opus 解码 → PCM → `MiRemoteV 2ch` → 语音输入工具。PacketLogger 服务由系统提供并由安装包 helper 管理，用户不需要单独安装；没有系统 HCI 语音跟踪能力时只能验证失败可观测性，不能完成真机音频验收。
 
 ### Siri 键释放后的电平尾部回归
 
@@ -403,6 +403,6 @@ HARDWARE CONTROL phase=cancelled reason=device_disconnected cancelled_controls=2
 自动化边界：私有 Package 页面控制项集合、固定 Siri 卡和资源加载由 Package 测试覆盖；宿主路由、可配置键集合与 RC 页面隔离由宿主回归测试覆盖。真实窗口点击、系统外观截图和 A2854 物理按键仍需用户在本机完成。
 
 - 已由自动化覆盖：精确 VID/PID/usage page 筛选、实体键 usage 映射、媒体/静音/电源通用映射、原生事件抑制候选、原始 control ID 活动态、电源键左列、右键列、左右列数量平衡、与 RC003 对齐的 `85.5 pt` Siri 卡片间距、任意非零 HID 值保持 pressed、设备实例隔离、即时 down/up、重复 down、无匹配 up、断连取消、配置切换后的迟到 up、确定性取消顺序、单调 sequence、Apple 语音 owner 隔离、设备档案不污染小米蓝牙档案、A2854 中心移动/轻触/外圈径向与圆周分类/模式锁/阈值抖动/物理旋转方向/实体按压抑制/取消复位、原生光标环绕布局、页面上下箭头映射、视觉方向反转、1～3 个速度分级与持久化、中心轻触确认单次消费和回退、防双击、目标超时与光标移走取消、语音活动与尾音排空期间触摸抑制、抑制接触必须抬手后恢复、按住连发策略，以及 PacketLogger 文本解析、pklg ACL 分片重组、IPC 分片解码和 PCM 编解码。
-- 尚未由自动化覆盖：真实 IOHID 多接口报告、Hardened Runtime 下的 `MultitouchSupport` 真实回调、系统蓝牙配对、PacketLogger 真正 HCI 输出、Opus 固件帧兼容性、权限 TCC、CGEvent 最终投递和豆包最终转写。Developer ID、公证、staple、解压后深层签名与 Gatekeeper 属于本轮已通过的产物验证，不替代这些实机路径。
+- 尚未由自动化覆盖：真实 IOHID 多接口报告、Hardened Runtime 下的 `MultitouchSupport` 真实回调、系统蓝牙配对、PacketLogger 真正 HCI 输出、Opus 固件帧兼容性、权限 TCC、CGEvent 最终投递和语音输入工具最终转写。Developer ID、公证、staple、解压后深层签名与 Gatekeeper 属于本轮已通过的产物验证，不替代这些实机路径。
 - 本轮已启动 Developer ID 候选 App，并验证 HCI helper 授权进入 `packet_stream phase=ready result=authorized`。此前真实 A2854 已产生 PCM 与最终文字；当前改为无主动截尾的 closing/drain 构建仍需重新完成松键尾音和连续会话真机验收。
 - 用户实测必须完成用例一至七和稳定功能回归，未完成项应逐项记录，不能用软件测试代替真机验收。

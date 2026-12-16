@@ -1,7 +1,7 @@
 # 音频引擎重绑后误报可用并在活跃语音中持续丢包
 
 - 时间：2026-11-14
-- 状态：候选修复完成；自动化通过，真实 RC003、豆包和蓝牙耳机复测待完成
+- 状态：候选修复完成；自动化通过，真实 RC003、语音工具和蓝牙耳机复测待完成
 - 影响范围：蓝牙遥控器语音、手机/Watch 语音、Apple Remote 语音、Chromecast 语音中所有需要临时重绑虚拟音频出口的会话
 - 功能点：`VirtualAudioOutput.configureAsync`、`BridgeAppModel` 音频恢复与语音启动
 - 关联 Issue：#1035
@@ -10,7 +10,7 @@
 
 ## 问题
 
-#1035 在现场 1.9.21（build 174）中记录到：虚拟音频引擎重绑后 `engine_running=false`，但重绑仍返回成功；随后约 1 Hz 重复 `AUDIO ENGINE configuration_changed → AUDIO RECOVERY → AUDIO REBIND`，语音会话的 `enqueue_failures` 恒等于 `batches`，豆包只收到静音。
+#1035 在现场 1.9.21（build 174）中记录到：虚拟音频引擎重绑后 `engine_running=false`，但重绑仍返回成功；随后约 1 Hz 重复 `AUDIO ENGINE configuration_changed → AUDIO RECOVERY → AUDIO REBIND`，语音会话的 `enqueue_failures` 恒等于 `batches`，语音工具只收到静音。
 
 现场关键日志：
 
@@ -36,9 +36,9 @@ ATVV STREAM summary trace=15 ... batches=156 ... enqueue_failures=156
 
 ## 复现边界
 
-- 现场证据来自 1.9.21 build 174 的完整日志，触发条件为豆包占用虚拟设备、显式选择兼容麦克风以及系统默认输入切换。
+- 现场证据来自 1.9.21 build 174 的完整日志，触发条件为语音工具占用虚拟设备、显式选择兼容麦克风以及系统默认输入切换。
 - 2.0 源码已关闭空闲循环和默认输入入口，因此普通静置不再复现原日志形态；本次修复按源码控制流确认残留路径，并新增纯逻辑回归测试。
-- 尚未在最新候选包上完成真实 RC003、豆包、蓝牙耳机和虚拟设备占用组合复测；没有真机结果前不标记为已验收。
+- 尚未在最新候选包上完成真实 RC003、语音工具、蓝牙耳机和虚拟设备占用组合复测；没有真机结果前不标记为已验收。
 
 ## 修复
 
@@ -100,7 +100,7 @@ completion(reportsReady)
 2026-11-14 使用本地 public 包 `2.0.0 (361)`、源码 `db4e7b1e`（dirty）在真机 RC003 上执行：
 
 - 7 次蓝牙语音会话全部 `enqueue_failures=0`，`engine_running=true`、`player_playing=true`、`bound_to_selected=true`；没有 `AUDIO WRITE rejected`。
-- 空闲时 `doubao_device_selected` 重绑 1 次，成功；没有 1 秒级 `AUDIO REBIND begin` 连发。
+- 空闲时 `[旧版虚拟麦克风选择事件]` 重绑 1 次，成功；没有 1 秒级 `AUDIO REBIND begin` 连发。
 - 切换系统默认输入 2 次，均记录 `AUDIO RECOVERY ignored ... detail=properties=default_input explicit_output_unchanged`，符合 2.0 的既定行为。
 - 设备列表变化 4 次（含 AirPods Pro 3 接入），触发的 `recovery_hardware_change` 均 `result=ready`，耗时 78–101 ms。
 - 全程 `AUDIO ENGINE configuration_changed` 0 次、`AUDIO WRITE rejected` 0 次、`retry started` 0 次、`enqueue_failures == batches` 0 次。
@@ -111,22 +111,22 @@ completion(reportsReady)
 
 重新启动同一 build 361 后，使用后台 Accessibility 点击在语音进行中触发 `选择 MiRemoteV 2ch`，不改变前台输入框：
 
-- 语音会话 trace=1 于 `05:55:25.563` 接受，`05:55:28.316` 发生 `doubao_device_selected` 重绑，`05:55:28.400` 新引擎 ready；14.43 秒、`batches=920`、`enqueue_failures=6`（0.65%），`coverage_pct=95.6`。
-- 第二次 trace=2 于 `05:57:19.286` 接受，`05:57:21.509` 发生 `doubao_device_selected` 重绑，`05:57:21.623` 新引擎 ready；12.51 秒、`batches=791`、`enqueue_failures=3`（0.38%），`coverage_pct=94.9`。
+- 语音会话 trace=1 于 `05:55:25.563` 接受，`05:55:28.316` 发生 `[旧版虚拟麦克风选择事件]` 重绑，`05:55:28.400` 新引擎 ready；14.43 秒、`batches=920`、`enqueue_failures=6`（0.65%），`coverage_pct=95.6`。
+- 第二次 trace=2 于 `05:57:19.286` 接受，`05:57:21.509` 发生 `[旧版虚拟麦克风选择事件]` 重绑，`05:57:21.623` 新引擎 ready；12.51 秒、`batches=791`、`enqueue_failures=3`（0.38%），`coverage_pct=94.9`。
 - 两次重绑窗口内各出现一次 `AUDIO WRITE rejected count=1 reason=playback_not_ready`；随后音频恢复，结束时 `engine_running=true player_playing=true`。
 - 没有 `AUDIO ENGINE configuration_changed`、没有 `retry started`、没有 1 秒级重绑循环。
-- 当次没有文字不是音频丢失：系统默认输入为 `Andy AirPods Pro 3`，豆包没有从 `MiRemoteV 2ch` 取音；日志 `default_input` 全程为 AirPods。需要把豆包麦克风明确选为 `MiRemoteV 2ch`/`SayAll`，或把系统默认输入切回该设备后复验文字。
+- 当次没有文字不是音频丢失：系统默认输入为 `Andy AirPods Pro 3`，语音工具没有从 `MiRemoteV 2ch` 取音；日志 `default_input` 全程为 AirPods。需要把语音工具麦克风明确选为 `MiRemoteV 2ch`/`SayAll`，或把系统默认输入切回该设备后复验文字。
 - 两次会话都因为少量 `enqueue_failures` 被标记为 `audio_enqueue_failed`，trace=2 还出现 `TRANSCRIPT CAPTURE canceled reason=discontinuous_after_finish`。这是重绑瞬间少量批次失败触发的本地会话分类，不是整段 100% 丢包；但会让本地转写捕获放弃该会话，属于本次修复之外的残余体验问题。
 
 结论：**活跃语音中正常重绑不会导致整段 100% 丢包，也不会进入 1 秒循环**；两次重绑都成功，所以没有触发退避重试。失败重绑的 `retry started` 路径仍未现场覆盖。少量重绑窗口丢批次仍会把会话标记为 `audio_enqueue_failed` 并取消本地转写捕获，需要单独评估是否在重绑期间缓冲而非丢弃。
 
 未完成：
 
-- 真实 RC003 + 豆包 + 蓝牙耳机 + `MiRemoteV 2ch` 被占用组合下的现场复测；
+- 真实 RC003 + 语音工具 + 蓝牙耳机 + `MiRemoteV 2ch` 被占用组合下的现场复测；
 - 真实设备拔插、睡眠唤醒和语音会话中切换默认输出的端到端验证；
 - 连续快速会话和 60 秒长录音回归；
 - 需要至少一次活跃语音中的失败重绑，才能看到 `retry started`、`retry_pending` 和 `retry_exhausted`；
-- 需要把豆包麦克风明确指向 `MiRemoteV 2ch`/`SayAll` 后，补一次“重绑后文字仍出现”的验证。
+- 需要把语音工具麦克风明确指向 `MiRemoteV 2ch`/`SayAll` 后，补一次“重绑后文字仍出现”的验证。
 
 这些边界没有真机结果前只能称为候选修复。
 

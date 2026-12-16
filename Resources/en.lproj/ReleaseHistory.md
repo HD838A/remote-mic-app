@@ -1,5 +1,13 @@
 # Version History
 
+## 2.0.23 (Pre-release)
+
+- Changes to Recall and related features.
+
+## 2.0.22 (Pre-release)
+
+- Fixed some bugs.
+
 ## 2.0.21 (Pre-release)
 
 - Adds touch-to-move pointer control in the SayAll iOS App.
@@ -12,7 +20,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -57,7 +65,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -101,7 +109,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -144,7 +152,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -187,7 +195,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -229,7 +237,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -271,7 +279,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -314,7 +322,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -345,7 +353,7 @@
 - Control this Mac with the WeChat mini program; the browser version is discontinued.
 - Buy membership with WeChat virtual payment, or redeem a code.
 - Profile is rebuilt with a usage calendar, local leaderboards and sharing, plus a new Recommendations page.
-- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat, Feishu and Doubao.
+- The Onboarding connection page is simpler, with a remote pairing animation, separate Xiaomi Bluetooth Remote 2 and 2 Pro model choices, and Fn shortcut guidance for WeChat and Feishu.
 - The voice key adds Left and Right Option, for five trigger modes.
 - Xiaomi remotes warn as a single voice session approaches the 60-second limit.
 - Back up and restore a complete configuration.
@@ -440,7 +448,7 @@
 - Simplifies first-run voice-tool selection and removes the unsupported ChatterFly option.
 - Shows the hold-or-toggle instruction that matches the selected controller and voice tool during the voice test.
 - Improves first-run voice verification, gain adjustment, and ordinary-button detection.
-- Uses the official names Doubao and WeType in first-run setup and keeps English instructions fully visible at the production window size.
+- Keeps English instructions fully visible at the production window size.
 
 ## 1.9.20 (Pre-release)
 
@@ -453,7 +461,7 @@
 ## 1.9.19 (Pre-release)
 
 - Improve Onboarding permission back navigation, voice test input focus, and diagnostics.
-- Keep the “Other voice tool” option when known tools are not installed, with an official Doubao installation link.
+- Keep the “Other voice tool” option when known tools are not installed.
 - Improve actionable Reflections playback errors for missing, modified, unreadable, and player-start failures.
 - Restore the selected voice-key mapping after remote wake.
 - Move SayAll, legacy app paths, and the driver to the Trash during uninstall, with rollback on replacement failure.
@@ -466,7 +474,7 @@
 
 ## 1.9.17 (Pre-release)
 
-- Improved first-run voice-tool setup with installation detection and guidance for WeChat Input, Typeless, and Doubao.
+- Improved first-run voice-tool setup with installation detection and guidance for Typeless.
 - Added Fn/Globe, Left Command, and Right Command voice-trigger choices during onboarding while keeping Typeless on Fn press.
 - Automatically switches to the selected input source and avoids sending upgraded users through the full onboarding flow again.
 - Fixed semantic-version update detection when a preview build has a higher build number than the candidate.

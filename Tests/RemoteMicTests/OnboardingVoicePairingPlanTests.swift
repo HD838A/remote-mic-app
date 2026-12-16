@@ -50,7 +50,7 @@ struct OnboardingVoicePairingPlanTests {
 
         let settings = AppSettings(defaults: defaults)
         let learned = VoiceToolUserBinding(
-            tool: .doubao,
+            tool: .other,
             shortcut: .rightCommand,
             gestureMode: .toggle,
             source: .userLearned,
@@ -58,7 +58,7 @@ struct OnboardingVoicePairingPlanTests {
             verifiedToolVersion: nil,
             verifiedAt: Date(timeIntervalSince1970: 1)
         )
-        settings.setOnboardingVoiceTool(.doubao)
+        settings.setOnboardingVoiceTool(.other)
         settings.setOnboardingControlSource(.chromecastRemote)
 
         let learnedPlan = try #require(OnboardingVoicePairingPlan.resolve(
@@ -79,14 +79,6 @@ struct OnboardingVoicePairingPlanTests {
     }
 
     @Test func documentedDefaultsMatchTheCapabilityMatrix() throws {
-        let doubao = VoiceToolAdapterProfile.profile(for: .doubao)
-        #expect(doubao.defaultShortcutByMode[.hold] == .function)
-        #expect(doubao.defaultShortcutByMode[.toggle] == .rightCommand)
-
-        let weixin = VoiceToolAdapterProfile.profile(for: .weixin)
-        #expect(weixin.defaultShortcutByMode[.hold] == .function)
-        #expect(weixin.defaultShortcutByMode[.toggle] == .rightCommand)
-
         for tool in [OnboardingVoiceTool.typeless, .vokie] {
             let profile = VoiceToolAdapterProfile.profile(for: tool)
             #expect(profile.defaultShortcutByMode[.toggle] == .function)
@@ -94,14 +86,14 @@ struct OnboardingVoicePairingPlanTests {
         #expect(VoiceToolAdapterProfile.profile(for: .vokie).defaultShortcutByMode[.hold] == nil)
     }
 
-    @Test func holdOnlyRemoteUsesNativeHoldForDoubaoAndFnConversionForToggleOnlyTools() throws {
-        let doubao = try #require(OnboardingVoicePairingPlan.resolve(
-            tool: .doubao,
+    @Test func holdOnlyRemoteUsesNativeHoldForGenericToolAndFnConversionForToggleOnlyTools() throws {
+        let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
             controlSource: .xiaomiRemote
         ))
-        #expect(doubao.binding.gestureMode == .hold)
-        #expect(doubao.binding.shortcut == .function)
-        #expect(!doubao.fnTapModeEnabled)
+        #expect(genericTool.binding.gestureMode == .hold)
+        #expect(genericTool.binding.shortcut == .function)
+        #expect(!genericTool.fnTapModeEnabled)
 
         for tool in [OnboardingVoiceTool.typeless, .vokie] {
             let plan = try #require(OnboardingVoicePairingPlan.resolve(
@@ -115,14 +107,14 @@ struct OnboardingVoicePairingPlanTests {
     }
 
     @Test func chromecastUsesNativeToggleWithoutFnTapConversion() throws {
-        let doubao = try #require(OnboardingVoicePairingPlan.resolve(
-            tool: .doubao,
+        let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
             controlSource: .chromecastRemote
         ))
-        #expect(doubao.binding.gestureMode == .toggle)
-        #expect(doubao.binding.shortcut == .rightCommand)
-        #expect(!doubao.fnTapModeEnabled)
-        #expect(doubao.chromecastVoiceMode == .toggle)
+        #expect(genericTool.binding.gestureMode == .toggle)
+        #expect(genericTool.binding.shortcut == .function)
+        #expect(!genericTool.fnTapModeEnabled)
+        #expect(genericTool.chromecastVoiceMode == .toggle)
 
         let typeless = try #require(OnboardingVoicePairingPlan.resolve(
             tool: .typeless,
@@ -139,7 +131,7 @@ struct OnboardingVoicePairingPlanTests {
 
     @Test func learnedBindingWinsAndIncompatibleConversionIsRejected() throws {
         let learned = VoiceToolUserBinding(
-            tool: .doubao,
+            tool: .other,
             shortcut: .rightCommand,
             gestureMode: .toggle,
             source: .userLearned,
@@ -148,14 +140,14 @@ struct OnboardingVoicePairingPlanTests {
             verifiedAt: Date(timeIntervalSince1970: 1)
         )
         let chromecast = try #require(OnboardingVoicePairingPlan.resolve(
-            tool: .doubao,
+            tool: .other,
             controlSource: .chromecastRemote,
             userBinding: learned
         ))
         #expect(chromecast.binding == learned)
 
         #expect(OnboardingVoicePairingPlan.resolve(
-            tool: .doubao,
+            tool: .other,
             controlSource: .xiaomiRemote,
             userBinding: learned
         ) == nil)

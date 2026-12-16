@@ -135,7 +135,7 @@ struct DiagnosticLogUploaderTests {
             source: "bluetooth",
             remoteModelFamily: "xiaomi",
             audioDeviceKind: "sayall_virtual",
-            voiceTool: "doubao"
+            voiceTool: "other"
         ))
 
         #expect(event.isApprovedForUpload)
@@ -155,7 +155,7 @@ struct DiagnosticLogUploaderTests {
             source: "bluetooth",
             remoteModelFamily: "xiaomi",
             audioDeviceKind: "sayall_virtual",
-            voiceTool: "doubao"
+            voiceTool: "other"
         ))
 
         #expect(!arbitraryReason.isApprovedForUpload)
@@ -376,7 +376,7 @@ struct DiagnosticLogUploaderTests {
             result: "observed",
             reason: "app_launch",
             audioDeviceKind: "sayall_virtual",
-            voiceTool: "doubao",
+            voiceTool: "other",
             buildChannel: "public",
             capabilitySignature: String(repeating: "0", count: 64),
             appVersion: "1.0.0",

@@ -61,18 +61,6 @@ enum OnboardingInputSourceSwitcher {
         return isRunning ? .running : .notRunning
     }
 
-    static func selectionState(
-        for voiceTool: OnboardingVoiceTool
-    ) -> OnboardingInputSourceSwitchResult {
-        guard let inputSourceID = voiceTool.preferredInputSourceID else {
-            return .notApplicable
-        }
-        guard inputSource(withID: inputSourceID, includeAllInstalled: true) != nil else {
-            return .unavailable
-        }
-        return isSelected(voiceTool) ? .selected : .notSelected
-    }
-
     @discardableResult
     static func launchApplication(
         for voiceTool: OnboardingVoiceTool,
@@ -95,12 +83,6 @@ enum OnboardingInputSourceSwitcher {
         for voiceTool: OnboardingVoiceTool
     ) -> OnboardingVoiceToolAvailability {
         let profile = VoiceToolAdapterProfile.profile(for: voiceTool)
-        if let inputSourceID = voiceTool.preferredInputSourceID {
-            return inputSource(withID: inputSourceID, includeAllInstalled: true) == nil
-                ? .notInstalled
-                : .available
-        }
-
         if let bundleIdentifier = voiceTool.applicationBundleIdentifier {
             return NSWorkspace.shared.urlForApplication(
                 withBundleIdentifier: bundleIdentifier
@@ -115,25 +97,6 @@ enum OnboardingInputSourceSwitcher {
         }
 
         return profile.installationProbe == .none ? .unknown : .available
-    }
-
-    static func selectIfNeeded(
-        _ voiceTool: OnboardingVoiceTool
-    ) -> OnboardingInputSourceSwitchResult {
-        guard voiceTool.preferredInputSourceID != nil else { return .notApplicable }
-        return isSelected(voiceTool) ? .selected : select(voiceTool)
-    }
-
-    static func prepareForVoiceSession(
-        _ voiceTool: OnboardingVoiceTool
-    ) -> OnboardingInputSourceSwitchResult {
-        guard let targetID = voiceTool.preferredInputSourceID else { return .notApplicable }
-        guard !isSelected(voiceTool) else { return .selected }
-        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
-            return .unavailable
-        }
-
-        return TISSelectInputSource(source) == noErr ? .selected : .failed
     }
 
     static func prepareForVoiceSession(
@@ -156,35 +119,6 @@ enum OnboardingInputSourceSwitcher {
         guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
             return .unavailable
         }
-        return TISSelectInputSource(source) == noErr ? .selected : .failed
-    }
-
-    static func select(_ voiceTool: OnboardingVoiceTool) -> OnboardingInputSourceSwitchResult {
-        guard let targetID = voiceTool.preferredInputSourceID else { return .notApplicable }
-        guard let source = inputSource(withID: targetID, includeAllInstalled: true) else {
-            return .unavailable
-        }
-
-        let enableStatus = TISEnableInputSource(source)
-        guard enableStatus == noErr else { return .failed }
-
-        return TISSelectInputSource(source) == noErr ? .selected : .failed
-    }
-
-    static func isSelected(_ voiceTool: OnboardingVoiceTool) -> Bool {
-        guard let targetID = voiceTool.preferredInputSourceID else { return false }
-        return currentInputSourceID() == targetID
-    }
-
-    static func isInputSourceInstalled(withID targetID: String) -> Bool {
-        inputSource(withID: targetID, includeAllInstalled: true) != nil
-    }
-
-    static func selectInputSource(withID targetID: String) -> OnboardingInputSourceSwitchResult {
-        guard let source = inputSource(withID: targetID, includeAllInstalled: true) else {
-            return .unavailable
-        }
-        guard TISEnableInputSource(source) == noErr else { return .failed }
         return TISSelectInputSource(source) == noErr ? .selected : .failed
     }
 

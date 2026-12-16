@@ -7,14 +7,14 @@
 ## 已完成验证
 
 - `xmllint --noout` 通过：`apple-silicon.xml`、`intel.xml` 均包含 `<license file="License.txt"/>`，其余结构未变。
-- 使用真实 `Distribution` 和 `productbuild --resources packaging/doubao-driver/distribution/Resources` 构建测试产品包，`pkgutil --expand` 后确认：
+- 使用真实 `Distribution` 和 `productbuild --resources packaging/virtual-mic-driver/distribution/Resources` 构建测试产品包，`pkgutil --expand` 后确认：
   - `Resources/zh-Hans.lproj/License.txt`
   - `Resources/en.lproj/License.txt`
   - 两份正文与官网 `policy.json` 对应语言逐字一致。
 - `scripts/verify-installer-privacy-policy.py` 离线校验通过：锁文件日期、两份正文 SHA-256、标题和日期一致。
 - 用 `source_commit` 为 40 位提交的锁文件副本执行 `--remote --policy-json <官网产物>` 通过；当前仓库锁文件记录 `source_commit=working-tree`（官网改动尚未提交、部署），因此对当前锁执行 `--remote` 会按设计失败并提示先从线上重新同步。
 - `scripts/verify-installer-privacy-policy.py --package <测试包>` 通过：展开包内许可声明和两份本地化正文均一致。
-- 用现有 `dist/Install SayAll.pkg` 的两个真实组件包（扁平化后）配合当前 `Distribution` 和 `Resources` 重建产品包，`scripts/verify-doubao-driver-pkg.sh <包> install` 全部通过，包括许可声明、两份本地化正文、payload、脚本、架构和签名检查。该包未使用 Developer ID 签名，也未公证。
+- 用现有 `dist/Install SayAll.pkg` 的两个真实组件包（扁平化后）配合当前 `Distribution` 和 `Resources` 重建产品包，`scripts/verify-virtual-mic-driver-pkg.sh <包> install` 全部通过，包括许可声明、两份本地化正文、payload、脚本、架构和签名检查。该包未使用 Developer ID 签名，也未公证。
 - 反向验证通过：
   - 修改快照正文一个字符后，校验以非零状态失败并报告 `license sha256 does not match the lock file`。
   - 移除 `Distribution` 的 `<license .../>` 后，校验失败并报告缺少许可声明。

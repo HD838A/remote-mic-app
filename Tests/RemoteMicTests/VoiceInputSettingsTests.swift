@@ -15,7 +15,7 @@ struct VoiceInputSettingsTests {
         let suiteName = "VoiceInputSettingsTests.default.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        defaults.set(OnboardingVoiceTool.weixin.rawValue, forKey: "onboarding.voiceTool")
+        defaults.set("weixin", forKey: "onboarding.voiceTool")
 
         let settings = AppSettings(defaults: defaults)
         #expect(settings.voiceInputTool == .other)
@@ -29,7 +29,7 @@ struct VoiceInputSettingsTests {
     }
 
     @Test func defaultToolPreservesOnlyVokieAndTypelessSelections() throws {
-        for onboarding in [OnboardingVoiceTool.vokie, .typeless, .doubao, .weixin, .other, .unselected] {
+        for onboarding in [OnboardingVoiceTool.vokie, .typeless, .other, .unselected] {
             let suiteName = "VoiceInputSettingsTests.defaults.\(onboarding.rawValue).\(UUID().uuidString)"
             let defaults = try #require(TestUserDefaults(suiteName: suiteName))
             defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -264,11 +264,6 @@ struct AutomaticInputSourceSettingsTests {
         var restoredTarget: String?
         var logs: [String] = []
         let monitor = PreferredInputSourceMonitor(
-            voiceTool: { .other },
-            prepareInputSource: { _ in
-                Issue.record("automatic mode must not use the tool target")
-                return .failed
-            },
             currentInputSourceID: { current },
             restoreInputSource: { id in
                 restoredTarget = id
@@ -308,8 +303,6 @@ struct AutomaticInputSourceSettingsTests {
         var current = "com.apple.keylayout.ABC"
         var restoreCount = 0
         let monitor = PreferredInputSourceMonitor(
-            voiceTool: { .other },
-            prepareInputSource: { _ in .failed },
             currentInputSourceID: { current },
             restoreInputSource: { _ in
                 restoreCount += 1
@@ -341,8 +334,6 @@ struct AutomaticInputSourceSettingsTests {
         var current = "com.apple.keylayout.ABC"
         var restoreCount = 0
         let monitor = PreferredInputSourceMonitor(
-            voiceTool: { .other },
-            prepareInputSource: { _ in .failed },
             currentInputSourceID: { current },
             restoreInputSource: { _ in
                 restoreCount += 1
@@ -373,8 +364,6 @@ struct AutomaticInputSourceSettingsTests {
 
     @Test func unavailableAutomaticTargetRejectsVoiceStart() {
         let monitor = PreferredInputSourceMonitor(
-            voiceTool: { .other },
-            prepareInputSource: { _ in .failed },
             currentInputSourceID: { "com.apple.keylayout.ABC" },
             restoreInputSource: { _ in .selected },
             automaticTarget: {

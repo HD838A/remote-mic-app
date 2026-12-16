@@ -15,9 +15,6 @@ enum AppLinks {
     static let feedback = URL(
         string: "https://my.sayall.app/api/guest-entry?source=mac"
     )!
-    static let doubaoInputMethod = URL(
-        string: "https://shurufa.doubao.com/?utm_source=sayall.app"
-    )!
     static let typelessWebsite = URL(
         string: "https://www.typeless.com/?via=sayall"
     )!

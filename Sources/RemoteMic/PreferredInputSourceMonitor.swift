@@ -1,8 +1,9 @@
 import AppKit
 
+/// Observes Fn edges for diagnostics and manages the opt-in automatic input
+/// source switch for the generic Voice Input Tool. Input-source switching is
+/// never performed for third-party tools and never happens while auto switch is off.
 final class PreferredInputSourceMonitor {
-    typealias VoiceToolProvider = () -> OnboardingVoiceTool
-    typealias InputSourcePreparer = (OnboardingVoiceTool) -> OnboardingInputSourceSwitchResult
     typealias CurrentInputSourceIDProvider = () -> String?
     typealias InputSourceRestorer = (String) -> OnboardingInputSourceSwitchResult
     typealias InputSourceActivationWaiter = (
@@ -16,8 +17,6 @@ final class PreferredInputSourceMonitor {
     typealias MonitorRemover = (Any) -> Void
     typealias Logger = (String) -> Void
 
-    private let voiceTool: VoiceToolProvider
-    private let prepareInputSource: InputSourcePreparer
     private let currentInputSourceID: CurrentInputSourceIDProvider
     private let restoreInputSource: InputSourceRestorer
     private let waitForInputSourceActivation: InputSourceActivationWaiter
@@ -29,12 +28,13 @@ final class PreferredInputSourceMonitor {
 
     private var monitor: Any?
     private var functionKeyIsPressed = false
-    private(set) var lastFunctionKeyDownAtForDiagnostics: TimeInterval?
-    private(set) var lastFunctionKeyUpAtForDiagnostics: TimeInterval?
     private var explicitVoiceSessionActivationPending = false
     private var managedInputSourceSession: ManagedInputSourceSession?
     private static let activationTimeout: TimeInterval = 0.5
     private static let activationPollInterval: TimeInterval = 0.02
+
+    private(set) var lastFunctionKeyDownAtForDiagnostics: TimeInterval?
+    private(set) var lastFunctionKeyUpAtForDiagnostics: TimeInterval?
 
     var functionKeyIsPressedForDiagnostics: Bool {
         functionKeyIsPressed
@@ -50,15 +50,12 @@ final class PreferredInputSourceMonitor {
         let targetInputSourceID: String
         var owners: Set<Owner>
         var activationPending: Bool
-        var isAutomatic: Bool
         var restoresPrevious: Bool
         var restorePending: Bool
         var drainCompleted: Bool
     }
 
     init(
-        voiceTool: @escaping VoiceToolProvider,
-        prepareInputSource: @escaping InputSourcePreparer = OnboardingInputSourceSwitcher.prepareForVoiceSession,
         currentInputSourceID: @escaping CurrentInputSourceIDProvider = OnboardingInputSourceSwitcher.currentInputSourceID,
         restoreInputSource: @escaping InputSourceRestorer = OnboardingInputSourceSwitcher.selectEnabledInputSource,
         waitForInputSourceActivation: @escaping InputSourceActivationWaiter = { target, current, shouldContinue in
@@ -82,8 +79,6 @@ final class PreferredInputSourceMonitor {
         removeMonitor: @escaping MonitorRemover = NSEvent.removeMonitor,
         logger: @escaping Logger = AppLogger.shared.write
     ) {
-        self.voiceTool = voiceTool
-        self.prepareInputSource = prepareInputSource
         self.currentInputSourceID = currentInputSourceID
         self.restoreInputSource = restoreInputSource
         self.waitForInputSourceActivation = waitForInputSourceActivation
@@ -101,13 +96,11 @@ final class PreferredInputSourceMonitor {
         }
     }
 
-    func stop(preservingExplicitVoiceSession: Bool = false) {
-        if !preservingExplicitVoiceSession {
-            explicitVoiceSessionActivationPending = false
-        }
+    func stop() {
+        explicitVoiceSessionActivationPending = false
         finishManagedInputSourceSession(
             reason: "monitor_stop",
-            owner: preservingExplicitVoiceSession ? .functionKey : nil,
+            owner: nil,
             restoreNow: true
         )
         if let monitor {
@@ -127,11 +120,8 @@ final class PreferredInputSourceMonitor {
             lastFunctionKeyUpAtForDiagnostics = ProcessInfo.processInfo.systemUptime
         }
         if !pressed {
-            let selectedVoiceTool = voiceTool()
-            if selectedVoiceTool.preferredInputSourceID != nil || managedInputSourceSession != nil {
-                logger(
-                    "VOICE INPUT function_key edge=up tool=\(selectedVoiceTool.rawValue)"
-                )
+            if managedInputSourceSession != nil {
+                logger("VOICE INPUT function_key edge=up mode=automatic")
             }
             finishManagedInputSourceSession(
                 reason: "function_key_up",
@@ -140,20 +130,13 @@ final class PreferredInputSourceMonitor {
             )
             return
         }
-
-        let selectedVoiceTool = voiceTool()
-        if selectedVoiceTool.preferredInputSourceID != nil || managedInputSourceSession != nil {
-            logger(
-                "VOICE INPUT function_key edge=down tool=\(selectedVoiceTool.rawValue)"
-            )
+        if managedInputSourceSession != nil {
+            logger("VOICE INPUT function_key edge=down mode=automatic")
         }
         beginVoiceSession(reason: "function_key_down", owner: .functionKey)
     }
 
-    /// Starts the input-source session for a software-emitted voice key.
-    /// Command keys do not produce the Fn `flagsChanged` event that the legacy
-    /// monitor observes, so their lifecycle is driven explicitly by the voice
-    /// session instead of by every ordinary Command press on the Mac keyboard.
+    /// Starts the automatic input-source session for a software-emitted voice key.
     @discardableResult
     func beginVoiceSession() -> Bool {
         explicitVoiceSessionActivationPending = true
@@ -167,7 +150,7 @@ final class PreferredInputSourceMonitor {
         )
     }
 
-    /// Ends an input-source session previously started for a voice key.
+    /// Ends an automatic input-source session previously started for a voice key.
     func endVoiceSession() {
         explicitVoiceSessionActivationPending = false
         finishManagedInputSourceSession(
@@ -183,22 +166,13 @@ final class PreferredInputSourceMonitor {
         owner: ManagedInputSourceSession.Owner,
         activationShouldContinue: () -> Bool = { true }
     ) -> Bool {
-        let selectedVoiceTool = voiceTool()
-        let automatic = automaticTarget()
-        let targetInputSourceID = automatic?.inputSourceID
-            ?? selectedVoiceTool.preferredInputSourceID
-        let isAutomatic = automatic != nil
-        let logMode = isAutomatic ? "automatic" : selectedVoiceTool.rawValue
-        if targetInputSourceID != nil || managedInputSourceSession != nil {
-            logger(
-                "VOICE INPUT session edge=down reason=\(reason) mode=\(logMode)"
-            )
-        }
-        guard let targetInputSourceID else { return true }
+        guard let automatic = automaticTarget() else { return true }
+        let targetInputSourceID = automatic.inputSourceID
+        logger("VOICE INPUT session edge=down reason=\(reason) mode=automatic")
 
         if var session = managedInputSourceSession {
             if session.targetInputSourceID != targetInputSourceID {
-                guard session.isAutomatic, session.restorePending, session.owners.isEmpty else {
+                guard session.restorePending, session.owners.isEmpty else {
                     logger("VOICE INPUT session_rejected reason=target_changed")
                     return false
                 }
@@ -229,7 +203,7 @@ final class PreferredInputSourceMonitor {
                     managedInputSourceSession = session
                     return true
                 }
-                guard owner == .explicitVoice || session.isAutomatic else {
+                guard owner == .explicitVoice else {
                     logger("VOICE INPUT session_rejected reason=source_changed")
                     return false
                 }
@@ -242,7 +216,7 @@ final class PreferredInputSourceMonitor {
                     targetInputSourceID: targetInputSourceID,
                     owner: owner,
                     activationShouldContinue: activationShouldContinue,
-                    logMode: logMode
+                    logMode: "automatic"
                 )
             }
         }
@@ -250,16 +224,14 @@ final class PreferredInputSourceMonitor {
         let previousInputSourceID = currentInputSourceID()
         if previousInputSourceID == targetInputSourceID {
             logger(
-                "VOICE INPUT source_prepare mode=\(logMode) result=selected managed=false"
+                "VOICE INPUT source_prepare mode=automatic result=selected managed=false"
             )
             return true
         }
 
-        let result = isAutomatic
-            ? prepareAutomaticInputSource(targetInputSourceID)
-            : prepareInputSource(selectedVoiceTool)
+        let result = prepareAutomaticInputSource(targetInputSourceID)
         logger(
-            "VOICE INPUT source_prepare mode=\(logMode) result=\(result.rawValue) " +
+            "VOICE INPUT source_prepare mode=automatic result=\(result.rawValue) " +
                 "managed=\(result == .selected && previousInputSourceID != nil)"
         )
         guard result == .selected else { return false }
@@ -267,27 +239,23 @@ final class PreferredInputSourceMonitor {
             previousInputSourceID: previousInputSourceID,
             targetInputSourceID: targetInputSourceID,
             owners: [owner],
-            activationPending: owner == .explicitVoice || isAutomatic,
-            isAutomatic: isAutomatic,
-            restoresPrevious: automatic?.restoresPrevious ?? false,
+            activationPending: true,
+            restoresPrevious: automatic.restoresPrevious,
             restorePending: false,
             drainCompleted: false
         )
-        if owner == .explicitVoice || isAutomatic {
-            return completeActivation(
-                targetInputSourceID: targetInputSourceID,
-                owner: owner,
-                activationShouldContinue: activationShouldContinue,
-                logMode: logMode
-            )
-        }
-        return true
+        return completeActivation(
+            targetInputSourceID: targetInputSourceID,
+            owner: owner,
+            activationShouldContinue: activationShouldContinue,
+            logMode: "automatic"
+        )
     }
 
     /// Restores only after the voice audio tail has drained. Callers invoke this
     /// from each audio stop completion, not from the voice-key release edge.
     func finishAfterAudioDrain(reason: String) {
-        guard var session = managedInputSourceSession, session.isAutomatic else { return }
+        guard var session = managedInputSourceSession else { return }
         session.drainCompleted = true
         managedInputSourceSession = session
         guard session.restorePending, session.owners.isEmpty else { return }
@@ -350,7 +318,7 @@ final class PreferredInputSourceMonitor {
             managedInputSourceSession = session
             return
         }
-        if session.isAutomatic, !restoreNow {
+        if !restoreNow {
             session.restorePending = true
             if session.drainCompleted, session.owners.isEmpty {
                 session.restorePending = false
@@ -361,17 +329,6 @@ final class PreferredInputSourceMonitor {
             }
         }
         managedInputSourceSession = nil
-
-        guard session.isAutomatic else {
-            guard let previousInputSourceID = session.previousInputSourceID else { return }
-            restoreIfStillAppropriate(
-                previousInputSourceID: previousInputSourceID,
-                targetInputSourceID: session.targetInputSourceID,
-                reason: reason,
-                logMode: "manual"
-            )
-            return
-        }
 
         guard session.restoresPrevious else {
             logger("VOICE INPUT auto_session_end reason=\(reason) restore=disabled")
