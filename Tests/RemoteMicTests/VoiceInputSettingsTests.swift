@@ -289,10 +289,15 @@ struct AutomaticInputSourceSettingsTests {
         monitor.handleFunctionKeyPressed(true)
         #expect(preparedTarget == "com.apple.keylayout.US")
         #expect(current == "com.apple.keylayout.US")
+        // The voice stream start attaches the explicit session owner; without
+        // it a bare Fn press restores immediately on release.
+        #expect(monitor.beginVoiceSession())
 
         monitor.handleFunctionKeyPressed(false)
         #expect(restoredTarget == nil)
 
+        monitor.endVoiceSession()
+        #expect(restoredTarget == nil)
         monitor.finishAfterAudioDrain(reason: "test_drain")
         #expect(restoredTarget == "com.apple.keylayout.ABC")
         #expect(current == "com.apple.keylayout.ABC")
@@ -379,5 +384,74 @@ struct AutomaticInputSourceSettingsTests {
         )
 
         #expect(!monitor.beginVoiceSession())
+    }
+
+    @Test func functionKeyWithoutVoiceSessionRestoresImmediately() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(current == "com.apple.keylayout.US")
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
+    }
+
+    @Test func voiceSessionOwnerDefersRestoreUntilSessionEndAndDrain() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(monitor.beginVoiceSession())
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoreCount == 0)
+
+        monitor.endVoiceSession()
+        #expect(restoreCount == 0)
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
     }
 }

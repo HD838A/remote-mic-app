@@ -1048,12 +1048,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         automaticTarget: { [weak self] in
             guard let self,
                   self.settings.voiceInputTool == .other,
-                  self.settings.automaticInputSourceSwitchEnabled,
-                  let targetID = self.settings.automaticInputSourceTargetID,
-                  !targetID.isEmpty
+                  self.settings.automaticInputSourceSwitchEnabled
             else { return nil }
+            // Enabled without a target is unavailable: an empty target fails
+            // preparation and blocks software triggers instead of silently
+            // sending the voice key without switching.
             return AutomaticInputSourceTarget(
-                inputSourceID: targetID,
+                inputSourceID: self.settings.automaticInputSourceTargetID ?? "",
                 restoresPrevious: self.settings.restorePreviousInputSourceEnabled
             )
         }
@@ -11836,6 +11837,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         // 会话因别的原因结束（用户关闭语音、切换输入源）时，必须让 Chromecast 包内的
         // latched 状态同步清空；否则下一次点按会被误判成「结束」而不是「开始」。
         chromecastFeature.notifyHostVoiceSessionEnded()
+        preferredInputSourceMonitor.endVoiceSession()
         if audioOutput.pendingVoiceBufferCountForDiagnostics == 0 {
             preferredInputSourceMonitor.finishAfterAudioDrain(reason: "voice_session_end")
         }

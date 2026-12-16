@@ -1471,10 +1471,6 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private var customTriggerCard: some View {
-        customTriggerCard(title: "voice_input.custom.title")
-    }
-
     private func customTriggerCard(title: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {

@@ -1251,6 +1251,28 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("disabled(model.isVoiceTriggerShortcutEditingBlocked || !fnTapReadyForVoiceInput)"))
         #expect(!voiceSource.contains("copySummary"))
         #expect(!voiceSource.contains("resetButton"))
+
+        let bridgeSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let targetStart = try #require(bridgeSource.range(
+            of: "private lazy var preferredInputSourceMonitor"
+        ))
+        let targetEnd = try #require(bridgeSource.range(
+            of: "private lazy var voiceInputDestinationCoordinator",
+            range: targetStart.upperBound..<bridgeSource.endIndex
+        ))
+        let targetSource = bridgeSource[targetStart.lowerBound..<targetEnd.lowerBound]
+        #expect(targetSource.contains("automaticInputSourceTargetID ?? \"\""))
+        let endStart = try #require(bridgeSource.range(of: "private func endVoiceSessionIfNeeded"))
+        let endEnd = try #require(bridgeSource.range(
+            of: "private var currentVoiceUsageSource",
+            range: endStart.upperBound..<bridgeSource.endIndex
+        ))
+        let endSource = bridgeSource[endStart.lowerBound..<endEnd.lowerBound]
+        #expect(endSource.contains("preferredInputSourceMonitor.endVoiceSession()"))
+        #expect(endSource.contains("preferredInputSourceMonitor.finishAfterAudioDrain"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。

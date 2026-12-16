@@ -123,10 +123,14 @@ final class PreferredInputSourceMonitor {
             if managedInputSourceSession != nil {
                 logger("VOICE INPUT function_key edge=up mode=automatic")
             }
+            // Fn alone (without a SayAll voice session) never reaches an audio
+            // drain callback, so restore immediately; only wait for drain when
+            // the voice session actually started.
+            let hasVoiceSession = managedInputSourceSession?.owners.contains(.explicitVoice) == true
             finishManagedInputSourceSession(
                 reason: "function_key_up",
                 owner: .functionKey,
-                restoreNow: false
+                restoreNow: !hasVoiceSession
             )
             return
         }
