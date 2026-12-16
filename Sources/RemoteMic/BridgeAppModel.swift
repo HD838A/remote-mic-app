@@ -6110,14 +6110,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             delegate: self,
             excludedIdentifiers: { [weak self] in
                 guard let self else { return [] }
-                return Set(self.bluetoothBridges.compactMap { $0.value.isConnectionBusy ? $0.key : nil })
+                // `BluetoothDiscoveryAdmissionPolicy`：有目标桥实例的标识符归目标桥所有，
+                // 无论 ready 还是空闲退避；discovery 接管只会让第二个 central 参与竞争。
+                return Set(self.bluetoothBridges.keys)
             },
             knownIdentifiers: { [weak self] in
                 guard let self else { return [] }
                 return Set(self.settings.remoteDeviceProfiles.filter { !$0.model.usesPrivateAdapter }.compactMap(\.bluetoothIdentifier))
             },
             discoveredCandidate: { [weak self] identifier in
-                self?.connectBluetoothIdentifier(identifier, manual: false)
+                guard let self else { return }
+                guard BluetoothDiscoveryAdmissionPolicy.mayAdopt(
+                    identifier: identifier,
+                    ownedIdentifiers: Set(self.bluetoothBridges.keys)
+                ) else { return }
+                self.connectBluetoothIdentifier(identifier, manual: false)
             },
             reconcileCandidateIdentifier: { [weak self] identifier in
                 self?.reconcileStaleRemoteIdentity(for: identifier, allowLink: false) != nil
