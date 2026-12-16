@@ -35,7 +35,7 @@ App 构建成功，但 `verify-app.sh` 失败；修复 App 校验后，PKG 的�
 
 ## 修复
 
-`verify-app.sh` 现在对 Siri Remote 的音频 Helper、HCI Helper 和 Opus 动态库读取 Mach-O 的 `minos`，只拒绝高于当前发布变体最低系统版本的组件，允许较低或相等的版本。`verify-doubao-driver-pkg.sh` 对安装包内展开后的 HCI Helper 使用相同规则。
+`verify-app.sh` 现在对 Siri Remote 的音频 Helper、HCI Helper 和 Opus 动态库读取 Mach-O 的 `minos`，只拒绝高于当前发布变体最低系统版本的组件，允许较低或相等的版本。`verify-virtual-mic-driver-pkg.sh` 对安装包内展开后的 HCI Helper 使用相同规则。
 
 主 App 和通用 MCP Helper 仍保持原有的精确最低系统版本校验。
 
@@ -47,7 +47,7 @@ App 构建成功，但 `verify-app.sh` 失败；修复 App 校验后，PKG 的�
 REQUIRE_SAYALL_MACRO_PLATFORM=1 ./scripts/verify-app.sh dist/SayAll.app
 ```
 
-并继续执行 `build-doubao-driver.sh`、`build-doubao-driver-pkg.sh` 与安装包结构校验。
+并继续执行 `build-virtual-mic-driver.sh`、`build-virtual-mic-driver-pkg.sh` 与安装包结构校验。
 
 ## 边界
 

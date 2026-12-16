@@ -870,7 +870,16 @@ struct BuildSigningTests {
         #expect(publicationSource.contains("HD838A/remote-mic-app"))
         #expect(publicationSource.contains("/mac/channels/$channel/$appcast"))
         #expect(promotionSource.contains("--prerelease=false"))
-        #expect(promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(!promotionSource.contains("/mac/channels/stable/$appcast"))
+        #expect(promotionSource.contains("releases/download/$TAG/$appcast"))
+        #expect(promotionSource.contains("releases/latest/download/$appcast"))
+        #expect(stableWorkflow.contains("verify-stable-update-feed.mjs"))
+        if let sync = stableWorkflow.range(of: "node scripts/sync-update-feeds.mjs \""),
+           let verify = stableWorkflow.range(of: "node scripts/verify-stable-update-feed.mjs") {
+            #expect(sync.lowerBound < verify.lowerBound)
+        } else {
+            Issue.record("stable workflow must synchronize feeds before verifying them")
+        }
         #expect(promotionSource.contains("candidate-provenance.json"))
         #expect(promotionSource.contains("needs_promotion=0"))
         #expect(promotionSource.contains("already Stable"))
@@ -1001,13 +1010,13 @@ struct BuildSigningTests {
         )
         let preinstallSource = try String(
             contentsOf: root.appendingPathComponent(
-                "packaging/doubao-driver/install/preinstall"
+                "packaging/virtual-mic-driver/install/preinstall"
             ),
             encoding: .utf8
         )
         let packageVerifierSource = try String(
             contentsOf: root.appendingPathComponent(
-                "scripts/verify-doubao-driver-pkg.sh"
+                "scripts/verify-virtual-mic-driver-pkg.sh"
             ),
             encoding: .utf8
         )
@@ -1099,7 +1108,7 @@ struct BuildSigningTests {
         )
         let postinstallSource = try String(
             contentsOf: root.appendingPathComponent(
-                "packaging/doubao-driver/install/postinstall"
+                "packaging/virtual-mic-driver/install/postinstall"
             ),
             encoding: .utf8
         )
@@ -1136,21 +1145,21 @@ struct BuildSigningTests {
         let notarizeSource = try source("scripts/notarize-release.sh")
         let dmgSource = try source("scripts/build-dmg.sh")
         let dmgVerifierSource = try source("scripts/verify-dmg.sh")
-        let packageSource = try source("scripts/build-doubao-driver-pkg.sh")
-        let packageVerifierSource = try source("scripts/verify-doubao-driver-pkg.sh")
+        let packageSource = try source("scripts/build-virtual-mic-driver-pkg.sh")
+        let packageVerifierSource = try source("scripts/verify-virtual-mic-driver-pkg.sh")
         let releaseVariantSource = try source("scripts/release-variant.sh")
         let appleSiliconDistribution = try source(
-            "packaging/doubao-driver/distribution/apple-silicon.xml"
+            "packaging/virtual-mic-driver/distribution/apple-silicon.xml"
         )
         let intelDistribution = try source(
-            "packaging/doubao-driver/distribution/intel.xml"
+            "packaging/virtual-mic-driver/distribution/intel.xml"
         )
         let appVerifierSource = try source("scripts/verify-app.sh")
         let publishSource = try source("scripts/publish-preview-release.sh")
-        let preinstallSource = try source("packaging/doubao-driver/install/preinstall")
-        let postinstallSource = try source("packaging/doubao-driver/install/postinstall")
+        let preinstallSource = try source("packaging/virtual-mic-driver/install/preinstall")
+        let postinstallSource = try source("packaging/virtual-mic-driver/install/postinstall")
         let trashHelperSource = try source(
-            "packaging/doubao-driver/install/trash-legacy-app.zsh"
+            "packaging/virtual-mic-driver/install/trash-legacy-app.zsh"
         )
         let trashMigrationTest = root.appendingPathComponent(
             "scripts/test-legacy-app-trash-migration.sh"
@@ -1377,10 +1386,10 @@ struct BuildSigningTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let scriptPaths = [
-            "scripts/install-doubao-driver.sh",
-            "scripts/uninstall-doubao-driver.sh",
-            "packaging/doubao-driver/install/postinstall",
-            "packaging/doubao-driver/uninstall/postinstall",
+            "scripts/install-virtual-mic-driver.sh",
+            "scripts/uninstall-virtual-mic-driver.sh",
+            "packaging/virtual-mic-driver/install/postinstall",
+            "packaging/virtual-mic-driver/uninstall/postinstall",
         ]
 
         // Static gate: no script may invoke a process killer as a bare statement.

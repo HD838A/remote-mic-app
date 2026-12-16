@@ -14,8 +14,6 @@ import Foundation
 //
 //   输入工具          长按收音  长按默认键  按一次收音  按一次默认键
 //   Typeless            ❌       不支持       ✅          Fn
-//   豆包输入法           ✅       Fn          ✅          右 Command
-//   微信输入法           ✅       Fn          ✅          右 Command
 //   Vokie               ✅       待确认       ✅          Fn
 //
 // 由此得到的搭配规则：
@@ -41,11 +39,11 @@ extension XiaomiRemoteModel {
 
 extension OnboardingVoiceTool {
     /// 是否支持「长按收音」（按住说话、松手结束）。
-    /// 已知工具里只有 Typeless 不支持；豆包、微信输入法和 Vokie 支持。
+    /// 已知工具里只有 Typeless 不支持；Vokie 支持。
     var supportsHoldVoiceRecording: Bool {
         switch self {
         case .typeless: return false
-        case .doubao, .weixin, .vokie, .unselected, .other: return true
+        case .vokie, .unselected, .other: return true
         }
     }
 }

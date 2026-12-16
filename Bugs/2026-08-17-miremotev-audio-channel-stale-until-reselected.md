@@ -14,8 +14,8 @@
 ## 观察
 
 1. 本轮只进行了代码和已有文档检查，没有在当前机器复现，也没有修改业务代码。
-2. `DoubaoAudioDevicePolicy.status(in:)` 只根据 CoreAudio 输出设备列表中是否存在指定 UID 或名称显示“已检测到”。该状态不能证明音频引擎正在运行、播放器仍工作、实际输出仍绑定该设备，也不能证明第三方 App 正在读取有效输入流。
-3. 点击“选择 MiRemoteV 2ch”会保存设备 UID，并调用 `applyAudioSettings(reason: "doubao_device_selected")`。当虚拟音频当前应保持活动时，该调用会进入 `VirtualAudioOutput.configure(deviceUID:)`，先停止旧引擎，再创建新的 `AVAudioEngine` 和 `AVAudioPlayerNode`、重新绑定 CoreAudio 设备并启动播放。因此“点击后恢复”与重新建立音频通道的行为一致。
+2. `VirtualMicrophonePolicy.status(in:)` 只根据 CoreAudio 输出设备列表中是否存在指定 UID 或名称显示“已检测到”。该状态不能证明音频引擎正在运行、播放器仍工作、实际输出仍绑定该设备，也不能证明第三方 App 正在读取有效输入流。
+3. 点击“选择 MiRemoteV 2ch”会保存设备 UID，并调用 `applyAudioSettings`。当虚拟音频当前应保持活动时，该调用会进入 `VirtualAudioOutput.configure(deviceUID:)`，先停止旧引擎，再创建新的 `AVAudioEngine` 和 `AVAudioPlayerNode`、重新绑定 CoreAudio 设备并启动播放。因此“点击后恢复”与重新建立音频通道的行为一致。
 4. 当前就绪判断 `isReadyForTestTone` 只检查已经保存了设备且 `AVAudioEngine.isRunning == true`。音频写入也只检查播放器对象存在、引擎显示运行和缓冲区可创建，没有检查 `AVAudioPlayerNode.isPlaying`、实际设备绑定是否仍有效或缓冲是否真的完成播放。
 5. 收到 `AVAudioEngineConfigurationChange` 时，只要引擎仍显示运行且当前设备 ID 等于保存的设备 ID，代码就记录 `configuration_ignored reason=still_bound` 并跳过恢复。该条件无法排除“引擎和设备 ID 看起来正常，但播放器或底层流已经静音”的假正常状态。
 6. 蓝牙进入 ready 状态以及手机语音开始时，都先使用同一份 `isAudioOutputReady` 缓存判断；假正常状态可能使自动重绑被跳过。
@@ -74,7 +74,7 @@
 - 蓝牙断连后重新连接，以及快速断连重连。
 - Mac 睡眠唤醒、锁屏唤醒和 App 长时间后台运行。
 - 默认输入输出切换、虚拟设备重新枚举和采样率变化。
-- 豆包、微信、系统录音工具及至少一款会议 App；分别测试跟随系统默认输入和明确选择 `MiRemoteV 2ch`。
+- 两款输入法、系统录音工具及至少一款会议 App；分别测试跟随系统默认输入和明确选择 `MiRemoteV 2ch`。
 - 自动恢复不能截断正在播放的语音，不能在无可用语音来源时重新占用虚拟设备。
 
 ## 自动化验证
@@ -95,7 +95,7 @@
 
 ## 检查过的代码位置
 
-- `Sources/RemoteMic/DoubaoAudioDevice.swift`：设备匹配及“已检测到”状态。
+- `Sources/RemoteMic/VirtualMicrophone.swift`：设备匹配及“已检测到”状态。
 - `Sources/RemoteMic/BridgeAppModel.swift`：设备选择、音频重绑、CoreAudio 变化恢复、蓝牙重连和手机语音开始。
 - `Sources/RemoteMic/AudioOutput.swift`：音频引擎配置、就绪判断、缓冲入队及配置变化处理。
 - `Sources/RemoteMic/RemoteMicApp.swift`：系统唤醒监听。

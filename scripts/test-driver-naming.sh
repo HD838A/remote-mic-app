@@ -2,12 +2,12 @@
 set -euo pipefail
 ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-variant.sh"
-source "$ROOT/packaging/doubao-driver/install/driver-naming.zsh"
+source "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh"
 # Retain fixtures. Never install a fixture in system HAL or delete a fixture.
 WORK="$ROOT/.build/driver-naming-tests/$(/usr/bin/uuidgen)"
 /bin/mkdir -p "$WORK"
-"$ROOT/scripts/verify-doubao-driver.sh" "$RELEASE_OUTPUT_DIR/MiRemoteV2ch.driver" brand
-"$ROOT/scripts/verify-doubao-driver.sh" "$RELEASE_OUTPUT_DIR/legacy/MiRemoteV2ch.driver" legacy
+"$ROOT/scripts/verify-virtual-mic-driver.sh" "$RELEASE_OUTPUT_DIR/MiRemoteV2ch.driver" brand
+"$ROOT/scripts/verify-virtual-mic-driver.sh" "$RELEASE_OUTPUT_DIR/legacy/MiRemoteV2ch.driver" legacy
 /usr/bin/xcrun clang -arch "$RELEASE_ARCH" "$ROOT/Tests/Fixtures/DriverProperties.c" \
   -framework CoreAudio -framework CoreFoundation -o "$WORK/driver-properties"
 if /usr/bin/arch "-$RELEASE_ARCH" /usr/bin/true >/dev/null 2>&1; then
@@ -140,7 +140,7 @@ failure_output="$(LC_ALL=C /bin/zsh -c '
   DRIVER_NAMING_SCAN_SCOPE=library
   DRIVER_NAMING_SCAN_EXTRAS=1
   driver_naming_failure duplicate_driver
-' fixture "$ROOT/packaging/doubao-driver/install/driver-naming.zsh" 2>&1 || true)"
+' fixture "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh" 2>&1 || true)"
 [[ "$failure_output" == *'reason=duplicate_driver scope=library detail=duplicate_bundle count=1'* ]]
 [[ "$failure_output" == *'could not be moved to Trash safely'* ]]
 functions[driver_naming_safe_directory]=$functions[fixture_original_safe_directory]
@@ -149,7 +149,7 @@ functions[driver_naming_safe_directory]=$functions[fixture_original_safe_directo
 python3 - "$ROOT" "$RELEASE_OUTPUT_DIR" "$WORK" "$RELEASE_ARCH" <<'PY'
 import hashlib, pathlib, plistlib, subprocess, sys
 root, output, work = map(pathlib.Path, sys.argv[1:4]); arch = sys.argv[4]
-source = (root/'packaging/doubao-driver/install/postinstall').read_text()
+source = (root/'packaging/virtual-mic-driver/install/postinstall').read_text()
 health = source[source.index('driver_architecture() {'):source.index('test -f "$RELEASE_CONFIG"')]
 block = source[source.index('restore_previous_driver() {'):source.index('STAGED_DRIVER_TRASH_ROOT=')]
 block = block.replace('/usr/sbin/chown', 'fixture_chown')
@@ -173,7 +173,7 @@ for scenario in ['preserve', 'repair', 'wrong_variant', 'bad_signature', 'permis
     # zsh positional arguments avoid shell interpolation of local paths.
     script.write_text('''#!/bin/zsh
 set -euo pipefail
-source "$1/packaging/doubao-driver/install/driver-naming.zsh"
+source "$1/packaging/virtual-mic-driver/install/driver-naming.zsh"
 TARGET_VOLUME="$2"
 DESTINATION="$2/Library/Audio/Plug-Ins/HAL/MiRemoteV2ch.driver"
 PLIST="$DESTINATION/Contents/Info.plist"
@@ -207,7 +207,7 @@ commit_driver_naming_record() { [[ "$SCENARIO" != state_failure ]]; }
 # Run the complete preinstall, payload residue, failing postinstall checks and
 # a new Installer attempt. Keep real marker IO, mode checks and classification;
 # emulate only root ownership, hardware selection, receipts and process stop.
-helper = (root/'packaging/doubao-driver/install/driver-naming.zsh').read_text()
+helper = (root/'packaging/virtual-mic-driver/install/driver-naming.zsh').read_text()
 helper = helper.replace('/usr/bin/stat', 'fixture_stat').replace('/usr/sbin/pkgutil', 'fixture_pkgutil')
 stubs = '''fixture_stat() {
  if [[ "$1" == -f && "$2" == %u ]]; then print 0; else /usr/bin/stat "$@"; fi
@@ -240,7 +240,7 @@ assert 'changed=0' in run_marker_case('absent').stdout
 assert 'changed=0' in run_marker_case('symlink', symlink=True).stdout
 assert 'changed=0' in run_marker_case('foreign', 'SayAllDriverNaming:1:brand').stdout
 print('marker_scenarios=valid,absent,symlink,foreign result=passed')
-pre = (root/'packaging/doubao-driver/install/preinstall').read_text()
+pre = (root/'packaging/virtual-mic-driver/install/preinstall').read_text()
 pre = pre.replace('/usr/bin/pkill', 'fixture_pkill').replace('/usr/sbin/sysctl', 'fixture_sysctl')
 post = source[:source.index('test -f "$LEGACY_APP_TRASH_HELPER"')]
 post = post.replace('/usr/bin/stat', 'fixture_stat')
@@ -351,7 +351,7 @@ for scenario in ['legacy_stale_brand', 'brand_stale_legacy', 'legacy_two_records
     (scripts/'driver-naming.zsh').write_text(f'FIXTURE_ARCH={arch}\n' + full_stubs + helper)
     (scripts/'preinstall').write_text(pre)
     (scripts/'postinstall').write_text(full_post)
-    (scripts/'trash-legacy-app.zsh').write_bytes((root/'packaging/doubao-driver/install/trash-legacy-app.zsh').read_bytes())
+    (scripts/'trash-legacy-app.zsh').write_bytes((root/'packaging/virtual-mic-driver/install/trash-legacy-app.zsh').read_bytes())
     (scripts/'release-variant.plist').write_bytes(plistlib.dumps({
         'ExpectedArchitecture':arch,'MinimumSystemMajor':13,'MinimumSystemVersion':'13.0','PackageBuild':'999999'}))
     if scenario.endswith('record_write_retry'):
@@ -438,7 +438,7 @@ for scenario in ['legacy_stale_brand', 'brand_stale_legacy', 'legacy_two_records
     print('recovery_scenario='+scenario+' install=passed retry=passed settings=preserved')
 # Execute production uninstall/preinstall/postinstall on isolated volumes.
 # These fixtures never start an App, access a real user home or modify system HAL.
-uninstall = (root/'packaging/doubao-driver/uninstall/postinstall').read_text()
+uninstall = (root/'packaging/virtual-mic-driver/uninstall/postinstall').read_text()
 uninstall = uninstall.replace('/usr/bin/stat', 'fixture_stat').replace('/usr/sbin/chown', 'fixture_chown')
 uninstall = uninstall.replace('/bin/mv', 'fixture_mv')
 uninstall_stubs = full_stubs + '\n' + r'''fixture_mv() {
@@ -515,7 +515,7 @@ for scenario in ['legacy_uninstall', 'brand_uninstall', 'conflict_uninstall', 'n
         (install_scripts/'driver-naming.zsh').write_text(f'FIXTURE_ARCH={arch}\n'+full_stubs+helper)
         (install_scripts/'preinstall').write_text(pre)
         (install_scripts/'postinstall').write_text(full_post)
-        (install_scripts/'trash-legacy-app.zsh').write_bytes((root/'packaging/doubao-driver/install/trash-legacy-app.zsh').read_bytes())
+        (install_scripts/'trash-legacy-app.zsh').write_bytes((root/'packaging/virtual-mic-driver/install/trash-legacy-app.zsh').read_bytes())
         (install_scripts/'release-variant.plist').write_bytes(plistlib.dumps({
             'ExpectedArchitecture':arch,'MinimumSystemMajor':13,'MinimumSystemVersion':'13.0','PackageBuild':'999999'}))
         result = subprocess.run(['/bin/zsh',str(install_scripts/'preinstall'),'fixture','fixture',str(volume)],capture_output=True,text=True)
@@ -540,7 +540,7 @@ for scenario in ['legacy_uninstall', 'brand_uninstall', 'conflict_uninstall', 'n
     print('reinstall_scenario='+scenario+' uninstall=passed install=passed retry=passed settings=preserved'
         if scenario != 'old_uninstaller_residue' else 'reinstall_scenario='+scenario+' install=passed retry=passed settings=preserved')
 # The developer entry point must use the same resolver and preserve restoration.
-direct = (root/'scripts/install-doubao-driver.sh').read_text()
+direct = (root/'scripts/install-virtual-mic-driver.sh').read_text()
 direct = direct[direct.index('installer_message() {'):direct.index('# The driver is already in place;')]
 for scenario in ['fresh', 'history', 'brand_record', 'legacy_record', 'state_failure', 'existing']:
     volume = work/('direct-'+scenario); volume.mkdir()
@@ -554,7 +554,7 @@ set -euo pipefail
 ROOT="$1"
 DESTINATION="$2/HAL/MiRemoteV2ch.driver"
 SCENARIO="$3"
-source "$ROOT/packaging/doubao-driver/install/driver-naming.zsh"
+source "$ROOT/packaging/virtual-mic-driver/install/driver-naming.zsh"
 prepare_driver_naming_directory() { NAMING_DIRECTORY="${DESTINATION:h}/Naming"; }
 check_driver_naming_duplicates() { return 0; }
 driver_naming_record() {
@@ -577,7 +577,7 @@ chown() { return 0; }
         assert len(list((volume/'Trash').glob('*.driver')))==1
     else:
         expected='brand'
-        result = subprocess.run(['/bin/zsh','-c','source "$1"; driver_naming_variant "$2"','fixture',str(root/'packaging/doubao-driver/install/driver-naming.zsh'),str(destination)],capture_output=True,text=True,check=True)
+        result = subprocess.run(['/bin/zsh','-c','source "$1"; driver_naming_variant "$2"','fixture',str(root/'packaging/virtual-mic-driver/install/driver-naming.zsh'),str(destination)],capture_output=True,text=True,check=True)
         assert result.stdout.strip()==expected,(scenario,result.stdout)
     print('direct_scenario='+scenario+' result=passed')
 

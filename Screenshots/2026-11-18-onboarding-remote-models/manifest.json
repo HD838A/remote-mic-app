@@ -6,7 +6,7 @@
   ],
   "evidence_dir": "/Users/andy/Develop/Src/AISrc/open-voice-bridge/.screenshot-workdir/onboarding-remote-models-20261118",
   "notes": [
-    "生产 OnboardingView 离屏入口生成；不是设计稿或重绘图。",
+    "由 OnboardingView 离屏渲染。window_points 以点为单位，图片的 width 和 height 以像素为单位。",
     "control-source-*-4cards 使用 -Xswiftc -DSAYALL_SIRI_REMOTE_ENABLED 和 SIRI_REMOTE_INSTALLED=1 构建，只用于验证 4 卡顺序与行高；公开构建不显示苹果遥控器卡片。",
     "其余截图使用公开能力构建。渲染夹具没有真实遥控器连接，所以连接页为等待态。",
     "截图字节保存在仓库外持久目录，PR 附件待上传。"
@@ -117,51 +117,12 @@
       "state": "connection-waiting"
     },
     {
-      "file": "voice-tool-zh-light-doubao-step2.png",
-      "format": "PNG",
-      "width": 2040,
-      "height": 1600,
-      "sha256": "68dfbd3e292cb1a6d95a6d8518e392b22cca03a8ca12553e36e5aabd1be3ffee",
-      "bytes": 699974,
-      "language": "zh-Hans",
-      "appearance": "light",
-      "source": "xiaomi_remote",
-      "model": "rc003",
-      "state": "doubao-step2"
-    },
-    {
-      "file": "voice-tool-zh-light-weixin-step2.png",
-      "format": "PNG",
-      "width": 2040,
-      "height": 1600,
-      "sha256": "8e7607589d2a3b00f43ef3a00ef93ebf199db36dfd2acd0319f2c5f6dddf5a11",
-      "bytes": 694263,
-      "language": "zh-Hans",
-      "appearance": "light",
-      "source": "xiaomi_remote",
-      "model": "rc003",
-      "state": "weixin-step2"
-    },
-    {
       "file": "voice-tool-zh-light-wechat-feishu-step4.png",
       "format": "PNG",
       "width": 2040,
       "height": 1600,
       "sha256": "0f2f742147e7f3646bb719498fec243e3875aaedf239dd4ce641416937ea5da4",
       "bytes": 549374,
-      "language": "zh-Hans",
-      "appearance": "light",
-      "source": "xiaomi_remote",
-      "model": "rc003",
-      "state": "step4-wechat-feishu"
-    },
-    {
-      "file": "voice-tool-zh-light-weixin-step4.png",
-      "format": "PNG",
-      "width": 2040,
-      "height": 1600,
-      "sha256": "3558e11da6436db452d3ec5b9d9a68e5424494c6e76bb4504c12da239cad863a",
-      "bytes": 561919,
       "language": "zh-Hans",
       "appearance": "light",
       "source": "xiaomi_remote",

@@ -23,7 +23,7 @@ retry_preserves_brand=true
 
 scripts/test-driver-naming.sh
 RELEASE_VARIANT=intel scripts/test-driver-naming.sh
-swift test --disable-keychain --filter 'DriverNamingTests|DoubaoAudioDeviceTests|OnboardingFlowTests|BuildSigningTests/(ordinaryDmgHasOneInstallerAndKeepsHealthyDriver|releaseBundleNameMatchesBrandingAndInstallerPaths|intelVenturaReleaseLineStaysIsolatedFromAppleSilicon)'</pre>
+swift test --disable-keychain --filter 'DriverNamingTests|VirtualMicrophoneTests|OnboardingFlowTests|BuildSigningTests/(ordinaryDmgHasOneInstallerAndKeepsHealthyDriver|releaseBundleNameMatchesBrandingAndInstallerPaths|intelVenturaReleaseLineStaysIsolatedFromAppleSilicon)'</pre>
 <p>原始复现从失败变为通过。新增回归覆盖 fresh_retry、history_retry、legacy_driver_retry、record_failure、invalid_record。两架构各 19 个副本场景通过，Swift 定向测试 74 项通过。</p>
 <h2>边界</h2>
 <p>副本执行完整 preinstall 和生产 postinstall 的名称检查、保留、替换及回滚代码。root 所有者、硬件架构、receipt 查询、停止进程和 chown 被替代；记录内容、权限与文件写入实际执行。App/receipt 残留被模拟。未运行系统 Installer、真实取消、HAL 安装、系统服务重启、App 启动或第三方语音流程。Intel 原生探针因本机无法执行 x86_64 而跳过。</p>

@@ -192,4 +192,4 @@ bridge.reconnectNow(trigger: .voiceKey)
 | [2026-11-23 唤醒后自动重连暂停](./2026-11-23-fn-voice-recovery-paused.md) | 暂停后允许系统唤醒/语音键一轮免预算恢复 | 仍要求睡前 Ready 或语音键意图；不能覆盖屏幕唤醒时桥已离线 |
 | [2026-11-30 唤醒后语音键保持 F5](./2026-11-30-voice-key-stays-f5-after-system-wake.md) | 唤醒后补写 `F5 → Fn` 映射 | 修 HID 映射，不修 BLE 语音桥恢复 |
 | [2026-12-04 映射写入顺序](./2026-12-04-voice-key-mapping-write-order.source.md) | 唤醒后映射写入顺序与回读 | 同批 Intel/Apple Silicon 复验第一次暴露本条现象，但没有修恢复时序 |
-| [2026-08-25 休眠唤醒后蓝牙失效](./2026-08-25-sleep-wake-and-doubao-voice-failure.md) | 唤醒后 `matched=0` 时的有限重试 | 依赖 ready 跃迁写 HID 映射，不覆盖 BLE 恢复预算 |
+| [2026-08-25 休眠唤醒后蓝牙失效](./2026-08-25-sleep-wake-and-voice-failure.md) | 唤醒后 `matched=0` 时的有限重试 | 依赖 ready 跃迁写 HID 映射，不覆盖 BLE 恢复预算 |

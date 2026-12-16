@@ -214,7 +214,7 @@ BuildSigningTests 按相关源码、资源、构建、安装、依赖或 workflo
 - 从 GitHub 固定 Tag URL 和 download.sayall.app 固定 Tag URL 下载每项公开资产并逐字节比较；
 - 确认 releases/latest 仍为发布前记录的正式稳定版，且 Release 为非 Draft、Pre-release。
 
-公开下载和通道验证共享 300 秒总预算。每次请求最多 120 秒，并受剩余总预算限制；单项最多尝试 4 次。脚本入口设置 600 秒软截止时间，公开前至少保留 60 秒，公开阶段只使用其剩余预算，为 workflow 的 20 分钟硬超时留出退出与收回空间。普通网络超时进入失败回收。
+公开下载和通道验证共享 300 秒总预算。每次请求最多 120 秒，并受剩余总预算限制；单项最多尝试 4 次。脚本入口默认设置 1200 秒软截止时间（可由 `PREVIEW_PUBLICATION_DEADLINE_SECONDS` 覆盖），公开前至少保留 60 秒，公开阶段只使用其剩余预算，为 workflow 的超时留出退出与收回空间。feed/mirror 的有界重试必须在该总预算内完成。普通网络超时进入失败回收。
 
 上传、集合、摘要或认证下载失败时保留 Draft。重试公开候选时先收回同一 Release 为 Draft，保留 ID、已有资产和版本说明。公开后的 GitHub、CDN、通道或 stable latest 验证失败，或脚本收到 INT/TERM 时，退出处理器将同一 Release 收回 Draft 并通过 API 回读确认。回收 API 失败时输出固定告警与 Release ID，必须立即人工处理；断电、强制杀进程或远端 API 不可用无法由 Shell 保证回收。已经下载或缓存的公开字节无法撤销。
 
@@ -236,6 +236,8 @@ publication 失败时先查询远端状态。若 Tag、Release、资产和摘要
 - 目标仓库固定为 `HD838A/remote-mic-app`，Stable promotion 也只从精确 `origin/main` 控制面执行。晋升按 provenance schema 验证候选身份：schema 6 或 5 使用当前 `main`/Hotfix 规则，schema 4 仅允许已公开且可追溯到冻结 `release-main` 的历史候选；未知 schema 或不完整 provenance 一律拒绝。
 
 随后唯一的远端突变是 gh release edit --prerelease=false --latest。Tag、Release Notes、appcast、ZIP、PKG 和 provenance 均保持原字节；晋升不重新构建、签名、公证、staple 或上传。若上一次突变已成功且该 Tag 已是 `releases/latest`，重试只做完整只读复验，不再次突变；所有候选晋升共享一个并发锁，并在突变前再次核对 stable latest。
+
+晋升脚本在突变或只读复验后只校验 GitHub 固定 Tag 与 `releases/latest` 的 `appcast.xml`、`appcast-intel.xml` 逐字节一致；它不得在 feed sync 之前等待 Cloudflare stable 频道，因为该频道由后续 workflow step 更新。`mac-stable-promote.yml` 的固定顺序必须是 preflight → promote/verify → sync → stable feed verify。sync 成功后，`scripts/verify-stable-update-feed.mjs` 在有界重试内校验 Cloudflare stable 两份 appcast 与固定 Tag 资产逐字节一致，失败即判定本次晋升未完成。Release 已经 Stable 且仅 feed 待同步时，重试仍按同一顺序执行只读复验、sync 和 feed 验证。
 
 ## 故障分类与重试
 
@@ -267,7 +269,7 @@ G-NOTES.unpublished=excluded
 
 Preview publication 和 Stable promotion 在修改公开 Release 前，必须通过更新频道同步的 preflight。该检查使用独立的 `SAYALL_FEED_SYNC_TOKEN`，仅授权 `GetSayAll/sayall-private-platform` 的 Actions 读写及默认元数据读取，账号必须为 HD838A。该凭据只触发和查询受控工作流，不读取私有源码、构件或运行日志，不包含 Cloudflare 或 Apple 凭据。公开 App 的编译、测试和运行不使用该凭据。
 
-公开资产或 latest 指针变更后，工作流必须等待频道同步成功，才能报告发布完成。私有同步入口固定为 `main`，同一源码与频道快照先 staging 验收，再 production 验收；旧版 App 的四个固定 feed URL 返回原始公开 XML。Preview 同步不能改变正式版选择或正式版 XML 字节。频道 XML 不使用长期 immutable 缓存，安装包及固定版本资产仍遵守原有不可变约束。
+公开资产或 latest 指针变更后，工作流必须等待频道同步成功，并在 Stable promotion 中由独立步骤复核 Cloudflare stable 两份 appcast 字节，才能报告发布完成。私有同步入口固定为 `main`，同一源码与频道快照先 staging 验收，再 production 验收；旧版 App 的四个固定 feed URL 返回原始公开 XML。Preview 同步不能改变正式版选择或正式版 XML 字节。频道 XML 不使用长期 immutable 缓存，安装包及固定版本资产仍遵守原有不可变约束。
 
 缺少凭据、身份错误或 preflight 失败时，在公开 Release 变更前停止。同步失败或等待超过 12 分钟时，不把公开发布标记为成功；保留既有 Tag 和资产，核对私有同步状态后按同一发布身份恢复，不重新构建或重新签名。禁止将具备全仓权限的个人 OAuth Token 代替最小权限同步凭据。
 

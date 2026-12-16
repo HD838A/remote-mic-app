@@ -78,7 +78,7 @@ voice.no_samples → voice.session_not_ended → voice.no_transcript
 2. 验证有文字时仍需同时满足开始、PCM、停止和非手动输入门槛。
 3. 验证无文字时只在等待窗口结束后得到一个终态，并能区分输入目标未就绪、焦点丢失、无样本、未结束和外部工具未提交。
 4. 验证诊断文本只包含规范化状态与毫秒时延，不包含正文、路径、设备标识或第三方内部数据。
-5. 使用真实 RC003 与豆包、微信、Typeless、至少一个“其他语音工具”分别验收文字上屏；自动化和构建不能替代该边界。
+5. 使用真实 RC003 与两款输入法、Typeless、至少一个“其他语音工具”分别验收文字上屏；自动化和构建不能替代该边界。
 
 ## 候选修复验证
 
@@ -88,4 +88,4 @@ voice.no_samples → voice.session_not_ended → voice.no_transcript
 - `swift build -c release`：Production 配置构建通过。
 - `git diff --check`：通过。
 - 使用生产 `OnboardingView` 离屏生成浅色/深色实体遥控器路径各 9 张 PNG，全部为 `2040 × 1608`；逐张查看未发现新输入框裁切或外观分裂。
-- 尚未在真实 RC003、豆包、微信、Typeless 或其他第三方语音工具中确认文字提交；本候选不能替代该现场验收。
+- 尚未在真实 RC003、两款输入法、Typeless 或其他第三方语音工具中确认文字提交；本候选不能替代该现场验收。

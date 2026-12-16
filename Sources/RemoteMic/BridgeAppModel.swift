@@ -402,17 +402,6 @@ enum VoiceKeyPendingDownPolicy {
     }
 }
 
-enum VoiceKeySessionPreservationPolicy {
-    static func shouldPreserveInputSourceSession(
-        latchHeld: Bool,
-        heldMode: VoiceKeyMode?,
-        pendingMode: VoiceKeyMode?
-    ) -> Bool {
-        (latchHeld && heldMode?.requiresAccessibility == true) ||
-            pendingMode?.requiresAccessibility == true
-    }
-}
-
 /// 语音键软件按下失败的具体阶段。
 ///
 /// 公开事件原先只允许一个 `voice_key_press_failed`，现场无法区分是待定按键没
@@ -1056,11 +1045,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         family: "chromecast", mappings: [], recoveryKey: "sayall.native-key-mapping-recovery.chromecast.v1",
         serviceProvider: { RemoteVoiceFunctionMapper.systemServices(vendor: 0x18d1, products: ChromecastFeatureIntegration.nativeInputProductIDs) }
     )
-    private lazy var preferredInputSourceMonitor = PreferredInputSourceMonitor(
-        voiceTool: { [weak self] in
-            self?.settings.onboardingVoiceTool ?? .unselected
-        }
-    )
+    private let preferredInputSourceMonitor = PreferredInputSourceMonitor()
     private lazy var voiceInputDestinationCoordinator = VoiceInputDestinationCoordinator(
         onStateChange: { [weak self] state in
             self?.handleVoiceInputDestinationState(state)
@@ -1126,7 +1111,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     )
     private lazy var transcriptCaptureCoordinator = TranscriptCaptureCoordinator(
         isEnabled: { [weak self] in
-            self?.settings.localTranscriptHistoryEnabled ?? false
+            guard let self else { return false }
+            return self.settings.localTranscriptHistoryEnabled &&
+                !self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty
         },
         onCapture: { [weak self] capture in
             self?.archiveCapturedTranscript(capture)
@@ -1138,11 +1125,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         log: { AppLogger.shared.write($0) }
     )
-    private lazy var voiceToolPanelObserver = VoiceToolPanelObserver()
     private lazy var recordingAssetCoordinator = RecordingAssetCoordinator(
         store: recordingAssetStore,
         isEnabled: { [weak self] in
-            self?.settings.localOriginalAudioRecordingEnabled ?? false
+            guard let self else { return false }
+            return self.settings.localTranscriptHistoryEnabled &&
+                self.settings.localOriginalAudioRecordingEnabled &&
+                !self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty
         },
         onCommit: { [weak self] _ in
             self?.refreshRecordingAssets()
@@ -1150,6 +1139,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     )
     private var transcriptHistoryToggleCancellable: AnyCancellable?
     private var recordingToggleCancellable: AnyCancellable?
+    private var transcriptAccessPolicyCancellable: AnyCancellable?
     private var membershipAccessCancellable: AnyCancellable?
     private var membershipCompanionAccessCancellable: AnyCancellable?
     private var membershipAccountCancellable: AnyCancellable?
@@ -1170,6 +1160,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceAudioDeliveryDiagnostic = VoiceAudioDeliveryDiagnostic()
     private var voiceSessionUsageSource: UsageEventSource?
     private var voiceSessionApplicationName: String?
+    private var voiceSessionTargetBundleIdentifier: String?
     private var bluetoothVoiceActive = false
     private var voiceSessionWarningTasks: [DispatchWorkItem] = []
     private var voiceSessionWarningGeneration: UInt64 = 0
@@ -1695,7 +1686,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.beginChromecastVoice()
         }
         chromecastFeature.onVoiceSustain = { [weak self] in
-            // 远端换流不产生第二次用户可见动作，否则豆包侧识别会被立刻关掉。
+            // 远端换流不产生第二次用户可见动作，否则语音输入工具侧识别会被立刻关掉。
             self?.logChromecastSustain()
         }
         chromecastFeature.onVoiceStop = { [weak self] reason in
@@ -2007,7 +1998,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             .removeDuplicates()
             .sink { [weak self] isEnabled in
                 guard let self else { return }
-                if isEnabled || self.settings.localOriginalAudioRecordingEnabled {
+                if isEnabled {
                     refreshTranscriptRecords()
                 } else {
                     transcriptCaptureCoordinator.cancel()
@@ -2022,6 +2013,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
                 self.refreshRecordingAssets()
             }
+        transcriptAccessPolicyCancellable = Publishers.CombineLatest(
+            settings.$localTranscriptHistoryEnabled.removeDuplicates(),
+            settings.$localTranscriptAllowedBundleIdentifiers.removeDuplicates()
+        ).sink { [weak self] _, _ in
+            self?.cancelTranscriptAccessIfPolicyRevoked()
+        }
     }
 
     func startIfNeeded() {
@@ -2058,6 +2055,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #if SAYALL_PHONE_POINTER_EVENTS
                     self.releasePhonePointer(reason: "environment_changed")
 #endif
+                } else {
+                    self.cancelTranscriptAccessIfTargetChanged()
                 }
             })
         }
@@ -2123,7 +2122,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         macroFeature.stop()
         preferredInputSourceMonitor.stop()
         voiceTargetActivityMonitor.stop()
-        voiceToolPanelObserver.cancel(reason: "app_stop")
         transcriptCaptureCoordinator.cancel()
         recordingAssetCoordinator.cancel(reason: "app_stop")
         stopRecordingPlayback()
@@ -2226,6 +2224,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         voiceSessionUsageSource = nil
         voiceSessionApplicationName = nil
+        voiceSessionTargetBundleIdentifier = nil
         releaseVoiceKeyIfNeeded()
         stopHIDMonitors()
         isAudioOutputReady = false
@@ -2259,6 +2258,32 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         AppLogger.shared.write("APP STOP")
+    }
+
+    private func cancelTranscriptAccessIfTargetChanged() {
+        guard isStreaming, let targetBundleIdentifier = voiceSessionTargetBundleIdentifier else {
+            return
+        }
+        let currentBundleIdentifier =
+            NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        guard currentBundleIdentifier != targetBundleIdentifier else { return }
+        cancelTranscriptAccess(reason: "destination_changed")
+    }
+
+    private func cancelTranscriptAccessIfPolicyRevoked() {
+        guard isStreaming, let targetBundleIdentifier = voiceSessionTargetBundleIdentifier else {
+            return
+        }
+        guard !settings.transcriptAccessPolicy.isAllowed(
+            bundleIdentifier: targetBundleIdentifier
+        ) else { return }
+        cancelTranscriptAccess(reason: "policy_revoked")
+    }
+
+    private func cancelTranscriptAccess(reason: String) {
+        transcriptCaptureCoordinator.cancel(reason: reason)
+        recordingAssetCoordinator.cancel(reason: reason)
+        voiceSessionTargetBundleIdentifier = nil
     }
 
     func refreshTranscriptRecords() {
@@ -2461,16 +2486,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
-    func deleteRecordingApplication(applicationKey: String) {
+    func deleteRecordingApplication(bundleIdentifier: String) {
         stopRecordingPlayback(reason: "application_deleted")
+        let applicationKeys = Set(recordingAssets.lazy
+            .filter { $0.bundleIdentifier == bundleIdentifier }
+            .compactMap(\.applicationKey))
+        guard !applicationKeys.isEmpty else { return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
-            do {
-                try self.recordingAssetStore.deleteApplication(applicationKey: applicationKey)
-                self.refreshRecordingAssets()
-            } catch {
-                AppLogger.shared.write("RECORDING ASSET delete_application_failed")
+            for applicationKey in applicationKeys {
+                do {
+                    try self.recordingAssetStore.deleteApplication(
+                        applicationKey: applicationKey
+                    )
+                } catch {
+                    AppLogger.shared.write("RECORDING ASSET delete_application_failed")
+                }
             }
+            self.refreshRecordingAssets()
         }
     }
 
@@ -2508,9 +2541,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         deleteRecording(recording)
     }
 
-    func deleteTranscriptApplication(applicationKey: String) {
+    func deleteTranscriptApplication(bundleIdentifier: String) {
+        let applicationKeys = Set(transcriptRecords.lazy
+            .filter { $0.bundleIdentifier == bundleIdentifier }
+            .map(\.applicationKey))
+        guard !applicationKeys.isEmpty else { return }
         updateTranscriptArchive {
-            try self.transcriptArchiveStore.deleteApplication(applicationKey: applicationKey)
+            for applicationKey in applicationKeys {
+                do {
+                    try self.transcriptArchiveStore.deleteApplication(
+                        applicationKey: applicationKey
+                    )
+                } catch {
+                    AppLogger.shared.write("TRANSCRIPT ARCHIVE delete_application_failed")
+                }
+            }
         }
     }
 
@@ -2938,6 +2983,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         case .button(.left, .release):
             hidePhonePointerFeedback(reason: "pointer_release")
+        case .scroll:
+            break
         }
     }
 
@@ -3571,16 +3618,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     var hasCompatibleVoiceOutputDevice: Bool {
         VoiceOutputDevicePolicy.hasCompatibleDevice(in: audioDevices)
-    }
-
-    func openDoubaoDriverInstructions(using localization: LocalizationStore) {
-        guard let instructions = localization.localizedURL(
-            forResource: "DoubaoInputMethodCompatibility",
-            withExtension: "md"
-        ) else {
-            return
-        }
-        NSWorkspace.shared.open(instructions)
     }
 
     func macMicrophoneButtonTitle(using localization: LocalizationStore) -> String {
@@ -4498,14 +4535,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if started, permissionSnapshot.inputMonitoringGranted {
             preferredInputSourceMonitor.start()
         } else {
-            preferredInputSourceMonitor.stop(
-                preservingExplicitVoiceSession: VoiceKeySessionPreservationPolicy
-                    .shouldPreserveInputSourceSession(
-                        latchHeld: voiceKeyLatch.isHeld,
-                        heldMode: heldVoiceKeyMode,
-                        pendingMode: pendingVoiceKeyMode
-                    )
-            )
+            preferredInputSourceMonitor.stop()
         }
         if !settings.customMappingEnabled {
             stopLongRecording(reason: "mapping_disabled")
@@ -5683,15 +5713,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 throw error
             }
         }
-        preferredInputSourceMonitor.endVoiceSession()
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
     }
 
     func importConfiguration(from data: Data) throws {
-        let changedVoiceKeyConfiguration: Bool
         do {
-            changedVoiceKeyConfiguration = try Self.importConfiguration(
+            _ = try Self.importConfiguration(
                 from: data,
                 into: settings,
                 isStreaming: isStreaming,
@@ -5702,9 +5730,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "CONFIGURATION IMPORT rejected reason=unsafe_voice_key_change"
             )
             throw AppConfigurationError.unsafeVoiceKeyChange
-        }
-        if changedVoiceKeyConfiguration {
-            preferredInputSourceMonitor.endVoiceSession()
         }
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
@@ -5729,7 +5754,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
-        preferredInputSourceMonitor.endVoiceSession()
         if mode != .function {
             settings.voiceFnTapModeEnabled = false
             voiceFnTapSession.setEnabled(false) { [weak self] in
@@ -9605,13 +9629,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         case "compatible":
             audioDevices = [AudioDeviceInfo(
                 id: 0,
-                uid: DoubaoAudioDevicePolicy.deviceUID,
-                name: DoubaoAudioDevicePolicy.deviceName
+                uid: VirtualMicrophonePolicy.deviceUID,
+                name: VirtualMicrophonePolicy.deviceName
             )]
-            settings.selectedAudioDeviceUID = DoubaoAudioDevicePolicy.deviceUID
+            settings.selectedAudioDeviceUID = VirtualMicrophonePolicy.deviceUID
             audioStatus = LocalizedMessage(
                 "audio.output.current_format",
-                arguments: [DoubaoAudioDevicePolicy.deviceName]
+                arguments: [VirtualMicrophonePolicy.deviceName]
             )
         default:
             break
@@ -11756,7 +11780,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             applicationName: capture.applicationName,
             bundleIdentifier: capture.bundleIdentifier
         )
-        guard settings.localTranscriptHistoryEnabled, !transcript.isEmpty else { return }
+        guard settings.transcriptAccessPolicy.isAllowed(
+            bundleIdentifier: capture.bundleIdentifier
+        ), !transcript.isEmpty else { return }
         let record = TranscriptRecord(
             sessionID: capture.sessionID,
             startedAt: capture.startedAt,
@@ -11882,27 +11908,41 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         voiceSessionUsageSource = source
         let frontmostApplication = FrontmostApplicationMetadata.current()
         voiceSessionApplicationName = frontmostApplication?.applicationName
-        recordingAssetCoordinator.start(
-            sessionID: sessionID,
-            startedAt: startedAt,
-            source: source,
-            applicationMetadata: frontmostApplication,
-            diagnosticOperationID: audioDiagnosticOperationID
-        )
-        if let frontmostApplication {
-            AppLogger.shared.write(
-                "RECORDING ASSET application_fallback " +
-                    "name_present=\(!frontmostApplication.applicationName.isEmpty) " +
-                    "bundle=\(frontmostApplication.bundleIdentifier)"
+        let accessPolicy = settings.transcriptAccessPolicy
+        let targetBundleIdentifier = frontmostApplication?.bundleIdentifier ?? ""
+        let canCapture = accessPolicy.isAllowed(bundleIdentifier: targetBundleIdentifier)
+        let canRecord = accessPolicy.canRecord(bundleIdentifier: targetBundleIdentifier)
+        voiceSessionTargetBundleIdentifier = (canCapture || canRecord)
+            ? targetBundleIdentifier
+            : nil
+        if canRecord {
+            recordingAssetCoordinator.start(
+                sessionID: sessionID,
+                startedAt: startedAt,
+                source: source,
+                applicationMetadata: frontmostApplication,
+                diagnosticOperationID: audioDiagnosticOperationID
+            )
+            if let frontmostApplication {
+                AppLogger.shared.write(
+                    "RECORDING ASSET application_fallback " +
+                        "name_present=\(!frontmostApplication.applicationName.isEmpty) " +
+                        "bundle=\(frontmostApplication.bundleIdentifier)"
+                )
+            } else {
+                AppLogger.shared.write("RECORDING ASSET application_fallback unavailable")
+            }
+        } else {
+            AppLogger.shared.write("RECORDING ASSET skipped reason=not_allowed")
+        }
+        if canCapture {
+            transcriptCaptureCoordinator.startSession(
+                sessionID: sessionID,
+                startedAt: startedAt,
+                source: source
             )
         } else {
-            AppLogger.shared.write("RECORDING ASSET application_fallback unavailable")
-        }
-        transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)
-        if let inputSourceID = settings.onboardingVoiceTool.preferredInputSourceID {
-            voiceToolPanelObserver.start(
-                bundleIdentifier: VoiceToolPanelObserver.processBundleIdentifier(inputSourceID: inputSourceID)
-            )
+            AppLogger.shared.write("TRANSCRIPT CAPTURE skipped reason=not_allowed")
         }
         isStreaming = true
         if let activeMobileVoiceSource, activeMobileVoiceSource != .macMicrophone {
@@ -11939,6 +11979,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         voiceSessionUsageSource = nil
         voiceSessionApplicationName = nil
+        voiceSessionTargetBundleIdentifier = nil
         let sessionID = voiceSessionID
         voiceSessionID = nil
         voiceAudioDeliveryDiagnostic.sessionEnded = true
@@ -11952,7 +11993,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         privateFeature.finishVoiceSession()
         transcriptCaptureCoordinator.finishSession(endedAt: endedAt)
-        voiceToolPanelObserver.finish()
         if sessionID != nil {
             recordingAssetCoordinator.finish(endedAt: endedAt)
         }
@@ -12034,19 +12074,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 pendingCommandVoiceAudioDiagnostic = keyDiagnostic
                 pendingCommandVoiceAudio.begin()
             }
-            if !preferredInputSourceMonitor.beginVoiceSession() {
-                keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "source_prepare_failed")
-                pendingVoiceKeyMode = nil
-                if owner == .bluetooth {
-                    cancelPendingCommandVoiceAudio(reason: "source_prepare_failed")
-                }
-                voiceKeyLatch.rollback(transition, owner: owner)
-                AppLogger.shared.write(
-                    "VOICE INPUT source_prepare_failed mode=\(mode.rawValue)"
-                )
-                failureSink?(.sourcePrepare)
-                return false
-            }
         }
         if !shouldHold, mode != .function,
            heldVoiceKeyMode == nil, pendingVoiceKeyMode != nil {
@@ -12055,7 +12082,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if owner == .bluetooth {
                 cancelPendingCommandVoiceAudio(reason: "pending_down_cancelled")
             }
-            preferredInputSourceMonitor.endVoiceSession()
             isVoiceTriggerEnabled = true
             AppLogger.shared.write(
                 "VOICE KEY mode=\(mode.rawValue) pending_down_cancelled"
@@ -12069,7 +12095,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 if owner == .bluetooth {
                     cancelPendingCommandVoiceAudio(reason: "event_submit_failed")
                 }
-                preferredInputSourceMonitor.endVoiceSession()
             }
             voiceKeyLatch.rollback(transition, owner: owner)
             AppLogger.shared.write(
@@ -12081,9 +12106,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")
         heldSoftwareVoiceKeyDiagnostic = shouldHold ? keyDiagnostic : nil
-        if mode != .function, !shouldHold {
-            preferredInputSourceMonitor.endVoiceSession()
-        }
         if shouldHold {
             pendingVoiceKeyMode = nil
             heldVoiceKeyMode = mode
@@ -12153,7 +12175,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             voiceKeyLatch.reset()
             pendingVoiceKeyMode = nil
             cancelPendingCommandVoiceAudio(reason: "forced_release")
-            preferredInputSourceMonitor.endVoiceSession()
             isVoiceTriggerEnabled = true
             keyDiagnostic?.softwareKey(edge: "up", mode: "unknown", result: "pending_down_cancelled")
             heldSoftwareVoiceKeyDiagnostic = nil
@@ -12183,9 +12204,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
         voiceKeyLatch.reset()
         self.heldVoiceKeyMode = nil
-        if heldVoiceKeyMode != .function {
-            preferredInputSourceMonitor.endVoiceSession()
-        }
         isVoiceTriggerEnabled = true
         voiceShortcutStatus = LocalizedMessage(
             "voice_button.status.\(heldVoiceKeyMode.rawValue)_released"
@@ -12311,7 +12329,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     // MARK: 语音键驱动（长按式 vs 点按式目标工具）
     //
     // 目标工具分两类，语音键的语义必须跟着分（见 `ChromecastFunctionKeyDrive`）：
-    // 长按式（豆包「长按模式」）按住—松开；点按式（豆包「免按模式」、Typeless）只认按下，
+    // 长按式（语音输入工具「长按模式」）按住—松开；点按式（语音输入工具「免按模式」、Typeless）只认按下，
     // 必须「开始一次点按、结束再一次点按」。依据来自历史外部现场 Fn 探针。
 
     /// 「开始那次点按」的延迟松开（仅点按式驱动使用）。
@@ -12411,7 +12429,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// 预卷缓冲：会话开头 prerollDelay 秒的音频先攒后灌（见 receiveChromecastAudio 注释）。
     private var chromecastAudioPrerollOpenedAt: TimeInterval?
     private var chromecastAudioPrerollBatches: [[Int16]] = []
-    /// 豆包从语音键到打开输入流实测 0~0.7s（TRANSCRIPT target_ready retry=false/true 两例）。
+    /// 语音输入工具从语音键到打开输入流实测 0~0.7s（TRANSCRIPT target_ready retry=false/true 两例）。
     /// 0.5s 覆盖中位情形：开读窗口的丢失从最坏 ~0.4s 压到 ~0.1s，代价是识别出字整体晚 0.5s。
     private static let chromecastAudioPrerollDelay: TimeInterval = 0.5
 
@@ -13093,10 +13111,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         publishCurrentVoiceSampleReceiptIfNeeded(sampleCount: samples.count)
 
         // 预卷门控：会话开头 prerollDelay 秒的音频先攒在内存，到期再一次性排入播放器。
-        // 背景：写入端（宿主写 MiRemoteV 输出端）比读取端（豆包打开该设备输入流）先启动，
+        // 背景：写入端（宿主写 MiRemoteV 输出端）比读取端（语音输入工具打开该设备输入流）先启动，
         // BlackHole 型环回没有回放缓冲——读端开流之前写入的数据直接消失，表现为「按下即说
         // 时前几个字丢失」。排入 AVAudioPlayerNode 的 buffer 按实时消费，不会倾倒覆盖，
-        // 豆包开读时恰好从人声开头读到。
+        // 语音输入工具开读时恰好从人声开头读到。
         let uptime = ProcessInfo.processInfo.systemUptime
         if chromecastAudioPrerollOpenedAt == nil {
             chromecastAudioPrerollOpenedAt = uptime
@@ -13132,7 +13150,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     /// 把预卷缓冲一次性排入播放器。AVAudioPlayerNode 按实时消费排队的 buffer，
-    /// 因此一次排入不会覆盖环回 ring，豆包读到的是连续实时流。
+    /// 因此一次排入不会覆盖环回 ring，语音输入工具读到的是连续实时流。
     private func flushChromecastAudioPreroll() {
         guard !chromecastAudioPrerollBatches.isEmpty else { return }
         let batches = chromecastAudioPrerollBatches

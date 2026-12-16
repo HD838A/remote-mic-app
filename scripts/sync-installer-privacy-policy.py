@@ -124,7 +124,7 @@ def main():
     if not isinstance(languages, dict):
         fail("policy JSON is missing the languages object")
 
-    resources = Path(args.root) / "packaging/doubao-driver/distribution/Resources"
+    resources = Path(args.root) / "packaging/virtual-mic-driver/distribution/Resources"
     if not resources.is_dir():
         fail(f"installer resources directory does not exist: {resources}")
 
@@ -165,7 +165,7 @@ def main():
         "source_commit": source_commit,
         "languages": lock_languages,
     }
-    lock_path = Path(args.root) / "packaging/doubao-driver/privacy-policy.lock.json"
+    lock_path = Path(args.root) / "packaging/virtual-mic-driver/privacy-policy.lock.json"
     lock_bytes = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if not lock_path.exists() or lock_path.read_bytes() != lock_bytes:
         changes.append(lock_path)

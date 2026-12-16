@@ -26,7 +26,7 @@ This file is a convenience translation of the current mandatory design rules. Th
 - First-run Onboarding: approximately 1020×772, without step numbers, totals, percentages, Skip, or Continue Later.
 - Each page header shows only its primary title, without a redundant subtitle.
 - Repository screenshots:
-  - [Connection & Voice](Screenshots/connection-and-voice.png)
+  - [Connection & Voice (light)](Screenshots/connection-and-voice-en.png) · [Dark](Screenshots/connection-and-voice-dark-en.png)
   - [Button Mapping](Screenshots/key-mapping.png)
   - [Permissions & Privacy](Screenshots/permissions-and-privacy.png)
 

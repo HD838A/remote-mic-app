@@ -14,15 +14,14 @@
 
 实际结果：
 
-- 豆包显示为自行拼接的 `Doubao Input Method`。
-- 微信输入法显示为错误品牌名 `WeChat Input Method`，而官方公开名称为 `WeType`。
+- 旧版为两款语音工具拼接了不准确的英文名称。
 - 页面使用普通用户不理解的 `voice tool` / `Another Voice Tool`。
-- Issue 截图中工具标题显示为 `Doubao Inp...`、`Another Voi...`，说明文字也被省略。
+- Issue 截图中多张卡片的标题和说明文字被截断。
 - 当前离屏截图入口固定为简体中文，既有完整截图流程不能发现英文回归。
 
 预期结果：
 
-- 卡片使用官方品牌名 `Doubao`、`WeType`，其他入口使用明确的 `Other Voice App`。
+- 卡片使用工具的正式名称，其他入口使用明确的 `Other Voice App`。
 - 英文页面用 `voice typing app` 或 `voice app` 解释类别，不使用含义模糊的 `voice tool`。
 - 生产窗口内所有主要标题、说明、步骤和底部提示完整显示。
 - 离屏截图入口能够明确生成英文浅色、深色生产页面。
@@ -35,7 +34,7 @@
 
 ### H1：错误英文品牌名使标题超过卡片可用宽度
 
-- 支持：字符串资源使用 `Doubao Input Method` 和 `WeChat Input Method`；卡片标题限制为一行。
+- 支持：字符串资源中的工具名称过长，卡片标题限制为一行。
 - 冲突：缩短名称只能修复两个品牌，不能解释说明文字和其他页面裁切。
 - 实验：只把截图语言切为英文，保持当前布局，生成生产语音工具页。
 
@@ -57,7 +56,7 @@
 
 只把生产离屏渲染器的语言临时改为英文，保持业务状态、窗口和布局不变，生成实体遥控器浅色 9 页基线。随后撤销临时改动。
 
-- `06-voice-tool.png` 稳定复现 `Doubao Input...`、`WeChat Inpu...`、`Another Voic...`，Vokie 说明也被截断。
+- `06-voice-tool.png` 稳定复现多处标题截断，Vokie 说明也被截断。
 - `04-remote.png` 底部恢复卡被固定导航区域遮挡。
 - `07-voice-test.png` 增益卡和滑块被固定导航区域遮挡。
 - 其余六页在该基线状态下没有发现主要文字裁切。
@@ -73,7 +72,7 @@
 
 修复内容：
 
-- 英文卡片改用官方名称 `Doubao`、`WeType`，其他入口改为 `Other Voice App`；Onboarding 用户文案统一使用 `voice typing app` / `voice app`。
+- 英文卡片改用正式名称，其他入口改为 `Other Voice App`；Onboarding 用户文案统一使用 `voice typing app` / `voice app`。
 - 工具卡和右栏步骤取消会截断英文的固定最大高度与行数限制。
 - 实体遥控器连接页压缩重复状态布局，并不再叠加与本页现有蓝牙恢复操作重复的 `remote.not_found` 故障卡。
 - 语音测试页使用更短的产品文案和更紧凑的输入框/确认卡布局，保留配置确认、真实文字和增益调节门禁。
@@ -93,4 +92,4 @@
 - 启动烟测：从上述 `dist/SayAll.app` 启动后，其 `Contents/MacOS/RemoteMic` 进程保持运行。
 - 官网内容构建：12 pages；analytics 4/4；download proxy 14/14。官网只完成源码验证，没有部署生产。
 
-验证边界：未在本次自动化环境完成真实小米/Apple/Chromecast 遥控器、macOS 权限、真实音频路线，以及 Doubao、WeType、Vokie、Typeless 的现场文字上屏验收。截图、单元测试、签名和启动烟测不能替代这些真实环境用例。
+验证边界：未在本次自动化环境完成真实小米/Apple/Chromecast 遥控器、macOS 权限、真实音频路线，以及两款输入法、Vokie、Typeless 的现场文字上屏验收。截图、单元测试、签名和启动烟测不能替代这些真实环境用例。

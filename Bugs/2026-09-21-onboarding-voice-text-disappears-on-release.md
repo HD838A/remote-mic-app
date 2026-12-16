@@ -1,12 +1,12 @@
 # Onboarding 语音文字在松键后消失
 
 - 时间：2026-09-21
-- 状态：修复已实现，等待微信输入法/豆包等真实第三方工具验收
-- 影响范围：macOS Onboarding 语音测试页；使用微信输入法、豆包、Typeless 或其他输入工具时的临时组合文字提交
+- 状态：修复已实现，等待两款输入法等真实第三方工具验收
+- 影响范围：macOS Onboarding 语音测试页；使用两款输入法、Typeless 或其他输入工具时的临时组合文字提交
 
 ## 复现
 
-1. 在 Onboarding 选择微信输入法，连接小米蓝牙遥控器 2/2 Pro，并选择 `MiRemoteV 2ch`。
+1. 在 Onboarding 选择语音输入法，连接小米蓝牙遥控器 2/2 Pro，并选择 `MiRemoteV 2ch`。
 2. 进入语音测试页，按住遥控器语音键讲话。
 3. 语音过程中输入框出现文字后松开语音键。
 4. 旧实现中，文字可能随第三方输入工具撤销 marked/composition text 而消失，随后语音测试报告 `external_tool_no_commit`。
@@ -32,7 +32,7 @@ Onboarding 使用自定义 AppKit `NSTextView`。第三方输入工具可以先�
   - `swift test --disable-keychain --filter OnboardingFlowTests`
   - `swift test --disable-keychain`
   - `git diff --check`
-- 真实验收必须使用实体 RC003、小米 `MiRemoteV 2ch`，分别验证微信输入法、豆包、Typeless 和其他支持工具：文字在语音过程中出现，松键后仍保留，不按回车、不重新点击输入框即可继续 Onboarding。
+- 真实验收必须使用实体 RC003、小米 `MiRemoteV 2ch`，分别验证两款输入法、Typeless 和其他支持工具：文字在语音过程中出现，松键后仍保留，不按回车、不重新点击输入框即可继续 Onboarding。
 
 ## 验证边界
 

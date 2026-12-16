@@ -25,7 +25,7 @@
 
 - 两个 lane 在 `04:46:58Z` 同时下载 Sparkle binary artifact；Apple Silicon lane 报 `already exists in file system`。
 - Intel lane 的 App 公证在约 17 秒内 Accepted，Driver 在 `04:48:48Z` 完成并通过验证。
-- 日志随后停在 `build-doubao-driver-pkg.sh` 调用区间，直到 `07:25:38Z` 人工取消。
+- 日志随后停在 `build-virtual-mic-driver-pkg.sh` 调用区间，直到 `07:25:38Z` 人工取消。
 - Runner 清理阶段明确报告回收 orphan `pkgbuild` PID `20538` 及其 zsh 父进程。
 
 正常边界：
@@ -47,7 +47,7 @@
 - `scripts/run-release-stage.sh`：新增无凭据阶段 supervisor，输出 lane/stage/elapsed heartbeat，超时终止完整子进程树并返回 `124`。
 - `scripts/package-macos-release-variants.sh`：并行 lane 改为 fail-fast；任一 lane 失败立即终止另一 lane，并等待清理完成。
 - `scripts/build-app.sh`：为每个 lane 同时隔离 SwiftPM scratch 与 cache；Release 模式下给 Swift build 和 timestamp codesign 增加子超时。
-- `scripts/build-doubao-driver.sh`、`scripts/build-doubao-driver-pkg.sh`、`scripts/build-dmg.sh`、`scripts/notarize-release.sh`：只在签名发布模式启用阶段日志和对应长命令子超时。
+- `scripts/build-virtual-mic-driver.sh`、`scripts/build-virtual-mic-driver-pkg.sh`、`scripts/build-dmg.sh`、`scripts/notarize-release.sh`：只在签名发布模式启用阶段日志和对应长命令子超时。
 - `scripts/test-release-pipeline-optimization.sh`、`Tests/RemoteMicTests/BuildSigningTests.swift`：覆盖 10 分钟阈值、cache 隔离、超时进程树清理、并发失败传播和阶段日志。
 - `Testing/MacSignedReleaseTimeout.md`：记录无 Apple 凭据验证、后续真实签名结果和验收边界。
 

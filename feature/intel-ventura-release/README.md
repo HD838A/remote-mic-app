@@ -34,8 +34,8 @@ Intel Mac 用户从同一 GitHub Release 下载文件名带 `Intel` 的 DMG，�
 - `Sources/RemoteMic/SettingsView.swift`
 - `Sources/RemoteMic/UpdateInformationStore.swift`
 - `packaging/release-variants/`
-- `packaging/doubao-driver/distribution/`
-- `packaging/doubao-driver/install/`
+- `packaging/virtual-mic-driver/distribution/`
+- `packaging/virtual-mic-driver/install/`
 - `scripts/release-variant.sh`
 - `scripts/build-*.sh`、`scripts/verify-*.sh`
 - `scripts/notarize-release.sh`
