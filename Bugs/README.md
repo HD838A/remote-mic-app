@@ -3,6 +3,7 @@
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
 - [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
+- [Mac 下载入口测试仍匹配旧版 README](./2026-12-16-readme-mac-download-test.md)
 - [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
