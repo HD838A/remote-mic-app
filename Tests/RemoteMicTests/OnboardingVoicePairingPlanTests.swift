@@ -129,6 +129,36 @@ struct OnboardingVoicePairingPlanTests {
         #expect(OnboardingControlSource.webRemote.supportedGestureModes == [.hold, .toggle])
     }
 
+    @Test func mobileSourcesEnableFnTapForToggleBindingsWithoutNativeFnDrive() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote] {
+            for tool in [OnboardingVoiceTool.typeless, .vokie] {
+                let plan = try #require(OnboardingVoicePairingPlan.resolve(
+                    tool: tool,
+                    controlSource: source
+                ))
+                #expect(plan.binding.gestureMode == .toggle)
+                #expect(plan.binding.shortcut == .function)
+                #expect(plan.fnTapModeEnabled)
+                #expect(plan.chromecastVoiceMode == nil)
+            }
+
+            let holdTool = try #require(OnboardingVoicePairingPlan.resolve(
+                tool: .other,
+                controlSource: source
+            ))
+            #expect(holdTool.binding.gestureMode == .hold)
+            #expect(!holdTool.fnTapModeEnabled)
+
+            let toggleTool = try #require(OnboardingVoicePairingPlan.resolve(
+                tool: .other,
+                controlSource: source,
+                preferredGesture: .toggle
+            ))
+            #expect(toggleTool.binding.gestureMode == .toggle)
+            #expect(toggleTool.fnTapModeEnabled)
+        }
+    }
+
     @Test func learnedBindingWinsAndIncompatibleConversionIsRejected() throws {
         let learned = VoiceToolUserBinding(
             tool: .other,

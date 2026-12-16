@@ -1564,3 +1564,29 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 - 单元测试和离屏截图只证明布局计算、资源/文案和接线；真实权限、真实拖动、Touch ID/密码、系统设置窗口、多显示器和正式签名 TCC 仍须现场验收。
 - 正式签名升级后的权限连续性按发布流程和 `MacPreviewPermissionContinuity.md` 单独验证；ad-hoc 测试副本不能替代。
+
+## 2026-12-16 移动来源按一次工具自动启用 Fn 点按
+
+适用分支：`fix/mobile-voice-fn-tap-20261216`。本次修改 Onboarding 配对计划与提示显示条件：iPhone / Apple Watch 与微信小程序只上报语音会话开始/停止，不直接驱动目标 App 的 Fn 点按；选择 Typeless/Vokie 等按一次工具时，`OnboardingVoicePairingPlan` 自动启用 Fn 点按转换；来源本身支持按一次手势时不再显示“遥控器只能按住”。不修改页面布局、来源可见性或真实语音链路。产品规则同步到 [`PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 与 [`platform-macos.md`](../feature/first-run-onboarding/platform-macos.md)。
+
+### 验证分类
+
+流程/能力门禁变化（配对计划与提示条件）。受影响范围：移动来源（iPhone / Apple Watch、微信小程序）× Typeless / Vokie / 其他工具的按一次与按住选择；未改变权限、连接、音频或持久化协议。
+
+### 自动化
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'OnboardingVoicePairingPlanTests|OnboardingFlowTests'`：145 项、2 个套件通过。新增 `mobileSourcesEnableFnTapForToggleBindingsWithoutNativeFnDrive`、`mobileToggleToolPairingStagesFnTapForBothMobileSources`，并断言移动来源提示条件。
+- 公开完整测试运行 1833 项 / 130 个套件；`releaseControlPlaneFixtureHasExecutableRegressionCoverage` 的发布控制面 Python 计时断言在并发 Release 构建负载下失败（19.8s > 15s），其余 1832 项通过；空载单独重跑该用例通过（299.5s）。该用例不涉及 Onboarding，但完整公开测试尚未在空载下一次整体通过。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过；`verify-repository-governance.sh origin/main` 与 `check-repository-boundaries.sh` 通过。
+
+### 离屏截图
+
+- 使用公开兼容构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口，设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion|web_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless`、中英、浅深，生成 2 来源 × 2 语言 × 2 外观 × 9 页 = 72 张 PNG，全部 `2040 × 1600`。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-16-onboarding-mobile-fn-tap/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-mobile-fn-tap-20261216/full`；组合 SHA-256 `37be620c03f01fc1d277b2faf682ad66ea7ad5191d889681c13560a22aa7da8c`。
+- 已逐张检查 8 张 `07-voice-test.png`：显示“按一下语音键开始说话，再按一下结束”/英文对应文案，不显示“遥控器只能按住”；抽查 `06-voice-tool`、`09-complete` 无裁切、重叠或中文字号问题。
+- 公开兼容构建限制：不包含移动来源私有控制来源，`02-control-source` 仅显示小米来源；Web 来源右栏为公开占位（显示“下一步生成二维码”）。完整私有构建的来源卡、真实连接和真实语音/文字验收待完成。
+
+### 构建与真实环境边界
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装和 ad-hoc 签名通过。
+- 未执行真实 iPhone / Apple Watch / 微信小程序 / Android App 连接、真实音频、Typeless / Vokie 文字上屏和完整私有构建；离屏截图与单元测试不能替代这些现场验收。
