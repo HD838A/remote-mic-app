@@ -9976,7 +9976,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         ).action == .appSwitcher
         if phase == .press && isSwitcherBinding {
             membershipFeature.closeRemoteModes(reason: "app_switcher")
-        mousePointerMotion.stopAll(reason: "app_switcher")
+            mousePointerMotion.stopAll(reason: "app_switcher")
         }
         if mobileAppSwitcher.handle(
             phase,
@@ -10055,7 +10055,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 reason: "app_switcher_started"
             )
             membershipFeature.closeRemoteModes(reason: "app_switcher")
-        mousePointerMotion.stopAll(reason: "app_switcher")
+            mousePointerMotion.stopAll(reason: "app_switcher")
             let started = mobileAppSwitcher.start(button: button)
             if started {
                 settings.recordButtonPress(control: .remoteButton(button), source: source)
@@ -10640,8 +10640,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             membershipFeature.closeCommonPhrases(reason: "remote_mode_opened")
             return action == .mouseMode
-                ? membershipFeature.openMouseMode(source: source)
-                : membershipFeature.openClickMode(source: source)
+                ? membershipFeature.openMouseMode(
+                    source: source,
+                    openingButton: openingButton?.rawValue
+                )
+                : membershipFeature.openClickMode(
+                    source: source,
+                    openingButton: openingButton?.rawValue
+                )
         }
         if action == .openFunctionPanel {
             return MainActor.assumeIsolated {
@@ -12898,7 +12904,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let isSwitcherBinding = settings.action(for: button, profileID: profileID) == .appSwitcher
         if phase == .press && isSwitcherBinding {
             membershipFeature.closeRemoteModes(reason: "app_switcher")
-        mousePointerMotion.stopAll(reason: "app_switcher")
+            mousePointerMotion.stopAll(reason: "app_switcher")
         }
         if chromecastAppSwitcher.handle(
             phase, button: button,
@@ -13043,7 +13049,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if configured.action == .appSwitcher {
             cancelConfiguredButtonInteractions(source: "chromecast:\(profileID.uuidString)", reason: "app_switcher_started")
             membershipFeature.closeRemoteModes(reason: "app_switcher")
-        mousePointerMotion.stopAll(reason: "app_switcher")
+            mousePointerMotion.stopAll(reason: "app_switcher")
             return chromecastAppSwitcher.start(button: button)
         }
         guard performExternalConfiguredAction(configured) else {

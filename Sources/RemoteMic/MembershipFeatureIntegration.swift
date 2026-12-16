@@ -248,17 +248,21 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         }
     }
 
-    func openClickMode(source: String = "host_action") -> Bool {
+    func openClickMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated { adapter?.openClickMode(source: source) ?? false }
+        MainActor.assumeIsolated {
+            adapter?.openClickMode(source: source, openingButton: openingButton) ?? false
+        }
         #else
         false
         #endif
     }
 
-    func openMouseMode(source: String = "host_action") -> Bool {
+    func openMouseMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated { adapter?.openMouseMode(source: source) ?? false }
+        MainActor.assumeIsolated {
+            adapter?.openMouseMode(source: source, openingButton: openingButton) ?? false
+        }
         #else
         false
         #endif

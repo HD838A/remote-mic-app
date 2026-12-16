@@ -2611,9 +2611,6 @@ enum KeyboardInjector {
         guard isAccessibilityTrusted,
               let source = CGEventSource(stateID: .hidSystemState)
         else { return false }
-        source.localEventsSuppressionInterval = 0
-        CGWarpMouseCursorPosition(point)
-        CGAssociateMouseAndMouseCursorPosition(1)
         guard let down = CGEvent(
             mouseEventSource: source,
             mouseType: .leftMouseDown,
@@ -2628,6 +2625,9 @@ enum KeyboardInjector {
         ) else { return false }
         down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        source.localEventsSuppressionInterval = 0
+        CGWarpMouseCursorPosition(point)
+        CGAssociateMouseAndMouseCursorPosition(1)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
         return true
