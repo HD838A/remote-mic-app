@@ -5,16 +5,16 @@ import Testing
 @Suite("Bluetooth ownership policy")
 struct BluetoothOwnershipPolicyTests {
     @Test func automaticWakeNeverRestartsAReadyLink() {
-        #expect(!BluetoothWakeRecoveryPolicy.shouldRestart(isReady: true, manual: false))
+        #expect(!BluetoothLinkRestartPolicy.shouldRestart(isReady: true, manual: false))
     }
 
     @Test func automaticWakeRecoversADownLink() {
-        #expect(BluetoothWakeRecoveryPolicy.shouldRestart(isReady: false, manual: false))
+        #expect(BluetoothLinkRestartPolicy.shouldRestart(isReady: false, manual: false))
     }
 
     @Test func explicitManualReconnectMayReplaceAReadyLink() {
         // 用户在卡片上点「重连」是显式意图，允许先拆后建。
-        #expect(BluetoothWakeRecoveryPolicy.shouldRestart(isReady: true, manual: true))
+        #expect(BluetoothLinkRestartPolicy.shouldRestart(isReady: true, manual: true))
     }
 
     @Test func discoverySkipsIdentifiersOwnedByTargetBridges() {
@@ -38,7 +38,7 @@ struct BluetoothOwnershipPolicyTests {
         for _ in 0 ..< 20 {
             // 桥已建立（ready）：唤醒/发现触发一律不得重建
             bridges = [identifier]
-            if BluetoothWakeRecoveryPolicy.shouldRestart(isReady: true, manual: false) {
+            if BluetoothLinkRestartPolicy.shouldRestart(isReady: true, manual: false) {
                 restarts += 1
             }
             if BluetoothDiscoveryAdmissionPolicy.mayAdopt(

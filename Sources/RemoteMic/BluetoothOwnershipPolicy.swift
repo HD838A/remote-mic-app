@@ -7,7 +7,7 @@ import Foundation
 /// 接管同一外设——两个 `CBCentralManager` 交替建立与拆除 GATT 连接，
 /// 形成每 5-21 秒一轮的自我断连风暴（`BLE DISCONNECTED phase=disconnecting
 /// error_code=0`），一夜触发 wifibt 唤醒数千次。
-enum BluetoothWakeRecoveryPolicy {
+enum BluetoothLinkRestartPolicy {
     /// 自动触发（唤醒恢复、发现回投）不得重建健康的语音链路；只有用户显式
     /// 手动重连才允许拆除 ready 状态的连接。与语音键路径的
     /// `guard !isRemoteConnected(profileID)` 是同一设计语言。

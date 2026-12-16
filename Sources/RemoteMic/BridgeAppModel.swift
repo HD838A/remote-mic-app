@@ -6005,7 +6005,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             // 所有权规则（现场：2026-12-15 夜间 wake 风暴）：健康链路在场时，
             // 唤醒恢复与发现回投不得先拆后建；只有用户显式手动重连可以。
-            guard BluetoothWakeRecoveryPolicy.shouldRestart(
+            guard BluetoothLinkRestartPolicy.shouldRestart(
                 isReady: bridge.isVoiceLinkReady,
                 manual: manual
             ) else {
