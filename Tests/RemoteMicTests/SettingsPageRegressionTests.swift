@@ -1192,8 +1192,60 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("voice_input.voice_key.title"))
         #expect(voiceSource.contains("voice_input.fn_tap.title"))
         #expect(voiceSource.contains("voice_input.custom.title"))
+        #expect(voiceSource.contains("automaticInputSourceCard"))
+        #expect(voiceSource.contains("voice_input.auto_switch.title"))
         #expect(voiceSource.contains("chromecastVoiceModeControl"))
-        #expect(voiceSource.contains("selectedRemoteProfile?.model.isChromecastRemote == true"))
+        #expect(voiceSource.contains("model.isChromecastVoiceRemoteAvailable"))
+        #expect(voiceSource.contains("model.chromecastVoiceCapabilities"))
+        #expect(voiceSource.contains("voiceTestCard"))
+        #expect(voiceSource.contains("@State private var voiceTestText"))
+        #expect(voiceSource.contains("voice_input.test.placeholder"))
+        #expect(voiceSource.contains("Color(nsColor: .controlAccentColor)"))
+        #expect(!voiceSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
+        #expect(voiceSource.contains("isVoiceTestFieldFocused = true"))
+        #expect(!settingsSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
+        #expect(settingsSource.contains("let selectedTint = Color.accentColor"))
+        #expect(!settingsSource.contains("voiceHandoffRemainingCount"))
+        #expect(!settingsSource.contains("voice_input.handoff.badge.remaining"))
+        #expect(!voiceSource.contains("handoffCard"))
+        #expect(!voiceSource.contains("VoiceToolHandoff"))
+
+        let triggerStart = try #require(voiceSource.range(of: "private var triggerColumn"))
+        let triggerEnd = try #require(voiceSource.range(
+            of: "private var automaticInputSourceTargetName",
+            range: triggerStart.upperBound..<voiceSource.endIndex
+        ))
+        #expect(!voiceSource[triggerStart.lowerBound..<triggerEnd.lowerBound].contains(
+            "toolAvailabilityCard"
+        ))
+        let instructionsStart = try #require(voiceSource.range(of: "private var instructionsColumn"))
+        let instructionsEnd = try #require(voiceSource.range(
+            of: "private func blockedStateCard",
+            range: instructionsStart.upperBound..<voiceSource.endIndex
+        ))
+        #expect(voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound].contains(
+            "toolAvailabilityCard"
+        ))
+        let cardStart = try #require(voiceSource.range(of: "private var toolAvailabilityCard"))
+        let cardEnd = try #require(voiceSource.range(
+            of: "private func toolPrimaryButton",
+            range: cardStart.upperBound..<voiceSource.endIndex
+        ))
+        let cardSource = voiceSource[cardStart.lowerBound..<cardEnd.lowerBound]
+        #expect(!cardSource.contains("voice_input.settings.open_app_settings"))
+        #expect(!cardSource.contains("voice_input.tool.action.open_app"))
+        #expect(cardSource.contains("voice_input.settings.open_app"))
+        #expect(!cardSource.contains("openToolSettings"))
+        #expect(!cardSource.contains("secondaryActionButton"))
+
+        let selectStart = try #require(voiceSource.range(of: "private func selectTool"))
+        let selectEnd = try #require(voiceSource.range(
+            of: "private var pageHeader",
+            range: selectStart.upperBound..<voiceSource.endIndex
+        ))
+        let selectSource = voiceSource[selectStart.lowerBound..<selectEnd.lowerBound]
+        #expect(selectSource.contains("model.setVoiceInputTool(tool)"))
+        #expect(!selectSource.contains("VoiceInputToolActionService.activate"))
         // 模式在 Fn 点按关闭时禁用；说明区保留开关，用户先开启再选择模式。
         #expect(voiceSource.contains("let enabled = fnTapReadyForVoiceInput && !model.isVoiceTriggerShortcutEditingBlocked"))
         #expect(voiceSource.contains("disabled(!enabled)"))

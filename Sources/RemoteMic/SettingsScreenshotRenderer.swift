@@ -103,6 +103,9 @@ enum SettingsScreenshotRenderer {
         let usesChromecast = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_CHROMECAST"
         ] == "1"
+        let usesChromecastVoiceInput = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST"
+        ] == "1"
         let showsRemoteCards = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CARDS"
         ] == "1"
@@ -266,6 +269,10 @@ enum SettingsScreenshotRenderer {
 #else
         _ = usesChromecast
 #endif
+        if usesChromecastVoiceInput {
+            let profileID = settings.registerChromecastRemote()
+            settings.selectRemoteProfile(profileID)
+        }
         if opensShortcutEditor {
             settings.customMappingEnabled = true
             settings.setAction(.customShortcut, for: .ok, trigger: .singleClick)
@@ -296,6 +303,21 @@ enum SettingsScreenshotRenderer {
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_INPUT_MODE"
         ], let voiceInputMode = VoiceInputMode(rawValue: voiceInputModeValue) {
             settings.voiceInputMode = voiceInputMode
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE"
+        ] {
+            settings.automaticInputSourceSwitchEnabled = value != "off"
+            let requestedTarget = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
+            ]
+            settings.automaticInputSourceTargetID = requestedTarget
+                ?? SystemInputSourceCatalog.selectableKeyboardSources().first?.id
+            if let restore = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE"
+            ] {
+                settings.restorePreviousInputSourceEnabled = restore != "off"
+            }
         }
         if let voiceTriggerValue = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TRIGGER_SHORTCUT"
@@ -342,17 +364,13 @@ enum SettingsScreenshotRenderer {
             recordingAssetStore: recordingStore
         )
         model.configureSettingsScreenshotDefaults()
-        if let scenario = ProcessInfo.processInfo.environment[
-            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_HANDOFF"
-        ], !scenario.isEmpty {
-            let selected = settings.voiceInputTool
-            let oldTool: VoiceInputTool = selected == .typeless ? .vokie : .typeless
-            var handoff = VoiceToolHandoff(oldTool: oldTool, oldKey: .function)
-            if scenario == "done" {
-                handoff.oldConfirmed = true
-                handoff.currentConfirmed = true
-            }
-            model.setPendingVoiceToolHandoff(handoff)
+        if usesChromecastVoiceInput, let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
         }
         if let rawModel = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
@@ -360,6 +378,20 @@ enum SettingsScreenshotRenderer {
             let profileID = settings.registerHIDRemote(fingerprint: "settings-screenshot-selected-remote")
             settings.updateRemoteProfileModel(profileID, model: remoteModel)
             model.selectRemoteProfile(profileID)
+        }
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
+        ] != nil,
+           ProcessInfo.processInfo.environment[
+               "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED"
+           ] == "1",
+           let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
         }
         if ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_MOVE"

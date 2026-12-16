@@ -33,9 +33,13 @@ struct CompleteConfigurationBackupTests {
         source.siriRemoteCursorFeedbackVisible = false
         source.mouseCursorIndicatorEnabled = false
         source.chromecastSystemReservedExceptions = ["left", "right"]
+        source.voiceInputTool = .typeless
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
         source.voiceInputMode = .custom
+        source.automaticInputSourceSwitchEnabled = true
+        source.automaticInputSourceTargetID = "com.apple.keylayout.ABC"
+        source.restorePreviousInputSourceEnabled = false
         source.voiceTriggerShortcut = CustomKeyboardShortcut(
             keyCode: 63,
             modifierFlags: [.function, .shift],
@@ -67,6 +71,9 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.chromecastSystemReservedExceptions == ["left", "right"])
         #expect(destination.effectiveVoiceTriggerShortcut?.isModifierChord == true)
         #expect(destination.voiceTriggerShortcut == source.voiceTriggerShortcut)
+        #expect(destination.automaticInputSourceSwitchEnabled)
+        #expect(destination.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        #expect(!destination.restorePreviousInputSourceEnabled)
         destination.selectRemoteProfile(first)
         #expect(destination.buttonShortcuts[.home]?.keyCode == 8)
         destination.selectRemoteProfile(second)

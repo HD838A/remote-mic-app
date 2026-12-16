@@ -46,6 +46,9 @@ final class VoiceFnTapSessionController {
     /// the existing Fn tap. A non-nil value reports whether the custom tap was
     /// submitted.
     typealias CustomTrigger = () -> Bool?
+    /// Starts or finishes a held custom trigger. The key stays down until the
+    /// remote voice key is released.
+    typealias CustomTriggerHold = (Bool) -> Bool
     /// Reports whether the submitted custom trigger contains Fn. Typeless
     /// translation and Ask modes start with an Fn chord but finish with Fn.
     typealias CustomTriggerStopMode = () -> Bool
@@ -66,6 +69,7 @@ final class VoiceFnTapSessionController {
         case undecided
         case fn
         case custom
+        case customHold
     }
 
     /// Upper bound on `.draining`. Comfortably above the audio side's own drain fallback,
@@ -79,6 +83,8 @@ final class VoiceFnTapSessionController {
     private let destinationReadiness: DestinationReadiness
     private let setFunctionKeyPressed: FunctionKeySetter
     private let performCustomTrigger: CustomTrigger?
+    private let performCustomTriggerHold: CustomTriggerHold?
+    private let customTriggerUsesHold: (() -> Bool)?
     private let customTriggerStopsWithFunctionKey: CustomTriggerStopMode?
     private let enqueueAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
@@ -115,6 +121,8 @@ final class VoiceFnTapSessionController {
         destinationReadiness: @escaping DestinationReadiness = { _ in .immediate },
         setFunctionKeyPressed: @escaping FunctionKeySetter,
         performCustomTrigger: CustomTrigger? = nil,
+        performCustomTriggerHold: CustomTriggerHold? = nil,
+        customTriggerUsesHold: (() -> Bool)? = nil,
         customTriggerStopsWithFunctionKey: CustomTriggerStopMode? = nil,
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
@@ -129,6 +137,8 @@ final class VoiceFnTapSessionController {
         self.destinationReadiness = destinationReadiness
         self.setFunctionKeyPressed = setFunctionKeyPressed
         self.performCustomTrigger = performCustomTrigger
+        self.performCustomTriggerHold = performCustomTriggerHold
+        self.customTriggerUsesHold = customTriggerUsesHold
         self.customTriggerStopsWithFunctionKey = customTriggerStopsWithFunctionKey
         self.enqueueAudio = enqueueAudio
         self.drainAudio = drainAudio
@@ -392,6 +402,36 @@ final class VoiceFnTapSessionController {
         completion: @escaping (Bool) -> Void
     ) {
         guard generation == sessionGeneration else { return }
+        if sessionTrigger == .customHold {
+            guard let performCustomTriggerHold,
+                  performCustomTriggerHold(false)
+            else {
+                logger(
+                    "VOICE CUSTOM TRIGGER operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=release_failed target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            sessionTrigger = .undecided
+            completion(true)
+            return
+        }
+        if sessionTrigger == .undecided,
+           customTriggerUsesHold?() == true,
+           let performCustomTriggerHold {
+            guard performCustomTriggerHold(true) else {
+                logger(
+                    "VOICE CUSTOM TRIGGER operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=press_failed target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            sessionTrigger = .customHold
+            completeCustomTriggerSubmission(generation: sessionGeneration, completion: completion)
+            return
+        }
         if sessionTrigger == .custom {
             guard !customStopUsesFunctionKey else {
                 performFunctionKeyPair(
@@ -545,6 +585,9 @@ final class VoiceFnTapSessionController {
     }
 
     private func resetSessionState() {
+        if sessionTrigger == .customHold {
+            _ = performCustomTriggerHold?(false)
+        }
         phase = .idle
         preRoll.removeAll(keepingCapacity: false)
         remoteEnded = false
@@ -582,6 +625,10 @@ final class VoiceFnTapSessionController {
     /// session.
     private func postImmediateTriggerTap() -> Bool {
         switch sessionTrigger {
+        case .customHold:
+            let released = performCustomTriggerHold?(false) ?? true
+            if released { sessionTrigger = .undecided }
+            return released
         case .custom:
             return customStopUsesFunctionKey
                 ? postImmediateFunctionKeyTap()

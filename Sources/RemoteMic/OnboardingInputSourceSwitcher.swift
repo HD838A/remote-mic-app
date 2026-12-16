@@ -136,6 +136,15 @@ enum OnboardingInputSourceSwitcher {
         return TISSelectInputSource(source) == noErr ? .selected : .failed
     }
 
+    static func prepareForVoiceSession(
+        targetID: String
+    ) -> OnboardingInputSourceSwitchResult {
+        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
+            return .unavailable
+        }
+        return TISSelectInputSource(source) == noErr ? .selected : .failed
+    }
+
     static func currentInputSourceID() -> String? {
         let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
         return stringProperty(kTISPropertyInputSourceID, from: current)

@@ -787,7 +787,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var voiceSessionWarningLevel: VoiceSessionWarningLevel = .none
     @Published private(set) var isConnected = false
     @Published private(set) var isVoiceTriggerEnabled = false
-    @Published private(set) var pendingVoiceToolHandoff: VoiceToolHandoff?
     @Published private(set) var activeRemoteButtons = Set<RemoteButton>()
     @Published private(set) var buttonGestureLearningStatus = RemoteButtonGestureLearningStatus()
     @Published private(set) var buttonGestureLearningResult: RemoteButtonGestureLearningResult?
@@ -1059,6 +1058,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private lazy var preferredInputSourceMonitor = PreferredInputSourceMonitor(
         voiceTool: { [weak self] in
             self?.settings.onboardingVoiceTool ?? .unselected
+        },
+        automaticTarget: { [weak self] in
+            guard let self,
+                  self.settings.voiceInputTool == .other,
+                  self.settings.automaticInputSourceSwitchEnabled,
+                  let targetID = self.settings.automaticInputSourceTargetID,
+                  !targetID.isEmpty
+            else { return nil }
+            return AutomaticInputSourceTarget(
+                inputSourceID: targetID,
+                restoresPrevious: self.settings.restorePreviousInputSourceEnabled
+            )
         }
     )
     private lazy var voiceInputDestinationCoordinator = VoiceInputDestinationCoordinator(
@@ -1117,6 +1128,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return submitted
         },
+        performCustomTriggerHold: { [weak self] pressed in
+            guard let self,
+                  self.settings.voiceInputTool == .other,
+                  let shortcut = self.settings.voiceTriggerShortcut
+            else { return false }
+            return KeyboardInjector.setVoiceTriggerPressed(shortcut, isPressed: pressed)
+        },
+        customTriggerUsesHold: { [weak self] in
+            self?.settings.voiceInputTool == .other
+        },
         customTriggerStopsWithFunctionKey: { [weak self] in
             guard let self else { return true }
             return self.settings.voiceInputTool.triggerPlan(
@@ -1139,6 +1160,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 AppLogger.shared.write(
                     "VOICE FN TAP playback_stop operation_id=\(operationID) " +
                         "phase=completed result=\(outcome.rawValue)"
+                )
+                self.preferredInputSourceMonitor.finishAfterAudioDrain(
+                    reason: "voice_fn_tap_stop"
                 )
                 completion()
             }
@@ -1383,6 +1407,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         }
         return .resolve(model: model, declared: declared)
+    }
+
+    /// Chromecast 的语音键模式应出现在「语音输入」页：连接了 Chromecast，或当前选中 Chromecast 档案。
+    /// 不依赖当前选中的小米/苹果档案，避免同时连接多台遥控器时丢失 Chromecast 的模式入口。
+    var isChromecastVoiceRemoteAvailable: Bool {
+        !connectedChromecastProfileIDs.isEmpty
+            || settings.selectedRemoteProfile?.model.isChromecastRemote == true
+    }
+
+    /// Chromecast 自身的语音能力；不能读当前选中遥控器，否则选中其他档案时会错误隐藏「按一次说话」。
+    var chromecastVoiceCapabilities: RemoteVoiceCapabilities {
+        .resolve(model: .chromecastVoiceRemote, declared: chromecastDeclaredCapabilities)
     }
     /// 当前是否有活跃的 Chromecast 收音会话（按键页用它点亮固定的语音键卡片）。
     @Published private(set) var isChromecastVoiceActive = false
@@ -5645,6 +5681,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         }
         preferredInputSourceMonitor.endVoiceSession()
+        preferredInputSourceMonitor.finishAfterAudioDrain(reason: "configuration_restore")
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
     }
@@ -5666,6 +5703,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         if changedVoiceKeyConfiguration {
             preferredInputSourceMonitor.endVoiceSession()
+            preferredInputSourceMonitor.finishAfterAudioDrain(reason: "configuration_import")
         }
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
@@ -5691,6 +5729,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         preferredInputSourceMonitor.endVoiceSession()
+        preferredInputSourceMonitor.finishAfterAudioDrain(reason: "voice_key_mode_change")
         if mode != .function {
             settings.voiceFnTapModeEnabled = false
             voiceFnTapSession.setEnabled(false) { [weak self] in
@@ -5713,10 +5752,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     var isVoiceTriggerShortcutEditingBlocked: Bool {
         isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping
-    }
-
-    func setPendingVoiceToolHandoff(_ handoff: VoiceToolHandoff?) {
-        pendingVoiceToolHandoff = handoff
     }
 
     func setVoiceInputTool(_ tool: VoiceInputTool) {
@@ -5764,6 +5799,39 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
 
+    func setAutomaticInputSourceSwitchEnabled(_ enabled: Bool) {
+        guard !isStreaming else {
+            AppLogger.shared.write("VOICE INPUT auto_switch_change_rejected reason=voice_active")
+            return
+        }
+        guard settings.automaticInputSourceSwitchEnabled != enabled else { return }
+        settings.automaticInputSourceSwitchEnabled = enabled
+        AppLogger.shared.write("VOICE INPUT auto_switch enabled=\(enabled)")
+    }
+
+    func setAutomaticInputSourceTargetID(_ id: String?) {
+        guard !isStreaming else {
+            AppLogger.shared.write("VOICE INPUT auto_target_change_rejected reason=voice_active")
+            return
+        }
+        let normalized = id?.isEmpty == false ? id : nil
+        guard settings.automaticInputSourceTargetID != normalized else { return }
+        settings.automaticInputSourceTargetID = normalized
+        AppLogger.shared.write(
+            "VOICE INPUT auto_target configured=\(normalized != nil)"
+        )
+    }
+
+    func setRestorePreviousInputSourceEnabled(_ enabled: Bool) {
+        guard !isStreaming else {
+            AppLogger.shared.write("VOICE INPUT auto_restore_change_rejected reason=voice_active")
+            return
+        }
+        guard settings.restorePreviousInputSourceEnabled != enabled else { return }
+        settings.restorePreviousInputSourceEnabled = enabled
+        AppLogger.shared.write("VOICE INPUT auto_restore enabled=\(enabled)")
+    }
+
     private func applyVoiceInputToolRuntime(_ tool: VoiceInputTool) {
         if tool.requiresFunctionTap, settings.voiceKeyMode == .function {
             settings.voiceFnTapModeEnabled = true
@@ -5794,6 +5862,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "modifier_count=\(shortcut?.activeModifierCount ?? 0) " +
                 "modifier_chord=\(shortcut?.isModifierChord ?? false)"
         )
+        if settings.voiceInputTool == .other {
+            applyVoiceInputToolRuntime(.other)
+        }
         return true
     }
 
@@ -8871,6 +8942,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "VOICE KEY tail_release trace=\(traceID) completion=\(outcome.rawValue)"
             )
+            self.preferredInputSourceMonitor.finishAfterAudioDrain(
+                reason: "bluetooth_voice_stop"
+            )
             DispatchQueue.main.async { [weak self, weak bridge] in
                 guard let self, let bridge else { return }
                 self.replayQueuedBluetoothVoice(bridge)
@@ -11707,6 +11781,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         // 会话因别的原因结束（用户关闭语音、切换输入源）时，必须让 Chromecast 包内的
         // latched 状态同步清空；否则下一次点按会被误判成「结束」而不是「开始」。
         chromecastFeature.notifyHostVoiceSessionEnded()
+        if audioOutput.pendingVoiceBufferCountForDiagnostics == 0 {
+            preferredInputSourceMonitor.finishAfterAudioDrain(reason: "voice_session_end")
+        }
     }
 
     private var currentVoiceUsageSource: UsageEventSource {
@@ -11753,6 +11830,30 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let mode = streaming
             ? settings.voiceKeyMode
             : (heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode)
+        let autoSwitchEnabled = settings.automaticInputSourceSwitchEnabled
+        if streaming, autoSwitchEnabled {
+            // Switch before any software-emitted voice key. Physical Fn cannot be
+            // delayed, so that path remains best-effort and is logged as such.
+            let softwareFnTap = mode == .function &&
+                settings.voiceFnTapModeEnabled &&
+                settings.voiceInputTool.requiresFunctionTap
+            let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap
+            if !preferredInputSourceMonitor.beginVoiceSession() {
+                keyDiagnostic?.softwareKey(
+                    edge: edge,
+                    mode: mode.rawValue,
+                    result: "source_prepare_failed"
+                )
+                AppLogger.shared.write(
+                    "VOICE INPUT source_prepare_failed mode=\(mode.rawValue) " +
+                        "blocked=\(canBlockTrigger)"
+                )
+                if canBlockTrigger {
+                    failureSink?(.sourcePrepare)
+                    return false
+                }
+            }
+        }
         guard forceSoftware || !mode.usesHardwareMapping else {
             keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "hardware_path_unobserved")
             return true
@@ -11776,7 +11877,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return true
         }
         let shouldHold = transition == .press
-        if shouldHold, mode != .function {
+        if shouldHold, mode != .function, !autoSwitchEnabled {
             pendingVoiceKeyMode = mode
             if owner == .bluetooth {
                 pendingCommandVoiceAudioDiagnostic = keyDiagnostic
@@ -11804,6 +11905,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 cancelPendingCommandVoiceAudio(reason: "pending_down_cancelled")
             }
             preferredInputSourceMonitor.endVoiceSession()
+            preferredInputSourceMonitor.finishAfterAudioDrain(reason: "pending_down_cancelled")
             isVoiceTriggerEnabled = true
             AppLogger.shared.write(
                 "VOICE KEY mode=\(mode.rawValue) pending_down_cancelled"
@@ -11818,6 +11920,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     cancelPendingCommandVoiceAudio(reason: "event_submit_failed")
                 }
                 preferredInputSourceMonitor.endVoiceSession()
+                preferredInputSourceMonitor.finishAfterAudioDrain(reason: "event_submit_failed")
             }
             voiceKeyLatch.rollback(transition, owner: owner)
             AppLogger.shared.write(
@@ -11829,7 +11932,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")
         heldSoftwareVoiceKeyDiagnostic = shouldHold ? keyDiagnostic : nil
-        if mode != .function, !shouldHold {
+        if !shouldHold, settings.automaticInputSourceSwitchEnabled || mode != .function {
             preferredInputSourceMonitor.endVoiceSession()
         }
         if shouldHold {
@@ -11931,7 +12034,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
         voiceKeyLatch.reset()
         self.heldVoiceKeyMode = nil
-        if heldVoiceKeyMode != .function {
+        if settings.automaticInputSourceSwitchEnabled || heldVoiceKeyMode != .function {
             preferredInputSourceMonitor.endVoiceSession()
         }
         isVoiceTriggerEnabled = true
@@ -11963,18 +12066,31 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     // 与 Siri Remote 链路完全隔离：独立 owner（`.chromecast`）、独立会话与排空操作号，
     // 一方结束不会取消另一方。私有包缺失时本段全部不会被编译进来。
 
+    /// 设置页 Chromecast 面板的改动立即作用于运行时。
+    ///
+    /// 公开兼容构建不包含私有链路，只保留设置模型供界面读取；私有链路启用时同步运行时。
+    /// 开关决定链路启停、模式决定语音键语义，二者都不能等下次启动才生效：
+    /// 否则界面显示「按住说话」而运行时仍按「点按开关」处理，真机验收会得出错误结论。
+    func applyChromecastSettings() {
+        #if SAYALL_CHROMECAST_ENABLED
+        syncChromecastRuntimeState()
+        #endif
+    }
+
+    /// 生效的语音模式：设备**自报**不支持「按一次收音」时，即使设置里存着 toggle 也按「按住说话」执行。
+    /// 这样能力不足的型号不会因为一份历史设置而走进它做不到的路径（设置里的原值保留，不静默改写）。
+    var effectiveChromecastVoiceMode: ChromecastVoiceMode {
+        let declared = chromecastDeclaredCapabilities
+        guard !declared.isEmpty, !declared.contains(.toggleVoiceGesture) else {
+            return settings.chromecastVoiceMode
+        }
+        return .hold
+    }
+
     #if SAYALL_CHROMECAST_ENABLED
     /// 设置页「重新连接」。
     func reconnectChromecast() {
         chromecastFeature.reconnect()
-    }
-
-    /// 设置页 Chromecast 面板的改动立即作用于运行时。
-    ///
-    /// 开关决定链路启停、模式决定语音键语义，二者都不能等下次启动才生效：
-    /// 否则界面显示「按住说话」而运行时仍按「点按开关」处理，真机验收会得出错误结论。
-    func applyChromecastSettings() {
-        syncChromecastRuntimeState()
     }
 
     /// 按设置页开关启停 Chromecast 运行时。幂等，可安全重复调用。
@@ -12071,16 +12187,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             toolSupportsHoldVoiceRecording: settings.onboardingVoiceTool
                 .supportsHoldVoiceRecording
         )
-    }
-
-    /// 生效的语音模式：设备**自报**不支持「按一次收音」时，即使设置里存着 toggle 也按「按住说话」执行。
-    /// 这样能力不足的型号不会因为一份历史设置而走进它做不到的路径（设置里的原值保留，不静默改写）。
-    var effectiveChromecastVoiceMode: ChromecastVoiceMode {
-        let declared = chromecastDeclaredCapabilities
-        guard !declared.isEmpty, !declared.contains(.toggleVoiceGesture) else {
-            return settings.chromecastVoiceMode
-        }
-        return .hold
     }
 
     /// 自报能力的日志标记（真机核对用）。

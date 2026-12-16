@@ -5,11 +5,9 @@ import Foundation
 /// Outcomes are deliberately about the public action SayAll performed. They do
 /// not claim that a third-party tool accepted a setting or rendered a window.
 enum VoiceInputToolActionOutcome: Equatable {
-    case inputSourceSwitched
     case applicationOpened
     case settingsOpened
     case applicationOpenedWithoutSettings
-    case keyboardSettingsOpened
     case manual
     case permissionRequired
     case unavailable
@@ -24,14 +22,7 @@ enum VoiceInputToolActionOutcome: Equatable {
 /// - Application settings are opened only through a visible Settings/Preferences
 ///   menu item exposed by Accessibility. SayAll does not inspect app bundles or
 ///   private preference files.
-/// - Input methods are switched through the public Text Input Sources API. macOS
-///   has no public API for a vendor-specific input-method settings window, so the
-///   button opens the system Keyboard settings page instead.
 enum VoiceInputToolActionService {
-    private static let keyboardSettingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
-    )
-
     static func availability(for tool: VoiceInputTool) -> VoiceInputToolInstallationState {
         let scenario = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY"
@@ -51,10 +42,9 @@ enum VoiceInputToolActionService {
         default:
             break
         }
-        return tool.installationState(
-            inputSourceInstalled: { OnboardingInputSourceSwitcher.isInputSourceInstalled(withID: $0) },
-            applicationURL: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-        )
+        return tool.installationState { bundleIdentifier in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+        }
     }
 
     static func applicationURL(for tool: VoiceInputTool) -> URL? {
@@ -62,27 +52,14 @@ enum VoiceInputToolActionService {
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
     }
 
-    /// Called when the user selects a tool. Input methods switch the active
-    /// input source; app tools open the app. No private data is read.
+    /// Called when the user selects a tool. Only public app activation is used;
+    /// no private data is read.
     static func activate(
         tool: VoiceInputTool,
         completion: @escaping (VoiceInputToolActionOutcome) -> Void
     ) {
-        if let inputSourceID = tool.inputSourceID {
-            guard OnboardingInputSourceSwitcher.isInputSourceInstalled(withID: inputSourceID) else {
-                log(tool: tool, action: "activate", result: "unavailable")
-                completion(.unavailable)
-                return
-            }
-            let result = OnboardingInputSourceSwitcher.selectInputSource(withID: inputSourceID)
-            let outcome: VoiceInputToolActionOutcome = result == .selected ? .inputSourceSwitched : .failed
-            log(tool: tool, action: "activate", result: outcome.logValue)
-            completion(outcome)
-            return
-        }
-
-        guard let inputSourceID = tool.applicationBundleIdentifier,
-              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: inputSourceID)
+        guard let bundleIdentifier = tool.applicationBundleIdentifier,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
         else {
             log(tool: tool, action: "activate", result: tool.isApplication ? "unavailable" : "manual")
             completion(tool.isApplication ? .unavailable : .manual)
@@ -98,28 +75,11 @@ enum VoiceInputToolActionService {
     ///
     /// Typeless exposes a Settings menu item today. Vokie has no Settings menu
     /// item in its visible app menu, so the UI labels it as an app-only action.
-    /// Input methods always use the system Keyboard settings page.
     static func openSettings(
         tool: VoiceInputTool,
         completion: @escaping (VoiceInputToolActionOutcome) -> Void
     ) {
         switch tool.settingsDestination {
-        case .keyboardSettings:
-            guard let inputSourceID = tool.inputSourceID,
-                  OnboardingInputSourceSwitcher.isInputSourceInstalled(withID: inputSourceID)
-            else {
-                log(tool: tool, action: "open_settings", result: "unavailable")
-                completion(.unavailable)
-                return
-            }
-            // Opening settings must not change the active input source as a side
-            // effect; the explicit switch button owns that transition.
-            let opened = openKeyboardSettings()
-            let outcome: VoiceInputToolActionOutcome = opened ? .keyboardSettingsOpened : .failed
-            log(tool: tool, action: "open_settings", result: outcome.logValue)
-            DispatchQueue.main.async {
-                completion(outcome)
-            }
         case .applicationOnly:
             openSettingsApplicationOnly(tool: tool, completion: completion)
         case .applicationMenu:
@@ -212,11 +172,6 @@ enum VoiceInputToolActionService {
         }
     }
 
-    private static func openKeyboardSettings() -> Bool {
-        guard let keyboardSettingsURL else { return false }
-        return NSWorkspace.shared.open(keyboardSettingsURL)
-    }
-
     private static func pressSettingsMenuItem(processIdentifier: pid_t) -> Bool {
         let appElement = AXUIElementCreateApplication(processIdentifier)
         guard let menuBarValue = copyAttribute(appElement, kAXMenuBarAttribute as CFString) else {
@@ -285,11 +240,9 @@ enum VoiceInputToolActionService {
 private extension VoiceInputToolActionOutcome {
     var logValue: String {
         switch self {
-        case .inputSourceSwitched: "input_source_switched"
         case .applicationOpened: "application_opened"
         case .settingsOpened: "settings_opened"
         case .applicationOpenedWithoutSettings: "application_opened_without_settings"
-        case .keyboardSettingsOpened: "keyboard_settings_opened"
         case .manual: "manual"
         case .permissionRequired: "permission_required"
         case .unavailable: "unavailable"

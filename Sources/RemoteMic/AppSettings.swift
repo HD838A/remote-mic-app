@@ -30,19 +30,28 @@ struct VoiceKeyConfigurationState: Equatable {
     var voiceTriggerShortcut: CustomKeyboardShortcut?
     var voiceInputTool: VoiceInputTool?
     var voiceInputMode: VoiceInputMode?
+    var automaticInputSourceSwitchEnabled: Bool?
+    var automaticInputSourceTargetID: String?
+    var restorePreviousInputSourceEnabled: Bool?
 
     init(
         mode: VoiceKeyMode,
         fnTapModeEnabled: Bool,
         voiceTriggerShortcut: CustomKeyboardShortcut? = nil,
         voiceInputTool: VoiceInputTool? = nil,
-        voiceInputMode: VoiceInputMode? = nil
+        voiceInputMode: VoiceInputMode? = nil,
+        automaticInputSourceSwitchEnabled: Bool? = nil,
+        automaticInputSourceTargetID: String? = nil,
+        restorePreviousInputSourceEnabled: Bool? = nil
     ) {
         self.mode = mode
         self.fnTapModeEnabled = fnTapModeEnabled
         self.voiceTriggerShortcut = voiceTriggerShortcut
         self.voiceInputTool = voiceInputTool
         self.voiceInputMode = voiceInputMode
+        self.automaticInputSourceSwitchEnabled = automaticInputSourceSwitchEnabled
+        self.automaticInputSourceTargetID = automaticInputSourceTargetID
+        self.restorePreviousInputSourceEnabled = restorePreviousInputSourceEnabled
     }
 }
 
@@ -89,6 +98,9 @@ private struct PersonalizedConfiguration: Codable {
     let voiceTriggerShortcut: CustomKeyboardShortcut?
     let voiceInputTool: String?
     let voiceInputMode: String?
+    let automaticInputSourceSwitchEnabled: Bool?
+    let automaticInputSourceTargetID: String?
+    let restorePreviousInputSourceEnabled: Bool?
     let continuousRecordingPowerBindingBackup: ConfiguredButtonAction?
     /// 唯一的用户音量（百分比）。早期配置没有这个字段，导入时回退到 `gainDB`。
     let outputVolumePercent: Double?
@@ -372,6 +384,9 @@ final class AppSettings: ObservableObject {
         static let voiceTriggerShortcut = "voiceTriggerShortcut"
         static let voiceInputTool = "voiceInputTool"
         static let voiceInputMode = "voiceInputMode"
+        static let automaticInputSourceSwitchEnabled = "automaticInputSourceSwitchEnabled"
+        static let automaticInputSourceTargetID = "automaticInputSourceTargetID"
+        static let restorePreviousInputSourceEnabled = "restorePreviousInputSourceEnabled"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
         static let siriRemoteEnabled = "siriRemote.enabled"
@@ -936,8 +951,39 @@ final class AppSettings: ObservableObject {
         didSet { persistPreference(voiceInputMode.rawValue, forKey: Keys.voiceInputMode) }
     }
 
+    @Published var automaticInputSourceSwitchEnabled: Bool {
+        didSet {
+            defaults.set(
+                automaticInputSourceSwitchEnabled,
+                forKey: Keys.automaticInputSourceSwitchEnabled
+            )
+        }
+    }
+
+    @Published var automaticInputSourceTargetID: String? {
+        didSet {
+            if let id = automaticInputSourceTargetID, !id.isEmpty {
+                defaults.set(id, forKey: Keys.automaticInputSourceTargetID)
+            } else {
+                defaults.removeObject(forKey: Keys.automaticInputSourceTargetID)
+                if automaticInputSourceTargetID != nil { automaticInputSourceTargetID = nil }
+            }
+        }
+    }
+
+    @Published var restorePreviousInputSourceEnabled: Bool {
+        didSet {
+            defaults.set(
+                restorePreviousInputSourceEnabled,
+                forKey: Keys.restorePreviousInputSourceEnabled
+            )
+        }
+    }
+
     var effectiveVoiceInputTriggerPlan: VoiceInputTriggerPlan {
-        guard voiceKeyMode == .function, voiceFnTapModeEnabled else { return .hold }
+        if voiceInputTool.requiresFunctionTap {
+            guard voiceKeyMode == .function, voiceFnTapModeEnabled else { return .hold }
+        }
         return voiceInputTool.triggerPlan(
             mode: voiceInputMode,
             customShortcut: voiceTriggerShortcut
@@ -1437,33 +1483,51 @@ final class AppSettings: ObservableObject {
                 .split(separator: ",")
                 .map(String.init)
         )
-        voiceKeyMode = Self.decodeEnumPreference(
+        let resolvedVoiceKeyMode = Self.decodeEnumPreference(
             VoiceKeyMode.self,
             forKey: Keys.voiceKeyMode,
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .function
+        voiceKeyMode = resolvedVoiceKeyMode
+        let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
+            .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
+        let resolvedVoiceInputTool: VoiceInputTool
         if let persisted = defaults.string(forKey: Keys.voiceInputTool),
            let tool = VoiceInputTool(rawValue: persisted) {
-            voiceInputTool = tool
+            resolvedVoiceInputTool = tool.settingsPageResolution
         } else {
-            let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
-                .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
-            voiceInputTool = .initial(for: onboarding)
+            resolvedVoiceInputTool = .initial(for: onboarding)
         }
+        voiceInputTool = resolvedVoiceInputTool
         voiceInputMode = Self.decodeEnumPreference(
             VoiceInputMode.self,
             forKey: Keys.voiceInputMode,
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .dictation
+        automaticInputSourceSwitchEnabled = defaults.bool(
+            forKey: Keys.automaticInputSourceSwitchEnabled
+        )
+        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
+        automaticInputSourceTargetID = storedInputSourceID?.isEmpty == false
+            ? storedInputSourceID
+            : nil
+        restorePreviousInputSourceEnabled = defaults.object(
+            forKey: Keys.restorePreviousInputSourceEnabled
+        ) == nil || defaults.bool(forKey: Keys.restorePreviousInputSourceEnabled)
+        let resolvedVoiceTriggerShortcut: CustomKeyboardShortcut?
         if let data = defaults.data(forKey: Keys.voiceTriggerShortcut),
            let shortcut = try? JSONDecoder().decode(CustomKeyboardShortcut.self, from: data),
            shortcut.isValidVoiceTriggerShortcut {
-            voiceTriggerShortcut = shortcut
+            resolvedVoiceTriggerShortcut = shortcut
         } else {
             defaults.removeObject(forKey: Keys.voiceTriggerShortcut)
-            voiceTriggerShortcut = nil
+            resolvedVoiceTriggerShortcut = nil
+        }
+        voiceTriggerShortcut = resolvedVoiceTriggerShortcut
+        if !resolvedVoiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
         }
         siriRemoteScrollArrowReversed = defaults.bool(
             forKey: Keys.siriRemoteScrollArrowReversed
@@ -3830,6 +3894,9 @@ final class AppSettings: ObservableObject {
                 : nil,
             voiceInputTool: voiceInputTool.rawValue,
             voiceInputMode: voiceInputMode.rawValue,
+            automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+            automaticInputSourceTargetID: automaticInputSourceTargetID,
+            restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled,
             continuousRecordingPowerBindingBackup: continuousRecordingPowerBindingBackup,
             outputVolumePercent: outputVolumePercent
         )
@@ -4107,12 +4174,15 @@ final class AppSettings: ObservableObject {
             localOriginalAudioRecordingEnabled = preferences.localOriginalAudioRecordingEnabled
             if let voiceTool = preferences.voiceTool { onboardingVoiceTool = voiceTool }
             if let raw = preferences.voiceInputTool, let tool = VoiceInputTool(rawValue: raw) {
-                voiceInputTool = tool
+                voiceInputTool = tool.settingsPageResolution
             }
             if let raw = preferences.voiceInputMode, let mode = VoiceInputMode(rawValue: raw) {
                 voiceInputMode = mode
             }
         }
+        automaticInputSourceSwitchEnabled = c.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = Self.validatedInputSourceID(c.automaticInputSourceTargetID)
+        restorePreviousInputSourceEnabled = c.restorePreviousInputSourceEnabled ?? true
         if let supplement, try configurationSupplementSnapshot?() != supplement {
             try configurationSupplementApply?(supplement)
         }
@@ -4131,7 +4201,10 @@ final class AppSettings: ObservableObject {
                 ? voiceTriggerShortcut
                 : nil,
             voiceInputTool: voiceInputTool,
-            voiceInputMode: voiceInputMode
+            voiceInputMode: voiceInputMode,
+            automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+            automaticInputSourceTargetID: automaticInputSourceTargetID,
+            restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled
         )
     }
 
@@ -4149,7 +4222,10 @@ final class AppSettings: ObservableObject {
             fnTapModeEnabled: fnTapModeEnabled,
             voiceTriggerShortcut: triggerShortcut,
             voiceInputTool: configuration.voiceInputTool.flatMap(VoiceInputTool.init(rawValue:)) ?? voiceInputTool,
-            voiceInputMode: configuration.voiceInputMode.flatMap(VoiceInputMode.init(rawValue:)) ?? voiceInputMode
+            voiceInputMode: configuration.voiceInputMode.flatMap(VoiceInputMode.init(rawValue:)) ?? voiceInputMode,
+            automaticInputSourceSwitchEnabled: configuration.automaticInputSourceSwitchEnabled ?? false,
+            automaticInputSourceTargetID: Self.validatedInputSourceID(configuration.automaticInputSourceTargetID),
+            restorePreviousInputSourceEnabled: configuration.restorePreviousInputSourceEnabled ?? true
         )
     }
 
@@ -4184,7 +4260,7 @@ final class AppSettings: ObservableObject {
         }
         let importedVoiceInputTool: VoiceInputTool?
         if let raw = configuration.voiceInputTool {
-            importedVoiceInputTool = VoiceInputTool(rawValue: raw)
+            importedVoiceInputTool = VoiceInputTool(rawValue: raw)?.settingsPageResolution
             if importedVoiceInputTool == nil { rejected.insert(Keys.voiceInputTool) }
         } else {
             importedVoiceInputTool = nil
@@ -4374,6 +4450,14 @@ final class AppSettings: ObservableObject {
         voiceTriggerShortcut = importedVoiceKeyConfiguration.voiceTriggerShortcut
         if let tool = importedVoiceKeyConfiguration.voiceInputTool { voiceInputTool = tool }
         if let mode = importedVoiceKeyConfiguration.voiceInputMode { voiceInputMode = mode }
+        automaticInputSourceSwitchEnabled = importedVoiceKeyConfiguration.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = Self.validatedInputSourceID(
+            importedVoiceKeyConfiguration.automaticInputSourceTargetID
+        )
+        restorePreviousInputSourceEnabled = importedVoiceKeyConfiguration.restorePreviousInputSourceEnabled ?? true
+        if !voiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
+        }
         applyContinuousRecordingExperimentState(
             enabled: configuration.experimentalContinuousRecordingEnabled ?? false,
             backup: importedRecordingBackup
@@ -4595,6 +4679,11 @@ final class AppSettings: ObservableObject {
             "SETTINGS decode_failed category=preference reason=unsupported_value"
         )
         return nil
+    }
+
+    private static func validatedInputSourceID(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value.count <= 256 else { return nil }
+        return value
     }
 
     private func persistPreference(_ value: String, forKey key: String) {

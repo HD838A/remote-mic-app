@@ -191,11 +191,22 @@ struct ChromecastIntegrationTests {
             encoding: .utf8
         )
 
-        #expect(voiceView.contains(
-            "settings.selectedRemoteProfile?.model.isChromecastRemote == true"
-        ))
+        #expect(voiceView.contains("model.isChromecastVoiceRemoteAvailable"))
         #expect(voiceView.contains("chromecastVoiceModeControl"))
+        #expect(voiceView.contains("model.chromecastVoiceCapabilities"))
         #expect(voiceView.contains("model.applyChromecastSettings()"))
+        #expect(voiceView.contains(
+            "if settings.voiceInputTool.requiresFunctionTap, !selectedRemoteIsChromecast"
+        ))
+        #expect(voiceView.contains("return model.effectiveChromecastVoiceMode == .toggle"))
+
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        #expect(modelSource.contains("var isChromecastVoiceRemoteAvailable: Bool"))
+        #expect(modelSource.contains("!connectedChromecastProfileIDs.isEmpty"))
+        #expect(modelSource.contains("var chromecastVoiceCapabilities: RemoteVoiceCapabilities"))
 
         let pageStart = try #require(settingsView.range(of: "private func hardwareMappingPage"))
         let pageEnd = try #require(settingsView.range(

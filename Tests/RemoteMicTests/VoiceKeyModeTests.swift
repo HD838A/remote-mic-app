@@ -709,7 +709,7 @@ struct VoiceKeyModeTests {
             of: "guard KeyboardInjector.setVoiceKeyPressed"
         ))
         let injectionEnd = try #require(updateSource.range(
-            of: "if mode != .function, !shouldHold",
+            of: "if !shouldHold, settings.automaticInputSourceSwitchEnabled || mode != .function",
             range: injectionStart.upperBound..<updateSource.endIndex
         ))
         let injectionFailureSource = updateSource[

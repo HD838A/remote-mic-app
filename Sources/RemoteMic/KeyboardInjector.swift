@@ -582,6 +582,78 @@ enum KeyboardInjector {
         )
     }
 
+    /// Holds or releases one custom voice trigger. Unlike `sendVoiceTrigger`,
+    /// the primary key stays down until the remote voice key is released.
+    @discardableResult
+    static func setVoiceTriggerPressed(
+        _ shortcut: CustomKeyboardShortcut,
+        isPressed: Bool,
+        accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
+        eventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
+        logger: (String) -> Void = AppLogger.shared.write
+    ) -> Bool {
+        guard accessibilityTrusted() else { return false }
+        guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+
+        let modifiers: [(NSEvent.ModifierFlags, CGEventFlags, CGKeyCode)] = [
+            (.function, .maskSecondaryFn, 63),
+            (.control, .maskControl, 59),
+            (.option, .maskAlternate, 58),
+            (.shift, .maskShift, 56),
+            (.command, .maskCommand, 55),
+        ].filter { shortcut.modifierFlags.contains($0.0) }
+
+        var flags: CGEventFlags = []
+        var eventIndex = 0
+        var failed = false
+
+        func post(_ keyCode: CGKeyCode, down: Bool, flags: CGEventFlags, modifier: Bool) -> Bool {
+            eventIndex += 1
+            guard let event = CGEvent(
+                keyboardEventSource: source,
+                virtualKey: keyCode,
+                keyDown: down
+            ) else {
+                failed = true
+                return false
+            }
+            if modifier { event.type = .flagsChanged }
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+            guard eventPoster(event) else {
+                failed = true
+                return false
+            }
+            return true
+        }
+
+        if isPressed {
+            for (_, flag, keyCode) in modifiers {
+                flags.insert(flag)
+                _ = post(keyCode, down: true, flags: flags, modifier: true)
+            }
+            if !shortcut.isModifierChord {
+                _ = post(CGKeyCode(shortcut.keyCode), down: true, flags: flags, modifier: false)
+            }
+        } else {
+            for (_, flag, _) in modifiers { flags.insert(flag) }
+            if !shortcut.isModifierChord {
+                _ = post(CGKeyCode(shortcut.keyCode), down: false, flags: flags, modifier: false)
+            }
+            for (_, flag, keyCode) in modifiers.reversed() {
+                _ = post(keyCode, down: false, flags: flags, modifier: true)
+                flags.remove(flag)
+            }
+        }
+
+        logger(
+            "VOICE CUSTOM TRIGGER edge=\(isPressed ? "down" : "up") " +
+                "events=\(eventIndex) result=\(failed ? "failed" : "submitted") " +
+                "target_response=unknown"
+        )
+        return !failed
+    }
+
     static func recordedShortcut(
         keyCode: UInt16, modifiers: [String], deviceModifierFlags: UInt64
     ) -> CustomKeyboardShortcut? {

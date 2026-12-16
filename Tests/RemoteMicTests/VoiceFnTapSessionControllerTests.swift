@@ -240,6 +240,23 @@ struct VoiceFnTapSessionControllerTests {
         #expect(harness.controller.phase == .idle)
     }
 
+    @Test func customHoldTriggerIsPressedOnceAndReleasedOnce() {
+        let harness = Harness(customUsesHold: true, customHoldResults: [true, true])
+        harness.controller.setEnabled(true)
+        #expect(harness.controller.startVoice())
+        harness.scheduler.advance(by: 0.15)
+        #expect(harness.customHoldEvents == [true])
+        harness.scheduler.advance(by: 0.12)
+        #expect(harness.controller.phase == .active(1))
+
+        harness.controller.receive([1, 2, 3])
+        #expect(harness.controller.stopVoice())
+        harness.completeNextDrain()
+        #expect(harness.customHoldEvents == [true, false])
+        #expect(harness.functionKeyEvents.isEmpty)
+        #expect(harness.controller.phase == .idle)
+    }
+
     @Test func customTriggerReplacesBothFnTapsAndStillDrainsTheTail() {
         let harness = Harness(customTriggerResults: [true, true])
         harness.controller.setEnabled(true)
@@ -362,6 +379,9 @@ private final class Harness {
     var customTriggerResults: [Bool?]
     var customStopsWithFunctionKey: Bool
     var customTriggerCalls = 0
+    var customHoldResults: [Bool]
+    var customHoldEvents: [Bool] = []
+    var customUsesHold: Bool
     var enqueuedAudio: [[Int16]] = []
     var drainCompletions: [() -> Void] = []
     var failures: [VoiceFnTapFailure] = []
@@ -376,6 +396,11 @@ private final class Harness {
             customTriggerCalls += 1
             return customTriggerResults.isEmpty ? nil : customTriggerResults.removeFirst()
         },
+        performCustomTriggerHold: { [unowned self] pressed in
+            customHoldEvents.append(pressed)
+            return customHoldResults.isEmpty ? true : customHoldResults.removeFirst()
+        },
+        customTriggerUsesHold: { [unowned self] in customUsesHold },
         customTriggerStopsWithFunctionKey: { [unowned self] in
             customStopsWithFunctionKey
         },
@@ -395,10 +420,14 @@ private final class Harness {
     init(
         functionKeyResults: [Bool] = [],
         customTriggerResults: [Bool?] = [],
+        customUsesHold: Bool = false,
+        customHoldResults: [Bool] = [],
         customStopsWithFunctionKey: Bool = false
     ) {
         self.functionKeyResults = functionKeyResults
         self.customTriggerResults = customTriggerResults
+        self.customUsesHold = customUsesHold
+        self.customHoldResults = customHoldResults
         self.customStopsWithFunctionKey = customStopsWithFunctionKey
     }
 

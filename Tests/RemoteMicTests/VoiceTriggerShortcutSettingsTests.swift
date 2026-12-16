@@ -22,7 +22,7 @@ struct VoiceTriggerShortcutSettingsTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let shortcut = Self.translationShortcut
         #expect(shortcut.isValidVoiceTriggerShortcut)
-
+        settings.voiceInputTool = .typeless
         settings.voiceInputMode = .custom
         settings.voiceTriggerShortcut = shortcut
         settings.voiceKeyMode = .function
@@ -39,6 +39,42 @@ struct VoiceTriggerShortcutSettingsTests {
 
         reloaded.voiceKeyMode = .leftCommand
         #expect(reloaded.effectiveVoiceTriggerShortcut == nil)
+    }
+
+    @Test func holdTriggerKeepsCommandAndPrimaryKeyDownUntilRelease() {
+        let shortcut = CustomKeyboardShortcut(
+            keyCode: 35,
+            modifierFlags: [.command],
+            keyLabel: "P"
+        )
+        var events: [(CGKeyCode, CGEventFlags)] = []
+        let poster: (CGEvent) -> Bool = { event in
+            events.append((
+                CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                event.flags
+            ))
+            return true
+        }
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            shortcut,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map { $0.0 } == [55, 35])
+        #expect(events.allSatisfy { $0.1.contains(.maskCommand) })
+
+        events.removeAll()
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            shortcut,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map { $0.0 } == [35, 55])
+        #expect(events.allSatisfy { $0.1.contains(.maskCommand) })
     }
 
     @Test func modifierChordIsValidAndDisplaysWithoutADuplicatePrimaryKey() throws {
@@ -84,6 +120,7 @@ struct VoiceTriggerShortcutSettingsTests {
     @Test func exportedConfigurationCarriesTheShortcutAndImportInstallsIt() throws {
         let (source, sourceDefaults, sourceSuite) = try isolatedSettings("export")
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
+        source.voiceInputTool = .typeless
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
         source.voiceInputMode = .custom
@@ -130,6 +167,7 @@ struct VoiceTriggerShortcutSettingsTests {
             modifierFlags: [.function, .shift],
             keyLabel: "Fn"
         )
+        source.voiceInputTool = .typeless
         source.voiceKeyMode = .function
         source.voiceFnTapModeEnabled = true
         source.voiceInputMode = .custom

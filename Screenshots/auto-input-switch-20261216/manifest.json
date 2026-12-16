@@ -1,0 +1,86 @@
+{
+  "batch": "auto-input-switch-20261216",
+  "date": "2026-12-16",
+  "purpose": "语音输入工具第 2 栏自动切换输入法：关闭、开启、目标不可用；覆盖中文浅色/深色和英文浅色。",
+  "branch": "codex/voice-input-settings-20261212",
+  "sourceCommit": "c6e72433",
+  "sourceDirty": true,
+  "storage": "external-persistent-directory",
+  "storage_path": "/Users/andy/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/",
+  "window_points": {
+    "width": 1067,
+    "height": 760
+  },
+  "pixel_size": {
+    "width": 2134,
+    "height": 1520
+  },
+  "renderer": "production SettingsScreenshotRenderer, voiceInput section, isolated settings, rc003 connected fixture",
+  "images": [
+    {
+      "file": "voice-input-auto-zh-light-off.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "526696962d36e9403a42f719ad5bc901c35083fc78f57a08b9f37a532819af0c",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "关闭"
+    },
+    {
+      "file": "voice-input-auto-zh-light-on.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "ec9d6ab384be14ccb72795be01357b21c9f4acd38ff3c27b4395aa93aa4d9986",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "开启，目标 ABC"
+    },
+    {
+      "file": "voice-input-auto-zh-dark-off.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "9d653986d4bc0dfa7382a7d2b1843df5310378fb8cbdb59d8696a8463195fb45",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "state": "关闭"
+    },
+    {
+      "file": "voice-input-auto-zh-dark-on.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "75aab7464ca4d18b2a2947cf6063cb554b868983042f6ede1593d5d61462b201",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "state": "开启，目标 ABC"
+    },
+    {
+      "file": "voice-input-auto-en-light-on.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "9abc899d048cad8c8abd1e7720f25679d8d265a6f00bd45aa1a68955c91a725a",
+      "language": "en",
+      "appearance": "light",
+      "state": "开启，目标 ABC"
+    },
+    {
+      "file": "voice-input-auto-zh-light-error.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a6530d8134f009a9e885f617af83c9428e54a5d4c8aebffcae3311b6dd2a237d",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "目标输入源不可用"
+    }
+  ],
+  "notes": [
+    "截图来自生产 SettingsView 离屏入口，不是交互式窗口。",
+    "目标不可用状态使用不存在的 input source ID 夹具；不读取用户输入法设置。",
+    "真实系统输入法切换、首字/尾字、Fn 透传和用户旅程尚未验收。"
+  ]
+}

@@ -1258,7 +1258,6 @@ struct SettingsView: View {
     private func showsSidebarBadge(for section: SettingsSection) -> Bool {
         SettingsPageBehavior.showsUpdateBadge(for: section, hasUnseenUpdate: updateInformation.hasUnseenUpdate)
             || showsSupplementalBadge(for: section)
-            || (section == .voiceInput && model.pendingVoiceToolHandoff?.isComplete == false)
     }
 
     private var visibleSections: [SettingsSection] {
@@ -1274,7 +1273,7 @@ struct SettingsView: View {
     private func sidebarButton(_ section: SettingsSection) -> some View {
         let isSelected = (selectedSection == .commonPhrases ? .mapping : selectedSection) == section
         let showsBadge = showsSidebarBadge(for: section)
-        let showsSupplementalBadge = showsSupplementalBadge(for: section)
+        let selectedTint = Color.accentColor
         return Button {
             selectSidebarSection(section)
         } label: {
@@ -1285,29 +1284,28 @@ struct SettingsView: View {
             )
             .background {
                 RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color.accentColor.opacity(0.10) : Color.clear)
+                    .fill(isSelected ? selectedTint.opacity(0.10) : Color.clear)
             }
             .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
         .compatibilityFocusEffectDisabled()
-        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+        .foregroundStyle(isSelected ? selectedTint : Color.secondary)
         .padding(.horizontal, 6)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
             showsBadge
-                ? Text(badgeAccessibilityValue(for: section))
+                ? Text(badgeAccessibilityText(for: section))
                 : Text("")
         )
     }
 
-    private func badgeAccessibilityValue(for section: SettingsSection) -> LocalizedStringKey {
-        if section == .voiceInput, model.pendingVoiceToolHandoff?.isComplete == false {
-            return "voice_input.handoff.badge.accessibility_value"
-        }
-        return showsSupplementalBadge(for: section)
-            ? "settings.supplemental_badge.accessibility_value"
-            : "settings.update_badge.accessibility_value"
+    private func badgeAccessibilityText(for section: SettingsSection) -> String {
+        return localization.text(
+            showsSupplementalBadge(for: section)
+                ? "settings.supplemental_badge.accessibility_value"
+                : "settings.update_badge.accessibility_value"
+        )
     }
 
     private func sidebarTitle(_ section: SettingsSection) -> Text {

@@ -3,19 +3,33 @@ import Foundation
 
 /// Tools exposed by the dedicated Voice Input page.
 ///
-/// This list is intentionally separate from `OnboardingVoiceTool`: onboarding only
-/// shows tools whose installation can be confirmed through public system APIs,
-/// while the settings page also offers documented guide entries for other tools.
+/// The page only offers Vokie, Typeless, and the manual “other” entry. Doubao,
+/// WeType, Chatterfly, and Qianwen remain decodable solely so previously stored
+/// values and old configuration files do not fail to load; they are never shown
+/// or selectable on the settings page.
 enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
     case vokie
     case typeless
+    case qianwen
     case doubao
     case weixin
-    case qianwen
     case chatterfly
     case other
 
+    static let settingsPageTools: [Self] = [.other, .vokie, .typeless]
+
     var id: String { rawValue }
+
+    var isVisibleInSettingsPage: Bool { Self.settingsPageTools.contains(self) }
+
+    /// Legacy or unsupported values resolve to the generic voice-input tool.
+    /// Only Vokie and Typeless keep a previously selected non-default tool.
+    var settingsPageResolution: Self {
+        switch self {
+        case .vokie, .typeless, .other: self
+        case .qianwen, .doubao, .weixin, .chatterfly: .other
+        }
+    }
 
     var titleKey: String { "voice_input.tool.\(rawValue).title" }
     var detailKey: String { "voice_input.tool.\(rawValue).detail" }
@@ -24,82 +38,46 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .vokie: AppLinks.vokieWebsite
         case .typeless: AppLinks.typelessWebsite
-        case .doubao: AppLinks.doubaoInputMethod
-        case .weixin: AppLinks.wechatInputMethod
-        case .qianwen: AppLinks.qianwenInputMethod
-        case .chatterfly: AppLinks.chatterflyWebsite
-        case .other: nil
+        case .qianwen, .doubao, .weixin, .chatterfly, .other: nil
         }
     }
 
-    /// Public system probes for installation and activation.
-    ///
-    /// Input methods are detected through the public Text Input Sources API.
     /// Applications are detected through Launch Services. No third-party bundle
     /// contents or private preference files are read.
-    var inputSourceID: String? {
-        switch self {
-        case .doubao: "com.bytedance.inputmethod.doubaoime.pinyin"
-        case .weixin: "com.tencent.inputmethod.wetype.pinyin"
-        case .chatterfly: "com.tencent.inputmethod.chatterfly.pinyin"
-        case .vokie, .typeless, .qianwen, .other: nil
-        }
-    }
-
     var applicationBundleIdentifier: String? {
         switch self {
         case .vokie: "com.vokie.desktop"
         case .typeless: "now.typeless.desktop"
-        case .doubao, .weixin, .qianwen, .chatterfly, .other: nil
+        case .qianwen, .doubao, .weixin, .chatterfly, .other: nil
         }
     }
 
-    var isInputMethod: Bool { inputSourceID != nil }
     var isApplication: Bool { applicationBundleIdentifier != nil }
-
-    /// Missing input methods are omitted from the settings page. The two app
-    /// tools remain visible so the user can see that they are not installed and
-    /// open the official download page.
-    var hidesWhenUnavailable: Bool { isInputMethod }
 
     var settingsDestination: VoiceInputToolSettingsDestination {
         switch self {
         case .typeless: return .applicationMenu
         case .vokie: return .applicationOnly
-        case .doubao, .weixin, .qianwen, .chatterfly: return .keyboardSettings
-        case .other: return .manual
+        case .qianwen, .doubao, .weixin, .chatterfly, .other: return .manual
         }
     }
 
     func installationState(
-        inputSourceInstalled: (String) -> Bool,
         applicationURL: (String) -> URL?
     ) -> VoiceInputToolInstallationState {
-        if let inputSourceID {
-            return inputSourceInstalled(inputSourceID) ? .installed : .notInstalled
-        }
-        if let applicationBundleIdentifier {
-            return applicationURL(applicationBundleIdentifier) == nil ? .notInstalled : .installed
-        }
-        return .manual
+        guard let applicationBundleIdentifier else { return .manual }
+        return applicationURL(applicationBundleIdentifier) == nil ? .notInstalled : .installed
     }
 
-    static func pageTools(
-        installation: (VoiceInputTool) -> VoiceInputToolInstallationState
-    ) -> [VoiceInputTool] {
-        allCases.filter { tool in
-            guard tool != .qianwen else { return false }
-            guard tool.hidesWhenUnavailable else { return true }
-            return installation(tool) == .installed
-        }
+    static func pageTools() -> [VoiceInputTool] {
+        settingsPageTools
     }
 
     var requiresFunctionTap: Bool {
-        self == .typeless || self == .other
+        self == .typeless
     }
 
-    /// Choosing this tool also selects the key the tool expects by default.
-    /// Qianwen ships with Right Option; the other tools keep the user's key.
+    /// Choosing Qianwen in a legacy configuration also selected Right Option.
     var preferredVoiceKeyMode: VoiceKeyMode? {
         self == .qianwen ? .rightOption : nil
     }
@@ -108,9 +86,8 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .vokie: .vokie
         case .typeless: .typeless
-        case .doubao: .doubao
-        case .weixin: .weixin
-        case .qianwen, .chatterfly, .other: .other
+        case .other: .other
+        case .qianwen, .doubao, .weixin, .chatterfly: nil
         }
     }
 
@@ -118,10 +95,7 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         switch onboarding {
         case .vokie: .vokie
         case .typeless: .typeless
-        case .doubao: .doubao
-        case .weixin: .weixin
-        case .other: .other
-        case .unselected: .typeless
+        case .doubao, .weixin, .other, .unselected: .other
         }
     }
 }
@@ -138,29 +112,13 @@ enum VoiceInputMode: String, Codable, CaseIterable, Identifiable {
     var tagKey: String { "voice_input.mode.\(rawValue).tag" }
     var icon: String {
         switch self {
-        case .dictation: "Fn"
+        case .dictation: "说"
         case .translate: "译"
         case .ask: "问"
         case .custom: "自"
         }
     }
 }
-
-struct VoiceToolHandoff: Equatable {
-    let oldTool: VoiceInputTool
-    let oldKey: VoiceKeyMode
-    var oldOpened = false
-    var oldConfirmed = false
-    var currentOpened = false
-    var currentConfirmed = false
-
-    var completedCount: Int {
-        [oldConfirmed, currentConfirmed].filter { $0 }.count
-    }
-
-    var isComplete: Bool { completedCount == 2 }
-}
-
 
 enum VoiceInputToolInstallationState: Equatable {
     case installed
@@ -175,9 +133,6 @@ enum VoiceInputToolSettingsDestination: Equatable {
     /// The app is installed, but no public Settings entry was observed. SayAll
     /// can open the app and leave the user to its visible UI.
     case applicationOnly
-    /// Input methods use the system keyboard settings page; vendor-specific
-    /// settings are not publicly addressable.
-    case keyboardSettings
     /// The user supplied a tool SayAll cannot discover or open.
     case manual
 }
@@ -227,12 +182,9 @@ extension VoiceInputTool {
                 )
             }
         case .other:
-            let shortcut = customShortcut?.isValidVoiceTriggerShortcut == true ? customShortcut : nil
-            return .init(
-                startShortcut: shortcut,
-                stopsWithFunctionKey: shortcut?.modifierFlags.contains(.function) ?? true,
-                requiresFunctionTap: true
-            )
+            // 语音输入工具只使用当前语音键的按住/松开语义。
+            // 自定义触发快捷键录入暂不提供。
+            return .hold
         case .vokie, .doubao, .weixin, .qianwen, .chatterfly:
             return .hold
         }

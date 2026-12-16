@@ -18,14 +18,70 @@ struct VoiceInputSettingsTests {
         defaults.set(OnboardingVoiceTool.weixin.rawValue, forKey: "onboarding.voiceTool")
 
         let settings = AppSettings(defaults: defaults)
-        #expect(settings.voiceInputTool == .weixin)
+        #expect(settings.voiceInputTool == .other)
         #expect(settings.voiceInputMode == .dictation)
 
-        settings.voiceInputTool = .qianwen
+        settings.voiceInputTool = .vokie
         settings.voiceInputMode = .translate
         let reloaded = AppSettings(defaults: defaults)
-        #expect(reloaded.voiceInputTool == .qianwen)
+        #expect(reloaded.voiceInputTool == .vokie)
         #expect(reloaded.voiceInputMode == .translate)
+    }
+
+    @Test func defaultToolPreservesOnlyVokieAndTypelessSelections() throws {
+        for onboarding in [OnboardingVoiceTool.vokie, .typeless, .doubao, .weixin, .other, .unselected] {
+            let suiteName = "VoiceInputSettingsTests.defaults.\(onboarding.rawValue).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set(onboarding.rawValue, forKey: "onboarding.voiceTool")
+
+            let expected: VoiceInputTool
+            switch onboarding {
+            case .vokie: expected = .vokie
+            case .typeless: expected = .typeless
+            default: expected = .other
+            }
+            #expect(AppSettings(defaults: defaults).voiceInputTool == expected)
+        }
+    }
+
+    @Test func storedRemovedToolFallsBackToVoiceInputTool() throws {
+        let suiteName = "VoiceInputSettingsTests.removed.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("doubao", forKey: "voiceInputTool")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.voiceInputTool == .other)
+    }
+
+    @Test func loadingGenericToolDisablesPersistedFnTapMode() throws {
+        let suiteName = "VoiceInputSettingsTests.fn-tap.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(VoiceInputTool.other.rawValue, forKey: "voiceInputTool")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.voiceInputTool == .other)
+        #expect(settings.voiceFnTapModeEnabled == false)
+    }
+
+    @Test func genericVoiceInputToolIgnoresLegacyCustomShortcuts() throws {
+        let shortcut = CustomKeyboardShortcut(keyCode: 1, modifierFlags: [.command, .shift], keyLabel: "S")
+        for mode in [VoiceKeyMode.function, .leftCommand] {
+            let suiteName = "VoiceInputSettingsTests.legacy-shortcut.\(mode.rawValue).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set(VoiceInputTool.other.rawValue, forKey: "voiceInputTool")
+            defaults.set(mode.rawValue, forKey: "voiceKeyMode")
+            defaults.set(try JSONEncoder().encode(shortcut), forKey: "voiceTriggerShortcut")
+
+            let settings = AppSettings(defaults: defaults)
+            #expect(settings.voiceInputTool == .other)
+            #expect(settings.voiceFnTapModeEnabled == false)
+            #expect(settings.effectiveVoiceInputTriggerPlan.startShortcut == nil)
+        }
     }
 
     @Test func typelessPlansUseAsymmetricFnStartAndFinish() {
@@ -56,16 +112,16 @@ struct VoiceInputSettingsTests {
         #expect(plan.stopsWithFunctionKey)
     }
 
-    @Test func customNonFnShortcutIsSymmetric() {
+    @Test func genericToolUsesHoldSemanticsWithoutCustomShortcut() {
         let shortcut = CustomKeyboardShortcut(
             keyCode: 1,
             modifierFlags: [.command, .shift],
             keyLabel: "S"
         )
         let plan = VoiceInputTool.other.triggerPlan(mode: .custom, customShortcut: shortcut)
-        #expect(plan.startShortcut == shortcut)
+        #expect(plan.startShortcut == nil)
         #expect(!plan.stopsWithFunctionKey)
-        #expect(plan.requiresFunctionTap)
+        #expect(!plan.requiresFunctionTap)
     }
 
     @Test func holdToolsDoNotUseTheFnTapTrigger() {
@@ -78,7 +134,7 @@ struct VoiceInputSettingsTests {
             #expect(!plan.stopsWithFunctionKey)
             #expect(!plan.requiresFunctionTap)
         }
-        #expect(VoiceInputTool.other.requiresFunctionTap)
+        #expect(!VoiceInputTool.other.requiresFunctionTap)
         #expect(VoiceInputTool.typeless.requiresFunctionTap)
     }
 
@@ -109,6 +165,20 @@ struct VoiceInputSettingsTests {
         #expect(settings.voiceKeyMode == .rightOption)
     }
 
+    @Test func genericVoiceInputToolUsesHoldSemantics() throws {
+        let (settings, defaults, suiteName) = try isolatedSettings("generic-plan")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        settings.voiceInputTool = .other
+        settings.voiceKeyMode = .leftCommand
+        settings.voiceFnTapModeEnabled = false
+        let shortcut = CustomKeyboardShortcut(keyCode: 1, modifierFlags: [.command, .shift], keyLabel: "S")
+        settings.voiceTriggerShortcut = shortcut
+
+        #expect(settings.effectiveVoiceInputTriggerPlan.startShortcut == nil)
+        #expect(!settings.effectiveVoiceInputTriggerPlan.stopsWithFunctionKey)
+        #expect(!settings.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
+    }
+
     @Test func effectivePlanRequiresFnModeAndFnTap() throws {
         let (settings, defaults, suiteName) = try isolatedSettings("gating")
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -125,66 +195,200 @@ struct VoiceInputSettingsTests {
         #expect(settings.effectiveVoiceInputTriggerPlan.startShortcut == nil)
     }
 
-    @Test func handoffRequiresBothOldAndCurrentSteps() {
-        var handoff = VoiceToolHandoff(oldTool: .typeless, oldKey: .function)
-        #expect(handoff.completedCount == 0)
-        #expect(!handoff.isComplete)
-        handoff.oldConfirmed = true
-        #expect(handoff.completedCount == 1)
-        #expect(!handoff.isComplete)
-        handoff.currentConfirmed = true
-        #expect(handoff.completedCount == 2)
-        #expect(handoff.isComplete)
-    }
-
     @Test func toolsUsePublicInstallationProbesAndSettingsDestinations() {
-        #expect(VoiceInputTool.doubao.inputSourceID == "com.bytedance.inputmethod.doubaoime.pinyin")
-        #expect(VoiceInputTool.weixin.inputSourceID == "com.tencent.inputmethod.wetype.pinyin")
-        #expect(VoiceInputTool.chatterfly.inputSourceID == "com.tencent.inputmethod.chatterfly.pinyin")
         #expect(VoiceInputTool.typeless.applicationBundleIdentifier == "now.typeless.desktop")
         #expect(VoiceInputTool.vokie.applicationBundleIdentifier == "com.vokie.desktop")
 
         #expect(VoiceInputTool.typeless.settingsDestination == .applicationMenu)
         #expect(VoiceInputTool.vokie.settingsDestination == .applicationOnly)
-        #expect(VoiceInputTool.doubao.settingsDestination == .keyboardSettings)
-        #expect(VoiceInputTool.weixin.settingsDestination == .keyboardSettings)
-        #expect(VoiceInputTool.chatterfly.settingsDestination == .keyboardSettings)
         #expect(VoiceInputTool.other.settingsDestination == .manual)
     }
 
-    @Test func missingInputMethodsAreHiddenButAppToolsRemainVisible() {
-        let tools = VoiceInputTool.pageTools { tool in
-            switch tool {
-            case .doubao, .chatterfly:
-                return .installed
-            case .weixin:
-                return .notInstalled
-            case .vokie, .typeless, .qianwen, .other:
-                return .manual
-            }
-        }
-
-        #expect(tools == [.vokie, .typeless, .doubao, .chatterfly, .other])
-        #expect(!tools.contains(.qianwen))
+    @Test func settingsPageShowsVoiceInputToolFirstThenVokieAndTypeless() {
+        #expect(VoiceInputTool.pageTools() == [.other, .vokie, .typeless])
+        #expect(VoiceInputTool.doubao.isVisibleInSettingsPage == false)
+        #expect(VoiceInputTool.weixin.isVisibleInSettingsPage == false)
+        #expect(VoiceInputTool.chatterfly.isVisibleInSettingsPage == false)
+        #expect(VoiceInputTool.qianwen.isVisibleInSettingsPage == false)
+        #expect(VoiceInputTool(rawValue: "doubao") == .doubao)
+        #expect(VoiceInputTool(rawValue: "weixin") == .weixin)
+        #expect(VoiceInputTool(rawValue: "chatterfly") == .chatterfly)
     }
 
     @Test func installationStateUsesInjectedPublicProbes() {
         #expect(VoiceInputTool.typeless.installationState(
-            inputSourceInstalled: { _ in false },
             applicationURL: { _ in URL(fileURLWithPath: "/Applications/Typeless.app") }
         ) == .installed)
-        #expect(VoiceInputTool.doubao.installationState(
-            inputSourceInstalled: { _ in true },
-            applicationURL: { _ in nil }
-        ) == .installed)
-        #expect(VoiceInputTool.weixin.installationState(
-            inputSourceInstalled: { _ in false },
+        #expect(VoiceInputTool.vokie.installationState(
             applicationURL: { _ in nil }
         ) == .notInstalled)
         #expect(VoiceInputTool.other.installationState(
-            inputSourceInstalled: { _ in false },
             applicationURL: { _ in nil }
         ) == .manual)
     }
 
+}
+
+@Suite("Automatic input source settings")
+struct AutomaticInputSourceSettingsTests {
+    private func isolatedSettings(_ label: String) throws -> (AppSettings, TestUserDefaults, String) {
+        let suiteName = "AutomaticInputSourceSettingsTests.\(label).\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        return (AppSettings(defaults: defaults), defaults, suiteName)
+    }
+
+    @Test func defaultsAreOffWithoutTargetAndRestoreOn() throws {
+        let (settings, defaults, suiteName) = try isolatedSettings("defaults")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        #expect(!settings.automaticInputSourceSwitchEnabled)
+        #expect(settings.automaticInputSourceTargetID == nil)
+        #expect(settings.restorePreviousInputSourceEnabled)
+    }
+
+    @Test func settingsPersistAcrossReload() throws {
+        let (settings, defaults, suiteName) = try isolatedSettings("persist")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        settings.automaticInputSourceSwitchEnabled = true
+        settings.automaticInputSourceTargetID = "com.apple.keylayout.ABC"
+        settings.restorePreviousInputSourceEnabled = false
+
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.automaticInputSourceSwitchEnabled)
+        #expect(reloaded.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        #expect(!reloaded.restorePreviousInputSourceEnabled)
+    }
+
+    @Test func functionKeyDownPreparesAutomaticTargetAndRestoresAfterDrain() {
+        var current = "com.apple.keylayout.ABC"
+        var preparedTarget: String?
+        var restoredTarget: String?
+        var logs: [String] = []
+        let monitor = PreferredInputSourceMonitor(
+            voiceTool: { .other },
+            prepareInputSource: { _ in
+                Issue.record("automatic mode must not use the tool target")
+                return .failed
+            },
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoredTarget = id
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                preparedTarget = id
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { logs.append($0) }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(preparedTarget == "com.apple.keylayout.US")
+        #expect(current == "com.apple.keylayout.US")
+
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoredTarget == nil)
+
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoredTarget == "com.apple.keylayout.ABC")
+        #expect(current == "com.apple.keylayout.ABC")
+        #expect(logs.contains { $0.contains("mode=automatic") })
+    }
+
+    @Test func restoreDisabledKeepsTargetAfterDrain() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            voiceTool: { .other },
+            prepareInputSource: { _ in .failed },
+            currentInputSourceID: { current },
+            restoreInputSource: { _ in
+                restoreCount += 1
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: false
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        #expect(monitor.beginVoiceSession())
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoreCount == 0)
+        #expect(current == "com.apple.keylayout.US")
+    }
+
+    @Test func userChangedSourceDuringVoiceInputIsNotRestored() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            voiceTool: { .other },
+            prepareInputSource: { _ in .failed },
+            currentInputSourceID: { current },
+            restoreInputSource: { _ in
+                restoreCount += 1
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        #expect(monitor.beginVoiceSession())
+        current = "com.apple.keylayout.British"
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoreCount == 0)
+        #expect(current == "com.apple.keylayout.British")
+    }
+
+    @Test func unavailableAutomaticTargetRejectsVoiceStart() {
+        let monitor = PreferredInputSourceMonitor(
+            voiceTool: { .other },
+            prepareInputSource: { _ in .failed },
+            currentInputSourceID: { "com.apple.keylayout.ABC" },
+            restoreInputSource: { _ in .selected },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "missing.input.source",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { _ in .unavailable },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        #expect(!monitor.beginVoiceSession())
+    }
 }
