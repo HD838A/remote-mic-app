@@ -20,7 +20,7 @@
 
 分别从 iPhone、Apple Watch、微信小程序和 Android App 开始语音，说 5～10 秒后停止，每种来源执行三次。
 
-预期：每次只短按一次 Fn 启动 Typeless，音频排空后只短按一次 Fn 停止；首字尾字完整并产生一条文字。日志每次包含一组 `MOBILE VOICE FN TAP DOWN posted` 与 `MOBILE VOICE FN TAP UP posted`（两组共四个边沿）、`MOBILE VOICE audio_summary` 有非零样本且 `enqueue_failures=0`；开始日志包含 `MOBILE VOICE started ... trigger=fn_tap`。微信小程序日志来源为 `source=web`；iPhone 与 Android App 共用附近连接通道，日志来源为 `source=iphone`。
+预期：每次只短按一次 Fn 启动 Typeless，音频排空后只短按一次 Fn 停止；首字尾字完整并产生一条文字。日志每次包含 `MOBILE VOICE FN TAP edge=down phase=completed result=posted` 与 `MOBILE VOICE FN TAP edge=up phase=completed result=posted`（两组共四个边沿）、`MOBILE VOICE audio_summary` 有非零样本、`enqueued_samples` 等于接收样本且 `enqueue_failures=0`；开始日志包含 `MOBILE VOICE started ... trigger=fn_tap operation_id=...`。微信小程序日志来源为 `source=web`；iPhone 与 Android App 共用附近连接通道，日志来源为 `source=iphone`。
 
 失败：整段保持 Fn、Typeless 未启动、重复启停、首次无效、文字进入错误输入框、首尾缺字或 Fn 卡住。
 
@@ -38,7 +38,7 @@
 
 分别测试目标已聚焦、目标在后台、目标输入框失焦，以及等待过程中取消或断开移动来源。
 
-预期：目标就绪后才执行第一次 Fn 点按；等待期间音频进入有限 pre-roll；取消后不向旧输入框发送 Fn，后续新会话可以正常开始。
+预期：目标就绪后才执行第一次 Fn 点按；等待期间音频进入有限 pre-roll；等待被取消或超时后不向旧输入框发送 Fn，Mac 结束当前移动会话并通知移动来源，后续新会话可以正常开始。
 
 失败：首次音频丢失、文字进入旧窗口、取消后仍发送点按、Fn 残留或后续会话一直占用。
 
@@ -54,7 +54,7 @@
 
 在开始等待、录音中和停止排空期间分别撤销辅助功能权限、断开客户端或退出 App。
 
-预期：已按下的 Fn/Command 最终释放；失败日志包含 `MOBILE VOICE FN TAP failed reason=...`，下一次获得权限或重新连接后可恢复，不需要重启 Mac。失败后 `VOICE FN TAP mode_preserved` 或回退行为与既有 Fn 点按路径一致，设置页显示对应状态。
+预期：已按下的 Fn/Command 最终释放；失败日志包含 `MOBILE VOICE FN TAP phase=failed result=failed reason=...`，不关闭全局“语音键模拟 Fn 点按”设置，也不改动 HID 映射。开口点按失败时 Mac 结束当前移动会话并通知移动来源；结束点按失败时完成停止清理。权限恢复后下一次会话可直接重试，不需要重启 Mac 或重新打开设置。
 
 失败：系统修饰键保持按下、Typeless 长期保持录音、移动来源永久 busy 或迟到停止影响新会话。
 
@@ -63,10 +63,11 @@
 1. 开启 Fn 点按后使用 Mac 备用麦克风完成一次语音。
 2. 开启 Fn 点按后使用实体 RC001/RC003 完成一次语音。
 3. 切换到左/右 Command、左/右 Option 模式后分别用移动来源语音。
+4. 保持 Fn 点按开启，在实体遥控器语音进行中发起移动语音，再反向在移动 Fn 点按会话进行中按实体遥控器语音键。
 
-预期：Mac 备用麦克风只送音，不产生 `VOICE FN TAP` 或合成语音键；实体遥控器继续使用原有 Fn 点按路径；修饰键模式保持原有按住/释放语义，不发送 Fn 点按。
+预期：Mac 备用麦克风只送音，不产生 `VOICE FN TAP` 或合成语音键；实体遥控器继续使用原有 Fn 点按路径；修饰键模式保持原有按住/释放语义，不发送 Fn 点按；Fn 点按模式下同一时刻只允许一个语音会话，重叠的实体遥控器语音被拒绝、移动语音返回 busy，不出现两套 Fn 点按交错。
 
-失败：Mac 备用麦克风触发 Fn、实体遥控器出现重复点按、修饰键模式发送 Fn 或左右侧别错误。
+失败：Mac 备用麦克风触发 Fn、实体遥控器出现重复点按、修饰键模式发送 Fn、左右侧别错误，或实体遥控器与移动 Fn 点按重叠时出现额外 Fn 边沿或会话永久占用。
 
 ## 稳定功能回归
 
@@ -80,25 +81,26 @@
 收集 `~/Library/Logs/RemoteMic/runtime.log` 中标记时间段，重点核对：
 
 ```text
-MOBILE VOICE started source=<iphone|watch|web|mac_microphone> trigger=<fn_tap|hold|none>
-MOBILE VOICE FN TAP DOWN posted source=...
-MOBILE VOICE FN TAP UP posted source=...
-MOBILE VOICE FN TAP drain operation_id=... phase=requested result=pending
-MOBILE VOICE FN TAP drain operation_id=... phase=resolved result=answered|timed_out
-MOBILE VOICE FN TAP drain operation_id=... phase=completed result=session_closed
-MOBILE VOICE FN TAP failed reason=...
-MOBILE VOICE playback_stop phase=completed source=... completion=normal|forced
-MOBILE VOICE audio source=...
-MOBILE VOICE audio_summary source=...
-MOBILE VOICE stopped source=...
-MOBILE VOICE restart_deferred
-MOBILE VOICE restart_completed
+MOBILE VOICE started source=<iphone|watch|web|mac_microphone> trigger=<fn_tap|hold|none> operation_id=mobile_voice_N
+MOBILE VOICE FN TAP edge=down phase=completed result=posted source=... operation_id=mobile_voice_N target_response=unknown
+MOBILE VOICE FN TAP edge=up phase=completed result=posted source=... operation_id=mobile_voice_N target_response=unknown
+MOBILE VOICE FN TAP drain operation_id=<tap_generation> phase=requested result=pending ... mobile_operation_id=mobile_voice_N
+MOBILE VOICE FN TAP drain operation_id=<tap_generation> phase=resolved result=answered|timed_out ... mobile_operation_id=mobile_voice_N
+MOBILE VOICE FN TAP drain operation_id=<tap_generation> phase=completed result=session_closed ... mobile_operation_id=mobile_voice_N
+MOBILE VOICE FN TAP phase=failed result=failed reason=<start_tap_failed|stop_tap_failed> source=... mobile_operation_id=mobile_voice_N
+MOBILE VOICE playback_stop phase=completed source=... operation_id=mobile_voice_N completion=<normal|forced>
+MOBILE VOICE target_wait_cancelled source=... operation_id=mobile_voice_N
+MOBILE VOICE audio source=... operation_id=mobile_voice_N ... session_accepted=... enqueued_samples=...
+MOBILE VOICE audio_summary source=... operation_id=mobile_voice_N ... enqueued_samples=...
+MOBILE VOICE stopped source=... operation_id=mobile_voice_N
+MOBILE VOICE restart_deferred source=...
+MOBILE VOICE restart_completed source=... result=...
 ```
 
 日志不得包含音频内容、识别文字、账号、地址、校验码或身份指纹。
 
 ## 自动化、代理与用户实测边界
 
-- 自动化覆盖 Tap/Hold 选择、四种移动来源映射、Mac 麦克风不发键、pre-roll、尾音排空、极短会话、点按失败、失败回退先于延迟重启、连续会话、App 退出清理和 Bridge 接线源码断言。
+- 自动化覆盖 Tap/Hold 选择、`.nearbyPhone` / `.nearbyWatch` / `.web` / `.macMicrophone` 枚举映射（iOS 与 Android App 共用 `.nearbyPhone`）、Mac 麦克风不发键、pre-roll、尾音自然排空、极短会话、开口/结束点按失败、目标等待取消通知、drain 超时按 forced 完成并忽略迟到回答、旧会话迟到 drain 不污染新会话、连续会话、App 退出清理、Fn 点按重叠门禁和 Bridge 接线源码断言。
 - 自动化结果与全量测试见对应 PR；本地自动化不能证明 macOS 最终事件投递、Typeless 响应、网络链路或文字质量。
 - 真实 iPhone、Apple Watch、微信小程序、Android App、虚拟音频设备、Typeless、系统权限和前后台状态必须使用官方签名、公证候选进行用户实测；未执行前不得标记真机通过。

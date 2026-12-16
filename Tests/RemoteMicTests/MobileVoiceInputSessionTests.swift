@@ -158,7 +158,10 @@ struct MobileVoiceInputSessionTests {
 
         #expect(harness.failures == [.startTapFailed])
         #expect(harness.enqueuedAudio.isEmpty)
-        #expect(harness.logs.contains("MOBILE VOICE FN TAP failed reason=start_tap_failed"))
+        #expect(harness.logs.contains(
+            "MOBILE VOICE FN TAP phase=failed result=failed " +
+                "reason=start_tap_failed source=watch"
+        ))
         var stopped: [(VirtualAudioDrainOutcome, Bool)] = []
         #expect(!harness.session.stop(operationID: 4) { stopped.append(($0, $1)) })
         #expect(stopped.map(\.0) == [.normal])
@@ -184,7 +187,7 @@ struct MobileVoiceInputSessionTests {
         #expect(harness.functionKeyEvents == [true, false, true, false, false])
     }
 
-    @Test func failedClosingTapAppliesFallbackBeforeCompletingADeferredRestart() {
+    @Test func failedClosingTapReportsFailureBeforeCompletingADeferredRestart() {
         let harness = MobileVoiceInputSessionHarness()
         harness.failedFunctionKeyEventIndices = [4]
         var events: [String] = []
@@ -298,19 +301,127 @@ struct MobileVoiceInputSessionTests {
         #expect(startSource.contains("let useFnTap = source != .macMicrophone &&"))
         #expect(startSource.contains("settings.voiceFnTapModeEnabled &&"))
         #expect(startSource.contains("settings.voiceKeyMode == .function"))
+        #expect(startSource.contains("voiceFnTapSession.phase != .idle"))
         #expect(startSource.contains("mobileVoiceInputSession.start(source: source, useFnTap: useFnTap)"))
         #expect(startSource.contains(
-            "MOBILE VOICE started source=\\(source.logName) trigger=\\(triggerMode)"
+            "MOBILE VOICE started source=\\(source.logName) trigger=\\(triggerMode) "
         ))
         #expect(source.contains("mobileVoiceInputSession.stop(operationID: stopGeneration)"))
-        #expect(source.contains("let accepted = mobileVoiceInputSession.receive(samples)"))
+        #expect(source.contains("let sessionAccepted = mobileVoiceInputSession.receive(samples)"))
         #expect(source.contains(
             "route: mobileVoiceInputSession.usesFnTapForActiveSession\n" +
                 "                ? .virtualAudioViaFnTap\n" +
                 "                : .virtualAudioDirect"
         ))
         #expect(source.contains("mobileVoiceInputSession.shutdown()"))
-        #expect(source.contains("MOBILE VOICE FN TAP"))
+        #expect(source.contains(
+            "if mobileVoiceInputSession.usesFnTapForActiveSession {\n" +
+                "            rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: \"another_session_active\")\n" +
+                "            return\n" +
+                "        }"
+        ))
+        #expect(source.contains("handleMobileVoiceFnTapFailure(failure)"))
+        #expect(source.contains("handleMobileVoiceDestinationWaitCancelled()"))
+        #expect(!source.contains("onTapFailure: { [weak self] failure in\n            self?.handleVoiceFnTapFailure"))
+        #expect(source.contains("maximumDelay: nil"))
+        #expect(source.contains("MOBILE VOICE FN TAP edge="))
+        #expect(source.contains("MOBILE VOICE restart_cancelled source=\\(restartSource.logName) reason=app_stop"))
+    }
+
+    @Test func drainTimeoutCompletesWithForcedOutcomeAndIgnoresAStaleLateDrainAnswer() {
+        let harness = MobileVoiceInputSessionHarness()
+        harness.drainTimeout = 0.25
+
+        #expect(harness.session.start(source: .nearbyPhone, useFnTap: true))
+        harness.scheduler.advance(by: 0.15)
+        harness.scheduler.advance(by: 0.12)
+        var firstStopped: [VirtualAudioDrainOutcome] = []
+        #expect(harness.session.stop(operationID: 1) { outcome, _ in
+            firstStopped.append(outcome)
+        })
+        harness.scheduler.advance(by: 0.25)
+        harness.scheduler.advance(by: 0.12)
+        #expect(firstStopped == [.forced])
+        #expect(harness.functionKeyEvents == [true, false, true, false])
+        #expect(harness.drainRequests.count == 1)
+
+        #expect(harness.session.start(source: .nearbyPhone, useFnTap: true))
+        harness.scheduler.advance(by: 0.15)
+        harness.scheduler.advance(by: 0.12)
+        var secondStopped: [VirtualAudioDrainOutcome] = []
+        #expect(harness.session.stop(operationID: 2) { outcome, _ in
+            secondStopped.append(outcome)
+        })
+        #expect(harness.drainRequests.count == 2)
+        let currentDrain = harness.drainRequests.remove(at: 1)
+        currentDrain.completion(.normal)
+        let staleDrain = harness.drainRequests.removeFirst()
+        staleDrain.completion(.forced)
+        harness.scheduler.advance(by: 0.12)
+
+        #expect(secondStopped == [.normal])
+        #expect(harness.functionKeyEvents == [
+            true, false, true, false,
+            true, false, true, false,
+        ])
+    }
+
+    @Test func destinationWaitCancellationNotifiesTheListener() {
+        let harness = MobileVoiceInputSessionHarness()
+        var cancellations = 0
+        harness.onDestinationWaitCancelled = { cancellations += 1 }
+        let snapshot = voiceInputTestSnapshot(
+            bundleIdentifier: "com.example.previous",
+            role: "AXWindow",
+            editable: false
+        )
+        let coordinator = VoiceInputDestinationCoordinator(
+            schedule: harness.scheduler.schedule,
+            snapshot: { snapshot }
+        )
+        harness.destinationReadiness = coordinator.waitUntilReady
+        coordinator.beginTargetSwitch(
+            intent: .application(bundleIdentifier: "com.example.target")
+        )
+
+        #expect(harness.session.start(source: .web, useFnTap: true))
+        #expect(harness.session.receive([1, 2, 3]))
+        harness.scheduler.advance(by: 5.05)
+
+        #expect(cancellations == 1)
+        #expect(harness.functionKeyEvents.isEmpty)
+        #expect(harness.enqueuedAudio.isEmpty)
+    }
+
+    @Test func staleHoldDrainCompletionDoesNotReleaseANewSession() {
+        let harness = MobileVoiceInputSessionHarness()
+
+        #expect(harness.session.start(source: .nearbyPhone, useFnTap: false))
+        var firstStopped: [VirtualAudioDrainOutcome] = []
+        #expect(harness.session.stop(operationID: 1) { outcome, _ in
+            firstStopped.append(outcome)
+        })
+        #expect(harness.drainRequests.count == 1)
+
+        harness.session.shutdown()
+        #expect(harness.heldVoiceEvents == [true, false])
+        #expect(harness.session.start(source: .nearbyPhone, useFnTap: false))
+        #expect(harness.heldVoiceEvents == [true, false, true])
+
+        let staleDrain = harness.drainRequests.removeFirst()
+        staleDrain.completion(.normal)
+        #expect(firstStopped.isEmpty)
+        #expect(harness.heldVoiceEvents == [true, false, true])
+        #expect(harness.session.receive([5]))
+        #expect(harness.enqueuedAudio == [[5]])
+
+        var secondStopped: [VirtualAudioDrainOutcome] = []
+        #expect(harness.session.stop(operationID: 2) { outcome, _ in
+            secondStopped.append(outcome)
+        })
+        harness.completeNextDrain()
+        #expect(secondStopped == [.normal])
+        #expect(harness.heldVoiceEvents == [true, false, true, false])
     }
 }
 
@@ -326,7 +437,9 @@ private final class MobileVoiceInputSessionHarness {
     var failures: [VoiceFnTapFailure] = []
     var logs: [String] = []
     var failedFunctionKeyEventIndices = Set<Int>()
+    var drainTimeout: TimeInterval = 8
     var onFailure: ((VoiceFnTapFailure) -> Void)?
+    var onDestinationWaitCancelled: (() -> Void)?
     var destinationReadiness: VoiceFnTapSessionController.DestinationReadiness?
 
     lazy var session = MobileVoiceInputSession(
@@ -336,6 +449,10 @@ private final class MobileVoiceInputSessionHarness {
                 return destinationReadiness(completion)
             }
             return .immediate
+        },
+        drainTimeout: drainTimeout,
+        onDestinationWaitCancelled: { [unowned self] in
+            onDestinationWaitCancelled?()
         },
         setFunctionKeyPressed: { [unowned self] pressed in
             functionKeyEvents.append(pressed)

@@ -53,15 +53,16 @@ final class VoiceFnTapSessionController {
         var ended = false
     }
 
-    /// Upper bound on `.draining`. Comfortably above the audio side's own drain fallback,
-    /// so a healthy session always leaves `.draining` through `drainAudio` and this only
-    /// fires when no drain answer arrives at all.
-    private let drainTimeout: TimeInterval = 2
+    /// Upper bound on `.draining`. Must stay above any caller's pending audio duration so a
+    /// healthy session always leaves `.draining` through `drainAudio`; callers that can hold
+    /// multi-second pre-roll pass a larger bound and rely on it only when no drain answer arrives.
+    private let drainTimeout: TimeInterval
     private let startDelay: TimeInterval
     private let tapDuration: TimeInterval
     private let maximumPreRollSampleCount: Int
     private let schedule: Scheduler
     private let destinationReadiness: DestinationReadiness
+    private let onDestinationWaitCancelled: (() -> Void)?
     private let setFunctionKeyPressed: FunctionKeySetter
     private let enqueueAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
@@ -93,6 +94,8 @@ final class VoiceFnTapSessionController {
         maximumPreRollSampleCount: Int = 80_000,
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         destinationReadiness: @escaping DestinationReadiness = { _ in .immediate },
+        drainTimeout: TimeInterval = 2,
+        onDestinationWaitCancelled: (() -> Void)? = nil,
         setFunctionKeyPressed: @escaping FunctionKeySetter,
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
@@ -105,6 +108,8 @@ final class VoiceFnTapSessionController {
         self.maximumPreRollSampleCount = maximumPreRollSampleCount
         self.schedule = schedule
         self.destinationReadiness = destinationReadiness
+        self.drainTimeout = drainTimeout
+        self.onDestinationWaitCancelled = onDestinationWaitCancelled
         self.setFunctionKeyPressed = setFunctionKeyPressed
         self.enqueueAudio = enqueueAudio
         self.drainAudio = drainAudio
@@ -277,6 +282,7 @@ final class VoiceFnTapSessionController {
         resetSessionState()
         suppressAudioUntilRemoteStop = shouldSuppressAudioUntilRemoteStop
         runIdleCompletions()
+        onDestinationWaitCancelled?()
     }
 
     private func beginStartTap(generation sessionGeneration: UInt64) {

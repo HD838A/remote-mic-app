@@ -1110,6 +1110,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         destinationReadiness: { [weak self] completion in
             self?.voiceInputDestinationCoordinator.waitUntilReady(completion: completion) ?? .immediate
         },
+        onDestinationWaitCancelled: { [weak self] in
+            self?.handleMobileVoiceDestinationWaitCancelled()
+        },
         setFunctionKeyPressed: { [weak self] pressed in
             let success = KeyboardInjector.setFunctionKeyPressed(pressed)
             self?.logMobileFunctionKeyTap(pressed: pressed, success: success)
@@ -1135,21 +1138,28 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 return
             }
             let sourceLogName = self.activeMobileVoiceSource?.logName ?? "none"
+            let sessionOperationID = self.activeMobileVoiceOperationID ?? "none"
+            // Mobile pre-roll may be several seconds long. Let queued audio drain naturally;
+            // `MobileVoiceInputSession`'s own drain ceiling is the safety net for a missing answer.
             self.audioOutput.endSessionAfterDraining(
                 source: sourceLogName,
-                operationID: operationID
+                operationID: operationID,
+                maximumDelay: nil
             ) { outcome in
                 AppLogger.shared.write(
                     "MOBILE VOICE playback_stop phase=completed source=\(sourceLogName) " +
-                        "completion=\(outcome.rawValue)"
+                        "operation_id=\(sessionOperationID) completion=\(outcome.rawValue)"
                 )
                 completion(outcome)
             }
         },
         onTapFailure: { [weak self] failure in
-            self?.handleVoiceFnTapFailure(failure)
+            self?.handleMobileVoiceFnTapFailure(failure)
         },
-        logger: { AppLogger.shared.write($0) }
+        logger: { [weak self] message in
+            let operationID = self?.activeMobileVoiceOperationID ?? "none"
+            AppLogger.shared.write("\(message) mobile_operation_id=\(operationID)")
+        }
     )
     private lazy var transcriptCaptureCoordinator = TranscriptCaptureCoordinator(
         isEnabled: { [weak self] in
@@ -1224,6 +1234,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
     private var mobileVoiceAudioBatchCount = 0
     private var mobileVoiceAudioReceivedBatchCount = 0
+    private var mobileVoiceAudioEnqueuedSampleCount = 0
     private var mobileVoiceAudioEnqueueFailureCount = 0
     private var mobileVoiceAudioSourceMismatchCount = 0
     private var mobileVoiceAudioSignalMetrics = WatchBluetoothAudioSignalMetrics()
@@ -8425,6 +8436,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "mac_microphone_busy")
             return
         }
+        if mobileVoiceInputSession.usesFnTapForActiveSession {
+            rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "another_session_active")
+            return
+        }
         if let owner = activeBluetoothVoiceDeviceIdentifier ?? bluetoothVoiceStartupQueueOwner,
            owner != identifier {
             rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "another_session_active")
@@ -10667,8 +10682,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let operationID = "mobile_voice_\(mobileVoiceOperationCounter)"
         guard activeMobileVoiceSource == nil else {
             AppLogger.shared.write(
-                "MOBILE VOICE start_rejected reason=busy requested=\(source.logName) " +
-                    "active=\(activeMobileVoiceSource?.logName ?? "none")"
+                "MOBILE VOICE start_rejected operation_id=\(operationID) reason=busy " +
+                    "requested=\(source.logName) active=\(activeMobileVoiceSource?.logName ?? "none")"
             )
             recordPublicDiagnosticEvent(
                 operationID: operationID,
@@ -10685,12 +10700,36 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let useFnTap = source != .macMicrophone &&
             settings.voiceFnTapModeEnabled &&
             settings.voiceKeyMode == .function
-        let keyStarted = (useFnTap && !KeyboardInjector.isAccessibilityTrusted)
+        if useFnTap,
+           bluetoothVoiceActive ||
+           activeBluetoothVoiceDeviceIdentifier != nil ||
+           pendingBluetoothVoiceStartIdentifier != nil ||
+           bluetoothVoiceStartupQueueOwner != nil ||
+           voiceFnTapSession.phase != .idle {
+            AppLogger.shared.write(
+                "MOBILE VOICE start_rejected operation_id=\(operationID) reason=busy " +
+                    "requested=\(source.logName) active=bluetooth_fn_tap"
+            )
+            recordPublicDiagnosticEvent(
+                operationID: operationID,
+                component: "voice",
+                action: "session",
+                phase: "rejected",
+                result: "busy",
+                reason: "busy",
+                source: source.logName
+            )
+            return .busy
+        }
+        let accessibilityDenied = useFnTap && !KeyboardInjector.isAccessibilityTrusted
+        let keyStarted = accessibilityDenied
             ? false
             : mobileVoiceInputSession.start(source: source, useFnTap: useFnTap)
         guard keyStarted else {
             AppLogger.shared.write(
-                "MOBILE VOICE start_rejected reason=function_key requested=\(source.logName)"
+                "MOBILE VOICE start_rejected operation_id=\(operationID) " +
+                    "reason=\(accessibilityDenied ? "accessibility_denied" : "function_key") " +
+                    "requested=\(source.logName)"
             )
             recordPublicDiagnosticEvent(
                 operationID: operationID,
@@ -10708,6 +10747,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         mobileVoiceLifecycle.markStarted(source)
         mobileVoiceAudioBatchCount = 0
         mobileVoiceAudioReceivedBatchCount = 0
+        mobileVoiceAudioEnqueuedSampleCount = 0
         mobileVoiceAudioEnqueueFailureCount = 0
         mobileVoiceAudioSourceMismatchCount = 0
         mobileVoiceAudioSignalMetrics = WatchBluetoothAudioSignalMetrics()
@@ -10726,7 +10766,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         let triggerMode = source == .macMicrophone ? "none" : (useFnTap ? "fn_tap" : "hold")
         AppLogger.shared.write(
-            "MOBILE VOICE started source=\(source.logName) trigger=\(triggerMode)"
+            "MOBILE VOICE started source=\(source.logName) trigger=\(triggerMode) " +
+                "operation_id=\(operationID)"
         )
         return .started
     }
@@ -10892,6 +10933,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         case .stopped:
             cancelMobileVoiceNoAudioRecoveryTimer()
             endVoiceSessionIfNeeded(flushAudio: source != .macMicrophone)
+            let stoppedOperationID = activeMobileVoiceOperationID ?? "none"
             if let operationID = activeMobileVoiceOperationID {
                 recordVoiceSessionCompletion(
                     operationID: operationID,
@@ -10907,7 +10949,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             activeMobileVoiceOperationID = nil
             activeMobileVoiceStartedAt = nil
-            AppLogger.shared.write("MOBILE VOICE stopped source=\(source.logName)")
+            AppLogger.shared.write(
+                "MOBILE VOICE stopped source=\(source.logName) operation_id=\(stoppedOperationID)"
+            )
             updateNearbyRemoteLifecycle(reason: "voice_drained")
             releaseVirtualAudioOutputIfUnused(reason: "mobile_voice_stopped")
             if source == .macMicrophone {
@@ -10918,6 +10962,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         case let .restart(restartSource):
             cancelMobileVoiceNoAudioRecoveryTimer()
             endVoiceSessionIfNeeded(flushAudio: source != .macMicrophone)
+            let stoppedOperationID = activeMobileVoiceOperationID ?? "none"
             if let operationID = activeMobileVoiceOperationID {
                 recordVoiceSessionCompletion(
                     operationID: operationID,
@@ -10933,9 +10978,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             activeMobileVoiceOperationID = nil
             activeMobileVoiceStartedAt = nil
-            AppLogger.shared.write("MOBILE VOICE stopped source=\(source.logName)")
+            AppLogger.shared.write(
+                "MOBILE VOICE stopped source=\(source.logName) operation_id=\(stoppedOperationID)"
+            )
             let completion = pendingMobileVoiceRestartCompletion
             pendingMobileVoiceRestartCompletion = nil
+            guard started else {
+                AppLogger.shared.write(
+                    "MOBILE VOICE restart_cancelled source=\(restartSource.logName) reason=app_stop"
+                )
+                completion?(.unavailable)
+                return
+            }
             startPhoneVoiceAfterAudioReady(source: restartSource) { result in
                 AppLogger.shared.write(
                     "MOBILE VOICE restart_completed source=\(restartSource.logName) result=\(result)"
@@ -11317,10 +11371,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         mobileVoiceAudioReceivedBatchCount += 1
+        let sessionOperationID = activeMobileVoiceOperationID ?? "none"
         if pendingMobileVoiceStartSource == source,
            pendingMobileVoiceAudio.appendIfWaiting(samples) {
             AppLogger.shared.write(
                 "MOBILE VOICE audio buffered_during_configuration source=\(source.logName) " +
+                    "operation_id=\(sessionOperationID) " +
                     "samples=\(samples.count) total=\(pendingMobileVoiceAudio.bufferedSampleCount)"
             )
             return
@@ -11329,14 +11385,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         publishCurrentVoiceSampleReceiptIfNeeded(sampleCount: samples.count)
         mobileVoiceAudioBatchCount += 1
         mobileVoiceAudioSignalMetrics.append(samples)
-        let accepted = mobileVoiceInputSession.receive(samples)
+        let sessionAccepted = mobileVoiceInputSession.receive(samples)
         if mobileVoiceAudioBatchCount == 1 || mobileVoiceAudioBatchCount.isMultiple(of: 20) {
             AppLogger.shared.write(
-                "MOBILE VOICE audio source=\(source.logName) batches=\(mobileVoiceAudioBatchCount) " +
+                "MOBILE VOICE audio source=\(source.logName) operation_id=\(sessionOperationID) " +
+                    "batches=\(mobileVoiceAudioBatchCount) " +
                     "samples=\(mobileVoiceAudioSignalMetrics.sampleCount) " +
                     "nonzero=\(mobileVoiceAudioSignalMetrics.nonZeroSampleCount) " +
                     "peak=\(mobileVoiceAudioSignalMetrics.peak) rms=\(mobileVoiceAudioSignalMetrics.rms) " +
-                    "accepted=\(accepted) enqueue_failures=\(mobileVoiceAudioEnqueueFailureCount) " +
+                    "session_accepted=\(sessionAccepted) " +
+                    "enqueued_samples=\(mobileVoiceAudioEnqueuedSampleCount) " +
+                    "enqueue_failures=\(mobileVoiceAudioEnqueueFailureCount) " +
                     "pending_buffers=\(audioOutput.pendingVoiceBufferCountForDiagnostics)"
             )
         }
@@ -11355,7 +11414,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 : .virtualAudioDirect
         )
         recordVoiceAudioEnqueueOutcome(accepted: accepted, deliveryGeneration: deliveryGeneration)
-        if !accepted {
+        if accepted {
+            mobileVoiceAudioEnqueuedSampleCount += samples.count
+        } else {
             mobileVoiceAudioEnqueueFailureCount += 1
             if activeMobileVoiceSource == .macMicrophone {
                 macMicrophoneSession.stop(failure: .capture)
@@ -11365,16 +11426,45 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func logMobileFunctionKeyTap(pressed: Bool, success: Bool) {
-        if success {
-            isVoiceTriggerEnabled = !pressed
-            voiceShortcutStatus = LocalizedMessage(
-                pressed ? "voice_button.status.fn_pressed" : "voice_button.status.fn_released"
-            )
-        }
         AppLogger.shared.write(
-            "MOBILE VOICE FN TAP \(pressed ? "DOWN" : "UP") \(success ? "posted" : "failed") " +
-                "source=\(activeMobileVoiceSource?.logName ?? "none")"
+            "MOBILE VOICE FN TAP edge=\(pressed ? "down" : "up") " +
+                "phase=completed result=\(success ? "posted" : "failed") " +
+                "source=\(activeMobileVoiceSource?.logName ?? "none") " +
+                "operation_id=\(activeMobileVoiceOperationID ?? "none") " +
+                "target_response=unknown"
         )
+    }
+
+    private func handleMobileVoiceFnTapFailure(_ failure: VoiceFnTapFailure) {
+        guard started, let source = activeMobileVoiceSource, source != .macMicrophone else { return }
+        guard stoppingMobileVoiceSource == nil else { return }
+        notifyMobileVoiceEnded(source: source, detail: "Mac 的语音输入已中断，请重新开始")
+        stopPhoneVoice(source: source, reason: "fn_tap_failed")
+    }
+
+    private func handleMobileVoiceDestinationWaitCancelled() {
+        guard started, let source = activeMobileVoiceSource, source != .macMicrophone else { return }
+        guard stoppingMobileVoiceSource == nil else { return }
+        AppLogger.shared.write(
+            "MOBILE VOICE target_wait_cancelled source=\(source.logName) " +
+                "operation_id=\(activeMobileVoiceOperationID ?? "none")"
+        )
+        notifyMobileVoiceEnded(source: source, detail: "Mac 的语音输入目标未就绪，请重新开始")
+        stopPhoneVoice(source: source, reason: "target_cancelled")
+    }
+
+    private func notifyMobileVoiceEnded(source: MobileVoiceSource, detail: String) {
+        switch source {
+        case .web:
+            webRemoteClient.notifyVoiceEnded(detail: detail)
+        case .nearbyPhone, .nearbyWatch:
+            // Watch can use the BLE server or the nearby TCP server. Notify both
+            // remote endpoints. Only the active endpoint has a voice session.
+            phoneRemoteServer.notifyVoiceEnded(detail: detail)
+            watchBluetoothServer.notifyVoiceEnded(detail: detail)
+        case .macMicrophone:
+            break
+        }
     }
 
     private func scheduleMobileVoiceNoAudioRecoveryIfNeeded(source: MobileVoiceSource) {
@@ -11409,9 +11499,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func logMobileVoiceAudioSummary(source: MobileVoiceSource, reason: String) {
         AppLogger.shared.write(
-            "MOBILE VOICE audio_summary source=\(source.logName) reason=\(reason) " +
+            "MOBILE VOICE audio_summary source=\(source.logName) " +
+                "operation_id=\(activeMobileVoiceOperationID ?? "none") reason=\(reason) " +
                 "batches=\(mobileVoiceAudioBatchCount) " +
                 "samples=\(mobileVoiceAudioSignalMetrics.sampleCount) " +
+                "enqueued_samples=\(mobileVoiceAudioEnqueuedSampleCount) " +
                 "nonzero=\(mobileVoiceAudioSignalMetrics.nonZeroSampleCount) " +
                 "peak=\(mobileVoiceAudioSignalMetrics.peak) rms=\(mobileVoiceAudioSignalMetrics.rms) " +
                 "enqueue_failures=\(mobileVoiceAudioEnqueueFailureCount) " +

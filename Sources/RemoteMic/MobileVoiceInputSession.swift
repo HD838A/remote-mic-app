@@ -6,7 +6,7 @@ import Foundation
 /// 开始一次 Fn 点按，尾音排空后再发送配对的结束点按。关闭 Fn 点按时保持原有
 /// 按住当前语音键的长按路径；Mac 麦克风只提供音频，不发送任何语音键事件。
 final class MobileVoiceInputSession {
-    private enum Mode {
+    private enum Mode: Equatable {
         case functionKeyTap
         case heldVoiceKey
     }
@@ -23,6 +23,8 @@ final class MobileVoiceInputSession {
 
     private let schedule: Scheduler
     private let destinationReadiness: DestinationReadiness
+    private let drainTimeout: TimeInterval
+    private let onDestinationWaitCancelled: () -> Void
     private let setFunctionKeyPressed: KeyStateSetter
     private let setHeldVoiceKeyPressed: KeyStateSetter
     private let enqueueAudio: AudioEnqueuer
@@ -34,10 +36,17 @@ final class MobileVoiceInputSession {
     private var activeSource: MobileVoiceSource?
     private var tapStopCompletion: StopCompletion?
     private var tapDrainOutcome: VirtualAudioDrainOutcome?
+    private var tapDrainRequested = false
+    private var activeGeneration: UInt64 = 0
+    private var isShuttingDown = false
 
     private lazy var tapSession = VoiceFnTapSessionController(
         schedule: schedule,
         destinationReadiness: destinationReadiness,
+        drainTimeout: drainTimeout,
+        onDestinationWaitCancelled: { [weak self] in
+            self?.handleDestinationWaitCancelled()
+        },
         setFunctionKeyPressed: { [weak self] pressed in
             guard let self else { return false }
             return self.setFunctionKeyPressed(pressed)
@@ -50,8 +59,15 @@ final class MobileVoiceInputSession {
                 completion()
                 return
             }
+            self.tapDrainRequested = true
             self.drainAudio(operationID) { [weak self] outcome in
-                self?.tapDrainOutcome = outcome
+                guard let self else {
+                    completion()
+                    return
+                }
+                if self.isCurrentTapDrain(operationID) {
+                    self.tapDrainOutcome = outcome
+                }
                 completion()
             }
         },
@@ -66,6 +82,9 @@ final class MobileVoiceInputSession {
     init(
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         destinationReadiness: @escaping DestinationReadiness = { _ in .immediate },
+        // 5 s maximum pre-roll at 16 kHz plus drain and closing-tap margin.
+        drainTimeout: TimeInterval = 8,
+        onDestinationWaitCancelled: @escaping () -> Void = {},
         setFunctionKeyPressed: @escaping KeyStateSetter,
         setHeldVoiceKeyPressed: @escaping KeyStateSetter,
         enqueueAudio: @escaping AudioEnqueuer,
@@ -75,6 +94,8 @@ final class MobileVoiceInputSession {
     ) {
         self.schedule = schedule
         self.destinationReadiness = destinationReadiness
+        self.drainTimeout = drainTimeout
+        self.onDestinationWaitCancelled = onDestinationWaitCancelled
         self.setFunctionKeyPressed = setFunctionKeyPressed
         self.setHeldVoiceKeyPressed = setHeldVoiceKeyPressed
         self.enqueueAudio = enqueueAudio
@@ -90,6 +111,7 @@ final class MobileVoiceInputSession {
     @discardableResult
     func start(source: MobileVoiceSource, useFnTap: Bool) -> Bool {
         guard activeMode == nil else { return false }
+        activeGeneration &+= 1
         if source == .macMicrophone {
             activeSource = source
             activeMode = .heldVoiceKey
@@ -97,11 +119,23 @@ final class MobileVoiceInputSession {
         }
         if useFnTap {
             tapDrainOutcome = nil
-            tapSession.setEnabled(true)
-            tapSession.resume()
-            guard tapSession.startVoice() else { return false }
+            tapDrainRequested = false
+            isShuttingDown = false
             activeSource = source
             activeMode = .functionKeyTap
+            tapSession.setEnabled(true)
+            tapSession.resume()
+            guard tapSession.startVoice() else {
+                activeSource = nil
+                activeMode = nil
+                return false
+            }
+            guard activeMode == .functionKeyTap, tapSession.phase != .idle else {
+                // A synchronous failure or destination cancellation already cleaned up this start.
+                activeSource = nil
+                activeMode = nil
+                return false
+            }
             return true
         }
 
@@ -136,9 +170,15 @@ final class MobileVoiceInputSession {
             }
         case .heldVoiceKey:
             let source = activeSource
+            let generation = activeGeneration
             drainAudio(operationID) { [weak self] outcome in
                 guard let self else {
                     completion(outcome, true)
+                    return
+                }
+                guard self.activeGeneration == generation,
+                      self.activeMode == .heldVoiceKey
+                else {
                     return
                 }
                 let keyReleased: Bool
@@ -149,6 +189,7 @@ final class MobileVoiceInputSession {
                 }
                 self.activeMode = nil
                 self.activeSource = nil
+                self.activeGeneration &+= 1
                 completion(outcome, keyReleased)
             }
             return true
@@ -160,31 +201,42 @@ final class MobileVoiceInputSession {
     }
 
     func shutdown() {
+        let source = activeSource
+        let mode = activeMode
         tapStopCompletion = nil
         tapDrainOutcome = nil
-        let source = activeSource
-        switch activeMode {
-        case .functionKeyTap:
-            tapSession.shutdown()
-        case .heldVoiceKey:
-            if source != .macMicrophone {
-                _ = setHeldVoiceKeyPressed(false)
-            }
-        case nil:
-            break
+        tapDrainRequested = false
+        isShuttingDown = true
+        defer { isShuttingDown = false }
+        tapSession.shutdown()
+        if mode == .heldVoiceKey, source != .macMicrophone {
+            _ = setHeldVoiceKeyPressed(false)
         }
         activeMode = nil
         activeSource = nil
+        activeGeneration &+= 1
+    }
+
+    private func handleDestinationWaitCancelled() {
+        guard !isShuttingDown, activeMode == .functionKeyTap else { return }
+        onDestinationWaitCancelled()
     }
 
     private func handleTapFailure(_ failure: VoiceFnTapFailure) {
         let completion = tapStopCompletion
-        let outcome = tapDrainOutcome ?? .normal
+        let outcome = resolvedTapOutcome()
+        let source = activeSource
         tapStopCompletion = nil
         tapDrainOutcome = nil
+        tapDrainRequested = false
         activeMode = nil
         activeSource = nil
-        logger("MOBILE VOICE FN TAP failed reason=\(failure.rawValue)")
+        activeGeneration &+= 1
+        logger(
+            "MOBILE VOICE FN TAP phase=failed result=failed " +
+                "reason=\(failure.rawValue) source=\(source?.logName ?? "none")"
+        )
+        guard !isShuttingDown else { return }
         onTapFailure(failure)
         completion?(outcome, true)
     }
@@ -196,11 +248,24 @@ final class MobileVoiceInputSession {
 
     private func completePendingTapStop() {
         let completion = tapStopCompletion
-        let outcome = tapDrainOutcome ?? .normal
+        let outcome = resolvedTapOutcome()
         tapStopCompletion = nil
         tapDrainOutcome = nil
+        tapDrainRequested = false
         activeMode = nil
         activeSource = nil
+        activeGeneration &+= 1
         completion?(outcome, true)
+    }
+
+    private func isCurrentTapDrain(_ operationID: UInt64) -> Bool {
+        if case let .draining(generation) = tapSession.phase {
+            return generation == operationID
+        }
+        return false
+    }
+
+    private func resolvedTapOutcome() -> VirtualAudioDrainOutcome {
+        tapDrainOutcome ?? (tapDrainRequested ? .forced : .normal)
     }
 }
