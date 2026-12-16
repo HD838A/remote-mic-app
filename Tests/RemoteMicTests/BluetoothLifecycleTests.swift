@@ -602,6 +602,47 @@ struct BluetoothLifecycleTests {
         #expect(policy.consecutiveFailureCount == 7)
     }
 
+    @Test func flappingShortLivedConnectionsKeepBackoffGrowing() {
+        // 现场回归（2026-12-16 夜间日志）：ATVV 通道与 HID monitor 对同一台遥控器
+        // 互相挤下线，每 5-12 秒一轮「连接成功→断开」。旧实现把退避清零挂在
+        // CAPS 成功的那一刻，于是每轮都被当成一次成功，指数退避从未生效
+        // （实测 300-670 轮/小时，整夜把 wifibt 唤醒上千次）。
+        // 修复后的契约：只有活过稳定窗口的连接才能在断开时清零计数；
+        // 短命连接必须让计数继续滚雪球。
+        var policy = BluetoothReconnectPolicy()
+        var uptime: TimeInterval = 1000
+
+        let delays = (0 ..< 6).map { _ in
+            uptime += 2
+            policy.markConnected(at: uptime)
+            uptime += 2
+            let stable = policy.markDisconnected(at: uptime)
+            #expect(!stable)
+            return policy.nextAutomaticDelay(
+                bypassCachedTarget: false,
+                jitterUnit: 0.5
+            )
+        }
+
+        #expect(delays == [3, 6, 12, 24, 48, 60])
+        #expect(policy.consecutiveFailureCount == 6)
+    }
+
+    @Test func stableConnectionResetsBackoffWhenItEnds() {
+        var policy = BluetoothReconnectPolicy()
+        _ = policy.nextAutomaticDelay(bypassCachedTarget: false, jitterUnit: 0.5)
+        _ = policy.nextAutomaticDelay(bypassCachedTarget: false, jitterUnit: 0.5)
+        #expect(policy.consecutiveFailureCount == 2)
+
+        policy.markConnected(at: 100)
+        let stable = policy.markDisconnected(at: 100 + policy.connectionStabilityWindow + 1)
+        #expect(stable)
+        #expect(policy.consecutiveFailureCount == 0)
+
+        let delay = policy.nextAutomaticDelay(bypassCachedTarget: false, jitterUnit: 0.5)
+        #expect(delay == 3)
+    }
+
     @Test func automaticReconnectJitterIsBoundedAndDeterministicForTests() {
         var firstLowJitterPolicy = BluetoothReconnectPolicy()
         var firstHighJitterPolicy = BluetoothReconnectPolicy()

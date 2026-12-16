@@ -1478,7 +1478,10 @@ final class XiaomiBluetoothBridge: NSObject {
             capabilitiesConfirmed = true
             initializationTimeoutWorkItem?.cancel()
             initializationTimeoutWorkItem = nil
-            reconnectPolicy.reset()
+            // 退避清零不再挂在「连上」而是「断开时证明这段连接稳定」：
+            // flapping（建立后数秒内被挤下线）必须让 consecutiveFailureCount 继续
+            // 滚向 maximumDelay，否则 3s→60s 的指数退避永远停在 3s（现场 300-670 轮/小时）。
+            reconnectPolicy.markConnected(at: ProcessInfo.processInfo.systemUptime)
             currentAttemptUsesCachedTarget = false
             if targetIdentifier != nil,
                !recovery.connected(at: ProcessInfo.processInfo.systemUptime) {
@@ -1958,7 +1961,12 @@ extension XiaomiBluetoothBridge: CBCentralManagerDelegate {
     }
 
     private func handleDisconnect(error: Error?) {
-        if lifecycle.isReady, shouldRun {
+        // 先判定这段连接是否活过稳定窗口：稳定断开才允许清零退避并保留
+        // 「在线设备立即重试」的特权；短命 flapping 走正常指数退避。
+        let stableConnection = reconnectPolicy.markDisconnected(
+            at: ProcessInfo.processInfo.systemUptime
+        )
+        if lifecycle.isReady, shouldRun, stableConnection {
             recovery.interrupted(suspended: systemSuspension.isSuspended, at: ProcessInfo.processInfo.systemUptime)
             if recovery.isActive { armRecoveryDeadline() }
             // A device that was actually online gets the first recovery attempt immediately.
