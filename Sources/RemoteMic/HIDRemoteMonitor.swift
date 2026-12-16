@@ -450,7 +450,7 @@ final class HIDRemoteMonitor {
     /// 重连后重试一次即可；由上层决定重试节奏，监视器本身不排程。
     var onNativeMappingVerificationFailed: (() -> Void)?
     var onInputReset: ((UUID?) -> Void)?
-    var onInternalAction: ((UUID?, ButtonAction) -> Void)?
+    var onInternalAction: ((UUID?, ButtonAction, RemoteButton) -> Void)?
     /// 鼠标连续移动的开始/结束：由宿主共享同一个引擎，覆盖所有输入来源。
     var beginMouseMotion: ((RemoteButton, ConfiguredButtonAction) -> MouseMotionToken?)?
     var endMouseMotion: ((MouseMotionToken, String) -> Void)?
@@ -2364,7 +2364,7 @@ final class HIDRemoteMonitor {
             return true
         }
         if configured.action.isAppInternal {
-            onInternalAction?(profileID, configured.action)
+            onInternalAction?(profileID, configured.action, button)
             AppLogger.shared.write(
                 "HID BUTTON button=\(button.rawValue) trigger=\(trigger.rawValue) action=\(configured.action.rawValue)"
             )
