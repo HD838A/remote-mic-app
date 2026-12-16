@@ -34,6 +34,7 @@ public enum PhonePointerPhase: String, Equatable, Sendable {
 public enum PhonePointerEvent: Equatable, Sendable {
     case move(dx: Double, dy: Double)
     case button(PhonePointerButton, PhonePointerPhase)
+    case scroll(dx: Double, dy: Double)
 }
 
 public enum PhonePointerEventResult: Equatable, Sendable {
