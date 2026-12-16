@@ -474,10 +474,11 @@
   - 已完成辅助功能权限门、全目标 HID neutralize 与失败回滚、generation 会话状态、开头 pre-roll、结尾排空、配置兼容及自动化测试；新增跨组件首次语音门禁，覆盖目标延迟 0～3 秒、5 秒缓存、提前松开、超时、目标切换、敏感字段以及 RC001/RC003 模拟 `STREAM_START → AUDIO → STREAM_STOP`，不再把第三次成功视为通过。待实体遥控器复验默认语音路径、Typeless 路径、录音中关闭开关、断连恢复和唤起目标后的第一次文字上屏，再标记完成。
   - `1.7.6` 预览版已因 macOS 26 启动阶段的 HID 服务生命周期崩溃撤回；修复后服务对象会在映射读取和写入期间持续持有所属 HID 客户端，并由生命周期回归测试覆盖。`1.7.7` 已在 RC003 连接和代表性持久化设置下通过最终 ZIP App 的首次启动、正常退出、二次启动、四种功能状态及无新增崩溃报告门禁；PKG 内嵌 App 与已启动验证的 App 完全一致，已发布为 Pre-release。Typeless 等实验路径仍按本条后续真机范围继续验证。
   - 2026-09-01 修复 1.9.18 中启动、唤醒或手动开启时 HID service 暂未枚举导致 Fn 点按偏好被持久化关闭：`matched=0` 现在保持用户开关并进入有限恢复，已枚举目标后的真实写入失败仍按安全策略关闭并回退硬件 Fn；自动化通过，仍待 RC003 休眠后先启 App、再唤醒遥控器并完成 Typeless 第一次语音真机验收。
+  - 2026-12-16 将同一语义接入 iPhone、Apple Watch、微信小程序（云端通道）和 Android App（附近连接）：目标就绪后开始一次 Fn 点按，尾音排空后结束一次 Fn 点按；关闭开关保持原有按住/释放路径，Mac 备用麦克风不发送语音键。自动化覆盖四来源映射、pre-roll、排空、极短会话、失败清理和连续会话；真实客户端与 Typeless 文字上屏按 [`Testing/MobileTypelessFnTap.md`](Testing/MobileTypelessFnTap.md) 验收，父项保持未完成。
 - [ ] 语音键支持 Fn/左 Command/右 Command/左 Option/右 Option 长按模式
-  - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch 和网页版语音入口。
+  - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch、微信小程序和 Android App 语音入口。
   - 修饰键模式不得通过全局 flagsChanged 监听普通键盘；只在真实语音会话开始/结束时发送成对 keyDown/keyUp。Fn 点按模式仅在 Fn/地球键模式有效。
-  - 组件和策略自动化已覆盖配置迁移与原子导入门禁、左右键码、跨来源 owner latch、输入源多 owner、每个 Bridge Ready 策略、F5 映射事务和设置页紧凑布局；部分 BridgeAppModel 接线仍由源码范围断言保护，未启用硬件模拟依赖，不能替代回调级事件回放。待 RC003、iPhone、Apple Watch、网页版、系统权限及目标第三方语音应用真实环境验收后再标记完成。详细测试步骤见 [`Testing/VoiceKeyModes.md`](Testing/VoiceKeyModes.md)。
+  - 组件和策略自动化已覆盖配置迁移与原子导入门禁、左右键码、跨来源 owner latch、输入源多 owner、每个 Bridge Ready 策略、F5 映射事务和设置页紧凑布局；部分 BridgeAppModel 接线仍由源码范围断言保护，未启用硬件模拟依赖，不能替代回调级事件回放。待 RC003、iPhone、Apple Watch、微信小程序、Android App、系统权限及目标第三方语音应用真实环境验收后再标记完成。详细测试步骤见 [`Testing/VoiceKeyModes.md`](Testing/VoiceKeyModes.md)。
   - 2026-08-29 补充 RC003 HID service 晚于 BLE Ready 时的有限恢复：重试完整读取当前 `voiceKeyMode` 的映射流程，不把模式写死为 Fn；Fn 真机已命中 `matched=0 → recovery completed`，Fn 点按与左/右 Command 的恢复自动化已覆盖，真实硬件和第三方 App 仍按测试手册验收。
   - 2026-10-03 清理陈旧标题：主线已支持 Right Option，并重新通过模式持久化、权限门、左右侧注入、Right Option 释放、跨来源 owner 与恢复路径自动化；RC003、移动端入口和第三方语音工具真机矩阵仍未完成，因此父项继续保持未完成。
   - 2026-10-06 增加 Left Option 模式，沿用专用左侧键码与辅助功能权限门；真实遥控器和第三方语音工具矩阵仍待验收。
