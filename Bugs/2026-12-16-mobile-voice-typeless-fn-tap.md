@@ -44,7 +44,7 @@
 ## 自动化验证
 
 - 定向回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'MobileVoiceInputSessionTests|VoiceFnTapSessionControllerTests|MobileVoiceLifecycleTests|VirtualAudioConnectionLifecycleTests|WatchBluetoothVoiceJourneyTests|ATVVProtocolTests|OnboardingFlowTests/mobileControlPaths|MacMicrophoneInputTests'`：136 项、8 个 suite 通过。
-- 全量回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1831 项、130 个 suite；唯一失败为 `origin/main` 既有的 `LocalizationTests.readmesUseVersionIndependentMacDownloadEntries`（`README.md`、`README.en.md` 与 `LocalizationTests.swift` 均未在本分支修改，失败来自下载章节文案与旧断言不一致）；新增/更新的 `MobileVoiceInputSessionTests` 15 项全部通过。
+- 全量回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1831 项、130 个 suite 全部通过；其中附带同步了 `origin/main` 既有的 `LocalizationTests.readmesUseVersionIndependentMacDownloadEntries` README 下载章节断言，详见 PR 说明。新增/更新的 `MobileVoiceInputSessionTests` 15 项全部通过。
 - 本地构建：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过（仅有仓库既有 macOS API 弃用警告）。
 - 静态检查：`git diff --check`、`bash scripts/verify-repository-governance.sh`、`zsh scripts/check-repository-boundaries.sh` 通过。
 
