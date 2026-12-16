@@ -190,11 +190,18 @@ struct LocalizationTests {
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {
-        let stableURL = "https://download.sayall.app/mac"
-        let previewURL = "https://github.com/HD838A/remote-mic-app/releases"
+        let stableURLs = [
+            "https://download.sayall.app/mac/stable/apple",
+            "https://download.sayall.app/mac/stable/intel",
+        ]
+        let previewURLs = [
+            "https://download.sayall.app/mac/preview/apple",
+            "https://download.sayall.app/mac/preview/intel",
+        ]
+        let releasesURL = "https://github.com/HD838A/remote-mic-app/releases"
         let expectations = [
-            ("README.md", "## 下载与安装", "- 最新正式版（Apple Silicon）：", "- 最新预览版（Apple Silicon / Intel）："),
-            ("README.en.md", "## Download and install", "- Latest stable release (Apple Silicon):", "- Latest pre-release (Apple Silicon / Intel):"),
+            ("README.md", "## 下载与安装", "- 最新正式版：", "- 最新预览版："),
+            ("README.en.md", "## Download and install", "- Latest stable release:", "- Latest preview:"),
         ]
 
         for (readmeName, sectionHeading, stablePrefix, previewPrefix) in expectations {
@@ -213,9 +220,14 @@ struct LocalizationTests {
                 downloadSection.split(separator: "\n").first { $0.hasPrefix(previewPrefix) }
             )
 
-            #expect(stableEntry.contains("](\(stableURL))"))
+            for stableURL in stableURLs {
+                #expect(stableEntry.contains("](\(stableURL))"))
+            }
             #expect(!stableEntry.contains("/releases/"))
-            #expect(previewEntry.contains("](\(previewURL))"))
+            for previewURL in previewURLs {
+                #expect(previewEntry.contains("](\(previewURL))"))
+            }
+            #expect(previewEntry.contains("](\(releasesURL))"))
             #expect(!previewEntry.contains("/releases/tag/"))
         }
     }
