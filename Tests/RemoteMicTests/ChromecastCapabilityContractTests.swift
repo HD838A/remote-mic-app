@@ -45,7 +45,7 @@ struct ChromecastCapabilityContractTests {
         )
         #expect(resolved.supportsToggleVoiceRecording == declared.contains(.toggleVoiceGesture))
         #expect(resolved.supportsTouchSurface == declared.contains(.touchSurface))
-        // 与文档一致：会按一次收音 → 页面不出现「Fn 点按」开关；无触摸面 → 触摸类设置不出现。
+        // 与文档一致：会按一次收音 → 通用「Fn 点按」开关不作用于 Chromecast；无触摸面 → 触摸类设置不出现。
         #expect(!VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))
         #expect(
             !TouchSurfaceControlApplicability.isApplicable(

@@ -1202,6 +1202,59 @@ struct SettingsPageRegressionTests {
         #expect(panelSource.contains("mappingRestoreDefaultsButton"))
     }
 
+    @Test func voiceFnTapSwitchStaysVisibleWithChromecastExplanation() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let panel = try #require(settingsSource.range(of: "private func mappingVoiceSettingsPanel"))
+        let panelEnd = try #require(settingsSource.range(
+            of: "private var mappingTouchSettingsPanel",
+            range: panel.upperBound..<settingsSource.endIndex
+        ))
+        let panelSource = settingsSource[panel.lowerBound..<panelEnd.lowerBound]
+        #expect(panelSource.contains(
+            "let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true"
+        ))
+        #expect(!panelSource.contains("VoiceFunctionKeyTapApplicability.isApplicable"))
+        #expect(panelSource.contains(
+            "mappingVoiceFnTapControl(showsChromecastNote: usesChromecastVoiceMode)"
+        ))
+
+        let control = try #require(settingsSource.range(of: "private func mappingVoiceFnTapControl"))
+        let controlEnd = try #require(settingsSource.range(
+            of: "private var mappingRestoreDefaultsButton",
+            range: control.upperBound..<settingsSource.endIndex
+        ))
+        let controlSource = settingsSource[control.lowerBound..<controlEnd.lowerBound]
+        #expect(controlSource.contains("if showsChromecastNote"))
+        #expect(controlSource.contains("connection.voice_fn_tap.chromecast_note"))
+        #expect(controlSource.contains(".font(.system(size: 12))"))
+        #expect(controlSource.contains(".fixedSize(horizontal: false, vertical: true)"))
+
+        let chinese = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let english = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        #expect(chinese.contains(
+            "Chromecast 遥控器自己就能按一次说话，不用这个开关；它按上面的「语音键模式」工作。\\n这个开关只影响 iPhone、Apple Watch、微信小程序，以及其他只能按住的遥控器。"
+        ))
+        #expect(english.contains(
+            "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above."
+        ))
+        #expect(english.contains(
+            "This switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk."
+        ))
+    }
+
     /// 语音键没有可映射动作，它的设置面板只能在点击语音键之后出现，而且出现时是页面上唯一的编辑区。
     @Test func voiceKeySettingsPanelOnlyAppearsAfterClickingTheVoiceKey() throws {
         let root = URL(fileURLWithPath: #filePath)
