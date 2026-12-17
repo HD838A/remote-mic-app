@@ -1642,6 +1642,7 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 - `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
 - `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过（`RESULT passed=50 failed=0`）。
 - `bash scripts/verify-repository-governance.sh`：通过。
+- 合并最新主线 `2398963d` 后（合并提交 `d7aed6da`）：目标测试 173 项 / 5 个套件、`SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` 50 项和治理检查再次通过；该次主线合并只更新 2.1.0 发布元数据与 release 脚本。
 
 ### 离屏截图
 
