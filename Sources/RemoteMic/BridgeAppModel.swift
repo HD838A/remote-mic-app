@@ -9007,10 +9007,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     /// A synthetic Fn release can reach the session event tap tens of milliseconds
     /// after posting. Switching the input source back before that release arrives
-    /// leaves the target input method with an unfinished composition. Wait for the
-    /// tap observation (bounded), then leave a short processing window while the
-    /// target input source is still active.
-    private func waitForSoftwareFnReleaseBeforeRestore(completion: @escaping () -> Void) {
+    /// leaves the target input method with an unfinished composition. Register the
+    /// tap observation before posting the release, wait for it (bounded), then
+    /// leave a short processing window while the target input source is still active.
+    private func waitForSoftwareFnReleaseBeforeRestore(
+        release: () -> Void,
+        completion: @escaping () -> Void
+    ) {
         let startedAt = ProcessInfo.processInfo.systemUptime
         var completed = false
         let settle: (String) -> Void = { observation in
@@ -9040,6 +9043,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) {
             settle("timeout")
         }
+        release()
     }
 
     private func finishBluetoothVoice(_ bridge: XiaomiBluetoothBridge, reason: BluetoothVoiceStopReason?) {
@@ -9148,16 +9152,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             else { return }
             let releasedSoftwareFnHold = self.softwareFnHoldRequested &&
                 self.heldVoiceKeyMode == .function
-            self.releaseVoiceKeyIfNeeded(
-                owner: .bluetooth,
-                forceSoftware: self.heldVoiceKeyMode == .function,
-                audioDiagnostic: diagnostic
-            )
-            AppLogger.shared.write(
-                "VOICE KEY tail_release trace=\(traceID) completion=\(outcome.rawValue)"
-            )
+            let releaseVoice: () -> Void = {
+                self.releaseVoiceKeyIfNeeded(
+                    owner: .bluetooth,
+                    forceSoftware: self.heldVoiceKeyMode == .function,
+                    audioDiagnostic: diagnostic
+                )
+                AppLogger.shared.write(
+                    "VOICE KEY tail_release trace=\(traceID) completion=\(outcome.rawValue)"
+                )
+            }
             let finishRestore: () -> Void = { [weak self, weak bridge] in
-                guard let self else { return }
+                guard let self,
+                      self.activeBluetoothVoiceDeviceIdentifier == nil,
+                      !self.bluetoothVoiceActive
+                else { return }
                 self.preferredInputSourceMonitor.finishAfterAudioDrain(
                     reason: "bluetooth_voice_stop"
                 )
@@ -9167,8 +9176,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
             }
             if releasedSoftwareFnHold {
-                self.waitForSoftwareFnReleaseBeforeRestore(completion: finishRestore)
+                self.waitForSoftwareFnReleaseBeforeRestore(
+                    release: releaseVoice,
+                    completion: finishRestore
+                )
             } else {
+                releaseVoice()
                 finishRestore()
             }
         }
