@@ -2195,10 +2195,11 @@ final class HIDRemoteMonitor {
             repeatingEveryMilliseconds: interval
         ) { [weak self] in
             guard let self, self.activeUsages.contains(usage) else { return }
+            let frontmost = self.frontmostBundleIdentifier()
             if self.settings.hasSecondaryAction(for: button, profileID: self.profileID) ||
                 !Self.shouldRepeat(
                     configured: configured,
-                    frontmostBundleIdentifier: self.frontmostBundleIdentifier()
+                    frontmostBundleIdentifier: frontmost
                 ) {
                 self.repeatTimers.removeValue(forKey: usage)?.cancel()
                 return
@@ -2221,10 +2222,12 @@ final class HIDRemoteMonitor {
             }
             if current.action.isPageScroll {
                 let now = Date()
+                let wheelUnit = frontmost
+                    .flatMap { ScrollRegionPreset.rule(for: $0)?.wheelUnit } ?? .pixel
                 guard Self.repeatIsDue(
                     lastFireAt: self.lastPageRepeatAt[usage],
                     now: now,
-                    minimumMilliseconds: HIDRemoteTiming.pageRepeatMinimumMilliseconds
+                    minimumMilliseconds: HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: wheelUnit)
                 ) else { return }
                 self.lastPageRepeatAt[usage] = now
             }

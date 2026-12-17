@@ -18,8 +18,14 @@ enum HIDRemoteTiming {
     static let longPressMilliseconds: UInt64 = 550
     static let repeatStartMilliseconds: UInt64 = 350
     /// 翻页每次都要定位滚动容器，按住重复时不能跟着 100ms 的节奏走。
+    /// 像素整页通常 1～2 块（最多 60ms 间隔），留出余量沿用 320ms。
+    static let pageRepeatMinimumMilliseconds: UInt64 = 320
     /// 行回退最多 120 行 = 12 块 × 60ms = 660ms；留出余量，避免下一页取消上一页的最后一块。
-    static let pageRepeatMinimumMilliseconds: UInt64 = 700
+    static let pageRepeatLineWheelMinimumMilliseconds: UInt64 = 700
+
+    static func pageRepeatMinimumMilliseconds(for unit: ScrollPageWheelUnit) -> UInt64 {
+        unit == .line ? pageRepeatLineWheelMinimumMilliseconds : pageRepeatMinimumMilliseconds
+    }
     static let stableReleaseMilliseconds: UInt64 = 600
     static let permissionPollMilliseconds: UInt64 = 1_000
     static let appSwitcherTimeoutMilliseconds: UInt64 = 15_000

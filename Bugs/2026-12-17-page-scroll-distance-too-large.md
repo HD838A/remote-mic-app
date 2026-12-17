@@ -30,7 +30,7 @@
 
 - 像素滚轮优先：`ScrollRegionRule.pageScrollPixels(regionHeight:step:)` 按区域高度 × 0.9 / 0.5 计算总像素，`ScrollRegionInjector` 以 400 px 为块投递并精确累加，不再依赖 App 行高。Chrome、Safari/WebKit、AppKit 及自定义 App 使用像素滚轮。
 - WorkBuddy 行回退：预置规则将 `com.tencent.workbuddy.mac` 标记为 `wheelUnit = .line`，恢复已实测的 12 pt/行与 10 行块换算；其他预置和自定义目标默认像素单位。
-- 连发限速：行回退最长 120 行 = 12 块 × 60 ms = 660 ms，`pageRepeatMinimumMilliseconds` 调整为 700 ms，避免按住连发取消上一页最后一块；像素路径通常 1～2 块，保持原节奏。
+- 连发限速：WorkBuddy 行回退最长 120 行 = 12 块 × 60 ms = 660 ms，其连发下限为 700 ms，避免按住连发取消上一页最后一块；像素路径保持 320 ms 下限，不改变默认翻页连发节奏。
 - 日志：`SCROLL PAGE wheel` 增加 `unit=pixel|line`，按单位输出 `total_pixels` / `pixels_per_chunk` 或 `total_lines` / `lines_per_chunk`；`completed` 同步记录单位和总量。
 - 同步 `feature/scroll-region-page-actions/README.md` 与 `Testing/ScrollAreaPageActions.md`。
 - 不修改产品规范中的目标距离（整页 0.9 屏、半页 0.5 屏），不修改原生 `AXScrollUpByPage` / `AXScrollDownByPage` 整页路径，不修改行滚动动作。

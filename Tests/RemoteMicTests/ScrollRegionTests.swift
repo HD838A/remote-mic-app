@@ -283,12 +283,17 @@ struct ScrollRegionTests {
         ))
         // 行滚动不受这个限速影响，仍按按钮自身间隔执行。
         #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds > 100)
-        // 行回退最长 120 行 = 12 块 × 60ms = 660ms；连发不能早于它结束。
+        // WorkBuddy 行回退最长 120 行 = 12 块 × 60ms = 660ms；连发不能早于它结束。
         let maximumQueueMilliseconds = UInt64(ScrollRegionRule.wheelChunkCount(
             total: ScrollRegionRule.maximumPageLines,
             chunk: ScrollRegionRule.linesPerChunk
         ) - 1) * UInt64(ScrollRegionRule.chunkInterval * 1000)
-        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds >= maximumQueueMilliseconds)
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .line) >= maximumQueueMilliseconds)
+        // 像素路径块数少，快速连发不跟着行回退的最长队列等待。
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .pixel) ==
+            HIDRemoteTiming.pageRepeatMinimumMilliseconds)
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .pixel) <
+            HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .line))
     }
 
     @Test func fullWindowWebAreaIsNotTreatedAsARegion() {

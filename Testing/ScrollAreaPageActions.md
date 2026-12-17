@@ -142,7 +142,7 @@ DimAgent 的滚动区域是按真机学习记录内化的预置：记录本身�
 
 重点查 `SCROLL PAGE`：`bundle`、`direction`、`step=full|half`、`strategy`、`result`、`verified`、`elapsed_ms`，以及 `SCROLL PAGE wheel` 的 `unit=pixel|line`、`total_pixels` 或 `total_lines`、`chunks`、`pixels_per_chunk` 或 `lines_per_chunk`、`state=queued` / `completed` / `aborted reason=target_changed|superseded`。`result=needsCalibration` 表示该 App 没有预置区域；`result=regionMismatch` 表示记录失效。
 
-半页验收必须同时核对 `step=half`、`total_pixels`（WorkBuddy 核对 `total_lines`）和实际位移；只有 `queued` 不能算成功。Chrome、Safari 或 WebKit 页面应记录 `unit=pixel`；WorkBuddy 应记录 `unit=line` 且 `lines_per_chunk=10`。
+半页验收必须同时核对 `step=half`、`total_pixels`（WorkBuddy 核对 `total_lines`）和实际位移；只有 `queued` 不能算成功。Chrome、Safari 或 WebKit 页面应记录 `unit=pixel`；WorkBuddy 应记录 `unit=line` 且 `lines_per_chunk=10`。按住翻页连发下限：像素路径和原生翻页保持 320 ms；WorkBuddy 行回退为 700 ms，覆盖 120 行拆成 12 块、每块间隔 60 ms 的最长队列。
 
 ## 验证边界
 
