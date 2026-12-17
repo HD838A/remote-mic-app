@@ -17,9 +17,9 @@ enum HIDRemoteTiming {
     static let doubleClickMilliseconds: UInt64 = 300
     static let longPressMilliseconds: UInt64 = 550
     static let repeatStartMilliseconds: UInt64 = 350
-    /// 翻页每次都要扫一遍辅助功能树，按住重复时不能跟着 100ms 的节奏走。
-    /// 一次整页最多 6 块 × 60ms = 300ms；留出余量，避免下一页取消上一页的最后一块。
-    static let pageRepeatMinimumMilliseconds: UInt64 = 320
+    /// 翻页每次都要定位滚动容器，按住重复时不能跟着 100ms 的节奏走。
+    /// 行回退最多 120 行 = 12 块 × 60ms = 660ms；留出余量，避免下一页取消上一页的最后一块。
+    static let pageRepeatMinimumMilliseconds: UInt64 = 700
     static let stableReleaseMilliseconds: UInt64 = 600
     static let permissionPollMilliseconds: UInt64 = 1_000
     static let appSwitcherTimeoutMilliseconds: UInt64 = 15_000

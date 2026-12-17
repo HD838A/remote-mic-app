@@ -2,7 +2,7 @@
 
 ## 适用范围
 
-- 分支：`feat/half-page-scroll-20261120`（基线 `origin/main` = `3f3310de1c8325225d628343dfbc3edde86d181b`）
+- 分支：`fix/page-scroll-distance-20261217`（基线 `origin/main` = `b8ee05841475b1ef73acd24c6b69e2b18458174a`）
 - 平台：macOS；RC001 / RC003 通过蓝牙连接
 - 目标：确认「向上/向下翻页」「向上/向下翻半页」滚动的是**正确的区域**，并且不移动焦点、不移动指针、不误翻侧栏
 
@@ -140,13 +140,13 @@ DimAgent 的滚动区域是按真机学习记录内化的预置：记录本身�
 
 ## 日志
 
-重点查 `SCROLL PAGE`：`bundle`、`direction`、`step=full|half`、`strategy`、`result`、`verified`、`elapsed_ms`，以及 `SCROLL PAGE wheel total_lines`、`chunks`、`state=queued` / `completed` / `aborted reason=target_changed|superseded`。`result=needsCalibration` 表示该 App 没有预置区域；`result=regionMismatch` 表示记录失效。
+重点查 `SCROLL PAGE`：`bundle`、`direction`、`step=full|half`、`strategy`、`result`、`verified`、`elapsed_ms`，以及 `SCROLL PAGE wheel` 的 `unit=pixel|line`、`total_pixels` 或 `total_lines`、`chunks`、`pixels_per_chunk` 或 `lines_per_chunk`、`state=queued` / `completed` / `aborted reason=target_changed|superseded`。`result=needsCalibration` 表示该 App 没有预置区域；`result=regionMismatch` 表示记录失效。
 
-半页验收必须同时核对 `step=half`、`total_lines` 和实际位移；只有 `queued` 不能算成功。
+半页验收必须同时核对 `step=half`、`total_pixels`（WorkBuddy 核对 `total_lines`）和实际位移；只有 `queued` 不能算成功。Chrome、Safari 或 WebKit 页面应记录 `unit=pixel`；WorkBuddy 应记录 `unit=line` 且 `lines_per_chunk=10`。
 
 ## 验证边界
 
-- 自动化只覆盖纯逻辑：整页/半页行数换算、末块余数、方向、预置筛选、匹配与歧义、配置兼容、动作分组与连发白名单。
+- 自动化只覆盖纯逻辑：像素/行回退换算、末块余数、方向、预置单位选择、预置筛选、匹配与歧义、配置兼容、动作分组与连发白名单。
 - 不能由自动化证明：原生翻页动作是否真的滚动、Electron 是否接受合成滚轮、半页在原生翻页 App 上是否可用、自然滚动下的方向、全屏与多显示器行为。
 - 以上用例必须在真实遥控器与真实目标 App 上执行，单元测试与构建通过不能替代。本 PR 未完成真机半页位移测量时，只能标记为候选。
 
@@ -162,3 +162,13 @@ DimAgent 的滚动区域是按真机学习记录内化的预置：记录本身�
 - 生产 `SettingsView` 离屏截图覆盖中文/英文、浅色/深色和 `1067 × 760`，确认四个动作名称可见且未裁切。
 
 以上只证明静态 UI、自动化逻辑与构建边界；真实滚轮位移和第三方 App 行为仍未验证。
+
+2026-12-17（翻页距离修复，分支 `fix/page-scroll-distance-20261217`）：
+
+- 隔离实验（独立 Chrome profile、本地测试页；WKWebView 与 AppKit 本地测试）：像素单位 100 / 400 px 在三者中均精确移动 100 / 400 px（Chrome 另验证 748 / 1000 px 精确）；Chrome 行单位 10 / 13 / 20 行分别约 400 / 520 / 748 px，20 行封顶约一屏。
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过。
+- 定向 `swift test --disable-keychain --filter ScrollRegionTests` 通过：28 项。
+- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 通过：1837 项 / 130 suites。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 通过：50 项。
+- `bash scripts/verify-repository-governance.sh origin/main`、`zsh scripts/check-repository-boundaries.sh`、`zsh scripts/verify-localizations.sh`、`git diff --check` 通过。
+- 未直接运行 WorkBuddy 做本轮真机复测；WorkBuddy 行回退参数来自仓库既有实测记录，真实滚轮位移仍需按上述用例在真实遥控器与目标 App 上复测。
