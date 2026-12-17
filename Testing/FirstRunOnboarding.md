@@ -23,7 +23,7 @@
 
 本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态）；设置页第一行、两个下载按钮、复制菜单、动态二维码和 Android 下载入口均完整显示。完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，只证明静态布局；真实 Android 安装、会员权益、动态码扫码和共享连接现场验收仍待完成。
 
-2026-12-18 同步最新主线后的复核：合并 `origin/main` `b5fc545acf0bbfcb41f2e882ee627ef3d3d39e97`（合并提交 `a222c4d1beab1641d12cb1d52be337232a84aeae`），保留主线新增的关闭按钮、语音输入和文案句号规则。Code review 发现设置页同时显示右侧“连接”按钮时，英文 `Copy Link` 菜单会被挤压成纯图标；已将下载/复制操作行移到状态与连接按钮下方，中英文 `1067 × 760` 复验完整显示。公开 `swift build --disable-keychain` 通过；完整 `swift test --disable-keychain` 1850 项 / 130 个 suite 通过；布局修复后定向 `OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 252 项通过。原 44 张截图仍来自功能实现 Commit `e839e5ea`，受影响页面的文案和布局未变；真实 Android 与 iOS/Watch 现场验收仍待完成。
+2026-12-18 同步最新主线后的复核：合并 `origin/main` `b5fc545acf0bbfcb41f2e882ee627ef3d3d39e97`（合并提交 `a222c4d1beab1641d12cb1d52be337232a84aeae`），保留主线新增的关闭按钮、语音输入和文案句号规则。Code review 发现设置页同时显示右侧“连接”按钮时，英文 `Copy Link` 菜单会被挤压成纯图标；已将下载/复制操作行移到状态与连接按钮下方，中英文 `1067 × 760` 复验完整显示。公开 `swift build --disable-keychain` 通过；完整 `swift test --disable-keychain` 1850 项 / 130 个 suite 通过；布局修复后定向 `OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 252 项通过。原 44 张截图仍来自功能实现 Commit `e839e5ea`，受影响页面的文案未变，设置页操作行位置按 review 修复调整；真实 Android 与 iOS/Watch 现场验收仍待完成。
 
 ## 连接页右栏去重、遥控器放大、配对动画与文案收紧（2026-11-20）
 
