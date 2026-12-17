@@ -1784,14 +1784,13 @@
 "voice_silence_notice.text" = "已经 %d 秒没有声音。按一次语音键结束。";
 
 "voice_input.test.title" = "测试一下";
-"voice_input.test.placeholder" = "鼠标放到输入，按住语音键说话，比如说：按住语音键说话会自动转成文字";
+"voice_input.test.placeholder" = "鼠标放到这里，按住语音键说话，比如说：按住语音键说话会自动转成文字";
 "voice_input.test.field_label" = "语音输入测试输入框";
 "voice_input.test.clear" = "清空";
 "voice_input.tool.status.installed" = "已安装";
 "voice_input.tool.status.opened" = "已打开";
 "voice_input.tool.status.not_opened" = "未打开";
 "voice_input.tool.status.not_installed" = "未安装";
-"voice_input.tool.status.manual" = "手动配置";
 "voice_input.tool.install" = "前往下载";
 "voice_input.tool.unavailable.title" = "「%@」未安装";
 "voice_input.tool.unavailable.app_detail" = "安装后才能打开并使用「%@」";

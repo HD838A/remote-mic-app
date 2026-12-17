@@ -661,11 +661,13 @@ struct VoiceInputSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 6) {
-                    toolStatusBadge(tool)
-                    if showsWebsiteLink(for: tool) {
-                        Color.clear
-                            .frame(width: 24, height: 16)
+                if selected, tool.isApplication {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        toolStatusBadge(tool)
+                        if showsWebsiteLink(for: tool) {
+                            Color.clear
+                                .frame(width: 24, height: 16)
+                        }
                     }
                 }
             }
@@ -704,23 +706,26 @@ struct VoiceInputSettingsView: View {
     }
 
     private func showsWebsiteLink(for tool: VoiceInputTool) -> Bool {
-        tool.isApplication &&
+        settings.voiceInputTool == tool &&
+            tool.isApplication &&
             tool.websiteURL != nil &&
             installationState(for: tool) == .installed
     }
 
+    @ViewBuilder
     private func toolStatusBadge(_ tool: VoiceInputTool) -> some View {
         let state = installationState(for: tool)
         switch state {
         case .installed:
             if runningTools.contains(tool) {
-                return statusChip(localization.text("voice_input.tool.status.opened"), tone: .ok)
+                statusChip(localization.text("voice_input.tool.status.opened"), tone: .ok)
+            } else {
+                statusChip(localization.text("voice_input.tool.status.not_opened"), tone: .danger)
             }
-            return statusChip(localization.text("voice_input.tool.status.not_opened"), tone: .danger)
         case .notInstalled:
-            return statusChip(localization.text("voice_input.tool.status.not_installed"), tone: .neutral)
+            statusChip(localization.text("voice_input.tool.status.not_installed"), tone: .neutral)
         case .manual:
-            return statusChip(localization.text("voice_input.tool.status.manual"), tone: .neutral)
+            EmptyView()
         }
     }
 
@@ -1102,16 +1107,13 @@ struct VoiceInputSettingsView: View {
                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
             }
         case .manual:
-            HStack(alignment: .top, spacing: 8) {
-                statusChip(localization.text("voice_input.tool.status.manual"), tone: .neutral)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(toolName)
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Text(String(format: localization.text("voice_input.tool.other.manual_detail"), toolName))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(toolName)
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text(String(format: localization.text("voice_input.tool.other.manual_detail"), toolName))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)

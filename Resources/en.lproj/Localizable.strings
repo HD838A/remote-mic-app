@@ -1785,14 +1785,13 @@
 "voice_silence_notice.text" = "No sound for %d seconds. Press the voice key once to stop.";
 
 "voice_input.test.title" = "Give it a try";
-"voice_input.test.placeholder" = "Place the mouse in the input, hold the voice key and speak — for example: holding the voice key automatically turns your speech into text";
+"voice_input.test.placeholder" = "Place the mouse here, hold the voice key and speak — for example: holding the voice key automatically turns your speech into text";
 "voice_input.test.field_label" = "Voice input test field";
 "voice_input.test.clear" = "Clear";
 "voice_input.tool.status.installed" = "Installed";
 "voice_input.tool.status.opened" = "Opened";
 "voice_input.tool.status.not_opened" = "Not opened";
 "voice_input.tool.status.not_installed" = "Not installed";
-"voice_input.tool.status.manual" = "Manual setup";
 "voice_input.tool.install" = "Download";
 "voice_input.tool.unavailable.title" = "%@ is not installed";
 "voice_input.tool.unavailable.app_detail" = "Install %@ before SayAll can open and use it";

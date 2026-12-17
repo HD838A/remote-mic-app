@@ -65,11 +65,11 @@
 3. 用旧配置分别保存 `doubao`、`weixin`、`chatterfly` 后重新启动。
    - 预期：设置页回退到语音输入工具；页面不出现对应工具卡、官网或输入法动作。
 4. 对已安装的 Vokie 和 Typeless 查看第一步工具卡，并分别退出、打开应用。
-   - 预期：卡片右上角只显示「未打开」或「已打开」，不显示「已安装」；未运行时为红色「未打开」，运行中为绿色「已打开」，退出或打开应用后状态即时更新；状态下方显示「官网」两个字，使用系统强调色；第二列不再显示官网链接；点击「官网」打开公开官网，不启动或修改第三方 App，不自动安装。
+   - 预期：只有选中的工具卡片右上角显示「未打开」或「已打开」，未选中的工具卡片不显示状态；未运行时为红色「未打开」，运行中为绿色「已打开」，退出或打开应用后状态即时更新；选中的已安装工具在状态下方显示「官网」两个字，使用系统强调色；未选中不显示官网；第二列不再显示官网链接；点击「官网」打开公开官网，不启动或修改第三方 App，不自动安装。
 5. 重新打开设置。
    - 预期：上次选择的 Vokie 或 Typeless 仍然选中；已移除工具或未选择时默认为语音输入工具。
-6. 卸载 Vokie 或 Typeless 后重新打开页面。
-   - 预期：应用工具仍显示，右上角标记灰色「未安装」，并显示「前往下载」；不应假装可以打开设置。
+6. 卸载 Vokie 或 Typeless 后重新打开页面并选中该工具。
+   - 预期：应用工具仍显示，选中后右上角标记灰色「未安装」，并显示「前往下载」；未选中不显示状态；不应假装可以打开设置。
 
 失败判定：工具顺序错误、官网链接错误、打开私有页面、选择工具时自动打开应用、选择未持久化或默认值错误、已移除工具重新显示、缺失应用被静默隐藏。
 
@@ -133,7 +133,7 @@
 2. 退出 Vokie，选中 Vokie。
    - 预期：第三列工具状态卡只显示「打开 Vokie」，按钮以红色提示；打开 Vokie 后恢复正常，不显示「打开应用」或「打开「Vokie」」。
 3. 选中「语音输入工具」。
-   - 预期：工具状态卡不显示打开应用或设置按钮；不猜测第三方入口。
+   - 预期：第一步卡片和第三列工具状态卡都不显示「手动配置」；工具状态卡不显示打开应用或设置按钮；不猜测第三方入口。
 4. 检查日志。
    - 预期：只记录工具、动作和结果；不记录菜单标题、设置内容、路径或第三方私有状态。
 
@@ -180,6 +180,7 @@
 - 2026-12-17 界面精简：目标输入法勾选移到右侧；自动切换卡移除重复说明和正常状态行；选中的语音触发键和自定义开关使用系统强调色；Typeless 第二步移除重复 Fn 点按开关和说明卡并压缩模式卡高度；未运行的 Vokie/Typeless「打开 <工具名>」按钮标红。
 - 2026-12-17 反馈调整：Vokie/Typeless 官网入口移到第一步状态下方，只显示「官网」并使用系统强调色；目标输入法改为卡片内下拉列表，去掉 popover 边框和第一项描边；去掉 Typeless 自定义模式和自定义触发模块；修复 Fn 点按排空结束后第一步工具卡仍置灰的问题。
 - 2026-12-17 状态简化：第一步 Vokie/Typeless 卡片右上角改为灰色「未安装」、红色「未打开」、绿色「已打开」三种状态，不再显示「已安装」；应用启动或退出时即时刷新。
+- 2026-12-17 反馈调整：三种状态和官网只对选中的 Vokie/Typeless 显示；移除语音输入工具的「手动配置」状态；测试输入框占位改为「鼠标放到这里」。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。
