@@ -43,19 +43,19 @@ Video by [可乐不甜的跑焦日记](https://space.bilibili.com/327214328)
 
 ## Windows version
 
-The first Windows preview of SayAll is now available, focusing on the essential features:
+The Windows version of SayAll is now available as a stable release. It supports Xiaomi Bluetooth Remote 2 (RC001) and 2 Pro (RC003):
 
-- Supports Xiaomi Bluetooth Remote 2 and 2 Pro.
-- Voice input currently supports only WeChat Input Method.
-- The voice-input shortcut is `Ctrl + Win`.
+- Supports Typeless, Vokie, and other voice input tools; you can also send only the remote audio to the selected virtual microphone.
+- The hold-to-talk shortcut can be `Ctrl + Win`, Right Alt, or Left Alt.
+- Buttons can run single-click, double-click, and long-press actions, including shortcuts and opening apps.
 
-You are welcome to try it. In principle, the Windows version of SayAll should not trigger warnings from game anti-cheat or antivirus software. If you have concerns, scan the source code with an AI tool before installing it.
+Supports 64-bit Windows 10 version 1809 or later. The Windows installer is not code-signed yet, so SmartScreen may appear on first launch. Download only from the official GitHub Releases. If the prompt appears, verify the source and follow the installation guide. Do not disable SmartScreen, antivirus, or other security settings.
 
-[Download the Windows preview](https://github.com/GetSayAll/remote-mic-app-windows/releases/)
+[Download Windows stable](https://github.com/GetSayAll/remote-mic-app-windows/releases/)
 
 iOS release: [SayAll on the App Store](https://apps.apple.com/app/sayall/id6797208067)
 
-The Mac app continues to be distributed directly. Mac App Store submission is paused, while the current App Store launch focus is the iOS app and its Apple Watch app.
+The Mac app continues to be distributed directly. Mac App Store submission is paused, while the current App Store launch focus is the iOS app.
 
 ![SayAll — a voice remote for Vibe Coding](Screenshots/Remote-Mic-Introduce-1.png)
 
@@ -63,9 +63,9 @@ The Mac app continues to be distributed directly. Mac App Store submission is pa
 
 **Speak to type. Press once to do more. Revisit what you said.**
 
-SayAll is a macOS app that turns a compatible Bluetooth voice remote into a wireless microphone for your Mac. It starts with effortless voice input, then connects common actions, app-specific button profiles, and the words you explicitly choose to keep.
+SayAll is a macOS app that turns a compatible Bluetooth voice remote into a wireless microphone for your Mac. It starts with effortless voice input, then connects common actions and the words you explicitly choose to keep.
 
-SayAll is built natively with SwiftUI. While running in the background, it uses less than 0.5% CPU and around 50 MB of memory—lighter than a single Chrome tab.
+SayAll is built natively with SwiftUI. While running in the background, it uses less than 0.5% CPU and under 200 MB of memory—lighter than a single Chrome tab.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/connection-and-voice-dark-en.png">
@@ -82,54 +82,49 @@ Hold to speak and release to stop. Add text to the app you are using without int
 
 Action sequences can run several supported local steps in order, then bind them to a click, double-click, or long press. They are designed for stable, repeatable workflows—not arbitrary scripts, unlimited automation, or remote execution.
 
-### The right controls for each app (candidate capability)
+### Reflections (candidate capability awaiting full voice validation)
 
-One remote can keep multiple complete button profiles. Switch them manually or explicitly enable matching by the active app; unmatched apps return to the default profile. Full validation with physical remotes and third-party apps is still in progress.
+After you enable Reflections, SayAll keeps only final text entered through SayAll and organizes it by app and date on this Mac.
 
-### Revisit what you said (candidate capability awaiting full voice validation)
-
-After you enable Revisit, SayAll keeps only final text entered through SayAll and organizes it by app and date on this Mac. Local Agent Access can then create separate, revocable, read-only MCP authorization for each AI client.
-
-- Revisit and Local Agent Access are off by default.
-- No audio, complete conversations, other people's replies, or surrounding text is stored.
+- Reflections is off by default.
+- No audio is saved by default. You can enable **Save Original Audio** on the Reflections page; recordings stay on this Mac and can be played, exported, and deleted.
+- It does not read complete conversations, other people's replies, or surrounding text.
 - There is no cloud sync or cross-device sync.
-- MCP uses local `stdio` and opens no HTTP or TCP listener.
-- SayAll does not upload Revisit data, but a third-party AI client may send retrieved text to its cloud model.
+- SayAll does not upload Reflections data.
 
 ## Requirements
 
-Common Phrases and Apple Siri Remote support require membership. For Siri Remote, install its component through the PKG first. Then enable it in the app with valid membership access. Installing the component does not enable it automatically.
-
 - Apple Silicon Mac with macOS 14 or later, or Intel Mac with macOS 13 or later
-- Xiaomi Bluetooth Remote 2 or 2 Pro
-- For voice input, install the compatible microphone included with the installer, or use an existing loopback device such as BlackHole 2ch.
+- Xiaomi Bluetooth Remote 2 (RC001) or 2 Pro (RC003)
+- For voice input, install the compatible microphone included with the installer, or use an existing loopback device such as BlackHole 2ch
+- A separately installed voice input tool that turns audio from the virtual microphone into text
 
 ## Download and install
 
-- Backup download: [Baidu Netdisk](https://pan.baidu.com/s/1yuBRBCDEWnnwfzbxye5rnQ?pwd=9qhx). Access code: `9qhx`.
+- Backup download: [Baidu Netdisk](https://pan.baidu.com/s/1yuBRBCDEWnnwfzbxye5rnQ?pwd=9qhx). Access code: `9qhx`; [Quark Netdisk](https://pan.quark.cn/s/073337763451). Access code: `bhMd`.
 
 - Setup tutorial: [Open the website tutorial](https://sayall.app/en/tutorial/).
 
-- Latest stable release (Apple Silicon): download it through the permanent [Cloudflare CDN entry](https://download.sayall.app/mac). The current stable entry provides only the Apple Silicon package and does not change between versions.
-- Latest pre-release (Apple Silicon / Intel): open [GitHub Releases](https://github.com/HD838A/remote-mic-app/releases), find the newest macOS candidate marked **Pre-release** in the release list, and download the Installer PKG for your Mac architecture.
+- Latest stable release: Apple Silicon uses the [official download entry](https://download.sayall.app/mac/stable/apple); Intel uses the [official download entry](https://download.sayall.app/mac/stable/intel).
+- Latest preview: Apple Silicon uses the [official preview entry](https://download.sayall.app/mac/preview/apple); Intel uses the [official preview entry](https://download.sayall.app/mac/preview/intel). You can also open [GitHub Releases](https://github.com/HD838A/remote-mic-app/releases) and choose the newest macOS candidate marked **Pre-release**.
 
 Release assets use the version and Build in their names: `SayAll-VERSION-BUILD-AppleSilicon-install.pkg` for Apple Silicon and `SayAll-VERSION-BUILD-Intel-install.pkg` for Intel. They are not interchangeable. The matching uninstallers are `SayAll-VERSION-BUILD-AppleSilicon-uninstall.pkg` and `SayAll-VERSION-BUILD-Intel-uninstall.pkg`.
 
-Run the matching Installer PKG. It installs **SayAll.app** and checks the existing MiRemoteV 2ch. A healthy compatible driver is kept in place; a missing or unusable driver is installed or updated. The installer shows the same privacy policy as the official website after the Introduction; you must complete that system confirmation before installation can continue. Advanced users who need only the app can download the app-only ZIP from the same Release.
+Run the matching Installer PKG. It installs **SayAll.app** and checks the existing compatible microphone (shown as **SayAll** on new installations and **MiRemoteV 2ch** on older ones). A healthy compatible driver is kept in place; a missing or unusable driver is installed or updated. The installer shows the same privacy policy as the official website after the Introduction; you must complete that system confirmation before installation can continue. Advanced users who need only the app can download the app-only ZIP from the same Release.
 
-Starting with v1.3.0, official release packages are signed with an Apple Developer ID and notarized by Apple. Download through the official Cloudflare CDN entry, this project's GitHub Releases, or the Baidu Netdisk backup link above. Verify the GitHub asset digest or the PKG signature.
+Starting with v1.3.0, official release packages are signed with an Apple Developer ID and notarized by Apple. Download through the official download entries, this project's GitHub Releases, or the Netdisk backup links above. Verify the GitHub asset digest or the PKG signature.
 
 ## First use
 
 1. Turn on Bluetooth in System Settings.
 2. Hold the remote Home and Menu buttons together to enter pairing mode.
-3. Pair the device named MI RC, Xiaomi Bluetooth Remote 2 Pro, or 小米蓝牙语音遥控器.
-4. Launch SayAll and grant Bluetooth access when asked.
-5. To customize ordinary buttons, also grant Input Monitoring and Accessibility (new name: Device Control and Data Access). Restarting the app is required only after changing those macOS permissions.
+3. Pair the device named MI RC, Xiaomi Bluetooth Remote 2, Xiaomi Bluetooth Remote 2 Pro, or 小米蓝牙语音遥控器.
+4. Launch SayAll and grant Bluetooth, Input Monitoring, and Accessibility (new name: Device Control and Data Access) in the first-run guide.
+5. Input Monitoring reads physical buttons and supports voice input; Accessibility runs voice shortcuts and custom button actions. Fully quit and reopen the app after granting access.
 
-Device cards in **Connection & Voice** and **Button Mapping** prefer the custom name from macOS Bluetooth settings. Duplicate names are numbered from 1; unnamed devices keep their existing model numbering. After renaming, return to SayAll or reopen the relevant page to refresh. Offline devices keep their last known name. System name synchronization currently covers Xiaomi and Apple remotes; standalone system API checks have passed on A2854, while full compatibility of the candidate app still awaits validation.
+Device cards in **Connection & Voice** and **Button Mapping** prefer the custom name from macOS Bluetooth settings. Duplicate names are numbered from 1; unnamed devices keep their existing model numbering. After renaming, return to SayAll or reopen the relevant page to refresh. Offline devices keep their last known name.
 
-The menu bar icon is dimmed when no device is connected and remains clickable. An active connection from a physical remote, iPhone, Apple Watch, or web remote restores its normal appearance; voice transmission uses the active icon. Hover to read the current status. A connection does not mean audio or input permissions are ready.
+The menu bar icon is dimmed when no device is connected and remains clickable. Any active connection restores its normal appearance; voice transmission uses the active icon. Hover to read the current status. A connection does not mean audio or input permissions are ready.
 
 By default, SayAll shows both its Dock and menu bar icons at launch.
 
@@ -138,23 +133,23 @@ By default, SayAll shows both its Dock and menu bar icons at launch.
 - Open the menu to see the remote’s battery level below the connection status. When several remotes are connected, the menu identifies each reading by name.
 - Choose **Open Main Window…** at the top to open or activate the main window. Connection status, reconnect, logs, About, version, update, GitHub, language, and Quit actions remain below it.
 
-SayAll opens its main window by default on ordinary launches. The **About** page at the bottom of the Settings sidebar provides version, update, version history, glossary, GitHub, language, Dock display, and launch controls. Turn off **Open main window at launch** to start in the background. SayAll still opens the main window after an update or when both icons are disabled. Turn off **Show app icon in the Dock** to hide the icon after closing the main window. Reopen the window from the menu bar to show the Dock icon again. macOS manages icons pinned in the Dock.
+SayAll opens its main window by default on ordinary launches. The **About** page in the Settings sidebar provides version, update, version history, glossary, GitHub, language, Dock display, and launch controls. Turn off **Open main window at launch** to start in the background. SayAll still opens the main window after an update or when both icons are disabled. Turn off **Show app icon in the Dock** to hide the icon after closing the main window. Reopen the window from the menu bar to show the Dock icon again. macOS manages icons pinned in the Dock.
 
 **App Language** displays **System Default**, **简体中文**, and **English** together. The settings window, status text, menu, and built-in help follow the selection. System permission prompts and third-party panels continue to use the language selected by macOS when they are next opened.
 
-The app checks for updates once per day and asks before installing a newer version; it does not silently download or install updates. **Check for Updates…** is available from both the About page and the right-click menu. **Check for pre-release updates** on the About page is off by default; when enabled, automatic and manual checks also include the latest GitHub pre-release candidate. Sparkle updates the app bundle only; the compatible microphone driver is managed by the standalone Installer PKG. If an older installation still uses the Remote Mic.app or 无线麦.app path, an in-app update keeps that existing path. Run a new Installer PKG once to migrate it to the canonical SayAll.app filename.
+The app checks for updates once per day and asks before installing a newer version; it does not silently download or install updates. **Check for Updates…** is available from both the About page and the right-click menu. **Check for pre-release updates** on the About page is off by default; when enabled, automatic and manual checks also include the latest candidate from the preview channel. Sparkle updates the app bundle only; the compatible microphone driver is managed by the standalone Installer PKG. If an older installation still uses the Remote Mic.app or 无线麦.app path, an in-app update keeps that existing path. Run a new Installer PKG once to migrate it to the canonical SayAll.app filename.
 
 ## Use voice input
 
-1. Open **Connection & Voice**.
-2. Select **Refresh Audio Devices**.
-3. Select **MiRemoteV 2ch**, or another loopback device you already installed.
+1. Select **Connection** in the sidebar and find **Voice devices**.
+2. Click **Refresh Devices**.
+3. Select **SayAll** (shown as **MiRemoteV 2ch** on older installations) or another installed loopback device.
 4. Choose the same device as the microphone in the app that receives dictation or voice input.
 5. Click the target text field, hold the remote voice button to speak, then release it to finish.
 
-Under **Button Mapping**, the voice-button area lets you choose the default Fn/Globe behavior, a Left Command hold, a Right Command hold, or a Right Option hold. Modifier-key modes require SayAll Accessibility (new name: Device Control and Data Access) permission and press the selected key when voice starts, then release it when voice ends. The target voice app must support that standalone key; many apps merge both sides into a generic modifier, so verify the target app directly. Pressing another key while the modifier is held may trigger a modifier shortcut. Right Option is the least-used modifier, making it a good dedicated voice trigger, and several voice input tools accept it as their trigger key.
+Under **Button Mapping**, the voice-button area lets you choose the default Fn/Globe behavior, a Left Command hold, a Right Command hold, a Left Option hold, or a Right Option hold. Modifier-key modes require SayAll Accessibility (new name: Device Control and Data Access) permission and press the selected key when voice starts, then release it when voice ends. The target voice app must support that standalone key; many apps merge both sides into a generic modifier, so verify the target app directly. Pressing another key while the modifier is held may trigger a modifier shortcut. Right Option is the least-used modifier, making it a good dedicated voice trigger, and several voice input tools accept it as their trigger key.
 
-Fn remains the default because it directly matches Fn-hold voice entry in apps such as Doubao and Weixin, Fn-tap entry in Typeless, and the remote's hold-to-capture/release-to-stop lifecycle. F18, F19, F20, or other uncommon keys could be added technically, but this version does not offer an arbitrary voice-key binding: the target voice app must use the same key, and RC003, iPhone, Apple Watch, Web, permissions, and input-source switching must all share one paired press/release lifecycle. Ordinary remote buttons can still use F1–F20 shortcuts.
+Fn remains the default because it directly matches Fn-hold voice entry, Fn-tap entry in Typeless, and the remote's hold-to-capture/release-to-stop lifecycle. F18, F19, F20, or other uncommon keys could be added technically, but this version does not offer an arbitrary voice-key binding: the target voice app must use the same key, and every control source, permission state, and input-source switch must share one paired press/release lifecycle. Ordinary remote buttons can still use F1–F20 shortcuts.
 
 The voice button has no single-tap, double-tap, or long-press side effects. It is reserved for the low-latency press-to-start and release-to-stop voice session. To focus the frontmost app's input field, choose **Focus Input Field** under a normal button's **Custom Actions**; it uses macOS Accessibility and never reads the field contents.
 
@@ -164,15 +159,7 @@ To confirm the audio path, send a one-second test tone or inspect input level in
 
 Tap-to-toggle voice tools such as Typeless are incompatible with the Xiaomi Bluetooth Remote 2 and 2 Pro's default Fn-hold behavior. Enable **Simulate Fn Tap on Voice Key** in the voice-button area under **Button Mapping** to send one Fn tap when the voice stream starts and a matching tap after queued audio drains. Typeless and SayAll must still select the same loopback device, and SayAll needs Accessibility (new name: Device Control and Data Access) permission.
 
-You must still **hold the Xiaomi Bluetooth Remote 2 or 2 Pro voice key while speaking and release it to finish**. Both remote firmwares stop microphone audio when the key is released, so this is not continuous or hands-free recording. The mode is off by default; keep it off for Fn-hold tools such as Doubao Input Method. Missing permission or incomplete remote HID mapping automatically disables the mode and restores the default Fn-hold mapping.
-
-If Doubao Input Method cannot see an ordinary virtual microphone, install **MiRemoteV 2ch** with **Install SayAll.pkg**, then select it in SayAll. See the [Doubao Input Method Compatibility Guide](Resources/豆包输入法兼容说明.en.md).
-
-### Choosing the right mode for your remote and voice tool
-
-Remotes differ in how they record: the Xiaomi remote only records while held; the Chromecast voice remote also supports "tap once to start, tap once more to stop"; the Siri Remote adds a touch surface. Voice tools differ too: some record while a key is held, others toggle on a tap. Mismatched pairs show up as "pressing once to stop does not end recording" or "recording ends right after it starts".
-
-The capabilities of every remote and voice tool, and the mode each combination needs (including whether **Simulate Fn Tap on Voice Key** should be on), are listed in the [Remote and Voice Tool Capability Matrix](remote/遥控器与输入工具能力矩阵.md) (in Chinese).
+You must still **hold the Xiaomi Bluetooth Remote 2 or 2 Pro voice key while speaking and release it to finish**. Both remote firmwares stop microphone audio when the key is released, so this is not continuous or hands-free recording. The mode is off by default; keep it off for Fn-hold tools. Missing permission or incomplete remote HID mapping automatically disables the mode and restores the default Fn-hold mapping.
 
 ## Customize remote buttons
 
@@ -188,41 +175,36 @@ Each ordinary button supports a single-click action and optional double-click an
 **Open Custom App** lets you select any local `.app`, then either open it only, send its focus shortcut after activation, or record a target input field once and focus it automatically. Re-record the target if an app update changes its interface. SayAll does not use fixed screen coordinates or save text from the input field.
 
 - Without double-click or long-press configuration, single-click keeps its immediate response and hold-to-repeat behavior.
-- A double-click waits about 0.3 seconds so the app can distinguish a single click.
-- A long press triggers after about 0.55 seconds and suppresses the single-click action.
-- Buttons with a configured double-click or long-press do not hold-repeat, preventing multiple actions from firing at once.
+- A double-click waits about 0.3 seconds by default so the app can distinguish a single click.
+- A long press triggers after about 0.55 seconds by default and suppresses the single-click action.
+- You can learn or adjust both timings per remote model under **Button speed**.
+- By default, buttons with a configured double-click or long-press do not hold-repeat, preventing multiple actions from firing at once; the remote Left and Right buttons can be changed to **Hold down** or **Hold down after long press** in their hold settings.
 
 The voice button is always reserved for voice input and does not participate in ordinary button mapping; choose Fn/Globe, Left Command, Right Command, or Right Option hold in its dedicated area.
 
-## Usage statistics
+## Profile and usage statistics
 
-The **Statistics** page shows remote button presses, voice duration, and the longest individual voice sessions for the selected day, week, or all-time range. All statistics stay on this Mac and are never uploaded.
+The **Profile** page shows remote button presses, voice duration, the longest individual voice sessions, and a usage calendar for the selected day, week, or all-time range. All statistics stay on this Mac and are never uploaded.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/statistics-dark-en.png">
-  <img alt="SayAll usage statistics" src="Screenshots/statistics-en.png">
+  <img alt="SayAll profile and usage statistics" src="Screenshots/statistics-en.png">
 </picture>
-
-## Local AI / Agent setup
-
-After explicit user consent, SayAll can expose local Reflections history as read-only data to Codex, Claude Code, Cursor, OpenCode, and other clients through the bundled Swift MCP Helper. No Node.js or development runtime is required.
-
-For AI-assisted installation, consent, client connection, and verification, give the agent the [AI Installation and MCP Setup Guide](AI_SETUP.en.md).
 
 ## Permissions and privacy
 
 - Bluetooth: connect to the remote and receive voice.
-- Input Monitoring: identify ordinary remote buttons.
-- Accessibility (new name: Device Control and Data Access): send mapped button actions to the active app.
+- Input Monitoring: read physical remote buttons and support voice input.
+- Accessibility (new name: Device Control and Data Access): run voice shortcuts and custom button actions.
 
-SayAll does not upload or store voice, does not change the system default input or output device, and does not log voice content, Bluetooth addresses, or peripheral identifiers.
+SayAll does not upload or save voice by default. If you enable **Save Original Audio**, recordings stay on this Mac and can be played, exported, and deleted on the Reflections page. Remote voice does not change the system default input or output device; only the Mac microphone fallback switches the macOS input device when you select one. Logs do not contain voice content, Bluetooth addresses, or peripheral identifiers.
 
 ## Uninstall
 
 1. Quit SayAll.
-2. Download and run the architecture-matching uninstaller whose name contains the current `VERSION-BUILD` from the same GitHub Release.
+2. Download and run the uninstaller from the [official uninstaller entry](https://download.sayall.app/mac/uninstall); you can also download the architecture-matching uninstaller whose name contains the current `VERSION-BUILD` from the same GitHub Release.
 
-The uninstaller also clears the Siri Remote component installation receipt and removes the current user's Dock item that points to the uninstalled app. It does not change or remove BlackHole, app settings, logs, history, or recordings.
+The uninstaller also clears the optional remote component installation receipt and removes the current user's Dock item that points to the uninstalled app. It does not change or remove BlackHole, app settings, logs, history, or recordings.
 
 When installing over an older release, the installer recognizes legacy `/Applications/Remote Mic.app` and `/Applications/无线麦.app` bundles only when their bundle identifier is `com.hd838a.RemoteMic`. After the new **SayAll.app** has been installed and verified, matching legacy bundles are moved to Trash with collision-safe names so they remain recoverable. If Trash is unavailable, or a bundle at either legacy path is unrelated, it is left untouched.
 
@@ -248,7 +230,7 @@ The macOS app, driver, and related software code in this repository are GPL-3.0-
 
 The project was originally forked from [nijez/open-voice-bridge](https://github.com/nijez/open-voice-bridge) and is now maintained independently in this repository.
 
-The MiRemoteV 2ch naming and USB-transport compatibility approach for Doubao device enumeration were informed by [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) v1.0.0-beta.1 (MIT). This project does not reuse that project's binary replacement script. Instead, it independently derives MiRemoteV2ch.driver from [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) v0.7.1 at commit e2b22aaaba4e507a097131704bf96dabc004d9cf under GPL-3.0. The driver has a separate identity, coexists with BlackHole, and never overwrites or removes BlackHole files.
+The MiRemoteV 2ch naming and USB-transport compatibility approach for device enumeration were informed by [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) v1.0.0-beta.1 (MIT). This project does not reuse that project's binary replacement script. Instead, it independently derives MiRemoteV2ch.driver from [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) v0.7.1 at commit e2b22aaaba4e507a097131704bf96dabc004d9cf under GPL-3.0. The driver has a separate identity, coexists with BlackHole, and never overwrites or removes BlackHole files.
 
 ## Other projects
 

@@ -2,7 +2,7 @@
 
 - 时间：2026-09-05
 - 状态：已修复，自动化通过；真实安装器验收未完成
-- 影响范围：`packaging/doubao-driver/install/postinstall`、`packaging/doubao-driver/uninstall/postinstall`、`scripts/install-doubao-driver.sh`、`scripts/uninstall-doubao-driver.sh`
+- 影响范围：`packaging/virtual-mic-driver/install/postinstall`、`packaging/virtual-mic-driver/uninstall/postinstall`、`scripts/install-virtual-mic-driver.sh`、`scripts/uninstall-virtual-mic-driver.sh`
 - 功能点：驱动安装/卸载后的 coreaudiod 重启
 - 简单描述：驱动文件已经就位（或已移入废纸篓）之后，脚本才调用 `killall coreaudiod` 重启系统音频服务。coreaudiod 不在运行时 killall 返回非零，`set -euo pipefail` 随即中止脚本——Apple 安装器只显示笼统的「安装失败」，用户会以为操作没成功并可能重复执行。与已记录的 bundle relocation 事故属同一形态：活干完了、随后报失败。
 
@@ -18,11 +18,11 @@
 
 四个脚本把 `killall coreaudiod` 当作无条件必成功的收尾步骤：
 
-- `packaging/doubao-driver/install/postinstall` 在 `DRIVER_CHANGED` 后裸调用，进程不存在即中止；
-- `scripts/install-doubao-driver.sh`、`scripts/uninstall-doubao-driver.sh` 同样裸调用；
-- `packaging/doubao-driver/uninstall/postinstall` 用 `2>/dev/null || true` 兜底——不会中止，但把权限不足等真实失败一并吞掉，且无任何提示。
+- `packaging/virtual-mic-driver/install/postinstall` 在 `DRIVER_CHANGED` 后裸调用，进程不存在即中止；
+- `scripts/install-virtual-mic-driver.sh`、`scripts/uninstall-virtual-mic-driver.sh` 同样裸调用；
+- `packaging/virtual-mic-driver/uninstall/postinstall` 用 `2>/dev/null || true` 兜底——不会中止，但把权限不足等真实失败一并吞掉，且无任何提示。
 
-另外 `scripts/verify-doubao-driver-pkg.sh` 曾逐字断言那行裸调用必须存在，任何防护性修改都会先被自己的验证脚本拦下——同一类「断言缺陷」。
+另外 `scripts/verify-virtual-mic-driver-pkg.sh` 曾逐字断言那行裸调用必须存在，任何防护性修改都会先被自己的验证脚本拦下——同一类「断言缺陷」。
 
 ## 修复
 
@@ -43,7 +43,7 @@
 - `BuildSigningTests.audioServiceRestartNeverAbortsInstallerScripts`：静态门禁（四个脚本禁止裸 killall/pkill 语句）+ 真实行为测试——从每个脚本中抽取**发布版原样的** `restart_audio_service` 函数，在 `set -euo pipefail` 下以 PATH 注入必然失败的 pgrep/killall 运行全部三种分支，断言退出码为 0 且提示文案与场景一致；
 - `swift test` 全量通过；
 - `zsh -n` 四个脚本语法检查通过；
-- `scripts/verify-doubao-driver-pkg.sh` 的断言与新脚本结构一致。
+- `scripts/verify-virtual-mic-driver-pkg.sh` 的断言与新脚本结构一致。
 
 未覆盖：
 

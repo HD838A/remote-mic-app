@@ -109,9 +109,9 @@ while IFS= read -r path; do
   [[ -n "$path" ]] || continue
   case "$path" in
     config/release-dependencies.json|\
-    packaging/doubao-driver/distribution/Resources/en.lproj/License.txt|\
-    packaging/doubao-driver/distribution/Resources/zh-Hans.lproj/License.txt|\
-    packaging/doubao-driver/privacy-policy.lock.json)
+    packaging/virtual-mic-driver/distribution/Resources/en.lproj/License.txt|\
+    packaging/virtual-mic-driver/distribution/Resources/zh-Hans.lproj/License.txt|\
+    packaging/virtual-mic-driver/privacy-policy.lock.json)
       ;;
     *)
       print -u2 "release bundle changed an unexpected file: $path"

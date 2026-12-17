@@ -18,7 +18,6 @@ var remoteMicDependencies: [Target.Dependency] = [
     "AppleRemoteAudioCore",
     "AppleRemoteHCIProtocol",
     "AppleRemotePacketLogger",
-    "SayAllMCPKit",
     .product(name: "Sparkle", package: "Sparkle"),
 ]
 var remoteMicTestDependencies: [Target.Dependency] = [
@@ -155,6 +154,17 @@ if privateArtifactsAvailable {
     } ?? false
 } else {
     phonePointerEventsAvailable = true
+}
+/// Apple Remote 触摸面总开关从私有平台 2.23.0 起提供。
+/// 旧构件不编译新接口，公开构建继续走兼容层；不得用文件是否存在判断契约边界。
+let siriTouchEnabledSince: (Int, Int, Int) = (2, 23, 0)
+let siriTouchEnabledAvailable: Bool
+if privateArtifactsAvailable {
+    siriTouchEnabledAvailable = privatePlatformManifestVersion.map {
+        $0 >= siriTouchEnabledSince
+    } ?? false
+} else {
+    siriTouchEnabledAvailable = siriRemoteEnabled
 }
 let unifiedButtonConfigurationAvailable = privateSwiftPMEnabled || privateArtifactsAvailable || (combinationActionsPackagePath.map {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0)
@@ -365,6 +375,9 @@ if macRemoteEnabled {
 if phonePointerEventsAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
 }
+if siriTouchEnabledAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))
+}
 if macroCapabilitiesAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_REMOTE_CAPABILITIES"))
 }
@@ -513,6 +526,9 @@ if macRemoteEnabled {
 }
 if phonePointerEventsAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
+}
+if siriTouchEnabledAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))
 }
 
 if let privateFeaturePath = ProcessInfo.processInfo.environment[
@@ -773,17 +789,17 @@ let package = Package(
             ]
         ),
         .target(
-            name: "SayAllMCPKit",
-            path: "Sources/SayAllMCPKit"
+            name: "SayAllMCPProtocol",
+            path: "Sources/SayAllMCPProtocol"
         ),
         .executableTarget(
             name: "SayAllMCP",
-            dependencies: ["SayAllMCPKit"],
+            dependencies: ["SayAllMCPProtocol"],
             path: "Sources/SayAllMCP"
         ),
         .testTarget(
             name: "RemoteMicTests",
-            dependencies: remoteMicTestDependencies + ["SayAllMCPKit", "AppleRemoteHCIProtocol"],
+            dependencies: remoteMicTestDependencies + ["SayAllMCPProtocol", "AppleRemoteHCIProtocol"],
             path: "Tests/RemoteMicTests",
             // This suite exercises internal source-only BLE hooks. Distribution binaries do not export them.
             exclude: macRemoteEnabled && !privateArtifactsAvailable ? [] : ["WatchBluetoothVoiceJourneyTests.swift"],

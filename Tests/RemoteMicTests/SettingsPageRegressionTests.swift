@@ -298,9 +298,7 @@ struct SettingsPageRegressionTests {
         #expect(settingsSource.contains("audio.action.refresh_devices"))
         #expect(settingsSource.contains("model.hasCompatibleVoiceOutputDevice"))
         #expect(settingsSource.contains("audio.compatibility.missing_notice"))
-        #expect(settingsSource.contains("model.openDoubaoDriverInstructions(using: localization)"))
         #expect(!settingsSource.contains("audioCompatibilityPanel"))
-        #expect(!settingsSource.contains("model.selectDoubaoAudioDevice()"))
         #expect(!settingsSource.contains("audio.action.learn_virtual_microphones"))
         #expect(!settingsSource.contains("audio.action.send_test_tone"))
         #expect(!settingsSource.contains("model.testToneStatus.text(using: localization)"))
@@ -1204,6 +1202,59 @@ struct SettingsPageRegressionTests {
         #expect(panelSource.contains("mappingRestoreDefaultsButton"))
     }
 
+    @Test func voiceFnTapSwitchStaysVisibleWithChromecastExplanation() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let panel = try #require(settingsSource.range(of: "private func mappingVoiceSettingsPanel"))
+        let panelEnd = try #require(settingsSource.range(
+            of: "private var mappingTouchSettingsPanel",
+            range: panel.upperBound..<settingsSource.endIndex
+        ))
+        let panelSource = settingsSource[panel.lowerBound..<panelEnd.lowerBound]
+        #expect(panelSource.contains(
+            "let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true"
+        ))
+        #expect(!panelSource.contains("VoiceFunctionKeyTapApplicability.isApplicable"))
+        #expect(panelSource.contains(
+            "mappingVoiceFnTapControl(showsChromecastNote: usesChromecastVoiceMode)"
+        ))
+
+        let control = try #require(settingsSource.range(of: "private func mappingVoiceFnTapControl"))
+        let controlEnd = try #require(settingsSource.range(
+            of: "private var mappingRestoreDefaultsButton",
+            range: control.upperBound..<settingsSource.endIndex
+        ))
+        let controlSource = settingsSource[control.lowerBound..<controlEnd.lowerBound]
+        #expect(controlSource.contains("if showsChromecastNote"))
+        #expect(controlSource.contains("connection.voice_fn_tap.chromecast_note"))
+        #expect(controlSource.contains(".font(.system(size: 12))"))
+        #expect(controlSource.contains(".fixedSize(horizontal: false, vertical: true)"))
+
+        let chinese = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let english = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        #expect(chinese.contains(
+            "Chromecast 遥控器自己就能按一次说话，不用这个开关；它按上面的「语音键模式」工作。\\n这个开关只影响 iPhone、Apple Watch、微信小程序，以及其他只能按住的遥控器。"
+        ))
+        #expect(english.contains(
+            "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above."
+        ))
+        #expect(english.contains(
+            "This switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk."
+        ))
+    }
+
     /// 语音键没有可映射动作，它的设置面板只能在点击语音键之后出现，而且出现时是页面上唯一的编辑区。
     @Test func voiceKeySettingsPanelOnlyAppearsAfterClickingTheVoiceKey() throws {
         let root = URL(fileURLWithPath: #filePath)
@@ -1776,9 +1827,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(
             "mappingHoldEditingButton = nil\n                    mappingEditingTarget = ShortcutEditingTarget("
         ))
-        // 点按键时落在它已配置动作所属的胶囊；未配置才回落到「全部」。
+        // 点按键时落在它已配置动作所属的胶囊；未配置、禁用或分类不可见时回落到「全部」。
         #expect(source.contains("mappingFilterForConfiguredAction("))
-        #expect(source.contains("guard action != .disabled else { return .all }"))
+        #expect(source.contains("MappingActionFilter.configuredAction("))
+        #expect(source.contains("action == .disabled ? nil : action.category"))
         // 打开编辑器滚到胶囊而不是面板顶部，否则胶囊会被顶出视口。
         #expect(source.contains("proxy.scrollTo(\"mapping-action-filter\", anchor: .top)"))
         #expect(source.contains("mappingActionFilterControl"))
@@ -2434,7 +2486,6 @@ struct SettingsPageRegressionTests {
         #expect(integration.contains("onBindingEditorActivityChanged"))
         #expect(integration.contains("@Published private(set) var isEditorActive"))
         #expect(settings.contains("macroFeature.settingsView"))
-        #expect(!settings.contains("macro.integration.focus_mcp_boundary"))
         #expect(settings.contains(".font(.system(size: 12))"))
         #expect(settings.contains("macroFeature.enrollmentView"))
         #expect(settings.contains("macroFeature.setEditorActive(false)"))
@@ -2444,9 +2495,7 @@ struct SettingsPageRegressionTests {
         #expect(model.contains("!holdConfiguredActionForPendingIdentity"))
         #expect(model.contains("if macroFeature.isEditorActive"))
         #expect(chinese.contains("输入框"))
-        #expect(chinese.contains("MCP / TOML"))
         #expect(english.contains("Select Input Field"))
-        #expect(english.contains("MCP settings"))
         #expect(!settings.contains("macro_buttons"))
         #expect(!settings.contains("EarlyAccessController"))
     }
@@ -2633,12 +2682,6 @@ struct SettingsPageRegressionTests {
             ),
             encoding: .utf8
         )
-        let agentAccessSource = try String(
-            contentsOf: root.appendingPathComponent(
-                "Sources/RemoteMic/TranscriptAgentAccessSection.swift"
-            ),
-            encoding: .utf8
-        )
         let modelSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
@@ -2681,10 +2724,17 @@ struct SettingsPageRegressionTests {
         #expect(privacyPosition.lowerBound < spacerPosition.lowerBound)
         #expect(spacerPosition.lowerBound < togglePosition.lowerBound)
         #expect(transcriptPage.contains("$settings.localTranscriptHistoryEnabled"))
+        #expect(transcriptPage.contains(".disabled(!settings.localTranscriptHistoryEnabled)"))
+        #expect(settingsSource.contains("let policy = settings.transcriptAccessPolicy"))
+        #expect(settingsSource.contains("policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)"))
         #expect(transcriptPage.contains(".lineLimit(2)"))
         #expect(transcriptPage.contains(".fixedSize(horizontal: false, vertical: true)"))
         #expect(!transcriptPage.contains("StatusPill("))
-        #expect(historySource.contains("model.transcriptRecords.map(\\.applicationKey)"))
+        #expect(historySource.contains("allowedBundleIdentifiers.map { bundleIdentifier in"))
+        #expect(historySource.contains("private var applicationManagementPanel"))
+        #expect(historySource.contains("private var applicationSwitcherContent"))
+        #expect(!historySource.contains("private var allowedApplicationsSection"))
+        #expect(historySource.contains("xmark.circle.fill"))
         #expect(historySource.contains("Dictionary(grouping: entries"))
         #expect(historySource.contains("allApplicationsButton"))
         #expect(historySource.contains("selectedApplicationKey = nil"))
@@ -2712,11 +2762,24 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("dayGroupView(group)"))
         #expect(!historySource.contains(".frame(width: 250, alignment: .topLeading)"))
         #expect(historySource.contains("private var deleteAllRow"))
-        let agentAccessPosition = try #require(
-            historySource.range(of: "TranscriptAgentAccessSection()")
-        )
-        let deleteAllPosition = try #require(historySource.range(of: "deleteAllRow"))
-        #expect(agentAccessPosition.lowerBound < deleteAllPosition.lowerBound)
+        #expect(historySource.contains("let panel = NSOpenPanel()"))
+        #expect(historySource.contains("panel.allowedContentTypes = [.application]"))
+        #expect(historySource.contains("TranscriptAllowedAppsPickerDelegate"))
+        #expect(historySource.contains("confirmationRequest = .addAllowedApplication"))
+        #expect(historySource.contains("statistics.transcripts.allowed_apps.add_confirm.title"))
+        #expect(historySource.contains(
+            "removeAllowedApplication(\n                    applicationKey: application.id"
+        ))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(modelSource.contains("let applicationKeys = Set(transcriptRecords.lazy"))
+        #expect(modelSource.contains("let applicationKeys = Set(recordingAssets.lazy"))
+        #expect(!historySource.contains("statistics.transcripts.delete_application"))
+        #expect(!historySource.contains("TranscriptAgentAccessSection"))
         #expect(historySource.contains(".buttonStyle(.borderless)"))
         #expect(!historySource.contains("private var overviewPanel"))
         #expect(!historySource.contains("private var privacyPanel"))
@@ -2731,29 +2794,20 @@ struct SettingsPageRegressionTests {
         #expect(!historySource.contains("waveform.badge.minus"))
         #expect(historySource.contains("recordingPlaybackButton"))
         #expect(historySource.contains("recordingStopButton"))
-        #expect(historySource.contains("model.deleteTranscriptApplication(applicationKey: key)"))
+        #expect(historySource.contains(
+            "model.deleteTranscriptApplication(bundleIdentifier: bundleIdentifier)"
+        ))
+        #expect(historySource.contains(
+            "model.deleteRecordingApplication(bundleIdentifier: bundleIdentifier)"
+        ))
         #expect(historySource.contains("model.deleteAllTranscripts()"))
         #expect(historySource.contains("model.recordingPlaybackError"))
         #expect(historySource.contains("TRANSCRIPT HISTORY display_failed"))
         #expect(historySource.contains("reason = \"date_groups_collapsed\""))
         #expect(historySource.contains("displayed_count=\\(displayedCount)"))
-        #expect(agentAccessSource.contains("statistics.transcripts.agent_access.enable"))
-        #expect(agentAccessSource.contains("model.copyInstallPrompt("))
-        #expect(agentAccessSource.contains("statistics.transcripts.agent_access.install_prompt_preview"))
-        #expect(!agentAccessSource.contains("statistics.transcripts.agent_access.copy_standard"))
-        #expect(!agentAccessSource.contains("statistics.transcripts.agent_access.copy_codex"))
-        #expect(agentAccessSource.contains("model.revoke(authorization)"))
-        #expect(agentAccessSource.contains("ForEach(MCPClientKind.allCases)"))
-        #expect(agentAccessSource.contains("LazyVGrid("))
-        #expect(agentAccessSource.contains("model.connect(client)"))
-        #expect(agentAccessSource.contains("model.removeConnection(client)"))
-        #expect(agentAccessSource.contains("client.displayName"))
-        #expect(!agentAccessSource.contains(".sheet("))
-        #expect(!agentAccessSource.contains("Popover"))
 
-        #expect(modelSource.contains(
-            "transcriptCaptureCoordinator.startSession(sessionID: sessionID, startedAt: startedAt, source: source)"
-        ))
+        #expect(modelSource.contains("transcriptCaptureCoordinator.startSession("))
+        #expect(modelSource.contains("if canCapture {"))
         #expect(modelSource.contains(
             "transcriptCaptureCoordinator.finishSession(endedAt: endedAt)"
         ))
@@ -2768,7 +2822,12 @@ struct SettingsPageRegressionTests {
         #expect(modelSource.contains("sha256_match=\\(diagnostics.sha256Matches)"))
         #expect(modelSource.contains("transcriptCaptureCoordinator.cancel()"))
         #expect(modelSource.contains("FrontmostApplicationMetadata.current()"))
-        #expect(modelSource.contains("self?.settings.localTranscriptHistoryEnabled ?? false"))
+        #expect(modelSource.contains("self.settings.localTranscriptHistoryEnabled &&"))
+        #expect(modelSource.contains("!self.settings.localTranscriptAllowedBundleIdentifiers.isEmpty"))
+        #expect(modelSource.contains("settings.transcriptAccessPolicy.isAllowed("))
+        #expect(modelSource.contains("accessPolicy.canRecord("))
+        #expect(modelSource.contains("cancelTranscriptAccessIfPolicyRevoked()"))
+        #expect(modelSource.contains("reason: \"policy_revoked\""))
         #expect(modelSource.contains("recordingPlaybackAssetID"))
         #expect(modelSource.contains("isRecordingPlaybackPlaying"))
         #expect(modelSource.contains("audioPlayerDidFinishPlaying"))

@@ -72,7 +72,7 @@
 1. 展开候选包：`pkgutil --expand <pkg> /tmp/sayall-license-expanded`。
 2. 读取 `Resources/zh-Hans.lproj/License.txt` 和 `en.lproj/License.txt`。
 3. 与 `https://sayall.app/privacy/policy.json` 中对应语言的 `text` 比较。
-4. 计算 SHA-256，与本仓 `packaging/doubao-driver/privacy-policy.lock.json` 比较。
+4. 计算 SHA-256，与本仓 `packaging/virtual-mic-driver/privacy-policy.lock.json` 比较。
 
 预期结果：两份正文逐字节一致；SHA-256 与锁文件一致；`Distribution` 包含 `<license file="License.txt"/>`；包内没有额外的政策副本或旧日期文本。
 

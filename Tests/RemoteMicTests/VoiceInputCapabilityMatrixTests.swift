@@ -30,8 +30,6 @@ struct VoiceInputCapabilityMatrixTests {
 
     @Test func onlyTypelessLacksHoldToTalk() {
         #expect(!OnboardingVoiceTool.typeless.supportsHoldVoiceRecording)
-        #expect(OnboardingVoiceTool.doubao.supportsHoldVoiceRecording)
-        #expect(OnboardingVoiceTool.weixin.supportsHoldVoiceRecording)
         #expect(OnboardingVoiceTool.other.supportsHoldVoiceRecording)
         #expect(OnboardingVoiceTool.unselected.supportsHoldVoiceRecording)
     }
@@ -47,7 +45,7 @@ struct VoiceInputCapabilityMatrixTests {
         )
         #expect(!resolved.supportsToggleVoiceRecording)
         #expect(resolved.supportsTouchSurface)
-        // 界面随之变化：Fn 点按开关出现（它只会按住），触摸类设置也出现。
+        // 能力判定随之变化：它只能按住，通用 Fn 点按转换对它适用；触摸类设置也出现。
         #expect(VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))
         #expect(
             TouchSurfaceControlApplicability.isApplicable(
@@ -67,7 +65,7 @@ struct VoiceInputCapabilityMatrixTests {
         )
         #expect(resolved.supportsToggleVoiceRecording)
         #expect(!resolved.supportsTouchSurface)
-        // 会按一次收音，因此不出现「Fn 点按」开关。
+        // 会按一次收音，因此通用「Fn 点按」开关不作用于它。
         #expect(!VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))
     }
 
@@ -89,13 +87,13 @@ struct VoiceInputCapabilityMatrixTests {
         let resolved = RemoteVoiceCapabilities.resolve(model: nil, declared: [])
         #expect(!resolved.supportsToggleVoiceRecording)
         #expect(!resolved.supportsTouchSurface)
-        // 型号未知时仍保留「Fn 点按」入口：它是驱动点按式工具的唯一办法。
+        // 型号未知时仍按需要通用 Fn 点按转换处理：它是驱动点按式工具的办法。
         #expect(VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))
     }
 
-    // MARK: - 界面门禁
+    // MARK: - 能力判定
 
-    @Test func fnTapSwitchIsNotOfferedForTapOnceRemotes() {
+    @Test func fnTapConversionIsNotApplicableToTapOnceRemotes() {
         let resolved = RemoteVoiceCapabilities.resolve(
             model: .chromecastVoiceRemote,
             declared: []
@@ -103,7 +101,7 @@ struct VoiceInputCapabilityMatrixTests {
         #expect(!VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))
     }
 
-    @Test func fnTapSwitchStaysAvailableForHoldOnlyRemotes() {
+    @Test func fnTapConversionStaysApplicableToHoldOnlyRemotes() {
         for model in [XiaomiRemoteModel.rc003, .rc001, .appleSiriRemoteA2854] {
             let resolved = RemoteVoiceCapabilities.resolve(model: model, declared: [])
             #expect(VoiceFunctionKeyTapApplicability.isApplicable(capabilities: resolved))

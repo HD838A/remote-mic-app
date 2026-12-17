@@ -279,7 +279,7 @@ struct OnboardingFlowTests {
             let defaults = try #require(TestUserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let settings = AppSettings(defaults: defaults)
-            let uid = name == "BlackHole 2ch" ? "BlackHole2ch_UID" : DoubaoAudioDevicePolicy.deviceUID
+            let uid = name == "BlackHole 2ch" ? "BlackHole2ch_UID" : VirtualMicrophonePolicy.deviceUID
             settings.selectedAudioDeviceUID = uid
             settings.restartOnboarding()
             let resumed = AppSettings(defaults: defaults)
@@ -309,10 +309,7 @@ struct OnboardingFlowTests {
         let rootView = OnboardingView(
             model: model,
             completeRuntimeReadyOverride: true,
-            allowsInputSourceSwitching: false,
             voiceToolAvailabilityOverride: [
-                .doubao: .available,
-                .weixin: .available,
                 .typeless: .available,
                 .vokie: .available,
                 .other: .unknown,
@@ -1211,7 +1208,7 @@ struct OnboardingFlowTests {
         #expect(confirmed.probe.toggleValues["permission.iphone-app-installed"] == true)
     }
 
-    /// 右栏引导图缩略图固定 220pt 高，竖版截图（如微信输入法菜单）几乎读不出内容。
+    /// 右栏引导图缩略图固定 220pt 高，竖版截图（如长菜单）几乎读不出内容。
     /// 点击缩略图要打开覆盖整窗的放大层，并且能通过右上角关闭按钮退出。
     @Test @MainActor func guideScreenshotOpensZoomOverlayAndCloses() throws {
         let fixture = try OnboardingOffscreenFixture(
@@ -1239,10 +1236,32 @@ struct OnboardingFlowTests {
         ])
     }
 
+    @Test @MainActor func inputMethodReminderIsManualAndOnlyForOtherTools() throws {
+        let id = "voice-test.confirm.input-method"
+        for tool in [OnboardingVoiceTool.other, .typeless, .vokie] {
+            let fixture = try OnboardingOffscreenFixture(step: .voiceTest, voiceTool: tool)
+            defer { fixture.close() }
+            let probe = fixture.probe
+            if tool != .other {
+                #expect(probe.actions[id] == nil)
+                continue
+            }
+            #expect(probe.toggleValues[id] == false)
+            probe.invoke(id)
+            fixture.settleLayout()
+            #expect(probe.toggleValues[id] == true)
+            #expect(probe.toggleValues["voice-test.confirm.microphone"] == false)
+            #expect(probe.toggleValues["voice-test.confirm.voice-key"] == false)
+            probe.invoke(id)
+            fixture.settleLayout()
+            #expect(probe.toggleValues[id] == false)
+        }
+    }
+
     @Test @MainActor func guideScreenshotGroupOpensEachImageZoom() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .voiceTool,
-            voiceTool: .doubao,
+            voiceTool: .other,
             initialInputMethodGuideStep: 3
         )
         defer { fixture.close() }
@@ -1254,7 +1273,7 @@ struct OnboardingFlowTests {
         probe.invoke("guide.screenshot.zoom.wechat")
         fixture.settleLayout()
         #expect(probe.stateEvents == [
-            "guide.screenshot.zoom=weixin-app-shortcuts",
+            "guide.screenshot.zoom=wechat-app-shortcuts",
         ])
         probe.invoke("guide.screenshot.zoom.close")
         fixture.settleLayout()
@@ -1286,10 +1305,7 @@ struct OnboardingFlowTests {
         let rootView = OnboardingView(
             model: model,
             completeRuntimeReadyOverride: true,
-            allowsInputSourceSwitching: false,
             voiceToolAvailabilityOverride: [
-                .doubao: .available,
-                .weixin: .available,
                 .typeless: .available,
                 .vokie: .available,
                 .other: .unknown,
@@ -1521,21 +1537,21 @@ struct OnboardingFlowTests {
         for step in [OnboardingStep.audio, .complete] {
             #expect(OnboardingFlowPolicy.canContinue(
                 from: step,
-                voiceTool: .weixin,
+                voiceTool: .other,
                 controlMethod: .physicalRemote,
                 controlSource: .siriRemote,
                 capabilities: capabilities
             ))
             #expect(!OnboardingFlowPolicy.canContinue(
                 from: step,
-                voiceTool: .weixin,
+                voiceTool: .other,
                 controlMethod: .physicalRemote,
                 controlSource: .xiaomiRemote,
                 capabilities: capabilities
             ))
             #expect(OnboardingFlowPolicy.recoveryStep(
                 from: step,
-                voiceTool: .weixin,
+                voiceTool: .other,
                 controlMethod: .physicalRemote,
                 controlSource: .siriRemote,
                 capabilities: capabilities,
@@ -1564,7 +1580,7 @@ struct OnboardingFlowTests {
             for step in [OnboardingStep.audio, .complete] {
                 #expect(!OnboardingFlowPolicy.canContinue(
                     from: step,
-                    voiceTool: .weixin,
+                    voiceTool: .other,
                     controlMethod: .physicalRemote,
                     controlSource: source,
                     capabilities: capabilities
@@ -1807,19 +1823,14 @@ struct OnboardingFlowTests {
     @Test func voiceToolSelectionKeepsSystemFnInstructionAdvisory() {
         let capabilities = OnboardingCapabilities()
 
-        #expect(OnboardingVoiceTool.doubao.preferredInputSourceID == "com.bytedance.inputmethod.doubaoime.pinyin")
-        #expect(OnboardingVoiceTool.weixin.preferredInputSourceID == "com.tencent.inputmethod.wetype.pinyin")
-        #expect(OnboardingVoiceTool.typeless.preferredInputSourceID == nil)
-        #expect(OnboardingVoiceTool.other.preferredInputSourceID == nil)
-
         #expect(OnboardingFlowPolicy.canContinue(
             from: .voiceTool,
-            voiceTool: .doubao,
+            voiceTool: .other,
             capabilities: capabilities
         ))
         #expect(OnboardingFlowPolicy.canContinue(
             from: .voiceTool,
-            voiceTool: .weixin,
+            voiceTool: .other,
             capabilities: capabilities
         ))
     }
@@ -1828,13 +1839,13 @@ struct OnboardingFlowTests {
         let capabilities = OnboardingCapabilities(systemFunctionKeyAvailable: true)
         #expect(OnboardingFlowPolicy.canContinue(
             from: .voiceTool,
-            voiceTool: .doubao,
+            voiceTool: .other,
             voiceKeyMode: .leftCommand,
             capabilities: capabilities
         ))
         #expect(OnboardingFlowPolicy.canContinue(
             from: .voiceTool,
-            voiceTool: .doubao,
+            voiceTool: .other,
             voiceKeyMode: .rightCommand,
             capabilities: capabilities
         ))
@@ -1846,7 +1857,7 @@ struct OnboardingFlowTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
-        for tool in [OnboardingVoiceTool.doubao, .weixin, .vokie, .typeless, .other] {
+        for tool in [OnboardingVoiceTool.vokie, .typeless, .other] {
             settings.voiceKeyMode = .rightCommand
             settings.voiceFnTapModeEnabled = true
             settings.setOnboardingVoiceTool(tool)
@@ -1870,7 +1881,7 @@ struct OnboardingFlowTests {
 
         let settings = AppSettings(defaults: defaults)
         settings.voiceKeyMode = .function
-        settings.setOnboardingVoiceTool(.doubao)
+        settings.setOnboardingVoiceTool(.other)
         settings.restartOnboarding()
 
         #expect(settings.pendingOnboardingVoiceKeyMigration == nil)
@@ -1932,8 +1943,7 @@ struct OnboardingFlowTests {
         )
 
         for resourceName in [
-            "doubao-menu", "doubao-settings", "weixin-input-menu",
-            "weixin-input-settings", "system-fn", "weixin-app-shortcuts",
+            "system-fn", "wechat-app-shortcuts",
             "feishu-settings-remove-shortcuts", "vokie-step-1", "vokie-step-2",
         ] {
             #expect(viewSource.contains(resourceName))
@@ -1945,16 +1955,15 @@ struct OnboardingFlowTests {
                 ))
             }
         }
-        #expect(viewSource.contains("refreshSelectedInputMethodStatus()"))
-        #expect(viewSource.contains("activateSelectedInputMethod()"))
-        #expect(viewSource.contains("OnboardingInputSourceSwitcher.selectIfNeeded(tool)"))
-        #expect(viewSource.contains("OnboardingInputSourceSwitcher.selectionState(for: tool)"))
         #expect(viewSource.contains("ensureSelectedVoiceToolRunning()"))
         #expect(!viewSource.contains("voiceToolSortRank"))
         #expect(!viewSource.contains("\n            ScrollView {"))
         #expect(viewSource.contains("GridItem(.flexible(), spacing: 8, alignment: .top)"))
-        #expect(viewSource.contains("minHeight: tool == .vokie ? 108 : 100, alignment: .top"))
-        #expect(!viewSource.contains("minHeight: 120, maxHeight: 120, alignment: .top"))
+        let card = try #require(viewSource.range(of: "private func voiceToolCard("))
+        let guide = try #require(viewSource.range(of: "private func inputMethodGuide(for "))
+        let cardSource = viewSource[card.lowerBound..<guide.lowerBound]
+        #expect(cardSource.contains(".frame(height: 120, alignment: .top)"))
+        #expect(!cardSource.contains("minHeight: tool =="))
         #expect(!viewSource.contains(".lineLimit(3, reservesSpace: true)"))
         #expect(viewSource.contains(".frame(minHeight: 54)"))
         #expect(viewSource.contains("let physicalColumns = [GridItem(.flexible())]"))
@@ -1974,10 +1983,7 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("externalToolVoiceKeyConfirmed"))
         #expect(viewSource.contains("externalToolGlobalVoiceConfirmed"))
         #expect(viewSource.contains("externalToolMicrophoneConfirmed"))
-        #expect(viewSource.contains("if voiceToolAvailability[.doubao] == .notInstalled"))
-        #expect(!viewSource.contains("settings.onboardingVoiceTool == .doubao,\n"))
         #expect(viewSource.contains("localization.text(settings.onboardingVoiceTool.titleKey)"))
-        #expect(rendererSource.contains("allowsInputSourceSwitching: false"))
         #expect(rendererSource.contains(
             "systemFunctionKeyAvailableOverride: systemFunctionKeyAvailable"
         ))
@@ -1995,7 +2001,7 @@ struct OnboardingFlowTests {
         #expect(rendererSource.contains("settings.setOnboardingControlSource(controlSource)"))
         #expect(rendererSource.contains("return \"control-source\""))
         #expect(rendererSource.contains("case .voiceTest, .controls, .complete:"))
-        #expect(rendererSource.contains("DoubaoAudioDevicePolicy.deviceUID"))
+        #expect(rendererSource.contains("VirtualMicrophonePolicy.deviceUID"))
         #expect(buildSource.contains("$ROOT/Resources/Onboarding"))
         #expect(verifySource.contains("Resources/Onboarding/*.png(N)"))
     }
@@ -2010,19 +2016,20 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
 
-        #expect(viewSource.contains(".onAppear {\n                    requestTranscriptFocus()"))
+        #expect(viewSource.contains(".onAppear {\n                requestTranscriptFocus()"))
         #expect(viewSource.contains("case .voiceTest:\n                requestTranscriptFocus()"))
         #expect(!viewSource.contains("case .voiceTest:\n                switchToSelectedInputMethod()"))
         #expect(viewSource.contains("case .voiceTest:\n            refreshSelectedVoiceToolRuntimeState()\n            ensureSelectedVoiceToolRunning()"))
-        #expect(viewSource.contains("guard settings.onboardingStep == .voiceTool else { return }"))
+        #expect(!viewSource.contains("OnboardingInputSourceSwitcher.selectIfNeeded"))
         #expect(viewSource.contains("private func requestTranscriptFocus()"))
         #expect(viewSource.contains("transcriptFocusRequest &+= 1"))
         #expect(viewSource.contains("window.makeFirstResponder(textView)"))
-        #expect(viewSource.contains(".font(.system(size: 15))\n                        .foregroundStyle(.tertiary)\n                        .padding(.horizontal, 15)\n                        .padding(.vertical, 10)"))
+        #expect(viewSource.contains("placeholder: localization.text(\"onboarding.voice_test.placeholder\")"))
+        #expect(viewSource.contains("NSColor.placeholderTextColor"))
         #expect(viewSource.contains(".onChange(of: transcript)"))
         #expect(!viewSource.contains(".onChange(of: transcript) { _, updatedText in"))
         #expect(viewSource.contains("OnboardingTranscriptInputPolicy.isConfirmedPhysicalKeyboardInput"))
-        #expect(viewSource.contains("verifiedTranscriptionAppeared &&"))
+        #expect(viewSource.contains("verifiedTranscriptionAppeared: verifiedTranscriptionAppeared"))
         #expect(viewSource.contains("selectedVoiceToolRuntimeReady"))
         #expect(viewSource.contains("externalToolConfigurationConfirmed"))
         #expect(viewSource.contains("sayAllVoiceKeyConfigurationReady"))
@@ -2107,7 +2114,9 @@ struct OnboardingFlowTests {
     }
 
     @Test @MainActor func markedTranscriptTextCanBeCommittedWithoutChangingItsVisibleText() {
-        let textView = NSTextView(frame: .zero)
+        let textView = OnboardingTranscriptTextView(frame: .zero)
+        textView.placeholder = "试着说"
+        #expect(textView.showsPlaceholder)
         textView.setMarkedText(
             "测试文字",
             selectedRange: NSRange(location: 4, length: 0),
@@ -2115,15 +2124,19 @@ struct OnboardingFlowTests {
         )
 
         #expect(textView.hasMarkedText())
+        #expect(!textView.showsPlaceholder)
         #expect(textView.string == "测试文字")
         textView.unmarkText()
         #expect(!textView.hasMarkedText())
         #expect(textView.string == "测试文字")
+        #expect(!textView.showsPlaceholder)
+        textView.string = ""
+        #expect(textView.showsPlaceholder)
+        textView.string = "已输入"
+        #expect(!textView.showsPlaceholder)
     }
 
-    @Test func voiceTestConfigurationOnlyRequiresGlobalVoiceForDoubao() {
-        #expect(OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .doubao))
-        #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .weixin))
+    @Test func voiceTestConfigurationSkipsGlobalVoiceForAllTools() {
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .typeless))
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .vokie))
         #expect(!OnboardingVoiceTestConfigurationPolicy.requiresGlobalVoiceConfirmation(for: .other))
@@ -2182,8 +2195,6 @@ struct OnboardingFlowTests {
     @Test func globalVoiceSupportIsUnknownForToolsWeNeverObserved() {
         // `.other` / `.unselected` 没有观察过设置界面，标记为未知，页面就不追问——
         // 否则会让用户去找一个自己工具里并不存在的开关。
-        #expect(VoiceToolAdapterProfile.profile(for: .doubao).globalActivationSupport == true)
-        #expect(VoiceToolAdapterProfile.profile(for: .weixin).globalActivationSupport == false)
         #expect(VoiceToolAdapterProfile.profile(for: .typeless).globalActivationSupport == false)
         #expect(VoiceToolAdapterProfile.profile(for: .vokie).globalActivationSupport == false)
         #expect(VoiceToolAdapterProfile.profile(for: .other).globalActivationSupport == nil)
@@ -2200,15 +2211,326 @@ struct OnboardingFlowTests {
         ))
         #expect(plan.binding.gestureMode == .toggle)
         #expect(plan.fnTapModeEnabled)
+        #expect(plan.controlGestureMode == .hold)
 
-        // 反过来：豆包两种手势都支持，配上只能按住的遥控器仍然保持按住，不需要换算。
-        let doubao = try #require(OnboardingVoicePairingPlan.resolve(
-            tool: .doubao,
+        // 反过来：语音输入工具两种手势都支持，配上只能按住的遥控器仍然保持按住，不需要换算。
+        let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
             controlSource: .siriRemote,
             forceFunctionKey: true
         ))
-        #expect(doubao.binding.gestureMode == .hold)
-        #expect(!doubao.fnTapModeEnabled)
+        #expect(genericTool.binding.gestureMode == .hold)
+        #expect(!genericTool.fnTapModeEnabled)
+        #expect(genericTool.controlGestureMode == .hold)
+    }
+
+    @Test func holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle() throws {
+        let chinese = Locale(identifier: "zh-Hans")
+        let typeless = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            forceFunctionKey: true
+        ))
+        #expect(typeless.binding.gestureMode == .toggle)
+        #expect(typeless.fnTapModeEnabled)
+        #expect(typeless.controlGestureMode == .hold)
+        #expect(OnboardingVoiceGesturePrompt.text(for: typeless.controlGestureMode, locale: chinese)
+            == "按住语音键说话，说完松开")
+
+        // 其他语音工具保存过“按一次”绑定时，工具侧勾选仍是按一下，但遥控器操作提示保持按住。
+        let otherToggle = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .toggle,
+            forceFunctionKey: true
+        ))
+        #expect(otherToggle.binding.gestureMode == .toggle)
+        #expect(otherToggle.fnTapModeEnabled)
+        #expect(otherToggle.controlGestureMode == .hold)
+
+        let restoredBinding = VoiceToolUserBinding(
+            tool: .other,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .userLearned,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let restored = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            userBinding: restoredBinding,
+            forceFunctionKey: true
+        ))
+        #expect(restored.binding.gestureMode == .toggle)
+        #expect(restored.controlGestureMode == .hold)
+
+        // 支持按一次的来源继续显示按一下；不能把移动来源与按住专用遥控器混为一类。
+        let web = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .webRemote,
+            forceFunctionKey: true
+        ))
+        #expect(web.controlGestureMode == .toggle)
+    }
+
+    @Test func voiceTestCompletionRequiresConfigurationConfirmationForEveryTool() {
+        #expect(OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: false,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        // 语音工具勾选、麦克风勾选、SayAll 自身语音配置或音频路线任一未确认/未就绪都不能继续。
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: false,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        // 其他语音工具必须额外确认手动切换输入法/全局唤起。
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: true,
+            inputMethodAcknowledged: false,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: true,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: false,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: false
+        ))
+    }
+
+    @Test func verifiedTranscriptRequiresPassedAttempt() {
+        #expect(OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .passed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .awaitingTranscript
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .failed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: false,
+            manualInputObserved: false,
+            attemptPhase: .passed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: true,
+            attemptPhase: .passed
+        ))
+    }
+
+    @Test func completionRequiresSayAllVoiceConfigurationStillReady() {
+        #expect(OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: true,
+            voiceConfigurationReady: true
+        ))
+        #expect(!OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: true,
+            voiceConfigurationReady: false
+        ))
+        #expect(!OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: false,
+            voiceConfigurationReady: true
+        ))
+        // 能力退化优先回到对应修复页；能力都正常而语音配置异常时回到语音测试页。
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: .remote,
+            voiceConfigurationReady: false
+        ) == .remote)
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: nil,
+            voiceConfigurationReady: false
+        ) == .voiceTest)
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: nil,
+            voiceConfigurationReady: true
+        ) == nil)
+    }
+
+    @Test func explicitPreferredGestureOverridesOlderVerifiedBindingGesture() throws {
+        let verifiedToggle = VoiceToolUserBinding(
+            tool: .vokie,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .documentedDefault,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let holdPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie,
+            controlSource: .appleCompanion,
+            preferredGesture: .hold,
+            userBinding: verifiedToggle
+        ))
+        #expect(holdPlan.binding.gestureMode == .hold)
+        #expect(!holdPlan.fnTapModeEnabled)
+
+        let retainedPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie,
+            controlSource: .appleCompanion,
+            preferredGesture: nil,
+            userBinding: verifiedToggle
+        ))
+        #expect(retainedPlan.binding.gestureMode == .toggle)
+        #expect(retainedPlan.fnTapModeEnabled)
+
+        // Typeless 只能按一次；单手势来源自动写入的按住偏好不能覆盖工具能力。
+        let typelessBinding = VoiceToolUserBinding(
+            tool: .typeless,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .documentedDefault,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let typelessPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            userBinding: typelessBinding
+        ))
+        #expect(typelessPlan.binding.gestureMode == .toggle)
+        #expect(typelessPlan.fnTapModeEnabled)
+    }
+
+    @Test func incompatibleSavedBindingFallsBackToDocumentedOnboardingPlan() throws {
+        let saved = VoiceToolUserBinding(
+            tool: .typeless,
+            shortcut: .function,
+            gestureMode: .hold,
+            source: .userLearned,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let plan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            userBinding: saved
+        ))
+        #expect(plan.binding.tool == .typeless)
+        #expect(plan.binding.shortcut == .function)
+        #expect(plan.binding.gestureMode == .toggle)
+        #expect(plan.controlGestureMode == .hold)
+        // 底层 resolve 仍保留严格语义，避免影响诊断对不兼容绑定的判断。
+        #expect(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            userBinding: saved
+        ) == nil)
+    }
+
+    @Test @MainActor func gestureChoicesOnlyShowModesSupportedByBothSourceAndTool() throws {
+        let typeless = try OnboardingOffscreenFixture(
+            step: .voiceTool,
+            remoteAvailability: .noRemote,
+            controlMethod: .iPhoneApp,
+            voiceTool: .typeless
+        )
+        defer { typeless.close() }
+        // Typeless 只支持按一次；iPhone 来源虽支持两种手势，不能显示无效的“按住说话”。
+        #expect(typeless.probe.actions["gesture.hold"] == nil)
+        #expect(typeless.probe.actions["gesture.toggle"] == nil)
+
+        let vokie = try OnboardingOffscreenFixture(
+            step: .voiceTool,
+            remoteAvailability: .noRemote,
+            controlMethod: .iPhoneApp,
+            voiceTool: .vokie
+        )
+        defer { vokie.close() }
+        #expect(vokie.probe.actions["gesture.hold"] != nil)
+        #expect(vokie.probe.actions["gesture.toggle"] != nil)
+        vokie.probe.invoke("gesture.hold")
+        vokie.settleLayout()
+        #expect(vokie.settings.onboardingPreferredGesture == .hold)
+        vokie.probe.invoke("gesture.toggle")
+        vokie.settleLayout()
+        #expect(vokie.settings.onboardingPreferredGesture == .toggle)
+    }
+
+    @Test @MainActor func changingResolvedVoiceGestureRequiresReconfirmingToolSetup() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .vokie,
+            controlSource: .appleCompanion
+        )
+        defer { fixture.close() }
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
+        fixture.probe.invoke("voice-test.confirm.voice-key")
+        fixture.settleLayout()
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == true)
+
+        // 工具确认文案按按住/按一下变化；手势改变后必须重新确认，不能沿用旧勾选。
+        fixture.settings.setOnboardingPreferredGesture(.hold)
+        fixture.settleLayout()
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
+    }
+
+    @Test @MainActor func resumingAtVoiceTestRestagesPairingPlan() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .typeless,
+            controlSource: .xiaomiRemote
+        )
+        defer { fixture.close() }
+        // 正式配置在重启后会恢复为进入向导前的值；语音测试页必须重新暂存配对计划，
+        // 不能因 SayAll 自身配置门禁把恢复路径卡死。
+        #expect(fixture.settings.voiceKeyMode == .function)
+        #expect(fixture.settings.voiceFnTapModeEnabled)
+        #expect(fixture.settings.stagedVoiceToolBinding?.tool == .typeless)
+
+        // 即使正式配置恰好与文档计划一致，重启后 staged Binding 已被清掉，
+        // 也必须重新暂存，保证语音测试通过后能原子提交 verified Binding。
+        let alreadyMatching = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .other,
+            controlSource: .xiaomiRemote
+        )
+        defer { alreadyMatching.close() }
+        #expect(alreadyMatching.settings.voiceKeyMode == .function)
+        #expect(!alreadyMatching.settings.voiceFnTapModeEnabled)
+        #expect(alreadyMatching.settings.stagedVoiceToolBinding?.tool == .other)
     }
 
     @Test func voiceTestGestureCheckboxFollowsTheResolvedGesture() throws {
@@ -2220,8 +2542,10 @@ struct OnboardingFlowTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
             encoding: .utf8
         )
-        // 遥控器可能只能按住，语音工具可能只能按一下。勾选项必须和提示条同源于
-        // plan.binding.gestureMode，否则会出现「上面说按一下、下面让你确认按住」。
+        // 顶部操作提示按控制设备实际手势显示；第一条勾选确认语音工具侧设置。
+        #expect(source.contains("for: plan.controlGestureMode"))
+        #expect(!source.contains("for: plan.binding.gestureMode"))
+        #expect(source.contains("private var recoveryControlGestureMode: VoiceGestureMode"))
         #expect(source.contains("private var resolvedVoiceGestureMode: VoiceGestureMode"))
         #expect(source.contains("proposedPairingPlan?.binding.gestureMode\n            ?? settings.onboardingPreferredGesture"))
         #expect(source.contains("\"onboarding.voice_test.configuration.gesture_checkbox.hold\""))
@@ -2229,6 +2553,171 @@ struct OnboardingFlowTests {
         #expect(!source.contains("\"onboarding.voice_test.configuration.voice_gesture_checkbox\""))
         #expect(source.contains("bridgedGestureHintVisible"))
         #expect(source.contains("proposedPairingPlan?.fnTapModeEnabled == true"))
+        #expect(source.contains("!settings.onboardingControlSource.supportedGestureModes.contains(.toggle)"))
+    }
+
+    @Test func rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration() throws {
+        let suiteName = "RemoteMicTests.Onboarding.RerunClose.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        settings.setAction(.escape, for: .ok)
+        settings.setOnboardingVoiceTool(.other)
+        settings.setOnboardingRemoteAvailability(.hasRemote)
+        settings.setOnboardingControlMethod(.physicalRemote)
+        settings.setOnboardingControlSource(.xiaomiRemote)
+        settings.setOnboardingXiaomiRemoteModel(.rc003)
+        settings.setOnboardingVoiceBindingPreference(.documentedDefault)
+        settings.setOnboardingPreferredGesture(.hold)
+        let originalPlan = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            forceFunctionKey: true
+        ))
+        settings.beginOnboardingVoiceTrial(originalPlan)
+        settings.verifyOnboardingVoiceBinding(at: Date(timeIntervalSince1970: 100))
+        let originalVerifiedBinding = settings.verifiedVoiceToolBinding
+        #expect(originalVerifiedBinding?.tool == .other)
+        #expect(originalVerifiedBinding?.gestureMode == .hold)
+        // 用与重跑不同的正式运行时配置，核对关闭后不只恢复向导字段。
+        settings.voiceKeyMode = .rightOption
+        settings.voiceFnTapModeEnabled = false
+        settings.chromecastVoiceMode = .hold
+        settings.selectedAudioDeviceUID = "MiRemoteV2ch_UID"
+        settings.outputVolumePercent = 120
+        settings.customMappingEnabled = false
+        settings.completeOnboarding()
+        #expect(settings.isOnboardingComplete)
+
+        settings.restartOnboarding(returnDestination: .connection)
+        #expect(!settings.isOnboardingComplete)
+        #expect(settings.canCancelOnboardingRerun)
+        #expect(settings.onboardingRerunSnapshot?.returnDestination == .connection)
+        #expect(settings.onboardingRerunSnapshot?.verifiedVoiceBinding == originalVerifiedBinding)
+        #expect(settings.onboardingRerunSnapshot?.voiceKeyMode == .rightOption)
+        #expect(settings.onboardingRerunSnapshot?.chromecastVoiceMode == .hold)
+        #expect(settings.onboardingRerunSnapshot?.selectedAudioDeviceUID == "MiRemoteV2ch_UID")
+        #expect(settings.onboardingRerunSnapshot?.outputVolumePercent == 120)
+        #expect(settings.onboardingRerunSnapshot?.customMappingEnabled == false)
+        #expect(settings.onboardingStep == .welcome)
+
+        // 重跑中完成语音验证会覆盖 verified Binding 并删除试用快照；
+        // 此时关闭仍必须恢复进入前的正式绑定与运行时配置。
+        settings.selectedAudioDeviceUID = "BlackHole2ch_UID"
+        settings.outputVolumePercent = 400
+        settings.customMappingEnabled = true
+        settings.setOnboardingVoiceTool(.typeless)
+        let trial = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            forceFunctionKey: true
+        ))
+        settings.beginOnboardingVoiceTrial(trial)
+        settings.verifyOnboardingVoiceBinding(at: Date(timeIntervalSince1970: 200))
+        #expect(settings.voiceKeyMode == .function)
+        #expect(settings.voiceFnTapModeEnabled)
+        #expect(settings.verifiedVoiceToolBinding?.tool == .typeless)
+        #expect(defaults.data(forKey: "onboarding.trialSnapshot") == nil)
+
+        #expect(settings.cancelOnboardingRerun())
+        #expect(settings.isOnboardingComplete)
+        #expect(!settings.canCancelOnboardingRerun)
+        #expect(settings.onboardingStep == .complete)
+        #expect(settings.onboardingVoiceTool == .other)
+        #expect(settings.onboardingControlSource == .xiaomiRemote)
+        #expect(settings.onboardingXiaomiRemoteModel == .rc003)
+        #expect(settings.onboardingPreferredGesture == .hold)
+        #expect(settings.verifiedVoiceToolBinding == originalVerifiedBinding)
+        #expect(settings.voiceKeyMode == .rightOption)
+        #expect(!settings.voiceFnTapModeEnabled)
+        #expect(settings.chromecastVoiceMode == .hold)
+        #expect(settings.selectedAudioDeviceUID == "MiRemoteV2ch_UID")
+        #expect(settings.outputVolumePercent == 120)
+        #expect(!settings.customMappingEnabled)
+        #expect(settings.lastOnboardingExitDestination == .connection)
+        #expect(settings.action(for: .ok) == .escape)
+    }
+
+    @Test func freshnessAndRelaunchRulesForRerunClose() throws {
+        let freshSuite = "RemoteMicTests.Onboarding.FreshClose.\(UUID().uuidString)"
+        let freshDefaults = try #require(TestUserDefaults(suiteName: freshSuite))
+        defer { freshDefaults.removePersistentDomain(forName: freshSuite) }
+        let fresh = AppSettings(defaults: freshDefaults)
+        #expect(!fresh.isOnboardingComplete)
+        fresh.restartOnboarding(returnDestination: .settings)
+        #expect(!fresh.canCancelOnboardingRerun)
+        #expect(!fresh.cancelOnboardingRerun())
+
+        let rerunSuite = "RemoteMicTests.Onboarding.RelaunchClose.\(UUID().uuidString)"
+        let rerunDefaults = try #require(TestUserDefaults(suiteName: rerunSuite))
+        defer { rerunDefaults.removePersistentDomain(forName: rerunSuite) }
+        let completed = AppSettings(defaults: rerunDefaults)
+        completed.completeOnboarding()
+        completed.restartOnboarding(returnDestination: .settings)
+        let resumed = AppSettings(defaults: rerunDefaults)
+        #expect(resumed.canCancelOnboardingRerun)
+        #expect(resumed.onboardingRerunSnapshot?.returnDestination == .settings)
+        #expect(resumed.cancelOnboardingRerun())
+        #expect(resumed.isOnboardingComplete)
+        #expect(resumed.lastOnboardingExitDestination == .settings)
+    }
+
+    @Test @MainActor func rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .welcome,
+            controlSource: .xiaomiRemote,
+            siriRemoteInitiallyEnabled: false
+        )
+        defer { fixture.close() }
+        // 首次用户没有整体关闭按钮。
+        #expect(fixture.probe.actions["close-onboarding"] == nil)
+
+        fixture.settings.completeOnboarding()
+        fixture.settings.restartOnboarding(returnDestination: .settings)
+        fixture.model.enableSiriRemoteForOnboarding()
+        #expect(fixture.settings.siriRemoteEnabled)
+        fixture.settleLayout()
+        #expect(fixture.probe.actions["close-onboarding"] != nil)
+
+        fixture.probe.invoke("close-onboarding")
+        fixture.settleLayout()
+        #expect(fixture.settings.isOnboardingComplete)
+        #expect(!fixture.settings.canCancelOnboardingRerun)
+        #expect(fixture.settings.lastOnboardingExitDestination == .settings)
+        #expect(!fixture.settings.siriRemoteEnabled)
+    }
+
+    @Test func mobileToggleToolPairingStagesFnTapForBothMobileSources() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote] {
+            let suiteName = "RemoteMicTests.OnboardingMobileFnTap.\(source.rawValue).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+
+            let settings = AppSettings(defaults: defaults)
+            settings.setOnboardingVoiceTool(.typeless)
+            settings.setOnboardingControlSource(source)
+            let plan = try #require(OnboardingVoicePairingPlan.resolve(
+                tool: .typeless,
+                controlSource: source
+            ))
+            #expect(plan.fnTapModeEnabled)
+
+            settings.beginOnboardingVoiceTrial(plan)
+            #expect(settings.voiceKeyMode == .function)
+            #expect(settings.voiceFnTapModeEnabled)
+            #expect(settings.stagedVoiceToolBinding == plan.binding)
+
+            defaults.set(true, forKey: AppSettings.agentConfigurationPendingKey)
+            let resumed = AppSettings(defaults: defaults)
+            #expect(resumed.voiceKeyMode == .function)
+            #expect(resumed.voiceFnTapModeEnabled)
+            #expect(resumed.stagedVoiceToolBinding == plan.binding)
+
+            resumed.discardOnboardingVoiceTrial()
+            #expect(!resumed.voiceFnTapModeEnabled)
+        }
     }
 
     @Test func voiceTestFailureHintOnlyMentionsGlobalActivationWhenTheToolHasIt() throws {
@@ -2248,12 +2737,11 @@ struct OnboardingFlowTests {
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
             encoding: .utf8
         )
-        // 微信输入法 / Typeless / Vokie 没有「全局唤起语音」，失败提示不能把它们指向那个开关。
+        // Typeless / Vokie 没有「全局唤起语音」，失败提示不能把它们指向那个开关。
         #expect(source.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(source.contains("let key = externalToolGlobalVoiceConfirmationRequired"))
         #expect(chinese.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(english.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
-        // 中文那条通用提示原先写死了「全局唤起」，现在只剩豆包那条允许出现该词。
         #expect(!chinese.contains("重新核对上面的语音输入方式、全局唤起和麦克风设置"))
     }
 
@@ -2588,7 +3076,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .noRemote,
             controlMethod: .iPhoneApp,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { iPhone.close() }
         // 这一屏确实进入了会员门禁状态，右栏才会走会员那一行而不是二维码。
@@ -2663,7 +3151,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .noRemote,
             controlMethod: .iPhoneApp,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { iPhone.close() }
         #expect(iPhone.model.phoneRemoteState == .membershipRequired)
@@ -2673,7 +3161,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .noRemote,
             controlMethod: .webRemote,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { web.close() }
         #expect(web.probe.actions["web.retry"] != nil)
@@ -2935,7 +3423,6 @@ struct OnboardingFlowTests {
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
             encoding: .utf8
         )
-        // 勾选条数由能力字段决定：豆包三条，微信 / Typeless / Vokie 只有两条。
         // 文案里写死数量会在多数工具上自相矛盾，所以标题和说明都不许出现计数。
         // 只查这两个键：别的页面写「三项权限」是准确的事实描述，不该被这条规则波及。
         for (strings, banned) in [
@@ -2971,22 +3458,18 @@ struct OnboardingFlowTests {
             range: selectionStart.upperBound..<source.endIndex
         ))
         let selectionBody = String(source[selectionStart.lowerBound..<selectionEnd.lowerBound])
-        #expect(selectionBody.contains("refreshSelectedInputMethodStatus()"))
-        #expect(!selectionBody.contains("activateSelectedInputMethod()"))
         #expect(!selectionBody.contains("selectIfNeeded(tool)"))
         #expect(source.contains("OnboardingVoiceToolVisibilityPolicy.visibleTools"))
     }
 
     @Test @MainActor func uninstalledOptionalVoiceToolsAreHiddenWhileVokieRemainsVisible() throws {
         let unavailable: [OnboardingVoiceTool: OnboardingVoiceToolAvailability] = [
-            .doubao: .notInstalled,
-            .weixin: .notInstalled,
             .vokie: .notInstalled,
             .typeless: .notInstalled,
             .other: .unknown,
         ]
         #expect(OnboardingVoiceToolVisibilityPolicy.visibleTools(availability: unavailable) == [
-            .doubao, .vokie, .other,
+            .vokie, .other,
         ])
 
         let fixture = try OnboardingOffscreenFixture(
@@ -2996,24 +3479,21 @@ struct OnboardingFlowTests {
             voiceToolAvailability: unavailable
         )
         defer { fixture.close() }
-        #expect(fixture.probe.actions["voice-tool.doubao"] != nil)
         #expect(fixture.probe.actions["voice-tool.vokie"] != nil)
         #expect(fixture.probe.actions["voice-tool.other"] != nil)
-        #expect(fixture.probe.actions["voice-tool.weixin"] == nil)
         #expect(fixture.probe.actions["voice-tool.typeless"] == nil)
 
         var installed = unavailable
-        installed[.weixin] = .available
         installed[.typeless] = .available
         #expect(OnboardingVoiceToolVisibilityPolicy.visibleTools(availability: installed) == [
-            .doubao, .weixin, .vokie, .typeless, .other,
+            .vokie, .typeless, .other,
         ])
     }
 
     @Test func independentVoiceToolsAreAutoLaunchedAndMustBeRunningToComplete() throws {
         #expect(OnboardingVoiceToolRuntimePolicy.requiresRunningApplication(for: .typeless))
         #expect(OnboardingVoiceToolRuntimePolicy.requiresRunningApplication(for: .vokie))
-        #expect(!OnboardingVoiceToolRuntimePolicy.requiresRunningApplication(for: .doubao))
+        #expect(!OnboardingVoiceToolRuntimePolicy.requiresRunningApplication(for: .other))
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -3497,7 +3977,7 @@ struct OnboardingFlowTests {
     }
 
     @Test func onlySayAllLegacyMiRemoteAndBlackHoleCanSatisfyTheAudioSelectionGate() {
-        #expect(OnboardingAudioSelectionPolicy.isSupportedDevice(uid: DoubaoAudioDevicePolicy.deviceUID, name: "SayAll"))
+        #expect(OnboardingAudioSelectionPolicy.isSupportedDevice(uid: VirtualMicrophonePolicy.deviceUID, name: "SayAll"))
         #expect(OnboardingAudioSelectionPolicy.isSupportedDevice(
             uid: "MiRemoteV2ch_UID",
             name: "MiRemoteV 2ch"
@@ -3550,14 +4030,14 @@ struct OnboardingFlowTests {
         #expect(settings.onboardingRemoteAvailability == .unselected)
         #expect(settings.onboardingControlMethod == .unselected)
 
-        settings.setOnboardingVoiceTool(.doubao)
+        settings.setOnboardingVoiceTool(.other)
         settings.setOnboardingRemoteAvailability(.noRemote)
         settings.setOnboardingControlMethod(.iPhoneApp)
         settings.setOnboardingStep(.audio)
 
         let resumed = AppSettings(defaults: defaults)
         #expect(resumed.onboardingStep == .audio)
-        #expect(resumed.onboardingVoiceTool == .doubao)
+        #expect(resumed.onboardingVoiceTool == .other)
         #expect(resumed.onboardingRemoteAvailability == .noRemote)
         #expect(resumed.onboardingControlMethod == .iPhoneApp)
         #expect(!resumed.isOnboardingComplete)
@@ -3567,7 +4047,7 @@ struct OnboardingFlowTests {
         #expect(completed.isOnboardingComplete)
         #expect(completed.onboardingCompletedVersion == AppSettings.currentOnboardingVersion)
         #expect(completed.onboardingStep == .complete)
-        #expect(completed.onboardingVoiceTool == .doubao)
+        #expect(completed.onboardingVoiceTool == .other)
         #expect(completed.onboardingRemoteAvailability == .noRemote)
         #expect(completed.onboardingControlMethod == .iPhoneApp)
 
@@ -3816,7 +4296,8 @@ struct OnboardingFlowTests {
         )
         #expect(appSource.contains("showSettingsWindow(initialSection: .about)"))
         #expect(appSource.contains("UPDATE PERMISSION_REPAIR"))
-        #expect(rootViewSource.contains("initialSection: initialSettingsSection"))
+        #expect(rootViewSource.contains("initialSection: returnedSettingsSection"))
+        #expect(rootViewSource.contains("return initialSettingsSection"))
     }
 
     @Test func firstUseFailuresPointToTheExactRecoveryStep() {
@@ -4071,7 +4552,7 @@ struct OnboardingFlowTests {
         #expect(!attempt.probableCauseConfirmed)
     }
 
-    @Test func unconfirmedDoubaoGlobalVoiceIsReportedAfterVoiceKeyConfirmation() {
+    @Test func unconfirmedGenericToolGlobalVoiceIsReportedAfterVoiceKeyConfirmation() {
         var attempt = FirstUseVoiceAttemptDiagnostic(
             phase: .failed,
             focusReadyAtDeadline: true,
@@ -4312,13 +4793,11 @@ struct OnboardingFlowTests {
 
         let voiceTool = try OnboardingOffscreenFixture(
             step: .voiceTool,
-            voiceTool: .doubao,
+            voiceTool: .other,
             systemFunctionKeyAvailable: false,
             initialInputMethodGuideStep: 2,
             controlSource: .xiaomiRemote,
             voiceToolAvailability: [
-                .doubao: .notInstalled,
-                .weixin: .available,
                 .typeless: .available,
                 .vokie: .available,
                 .other: .unknown,
@@ -4326,7 +4805,7 @@ struct OnboardingFlowTests {
         )
         defer { voiceTool.close() }
         #expect(voiceTool.probe.actions.keys.contains("back"))
-        for id in ["continue", "voice-tool.doubao.install"] {
+        for id in ["continue"] {
             #expect(voiceTool.probe.actions.keys.contains(id), "missing voice-tool action: \(id)")
         }
         for index in 0...3 {
@@ -4336,9 +4815,7 @@ struct OnboardingFlowTests {
         invoke("keyboard-settings.open", on: voiceTool)
         #expect(voiceTool.probe.openedURLs.last?.absoluteString ==
             "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
-        invoke("voice-tool.doubao.install", on: voiceTool)
-        #expect(voiceTool.probe.openedURLs.last == AppLinks.doubaoInputMethod)
-        for tool in [OnboardingVoiceTool.doubao, .weixin, .vokie, .typeless, .other] {
+        for tool in [OnboardingVoiceTool.vokie, .typeless, .other] {
             let id = "voice-tool.\(tool.rawValue)"
             invoke(id, on: voiceTool)
             #expect(voiceTool.settings.onboardingVoiceTool == tool)
@@ -4355,7 +4832,7 @@ struct OnboardingFlowTests {
 
         let remoteSource = try OnboardingOffscreenFixture(
             step: .remoteAvailability,
-            voiceTool: .doubao,
+            voiceTool: .other,
             controlSource: .webRemote
         )
         defer { remoteSource.close() }
@@ -4415,7 +4892,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .noRemote,
             controlMethod: .iPhoneApp,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { iPhone.close() }
         // 下载入口只保留右栏那一个（App Store 二维码 + 官方徽章）。
@@ -4429,7 +4906,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .noRemote,
             controlMethod: .webRemote,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { web.close() }
         invoke("web.retry", on: web)
@@ -4441,7 +4918,7 @@ struct OnboardingFlowTests {
             step: .permissions,
             remoteAvailability: .hasRemote,
             controlMethod: .physicalRemote,
-            voiceTool: .doubao,
+            voiceTool: .other,
             bindingPreference: .learnCurrent
         )
         defer { permissions.close() }
@@ -4461,7 +4938,7 @@ struct OnboardingFlowTests {
             step: .remote,
             remoteAvailability: .hasRemote,
             controlMethod: .physicalRemote,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { remote.close() }
         invoke("bluetooth.settings.open", on: remote)
@@ -4474,14 +4951,13 @@ struct OnboardingFlowTests {
             step: .audio,
             remoteAvailability: .noRemote,
             controlMethod: .iPhoneApp,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { audio.close() }
-        invoke("audio.install-guide", on: audio)
         invoke("recovery.audio.no_output_device", on: audio)
         invoke("diagnostics.copy", on: audio)
         invoke("audio.device.MiRemoteV2ch_UID", on: audio)
-        #expect(audio.settings.selectedAudioDeviceUID == DoubaoAudioDevicePolicy.deviceUID)
+        #expect(audio.settings.selectedAudioDeviceUID == VirtualMicrophonePolicy.deviceUID)
         invoke("audio.device.BlackHole2ch_UID", on: audio)
         #expect(audio.settings.selectedAudioDeviceUID == "BlackHole2ch_UID")
         invoke("back", on: audio)
@@ -4512,20 +4988,11 @@ struct OnboardingFlowTests {
         invokeIfPresent("diagnostics.copy", on: voiceTest)
         invoke("back", on: voiceTest)
 
-        let doubaoVoiceTest = try OnboardingOffscreenFixture(
-            step: .voiceTest,
-            remoteAvailability: .noRemote,
-            controlMethod: .iPhoneApp,
-            voiceTool: .doubao
-        )
-        defer { doubaoVoiceTest.close() }
-        invoke("voice-test.confirm.global-voice", on: doubaoVoiceTest)
-
         let controls = try OnboardingOffscreenFixture(
             step: .controls,
             remoteAvailability: .noRemote,
             controlMethod: .webRemote,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { controls.close() }
         invoke("recovery.controls.not_confirmed", on: controls)
@@ -4536,7 +5003,7 @@ struct OnboardingFlowTests {
             step: .complete,
             remoteAvailability: .noRemote,
             controlMethod: .iPhoneApp,
-            voiceTool: .doubao
+            voiceTool: .other
         )
         defer { complete.close() }
         invoke("continue", on: complete)
@@ -4585,7 +5052,7 @@ private final class OnboardingOffscreenFixture {
         step: OnboardingStep,
         remoteAvailability: OnboardingRemoteAvailability = .unselected,
         controlMethod: OnboardingControlMethod = .unselected,
-        voiceTool: OnboardingVoiceTool = .doubao,
+        voiceTool: OnboardingVoiceTool = .other,
         bindingPreference: OnboardingVoiceBindingPreference = .documentedDefault,
         systemFunctionKeyAvailable: Bool = true,
         initialInputMethodGuideStep: Int? = nil,
@@ -4623,7 +5090,7 @@ private final class OnboardingOffscreenFixture {
         model = BridgeAppModel(
             settings: settings,
             initialAudioDevices: [
-                AudioDeviceInfo(id: 1, uid: DoubaoAudioDevicePolicy.deviceUID, name: "MiRemoteV 2ch"),
+                AudioDeviceInfo(id: 1, uid: VirtualMicrophonePolicy.deviceUID, name: "MiRemoteV 2ch"),
                 AudioDeviceInfo(id: 2, uid: "BlackHole2ch_UID", name: "BlackHole 2ch"),
             ]
         )
@@ -4634,11 +5101,8 @@ private final class OnboardingOffscreenFixture {
         let view = OnboardingView(
             model: model,
             completeRuntimeReadyOverride: true,
-            allowsInputSourceSwitching: false,
             systemFunctionKeyAvailableOverride: systemFunctionKeyAvailable,
             voiceToolAvailabilityOverride: voiceToolAvailability ?? [
-                .doubao: .available,
-                .weixin: .available,
                 .typeless: .available,
                 .vokie: .available,
                 .other: .unknown,

@@ -12,21 +12,29 @@ struct LocalizationTests {
             let copy = try #require(PropertyListSerialization.propertyList(
                 from: Data(contentsOf: url), format: nil
             ) as? [String: String])
+            for (key, value) in copy where key.hasPrefix("onboarding.") {
+                #expect(!value.hasSuffix("。") && (!value.hasSuffix(".") || value.hasSuffix("...")), "\(language): \(key)")
+            }
             #expect(copy["onboarding.control_source.siri_remote.detail"]?.contains(language == "en" ? "membership" : "会员") == true)
             #expect(copy["onboarding.complete.siri_membership"]?.isEmpty == false)
             for key in [
-                "onboarding.voice_tool.guide.screenshot.doubao_settings",
-                "onboarding.voice_tool.guide.screenshot.weixin_input_settings",
+                "onboarding.voice_tool.guide.open_other.detail",
                 "onboarding.voice_tool.guide.screenshot.vokie_step_2",
             ] {
                 #expect(copy[key]?.contains("SayAll") == true)
             }
             #expect(copy["onboarding.voice_tool.guide.screenshot.vokie_step_2"]?
                 .contains("MiRemoteV 2ch") == true)
-            #expect(copy["onboarding.voice_tool.guide.screenshot.doubao_settings"]?
-                .contains("MiRemoteV 2ch") == false)
-            #expect(copy["onboarding.voice_tool.guide.screenshot.weixin_input_settings"]?
-                .contains(language == "en" ? "microphone" : "麦克风") == true)
+            let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
+            #expect(recommendation == (language == "en"
+                ? "We recommend a keyboard with voice typing"
+                : "推荐使用支持语音输入功能的输入法"))
+            let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
+            for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
+                #expect(shortcut.contains(term))
+            }
+            #expect(copy["onboarding.voice_tool.guide.screenshot.wechat_app"]?
+                .contains(language == "en" ? "WeChat" : "微信 App") == true)
             #expect(copy["onboarding.voice_tool.guide.screenshot.feishu_settings_remove_shortcuts"]?
                 .contains(language == "en" ? "Feishu" : "飞书") == true)
         }
@@ -147,7 +155,7 @@ struct LocalizationTests {
 
         #expect(
             localization.text("onboarding.control_source.detail") ==
-                "优先选择实体遥控器；只有当前安装包实际支持的设备和备用方式会显示。"
+                "优先选择实体遥控器；只有当前安装包实际支持的设备和备用方式会显示"
         )
     }
 
@@ -184,11 +192,18 @@ struct LocalizationTests {
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {
-        let stableURL = "https://download.sayall.app/mac"
-        let previewURL = "https://github.com/HD838A/remote-mic-app/releases"
+        let stableURLs = [
+            "https://download.sayall.app/mac/stable/apple",
+            "https://download.sayall.app/mac/stable/intel",
+        ]
+        let previewURLs = [
+            "https://download.sayall.app/mac/preview/apple",
+            "https://download.sayall.app/mac/preview/intel",
+        ]
+        let releasesURL = "https://github.com/HD838A/remote-mic-app/releases"
         let expectations = [
-            ("README.md", "## 下载与安装", "- 最新正式版（Apple Silicon）：", "- 最新预览版（Apple Silicon / Intel）："),
-            ("README.en.md", "## Download and install", "- Latest stable release (Apple Silicon):", "- Latest pre-release (Apple Silicon / Intel):"),
+            ("README.md", "## 下载与安装", "- 最新正式版：", "- 最新预览版："),
+            ("README.en.md", "## Download and install", "- Latest stable release:", "- Latest preview:"),
         ]
 
         for (readmeName, sectionHeading, stablePrefix, previewPrefix) in expectations {
@@ -207,9 +222,14 @@ struct LocalizationTests {
                 downloadSection.split(separator: "\n").first { $0.hasPrefix(previewPrefix) }
             )
 
-            #expect(stableEntry.contains("](\(stableURL))"))
+            for stableURL in stableURLs {
+                #expect(stableEntry.contains("](\(stableURL))"))
+            }
             #expect(!stableEntry.contains("/releases/"))
-            #expect(previewEntry.contains("](\(previewURL))"))
+            for previewURL in previewURLs {
+                #expect(previewEntry.contains("](\(previewURL))"))
+            }
+            #expect(previewEntry.contains("](\(releasesURL))"))
             #expect(!previewEntry.contains("/releases/tag/"))
         }
     }
@@ -247,16 +267,16 @@ struct LocalizationTests {
         #expect(english["onboarding.remote.button_waiting_detail"] == "Press the center OK button or an arrow button. Do not press the microphone/voice button")
         #expect(english["onboarding.remote.voice_button_mistake.title"] == "That was the voice button")
         #expect(english["onboarding.remote.voice_button_mistake.detail"] == "This step checks button controls. Press the center OK button or an arrow button instead")
-        #expect(english["onboarding.voice_tool.doubao.title"] == "Doubao")
-        #expect(english["onboarding.voice_tool.weixin.title"] == "WeType")
         #expect(english["onboarding.voice_tool.other.title"] == "Other Voice App")
         #expect(english["onboarding.controls.siri.detail"]?.contains("Apple Remote") == true)
         #expect(english["onboarding.controls.siri.detail"]?.contains("Siri Remote") == false)
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("苹果遥控器") == true)
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("Siri Remote") == false)
         #expect(english["onboarding.voice_tool.detail"]?.contains("voice typing") == true)
-        #expect(english.values.contains { $0.contains("WeChat Input Method") } == false)
-        #expect(english.values.contains { $0.contains("Doubao Input Method") } == false)
+        for (copy, name) in [(english, "WeChat"), (chinese, "微信")] {
+            let hint = try #require(copy["onboarding.voice_tool.guide.screenshot.wechat_app_shortcuts"])
+            #expect(hint.contains(name) && hint.contains("Fn"))
+        }
         #expect(english.contains { entry in
             entry.key.hasPrefix("onboarding.") &&
                 entry.value.localizedCaseInsensitiveContains("voice tool")
@@ -300,7 +320,6 @@ struct LocalizationTests {
                 #expect(localized["onboarding.remote.button_waiting_detail"] == "请短按圆盘中间的确定键或任意方向键，不要按麦克风/语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.title"] == "刚才按的是语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.detail"] == "这一步检查普通控制键。请改为短按圆盘中间的确定键或任意方向键")
-                #expect(localized["onboarding.voice_tool.weixin.title"] == "微信输入法")
                 #expect(localized["onboarding.voice_tool.system_fn.conflict"] == "系统仍在使用 Fn")
                 #expect(localized["remote.device.model.apple_siri_remote_a2854"] == "苹果遥控器 Type-C")
                 #expect(localized["remote.device.model.apple_siri_remote_a2540"] == "苹果遥控器 Lightning")

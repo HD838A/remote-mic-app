@@ -43,19 +43,19 @@
 
 ## Windows 版本
 
-无线麦 SayAll App Windows 版本的第一个预览版已经发布，当前以基本功能为主：
+无线麦 SayAll App Windows 版已发布正式版，支持小米蓝牙遥控器 2（RC001）和 2 Pro（RC003）：
 
-- 支持小米蓝牙遥控器 2 和 2 Pro；
-- 语音输入目前仅支持微信输入法；
-- 语音输入快捷键为 `Ctrl + Win`。
+- 支持 Typeless、Vokie 和其他语音输入工具；也可以只把遥控器声音传入所选虚拟麦克风；
+- “按住说话”快捷键可选 `Ctrl + Win`、右 Alt 或左 Alt；
+- 按键可设置单击、双击和长按动作，也可以执行常用快捷键或打开应用。
 
-欢迎下载体验。无线麦 SayAll App Windows 版本理论上不会被游戏反作弊或杀毒软件警告；如有顾虑，建议先使用 AI 扫描源码，再安装试用。
+支持 64 位 Windows 10 1809 或更高版本。Windows 安装包目前没有代码签名，首次运行时可能出现 SmartScreen 提示。请只从官方 GitHub Releases 下载；如出现提示，先核对来源，再按安装指南继续。不要关闭 SmartScreen、杀毒软件或其他安全设置。
 
-[下载 Windows 预览版](https://github.com/GetSayAll/remote-mic-app-windows/releases/)
+[下载 Windows 正式版](https://github.com/GetSayAll/remote-mic-app-windows/releases/)
 
 iOS 正式版：[无线麦 SayAll](https://apps.apple.com/app/%E6%97%A0%E7%BA%BF%E9%BA%A6/id6797208067)
 
-Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停；当前 App Store 上架重点只包含 iOS App 与其内嵌的 Apple Watch App。
+Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停；当前 App Store 上架重点只包含 iOS App。
 
 ![无线麦 SayAll App——为 Vibe Coding 而生的语音遥控器](Screenshots/Remote-Mic-Introduce-1.png)
 
@@ -63,9 +63,9 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 **开口就输入，一键做更多，说过有回眸。**
 
-无线麦 SayAll App 是一款 macOS 应用，可以把兼容的蓝牙语音遥控器变成 Mac 的无线麦克风。它先让语音输入随手可得，再把常用操作、不同 App 的键位方案和你主动保存的表达连接起来。
+无线麦 SayAll App 是一款 macOS 应用，可以把兼容的蓝牙语音遥控器变成 Mac 的无线麦克风。它先让语音输入随手可得，再把常用操作和你主动保存的表达连接起来。
 
-无线麦 SayAll App 使用 SwiftUI 原生开发，常驻运行时 CPU 占用率低于 0.5%，内存占用约 50 MB，比一个 Chrome 标签页还要轻量。
+无线麦 SayAll App 使用 SwiftUI 原生开发，常驻运行时 CPU 占用率低于 0.5%，内存占用低于 200 MB，比一个 Chrome 标签页还要轻量。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/connection-and-voice-dark-zh.png">
@@ -82,35 +82,30 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 组合动作可以把多个受支持的本机步骤依次执行，再绑定到遥控器的单击、双击或长按。它面向稳定、重复的工作流，不等于任意脚本、无限自动化或远程执行。
 
-### 切得准（候选能力，真实环境验证中）
-
-同一只遥控器可以保存多套完整键位方案。你可以手动切换，也可以主动开启按 App 自动匹配；没有匹配规则时回到默认方案。当前仍在进行真实遥控器和第三方 App 的完整验证。
-
 ### 说过有回眸（候选能力，等待完整真实语音验收）
 
-主动开启“记录回眸”后，无线麦 SayAll 只保存通过 SayAll 输入并最终稳定出现的文字，按 App 和日期整理在当前 Mac。开启“本地 Agent 访问”后，可以为每个 AI 客户端创建独立、可撤销的只读 MCP 授权。
+主动开启“记录回眸”后，无线麦 SayAll 只保存通过 SayAll 输入并最终稳定出现的文字，按 App 和日期整理在当前 Mac。
 
-- 回眸和本地 Agent 访问默认关闭；
-- 不保存音频，不读取完整聊天、其他人的回复或输入框前后文；
+- 回眸默认关闭；
+- 默认不保存音频；可在回眸页开启“保存原始录音”，录音只保存在本机，可播放、导出和删除；
+- 不读取完整聊天、其他人的回复或输入框前后文；
 - 不提供云同步或跨设备同步；
-- MCP 通过本机 `stdio` 工作，不监听 HTTP/TCP；
-- 无线麦 SayAll 不会主动上传回眸记录，但第三方 AI 客户端可能把读取结果发送给其云端模型。
+- 无线麦 SayAll 不会主动上传回眸记录。
 
 ## 使用要求
 
-常用语和苹果遥控器 Siri Remote 均为会员功能。使用 Siri Remote 时，需要安装对应组件；从旧版本自动更新、没有经过安装包可选组件的用户，可在 App 的“连接与语音”页左侧安装，安装需要一次管理员授权。连接和普通按键无需会员，语音需要有效会员权益。
-
 - Apple Silicon Mac（macOS 14 或更高版本），或 Intel Mac（macOS 13 或更高版本）；
-- 小米蓝牙遥控器 2 或 2 Pro；
-- 使用语音输入时，需要安装随安装包提供的兼容麦克风，或在 Mac 上已有 BlackHole 2ch 等回环音频设备。
+- 小米蓝牙遥控器 2（RC001）或 2 Pro（RC003）；
+- 使用语音输入时，需要安装随安装包提供的兼容麦克风，或在 Mac 上已有 BlackHole 2ch 等回环音频设备；
+- 需要单独安装语音输入工具，把遥控器送入虚拟麦克风的声音转成文字。
 
 ## AI 一键安装（Agent 提示词）
 
-不熟悉 Mac 设置也可以：把下面这段提示词整段复制给豆包、DeepSeek 等 AI 助手，它会先确认 Mac 和遥控器是否符合要求，再一步一步带你下载安装、配对遥控器、设置语音输入，最后验证能不能出字。
+不熟悉 Mac 设置也可以：把下面这段提示词整段复制给AI 助手，它会先确认 Mac 和遥控器是否符合要求，再一步一步带你下载安装、配对遥控器、设置语音输入，最后验证能不能出字。
 
 - 能操作电脑的 AI 可以直接完成检查、下载和安装中能自动完成的部分；只能聊天的 AI 会告诉你每一步点哪里。
 - 需要你本人确认的步骤（系统权限弹窗、安装器、蓝牙配对）它会停下来等你。
-- 安装包只从官网固定入口或官方 GitHub Releases 下载；打不开时用下方「下载与安装」里的百度网盘备用入口。任何让你关闭系统安全设置或杀毒软件的说法都不要照做。
+- 安装包只从官网下载页或官方 GitHub Releases 下载；打不开时用下方「下载与安装」里的百度网盘或夸克网盘备用入口。任何让你关闭系统安全设置或杀毒软件的说法都不要照做。
 
 <details>
 <summary><strong>点开复制「SayAll 一键安装」提示词</strong></summary>
@@ -126,10 +121,10 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 产品事实：
 - 支持 Apple Silicon Mac（macOS 14 或更高）和 Intel Mac（macOS 13 或更高）。先帮我确认芯片和系统版本。
-- 遥控器只支持小米蓝牙遥控器 2 和小米蓝牙遥控器 2 Pro。
-- Apple Silicon 从官网固定入口下载最新正式版（https://download.sayall.app/mac）；Intel 电脑或想安装预览版，从官方 GitHub Releases（https://github.com/HD838A/remote-mic-app/releases）下载，选标记为 Pre-release 的最新候选。
+- 这份提示词按小米蓝牙遥控器 2 和 2 Pro 的流程执行。
+- Apple Silicon 从官网下载正式版（https://download.sayall.app/mac/stable/apple）；Intel 从官网下载正式版（https://download.sayall.app/mac/stable/intel）。想安装预览版时，Apple Silicon 使用 https://download.sayall.app/mac/preview/apple，Intel 使用 https://download.sayall.app/mac/preview/intel。
 - 安装包按芯片区分，文件名形如 SayAll-版本-编译号-AppleSilicon-install.pkg 或 …-Intel-install.pkg，两者不能混用；文件名带 uninstall 的是卸载包，不要下载。
-- 两个地址都打不开时停下来告诉我，我会按项目 README（https://github.com/HD838A/remote-mic-app）里的百度网盘备用入口下载。
+- 官网地址都打不开时停下来告诉我，我会按项目 README（https://github.com/HD838A/remote-mic-app）里的百度网盘或夸克网盘备用入口下载。
 - 正式版安装包已通过 Apple 公证。如果 macOS 提示无法验证或已损坏，先核对是不是从上面的官方入口下载，重新下载再试；不要让我关闭 Gatekeeper 或任何安全设置。
 - 这份提示词与官方文档冲突时，以官方 README 和配置教程（https://sayall.app/tutorial/）为准。
 
@@ -139,7 +134,7 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 3. 配对遥控器：打开“系统设置 → 蓝牙”，同时长按遥控器的“主页 + 菜单”键进入配对状态，连接名称为 MI RC、Xiaomi Bluetooth Remote 2、Xiaomi Bluetooth Remote 2 Pro 或“小米蓝牙语音遥控器”的设备。配对由我本人操作。
 4. 打开 SayAll.app，按首次设置向导允许“蓝牙”“输入监控”和“辅助功能（新名称：设备控制和数据访问）”三项权限。输入监控用于读取实体按键并支持语音输入，辅助功能（新名称：设备控制和数据访问）用于执行语音快捷键和自定义按键；不要把它们说成只在自定义按键时才需要。授权后完全退出并重新打开应用。
 5. 配置语音：打开“连接与语音”，点“刷新音频设备”，选择 SayAll（如果列表里是旧名称 MiRemoteV 2ch，选它也可以，两者是同一个设备）；在要说话打字的应用里把麦克风也选成同一个设备。
-6. 验证：点进输入框，按住遥控器语音键说话，松开后看有没有出字。语音键默认长按 Fn/地球键，以应用当前显示为准；用豆包输入法时保持应用的语音键设置即可。系统蓝牙显示已连接不等于 SayAll 已经连接；如果应用内没有识别到遥控器，先在应用里完成连接或重新连接，不要断开系统蓝牙，也不要检查 HCI 或蓝牙地址。找不到 SayAll 或 MiRemoteV 2ch 时，重新运行安装用的 Installer PKG，再点“刷新音频设备”。
+6. 验证：点进输入框，按住遥控器语音键说话，松开后看有没有出字。语音键默认长按 Fn/地球键，以应用当前显示为准。系统蓝牙显示已连接不等于 SayAll 已经连接；如果应用内没有识别到遥控器，先在应用里完成连接或重新连接，不要断开系统蓝牙，也不要检查 HCI 或蓝牙地址。找不到 SayAll 或 MiRemoteV 2ch 时，重新运行安装用的 Installer PKG，再点“刷新音频设备”。
 7. 基础语音通过后，再问我要不要自定义遥控器按键。
 
 必须遵守：
@@ -157,18 +152,18 @@ Mac App 继续采用官网下载方式分发，Mac App Store 上架暂时暂停�
 
 ## 下载与安装
 
-- 备用下载：[百度网盘](https://pan.baidu.com/s/1yuBRBCDEWnnwfzbxye5rnQ?pwd=9qhx)，提取码：`9qhx`。
+- 备用下载：[百度网盘](https://pan.baidu.com/s/1yuBRBCDEWnnwfzbxye5rnQ?pwd=9qhx)，提取码：`9qhx`；[夸克网盘](https://pan.quark.cn/s/073337763451)，提取码：`bhMd`。
 
 - 配置教程：[打开官网配置教程](https://sayall.app/tutorial/)。
 
-- 最新正式版（Apple Silicon）：通过 [Cloudflare CDN 固定入口](https://download.sayall.app/mac) 下载。当前正式版入口仅提供 Apple Silicon 安装包，且不需要随版本更新。
-- 最新预览版（Apple Silicon / Intel）：前往 [GitHub Releases](https://github.com/HD838A/remote-mic-app/releases)，在发布列表中寻找最新标记为 **Pre-release** 的 macOS 候选版本，并按 Mac 芯片下载对应的 Installer PKG。
+- 最新正式版：Apple Silicon 使用 [官网下载入口](https://download.sayall.app/mac/stable/apple)，Intel 使用 [官网下载入口](https://download.sayall.app/mac/stable/intel)。
+- 最新预览版：Apple Silicon 使用 [官网预览入口](https://download.sayall.app/mac/preview/apple)，Intel 使用 [官网预览入口](https://download.sayall.app/mac/preview/intel)。也可以前往 [GitHub Releases](https://github.com/HD838A/remote-mic-app/releases)，选择最新标记为 **Pre-release** 的 macOS 候选版本。
 
 Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-install.pkg`，Intel 安装包名为 `SayAll-VERSION-BUILD-Intel-install.pkg`，两者不能混用。卸载包名分别为 `SayAll-VERSION-BUILD-AppleSilicon-uninstall.pkg` 和 `SayAll-VERSION-BUILD-Intel-uninstall.pkg`。
 
 运行对应的 Installer PKG。安装器会把无线麦 SayAll 安装为 `/Applications/SayAll.app`，并检查现有兼容麦克风（新安装显示为 `SayAll`，旧安装保留 `MiRemoteV 2ch`）：健康且兼容时按原名称保留，缺失或不可用时才安装或更新。安装器在简介之后显示与官网一致的隐私政策；必须完成该页的系统确认才能继续安装。只需要 App、已经使用其他回环音频设备的高级用户，可从同一 Release 下载 App-only ZIP。
 
-自 v1.3.0 起，正式发布包使用 Apple Developer ID 签名并已完成 Apple 公证。请从官网 Cloudflare CDN 固定入口、本项目 GitHub Releases 或上方百度网盘备用入口下载，并按 GitHub 资产摘要或 PKG 签名完成核验。
+自 v1.3.0 起，正式发布包使用 Apple Developer ID 签名并已完成 Apple 公证。请从官网下载入口、本项目 GitHub Releases 或上方网盘备用入口下载，并按 GitHub 资产摘要或 PKG 签名完成核验。
 
 ## 首次使用
 
@@ -177,12 +172,12 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 1. 在“系统设置 → 蓝牙”中打开蓝牙。
 2. 同时长按遥控器的“主页”和“菜单”键，使遥控器进入配对状态。
 3. 在 Mac 上连接名称为 `MI RC`、`Xiaomi Bluetooth Remote 2`、`Xiaomi Bluetooth Remote 2 Pro` 或“小米蓝牙语音遥控器”的设备。
-4. 启动 SayAll.app，按提示允许蓝牙权限。
-5. 如果需要自定义普通按键，再允许“输入监控”和“辅助功能（新名称：设备控制和数据访问）”。授权后请完全退出并重新打开应用。
+4. 启动 SayAll.app，按首次设置向导依次允许“蓝牙”“输入监控”和“辅助功能（新名称：设备控制和数据访问）”。
+5. 输入监控用于读取实体按键并支持语音输入；辅助功能用于执行语音快捷键和自定义按键。授权后请完全退出并重新打开应用。
 
-“连接与语音”和“按键映射”的设备卡片优先显示系统蓝牙设置中的自定义名称；同名设备从 1 开始编号，未改名设备保留原有型号编号。修改名称后，返回无线麦 SayAll 或重新打开相关页面即可刷新；离线设备保留上次读到的名称。当前系统名称同步覆盖小米遥控器和苹果遥控器，A2854 的独立系统 API 读取已验证，候选 App 的完整兼容性仍待验收。
+“连接与语音”和“按键映射”的设备卡片优先显示系统蓝牙设置中的自定义名称；同名设备从 1 开始编号，未改名设备保留原有型号编号。修改名称后，返回无线麦 SayAll 或重新打开相关页面即可刷新；离线设备保留上次读到的名称。
 
-未连接任何设备时，菜单栏图标呈灰化外观，仍可点击。实体遥控器、iPhone、Apple Watch 或网页版任一有效连接后恢复正常显示；传输语音时显示活动图标。悬停可查看当前状态，已连接不代表音频或输入权限已就绪。
+未连接任何设备时，菜单栏图标呈灰化外观，仍可点击。任一有效连接后恢复正常显示；传输语音时显示活动图标。悬停可查看当前状态，已连接不代表音频或输入权限已就绪。
 
 默认情况下，应用启动后显示 Dock 和菜单栏图标。
 
@@ -191,15 +186,15 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 - 打开菜单即可在连接状态下方查看已连接遥控器的电量。多台同时连接时按设备分行显示；
 - 菜单第一项“打开主界面…”用于打开或激活主窗口，下方保留连接状态、重新连接、日志、关于、版本号、检查更新、GitHub 和退出操作。
 
-应用普通启动时默认打开主面板。设置面板左侧栏底部的“关于”页面提供版本、检查更新、版本历史、术语表、GitHub、语言、Dock 显示和启动行为选项。关闭“启动时自动打开主面板”后，普通启动会在后台运行。更新后重启，或 Dock 和菜单栏图标都已关闭时，仍会打开主面板。关闭“在 Dock 中显示应用图标”后，图标会保留到主窗口关闭。可从菜单栏再次打开主窗口，Dock 图标也会恢复。系统固定的图标由 macOS 保留。
+应用普通启动时默认打开主面板。设置面板侧边栏的“关于”页面提供版本、检查更新、版本历史、术语表、GitHub、语言、Dock 显示和启动行为选项。关闭“启动时自动打开主面板”后，普通启动会在后台运行。更新后重启，或 Dock 和菜单栏图标都已关闭时，仍会打开主面板。关闭“在 Dock 中显示应用图标”后，图标会保留到主窗口关闭。可从菜单栏再次打开主窗口，Dock 图标也会恢复。系统固定的图标由 macOS 保留。
 
 “应用语言”会完整展示“跟随系统”“简体中文”和“English”三个选项。设置窗口、状态、菜单和内置帮助会随选择刷新；系统权限提示和第三方界面仍会在下次打开时按 macOS 自身的语言显示。
 
-应用每天自动检查一次更新，发现新版本后由用户确认是否安装；不会静默下载或自动安装。“关于”页面和右键菜单中的“检查更新…”均可随时手动检查。“关于”页的“检查预发布版本”默认关闭；开启后，自动检查和手动检查都会包含 GitHub 上最新的 pre-release 候选版本。Sparkle 仅更新应用本体，兼容麦克风驱动仍由独立 Installer PKG 管理。旧版如果仍安装在 `Remote Mic.app` 或 `无线麦.app` 路径，应用内更新会沿用原路径；要迁移到标准 `SayAll.app` 文件名，请运行一次新版 Installer PKG。
+应用每天自动检查一次更新，发现新版本后由用户确认是否安装；不会静默下载或自动安装。“关于”页面和右键菜单中的“检查更新…”均可随时手动检查。“关于”页的“检查预发布版本”默认关闭；开启后，自动检查和手动检查都会包含预览通道中的最新候选版本。Sparkle 仅更新应用本体，兼容麦克风驱动仍由独立 Installer PKG 管理。旧版如果仍安装在 `Remote Mic.app` 或 `无线麦.app` 路径，应用内更新会沿用原路径；要迁移到标准 `SayAll.app` 文件名，请运行一次新版 Installer PKG。
 
 ## 使用语音输入
 
-1. 打开“连接与语音”页面。
+1. 在左侧选择“连接”，找到右侧的“语音设备”卡片。
 2. 点击“刷新音频设备”。
 3. 选择 `SayAll`（旧安装保留 `MiRemoteV 2ch`，两者是同一个设备），或选择你已经安装的其他回环音频设备。
 4. 在需要听写或语音输入的应用中选择同一个设备作为麦克风。
@@ -207,7 +202,7 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 
 在“按键映射”页的“语音键”区域可以选择语音触发方式：默认的 Fn/地球键、左 Command 长按、右 Command 长按、左 Option 长按或右 Option 长按。Fn/地球键保持旧版本行为；修饰键模式需要无线麦 SayAll 的“辅助功能（新名称：设备控制和数据访问）”权限，并会在语音开始时按下所选按键、结束时释放。目标语音应用必须支持对应的单独按键长按；许多应用会把左右同侧按键合并为通用修饰键，需在目标应用中实际测试。长按期间同时按其他键可能触发修饰键快捷键。
 
-默认使用 Fn，是为了直接兼容豆包、微信等 Fn 长按语音入口和 Typeless 的 Fn 点按入口，同时让遥控器“按住采音、松开停止”的生命周期与快捷键一致。技术上可以继续扩展 F18、F19、F20 等低频键，但当前版本不支持任意自定义语音键：目标语音应用也必须配置同一个键，而且 RC001/RC003、iPhone、Apple Watch、网页版、权限与输入源切换都要共享同一套成对按下/释放逻辑。普通遥控器按键仍可单独配置 F1–F20。
+默认使用 Fn，是为了直接兼容语音输入工具的 Fn 长按语音入口和 Typeless 的 Fn 点按入口，同时让遥控器“按住采音、松开停止”的生命周期与快捷键一致。技术上可以继续扩展 F18、F19、F20 等低频键，但当前版本不支持任意自定义语音键：目标语音应用也必须配置同一个键，而且所有控制来源、权限与输入源切换都要共享同一套成对按下/释放逻辑。普通遥控器按键仍可单独配置 F1–F20。
 
 语音键不承担短按、双击或长按附加动作，只负责按下即开始、释放即结束的实时语音会话。需要聚焦前台 App 输入框时，请在普通按键的“输入框”中选择“聚焦输入框”；该动作使用 macOS Accessibility，不读取输入内容。
 
@@ -217,21 +212,7 @@ Release 中的 Apple Silicon 安装包名为 `SayAll-VERSION-BUILD-AppleSilicon-
 
 Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝牙遥控器 2 和 2 Pro 默认的 Fn 长按行为不兼容。在“按键映射”的语音键区域开启“语音键模拟 Fn 点按”后，无线麦 SayAll 会在语音流开始和排空结束时各发送一次 Fn 点按。Typeless 和无线麦 SayAll 仍需选择同一个回环设备，并需授予无线麦 SayAll“辅助功能（新名称：设备控制和数据访问）”权限。
 
-该模式仍然要求**按住小米蓝牙遥控器 2 或 2 Pro 语音键说话、松开结束**；这两款遥控器的固件在松开语音键后都不会继续发送麦克风音频，因此这不是持续录音或免按键模式。开关默认关闭；豆包输入法等使用 Fn 长按的工具应保持关闭。权限或遥控器 HID 映射不完整时，模式会自动关闭并恢复默认 Fn 长按映射。
-
-豆包输入法找不到普通虚拟麦克风时，请运行对应架构的 Installer PKG，然后在 SayAll.app 中选择 `SayAll`（旧安装保留 `MiRemoteV 2ch`）。详细步骤见[豆包输入法兼容说明](Resources/豆包输入法兼容说明.md)。
-
-![豆包输入法 Mac 版设置按住说话并使用 SayAll 麦克风](Screenshots/doubao-input-method-macos.png)
-
-微信输入法的设置方式相同：在「语音输入」中开启「按住说话」，并把「麦克风」设为 `SayAll`。外接键盘无法使用 `fn` 键时，可按提示改用其他快捷键。
-
-![微信输入法 Mac 版设置按住说话并使用 SayAll 麦克风](Screenshots/weixin-input-method-macos.png)
-
-### 遥控器与语音工具的搭配
-
-不同遥控器的收音方式不同：小米遥控器只能按住收音；Chromecast 语音遥控器既支持按住，也支持「按一下开始、再按一下结束」；Siri Remote 另有触摸面。Mac 端的语音工具同样分两类：有的按住说话，有的按一次切换。**两边不是同一类时会出现「按一下结束没生效、要再按一下」或「按下没说几句就结束」。**
-
-各款遥控器、各款输入工具的能力，以及每种组合该用哪种模式（包括「语音键模拟 Fn 点按」要不要开），见[遥控器与输入工具能力矩阵](remote/遥控器与输入工具能力矩阵.md)。
+该模式仍然要求**按住小米蓝牙遥控器 2 或 2 Pro 语音键说话、松开结束**；这两款遥控器的固件在松开语音键后都不会继续发送麦克风音频，因此这不是持续录音或免按键模式。开关默认关闭；使用 Fn 长按的工具应保持关闭。权限或遥控器 HID 映射不完整时，模式会自动关闭并恢复默认 Fn 长按映射。
 
 ## 自定义遥控器按键
 
@@ -247,41 +228,36 @@ Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝�
 “打开自定义 APP”可以从本机选择任意 `.app`，并选择只打开应用、激活后发送该应用的聚焦快捷键，或记录一次目标输入框后自动聚焦。目标应用升级后如果输入框结构变化，请重新记录；无线麦 SayAll 不会使用固定屏幕坐标，也不会记录输入框中的文字。
 
 - 没有设置双击或长按时，单击保持原有的即时响应和按住重复；
-- 设置双击后，应用会等待约 0.3 秒区分单击和双击；
-- 设置长按后，按住约 0.55 秒执行长按动作，并抑制单击；
-- 设置了双击或长按的实体键不会再按住重复，避免多个动作同时触发。
+- 设置双击后，应用默认等待约 0.3 秒区分单击和双击；
+- 设置长按后，默认按住约 0.55 秒执行长按动作，并抑制单击；
+- 双击等待时间和长按判定时间可在“按键速度”中按遥控器型号学习或调整；
+- 默认情况下，设置了双击或长按的实体键不会按住重复，避免多个动作同时触发；遥控器左、右方向键可在按住设置中改为“按住”或“长按后按住”。
 
 语音键始终用于语音输入，不参与普通按键映射；触发方式可在语音键区域选择 Fn/地球键、左 Command、右 Command、左 Option 或右 Option 长按。
 
-## 使用统计
+## 个人中心与使用统计
 
-“统计”页面可以按日、周或全部范围查看遥控器按键次数、语音时长，以及从当前版本开始记录的最长单次语音排行。所有统计数据仅保存在本机，不会上传。
+“个人中心”页面可以按日、周或全部范围查看遥控器按键次数、语音时长、最长单次语音排行和使用日历。所有统计数据仅保存在本机，不会上传。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Screenshots/statistics-dark-zh.png">
-  <img alt="无线麦 SayAll 使用统计页" src="Screenshots/statistics-zh.png">
+  <img alt="无线麦 SayAll 个人中心与使用统计" src="Screenshots/statistics-zh.png">
 </picture>
-
-## AI / Agent 本地配置
-
-无线麦 SayAll 可以在用户明确授权后，通过随 App 安装的 Swift MCP Helper，让 Codex、Claude Code、Cursor、OpenCode 等客户端只读访问本机“回眸”历史。用户无需安装 Node.js 或其他开发依赖。
-
-需要由 AI 协助完成安装、授权、客户端连接和验证时，请让 AI 阅读：[AI 安装与 MCP 配置指南](AI_SETUP.md)。
 
 ## 权限与隐私
 
 - 蓝牙：连接遥控器并接收语音；
-- 输入监控：识别遥控器普通按键；
-- 辅助功能（新名称：设备控制和数据访问）：把按键动作发送给当前应用。
+- 输入监控：读取遥控器实体按键，并支持语音输入；
+- 辅助功能（新名称：设备控制和数据访问）：执行语音快捷键和自定义按键动作。
 
-无线麦 SayAll 不会上传或保存语音，不会自动修改系统默认输入、输出设备，也不会在日志中记录语音内容、蓝牙地址或外设标识。
+无线麦 SayAll 默认不上传、不保存语音。开启“保存原始录音”后，录音只保存在本机，可在回眸页播放、导出和删除。遥控器语音不会自动修改系统默认输入、输出设备；只有使用 Mac 麦克风备用收音并选择设备时，才会切换 macOS 输入设备。日志不会记录语音内容、蓝牙地址或外设标识。
 
 ## 卸载
 
 1. 退出无线麦 SayAll。
-2. 从同一 GitHub Release 下载并运行文件名包含当前 `VERSION-BUILD` 的对应架构卸载包。
+2. 打开[卸载器下载入口](https://download.sayall.app/mac/uninstall) 下载并运行卸载包；也可以从同一 GitHub Release 下载文件名包含当前 `VERSION-BUILD` 的对应架构卸载包。
 
-卸载器会核对 Bundle ID，然后把已识别的 `SayAll.app`、历史 `Remote Mic.app` / `无线麦.app` 和 `MiRemoteV 2ch` 移到 macOS 废纸篓，需要时可恢复。它还会清除 Siri Remote 组件安装记录，并移除当前用户 Dock 中指向被卸载 App 的固定项。它不会修改 BlackHole、App 本地设置、日志、历史或录音；同名但无法确认归属的内容会保留在原位。
+卸载器会核对 Bundle ID，然后把已识别的 `SayAll.app`、历史 `Remote Mic.app` / `无线麦.app` 和 `MiRemoteV 2ch` 移到 macOS 废纸篓，需要时可恢复。它还会清除可选遥控器组件的安装记录，并移除当前用户 Dock 中指向被卸载 App 的固定项。它不会修改 BlackHole、App 本地设置、日志、历史或录音；同名但无法确认归属的内容会保留在原位。
 
 ## 遇到问题
 
@@ -334,7 +310,7 @@ Typeless 等点按 Fn 开始、再次点按结束的语音工具，与小米蓝�
 
 项目最初 fork 自 [nijez/open-voice-bridge](https://github.com/nijez/open-voice-bridge)，现由本仓库独立维护。
 
-`MiRemoteV 2ch` 的设备命名及让豆包枚举设备的 USB transport 兼容方案参考自 [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) `v1.0.0-beta.1`（MIT）；该项目的兼容驱动同样基于 BlackHole。本项目不复用 MiRemoteVoice 的二进制替换脚本，而是从 [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) `v0.7.1`（固定提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf`）源码独立派生构建 `MiRemoteV2ch.driver`，适用 `GPL-3.0`。它使用独立标识，可与已安装的 BlackHole 并存，不覆盖或删除其文件。
+`MiRemoteV 2ch` 的设备命名及设备枚举的 USB transport 兼容方案参考自 [VincentKingHsu/MiRemoteVoice](https://github.com/VincentKingHsu/MiRemoteVoice) `v1.0.0-beta.1`（MIT）；该项目的兼容驱动同样基于 BlackHole。本项目不复用 MiRemoteVoice 的二进制替换脚本，而是从 [ExistentialAudio/BlackHole](https://github.com/ExistentialAudio/BlackHole) `v0.7.1`（固定提交 `e2b22aaaba4e507a097131704bf96dabc004d9cf`）源码独立派生构建 `MiRemoteV2ch.driver`，适用 `GPL-3.0`。它使用独立标识，可与已安装的 BlackHole 并存，不覆盖或删除其文件。
 
 ## 官网
 

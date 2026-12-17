@@ -13,8 +13,8 @@
 旧页面源码回归测试截取 `OnboardingView.audioContent` 后确认：
 
 - 页面没有遍历 `model.audioDevices`；
-- 唯一主要操作是 `selectDoubaoAudioDevice()`；
-- “已选择”状态由 `DoubaoAudioDevicePolicy.device(...)` 决定，而不是当前实际选择的可用设备。
+- 唯一主要操作是 `selectVirtualMicrophone()`；
+- “已选择”状态由 `VirtualMicrophonePolicy.device(...)` 决定，而不是当前实际选择的可用设备。
 
 定向测试 `audioStepOffersEveryAvailableOutputInsteadOfRequiringMiRemote` 在旧实现失败，证明 BlackHole 等设备没有选择入口。
 

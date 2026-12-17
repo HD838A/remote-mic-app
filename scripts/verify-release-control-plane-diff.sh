@@ -125,6 +125,7 @@ while IFS= read -r changed_path; do
     scripts/verify-release-dependency-pins.sh|scripts/test-macos-release-flow.sh|\
     scripts/test-verify-release-asset-source.sh|scripts/verify-release-metadata.sh|\
     scripts/verify-preview-ui-assets.sh|\
+    scripts/verify-stable-update-feed.mjs|scripts/test-stable-update-feed.mjs|\
     Tests/RemoteMicTests/BuildSigningTests.swift)
       release_checks=true
       ;;

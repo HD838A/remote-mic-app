@@ -10,7 +10,7 @@
 
 ## 2026-11-24 新增现场证据：10 秒录音也缺尾字
 
-- 环境：macOS 2.0.10 Build 442，RC003，豆包语音工具，虚拟音频输出；日志 session `424FE1AA`。
+- 环境：macOS 2.0.10 Build 442，RC003，语音工具，虚拟音频输出；日志 session `424FE1AA`。
 - 用户报告：回眸中 21:09 的 10 秒录音最后 4 个字“都不好看”没有；目标输入框同样只有前 8 个字。原句“你的这个动画一点都不好看”共 12 个字。
 - 会话 9.961 秒，音频/录音 9.135 秒，少 826ms；`batches=609`、`expected_batches=664`，少 55 个批次；55 × 240 samples = 13,200 samples = 825ms。
 - `drop_*`、`identifier_drops`、`enqueue_failures` 全零；`rx_bytes=accepted_bytes`；`scheduled=played=decoded=146160`；录音 writer 提交/写入 146160，`writer_rejected_samples=0`、`writer_failures=0`。
@@ -21,7 +21,7 @@
 
 ## 2026-11-24 22:46 16 秒长句与 1.9.21/2.0.10 对比
 
-- 现场：Build 442，RC003，豆包，虚拟音频；回眸 22:46 的 16 秒录音（operation 10）。用户确认目标输入框同样缺尾字。
+- 现场：Build 442，RC003，语音工具，虚拟音频；回眸 22:46 的 16 秒录音（operation 10）。用户确认目标输入框同样缺尾字。
 - 会话 15.557 秒，音频/录音 14.685 秒，少 872ms；`batches=979`、`expected_batches=1037`，少 58 个批次；58 × 240 samples = 13,920 samples = 870ms。App 侧丢弃、入队、播放和录音 writer 计数一致；不是排空、回眸归档或 60 秒上限。
 - 1.9.21 与 2.0.10 的音频接收/解码/录音路径基本一致：两者 `CBCentralManager` 都使用 `.main`，`handleAudio`、ADPCM 解码和帧累积未变。2026-10-13 提交记录中的 1.9.21 Build 174 现场 29 次会话覆盖率为 **83.9%～95.8%**；2.0.10 本机 10 段为 **87.2%～96.8%**，没有证据表明 2.0.10 的接收丢包是新回归。
 - 2.0.10 新增的主线程逐批工作包括 `settings.recordLocalVoiceSamples`、`ATVVAudioDiagnostics`、`AudioOutput` 音量缩放与 `engineQueue` 投递、启动队列和待配置缓冲。它们是主线程抖动的放大器，但现有样本不足以证明新增回归。

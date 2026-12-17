@@ -24,7 +24,7 @@
 - 只有排空回调经 `beginStopTap` 才能离开 `.draining`；
 - `startVoice` / `receive` / `stopVoice` 在 `.draining` 下都不开新会话。
 
-因此会话永久停在 `.draining`，收尾 Fn 轻触也不会发出，目标 App（Typeless / 豆包输入法）那一侧的听写还处于打开状态，用户只能退出重启 App。
+因此会话永久停在 `.draining`，收尾 Fn 轻触也不会发出，目标 App（Typeless / 语音输入法）那一侧的听写还处于打开状态，用户只能退出重启 App。
 
 附带的同类丢失：`endSessionAfterDraining` 在槽位已被占用时直接覆盖，先到的等待方（手机语音停止或虚拟音频释放）同样永久失联。
 
@@ -87,6 +87,6 @@
 
 未覆盖（按 `Testing/VoiceDrainInterruptionRecovery.md` 由真机验收）：
 
-- 真实 RC003 + Typeless/豆包在排空闲隙切换音频设备的端到端行为；
+- 真实 RC003 + Typeless/语音工具在排空闲隙切换音频设备的端到端行为；
 - 真实设备插拔下恢复是否仍然及时；
 - 与 `Bugs/2026-08-19-watch-voice-restart-during-audio-drain.md` 场景的交互。

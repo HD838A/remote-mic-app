@@ -507,15 +507,15 @@ unknown 加无记录也会阻止本产品历史修复。
 </tr>
 </thead>
 <tbody><tr>
-<td>packaging/doubao-driver/install/driver-naming.zsh</td>
+<td>packaging/virtual-mic-driver/install/driver-naming.zsh</td>
 <td>分开名称观察与健康验证，更新可信记录并保留备份</td>
 </tr>
 <tr>
-<td>packaging/doubao-driver/install/preinstall</td>
+<td>packaging/virtual-mic-driver/install/preinstall</td>
 <td>记录健康分类，按已有名称恢复安装</td>
 </tr>
 <tr>
-<td>packaging/doubao-driver/install/postinstall</td>
+<td>packaging/virtual-mic-driver/install/postinstall</td>
 <td>安装前重查名称，保留新负载签名门禁</td>
 </tr>
 <tr>
@@ -553,7 +553,7 @@ unknown 加无记录也会阻止本产品历史修复。
 记录写入失败场景先回滚，再重试成功。</p>
 <p>安全故障只验证保护，不计为安装成功。
 Swift 定向测试覆盖名称、音频选择和向导。
-命令：scripts/build-doubao-driver.sh 和 scripts/test-driver-naming.sh。
+命令：scripts/build-virtual-mic-driver.sh 和 scripts/test-driver-naming.sh。
 Intel 命令使用 RELEASE_VARIANT=intel。
 Swift 命令包含 --disable-keychain。</p>
 <p>fixture 使用隔离卷，不安装系统 HAL，也不启动 App。
@@ -602,9 +602,9 @@ unknown 加无记录也会阻止本产品历史修复。
 ## D 修改范围
 | 文件 | 必要变化 |
 | --- | --- |
-| packaging/doubao-driver/install/driver-naming.zsh | 分开名称观察与健康验证，更新可信记录并保留备份 |
-| packaging/doubao-driver/install/preinstall | 记录健康分类，按已有名称恢复安装 |
-| packaging/doubao-driver/install/postinstall | 安装前重查名称，保留新负载签名门禁 |
+| packaging/virtual-mic-driver/install/driver-naming.zsh | 分开名称观察与健康验证，更新可信记录并保留备份 |
+| packaging/virtual-mic-driver/install/preinstall | 记录健康分类，按已有名称恢复安装 |
+| packaging/virtual-mic-driver/install/postinstall | 安装前重查名称，保留新负载签名门禁 |
 | Tests/RemoteMicTests/DriverNamingTests.swift | 将可信冲突改为成功解析用例 |
 | scripts/test-driver-naming.sh | 完整执行安装脚本，检查完成与再次安装 |
 | Testing/VirtualMicrophoneNaming.md | 将正常恢复验收改为安装成功 |
@@ -632,7 +632,7 @@ unknown 加无记录也会阻止本产品历史修复。
 
 安全故障只验证保护，不计为安装成功。
 Swift 定向测试覆盖名称、音频选择和向导。
-命令：scripts/build-doubao-driver.sh 和 scripts/test-driver-naming.sh。
+命令：scripts/build-virtual-mic-driver.sh 和 scripts/test-driver-naming.sh。
 Intel 命令使用 RELEASE_VARIANT=intel。
 Swift 命令包含 --disable-keychain。
 

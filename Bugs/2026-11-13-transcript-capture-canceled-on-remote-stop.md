@@ -68,11 +68,11 @@
 
 ### 本次现场证据
 
-- build 346 的 `operation_id=2`（29.625 秒，目标 DimAgent，豆包语音工具）记录了 `TRANSCRIPT CAPTURE target_ready retry=false`，说明目标焦点输入框在开始时可用。
+- build 346 的 `operation_id=2`（29.625 秒，目标 DimAgent，语音工具）记录了 `TRANSCRIPT CAPTURE target_ready retry=false`，说明目标焦点输入框在开始时可用。
 - 同一会话的 `ATVV STREAM summary` 为 447120 samples、coverage 94.3%、`dropped_samples=0`、`interrupted_samples=0`；本地录音 27.945 秒并保存成功。
 - 21 秒后，`TRANSCRIPT CAPTURE canceled reason=discontinuous_text_change`，没有 `TRANSCRIPT CAPTURE saved`，也没有 `TRANSCRIPT OBSERVATION operation_id=2`。
 - 前一次 `operation_id=1`（6.990 秒）保存了 `characters=17`；同目标、同 build 的长会话失败，说明不是简单的焦点未就绪。
-- 该取消只影响 SayAll 的本地转写历史；不会删除或改写 DimAgent/豆包输入框文字。豆包是否识别、是否提交文字仍由目标工具决定。
+- 该取消只影响 SayAll 的本地转写历史；不会删除或改写 DimAgent/第三方应用输入框中的文字。语音工具是否识别、是否提交文字仍由目标工具决定。
 
 ### 历史调试原因
 
@@ -85,11 +85,11 @@
 - `swift test --disable-keychain --filter TranscriptCaptureCoordinatorTests`：13 项 / 1 suite 通过，包含“结束后保留最后候选”和“没有候选仍取消”。
 - 更宽的定向组合：98 项 / 4 suites 通过（TranscriptCaptureCoordinatorTests、FirstVoiceReflectionJourneyTests、RecordingAssetStoreTests、SettingsPageRegressionTests）。
 - 本地组合包 build 348（#1026 + #1029 + #1030，基于 main）完成 release 构建、签名、资源和本地化校验，并实际启动；组合 `swift test --disable-keychain` 为 1399 项 / 103 suites 通过。
-- 待完成：真实 RC003 超过 60 秒、DimAgent 输入框、豆包最终文字和本地转写历史验收；没有真机结果前保持 Draft。
+- 待完成：真实 RC003 超过 60 秒、DimAgent 输入框、语音工具最终文字和本地转写历史验收；没有真机结果前保持 Draft。
 
 ### 合入边界
 
-- 本 PR 不改变豆包是否显示文字，也不改变音频交付或语音键释放；它只修本地转写候选的保存策略。
-- 不能把本次 build 346 的“豆包无文字”全部归因给本 PR；目标的最终文字仍需独立验收。
+- 本 PR 不改变语音工具是否显示文字，也不改变音频交付或语音键释放；它只修本地转写候选的保存策略。
+- 不能把本次 build 346 的“语音工具无文字”全部归因给本 PR；目标的最终文字仍需独立验收。
 
 - 关联边界：#1024 删除 RC003 续流实验入口，#1026 处理远端 60 秒超时后的 Fn 提交，#1029 处理正常停止的尾音释放；#766 是独立的 Fn 点按续录功能。本 PR 只负责本地转写候选。

@@ -18,29 +18,19 @@
 | 实体遥控器 | 9 | 9 | 18 |
 | iPhone App | 10 | 10 | 20 |
 | 网页版 | 10 | 10 | 20 |
-| 豆包语音测试页专项 | 1 | 1 | 2 |
-| 微信输入法语音测试页专项 | 1 | 1 | 2 |
-| Typeless 语音测试页专项 | 1 | 1 | 2 |
-| 其他语音工具语音测试页专项 | 1 | 1 | 2 |
 
 完整目录共生成 112 张 PNG；实体、iPhone、网页三种控制方式的完整流程分别逐张检查，专项页面用于核对不同语音工具的配置卡分支。
 
 ## 关键页面检查结论
 
-- 豆包：显示无线麦发送键、SayAll 音频输出、豆包语音识别键、豆包“全局唤起语音”和麦克风确认项。
-- 微信输入法：显示长按 Fn/地球键和同一音频设备麦克风确认，不显示不适用的豆包全局唤起项。
-- Typeless：显示点按 Fn 开始/结束和同一音频设备麦克风确认，不显示豆包全局唤起项。
+- Typeless：显示点按 Fn 开始/结束和同一音频设备麦克风确认。
 - 其他语音工具：显示长按 Fn/地球键，并明确要求工具支持语音输入、用户自行配置麦克风。
-- 音频设备存在但未就绪时显示红色“未就绪”，不会被误显示为绿色通过。
-- 浅色页面保持浅色左右视觉体系，深色页面保持深色左右视觉体系；配置卡、输入框、实时检查和底部继续按钮均未裁切。
 
 ## 代表性文件校验
 
 以下为不同工具与控制方式的语音测试页 SHA-256，便于 PR 审查者核对本地证据：
 
 ```text
-e96f026520db87fd896bc82a8052e0db47dd57c2fcad1d3a6f13fb6699c0f1dc  tools/weixin/light/07-voice-test.png
-f4b5e4c7db21b122b98fd20034a331b109115cb6d1cd0946924f00163e6d23b3  tools/weixin/dark/07-voice-test.png
 c638d543c01b1c8cfed89a8f68182c6a97397b5ef1a68b8edb3a10161ac6f469  tools/typeless/light/07-voice-test.png
 6fe05dc0b73fd5bd2bf80ffa3e74a563671000ccf526345ce98dcfb7bdd7d626  tools/typeless/dark/07-voice-test.png
 98690cde071a1859badedb36f29efe126c38a822375646b2326bb5a4917c7fef  tools/other/light/07-voice-test.png

@@ -55,6 +55,37 @@ enum OnboardingStep: String, CaseIterable, Codable {
     }
 }
 
+/// 已进入过主页面的用户重新运行 Onboarding 后，关闭向导时应回到的页面。
+enum OnboardingReturnDestination: String, Codable, Equatable {
+    case settings
+    case connection
+}
+
+/// 从主页面重新进入 Onboarding 前保存的正式向导状态。
+/// 中途关闭向导时必须恢复它，避免把未完成的重新配置当成用户设置。
+struct OnboardingRerunSnapshot: Codable, Equatable {
+    let completedVersion: Int
+    let step: OnboardingStep
+    let remoteAvailability: OnboardingRemoteAvailability
+    let controlMethod: OnboardingControlMethod
+    let controlSource: OnboardingControlSource
+    let xiaomiRemoteModel: OnboardingXiaomiRemoteModel?
+    let appleRemoteGeneration: OnboardingAppleRemoteGeneration?
+    let voiceTool: OnboardingVoiceTool
+    let voiceBindingPreference: OnboardingVoiceBindingPreference
+    let preferredGesture: VoiceGestureMode?
+    /// 重跑中通过语音测试会覆盖正式 verified Binding 并删除试用快照；
+    /// 关闭重跑时必须从本快照恢复，不能依赖已经删除的试用快照。
+    let verifiedVoiceBinding: VoiceToolUserBinding?
+    let voiceKeyMode: VoiceKeyMode
+    let voiceFnTapModeEnabled: Bool
+    let chromecastVoiceMode: ChromecastVoiceMode
+    let selectedAudioDeviceUID: String
+    let outputVolumePercent: Double
+    let customMappingEnabled: Bool
+    let returnDestination: OnboardingReturnDestination
+}
+
 enum OnboardingPhase: String, CaseIterable {
     case prepare
     case setup
@@ -123,11 +154,14 @@ enum OnboardingControlMethod: String, CaseIterable, Codable, Identifiable {
 
 enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
     case unselected
-    case doubao
-    case weixin
     case typeless
     case vokie
     case other
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: value) ?? .other
+    }
 
     var id: String { rawValue }
 
@@ -139,22 +173,12 @@ enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
         "onboarding.voice_tool.\(rawValue).detail"
     }
 
-    var preferredInputSourceID: String? {
-        switch self {
-        case .doubao:
-            return "com.bytedance.inputmethod.doubaoime.pinyin"
-        case .weixin:
-            return "com.tencent.inputmethod.wetype.pinyin"
-        case .unselected, .typeless, .vokie, .other:
-            return nil
-        }
-    }
 
     var publicLaunchURL: URL? {
         switch self {
         case .vokie:
             return URL(string: "vokie://launch")
-        case .unselected, .doubao, .weixin, .typeless, .other:
+        case .unselected, .typeless, .other:
             return nil
         }
     }
@@ -163,13 +187,9 @@ enum OnboardingVoiceTool: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .typeless:
             return "now.typeless.desktop"
-        case .unselected, .doubao, .weixin, .vokie, .other:
+        case .unselected, .vokie, .other:
             return nil
         }
-    }
-
-    var requiresFunctionKeySetup: Bool {
-        preferredInputSourceID != nil
     }
 }
 
@@ -203,10 +223,10 @@ enum OnboardingVoiceGesturePrompt {
     static func text(for mode: VoiceGestureMode, locale: Locale) -> String {
         let isChinese = locale.identifier.lowercased().hasPrefix("zh")
         switch (isChinese, mode) {
-        case (true, .hold): return "按住语音键说话，说完松开。"
-        case (true, .toggle): return "按一下语音键开始说话，再按一下结束。"
-        case (false, .hold): return "Hold the voice button while speaking, then release it."
-        case (false, .toggle): return "Press the voice button once to start, then once more to finish."
+        case (true, .hold): return "按住语音键说话，说完松开"
+        case (true, .toggle): return "按一下语音键开始说话，再按一下结束"
+        case (false, .hold): return "Hold the voice button while speaking, then release it"
+        case (false, .toggle): return "Press the voice button once to start, then once more to finish"
         }
     }
 }
@@ -239,7 +259,6 @@ enum VoiceToolEvidenceState: String, Codable {
 }
 
 enum VoiceToolInstallationProbe: String, Codable {
-    case inputSource
     case applicationBundle
     case publicURLScheme
     case none
@@ -254,41 +273,15 @@ struct VoiceToolAdapterProfile: Equatable {
     let evidenceState: VoiceToolEvidenceState
 
     /// 该工具是否有「全局唤起语音」这类开关，需要在测试前单独确认。
-    ///
-    /// 之前这里是在策略里写死 `voiceTool == .doubao`：行为对，但语音测试页的勾选文案和
-    /// 失败提示都跟着把「豆包」和「全局唤起」当成了所有工具的共性。一旦新增一个带该开关
-    /// 的工具，或者给无该开关的工具加提示，就得同时改三处。改成能力字段后只改这一张表。
-    ///
-    /// `nil` 表示未观察到该工具的设置界面（`.other`），此时不追问，避免让用户去找一个
-    /// 自己工具里并不存在的开关。
     var globalActivationSupport: Bool? {
         switch tool {
-        case .doubao: return true
-        case .weixin, .typeless, .vokie: return false
+        case .typeless, .vokie: return false
         case .unselected, .other: return nil
         }
     }
 
     static func profile(for tool: OnboardingVoiceTool) -> Self {
         switch tool {
-        case .doubao:
-            return Self(
-                tool: tool,
-                supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.hold: .function, .toggle: .rightCommand],
-                recommendedMode: .hold,
-                installationProbe: .inputSource,
-                evidenceState: .verified
-            )
-        case .weixin:
-            return Self(
-                tool: tool,
-                supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.hold: .function, .toggle: .rightCommand],
-                recommendedMode: .hold,
-                installationProbe: .inputSource,
-                evidenceState: .pending
-            )
         case .typeless:
             return Self(
                 tool: tool,
@@ -752,6 +745,59 @@ struct OnboardingVoicePairingPlan: Equatable {
     let chromecastVoiceMode: ChromecastVoiceMode?
     let evidenceState: VoiceToolEvidenceState
 
+    /// 用户在控制设备上实际执行的手势。
+    ///
+    /// `binding.gestureMode` 描述语音工具侧的设置。只支持一种手势的控制来源
+    /// （小米遥控器、苹果遥控器只支持按住）不能把工具侧的“按一下”当成用户操作；
+    /// 支持两种手势的来源才跟随配对计划选定的手势。
+    var controlGestureMode: VoiceGestureMode {
+        let supported = controlSource.supportedGestureModes
+        if supported.count == 1, let only = supported.first {
+            return only
+        }
+        return binding.gestureMode
+    }
+
+    /// Onboarding UI 使用的入口：优先沿用已保存的绑定；旧版本或不同配置留下的
+    /// 不兼容绑定不能把向导卡死，此时回退到当前工具与来源的文档默认计划。
+    static func resolveForOnboarding(
+        tool: OnboardingVoiceTool,
+        controlSource: OnboardingControlSource,
+        preferredGesture: VoiceGestureMode? = nil,
+        userBinding: VoiceToolUserBinding? = nil
+    ) -> Self? {
+        // 用户在当前向导里显式选过手势时，它优先于上次留下的已验证 Binding。
+        // 只在该手势同时被当前工具与控制来源支持时生效：单手势来源自动写入的
+        // 首选手势不能覆盖工具根本做不到的组合。
+        let preferredOverride: Bool = {
+            guard let preferredGesture,
+                  let userBinding,
+                  preferredGesture != userBinding.gestureMode,
+                  VoiceToolAdapterProfile.profile(for: tool).supportedModes.contains(preferredGesture),
+                  controlSource.supportedGestureModes.contains(preferredGesture)
+            else { return false }
+            return true
+        }()
+        let effectiveBinding = preferredOverride ? nil : userBinding
+        if let plan = resolve(
+            tool: tool,
+            controlSource: controlSource,
+            preferredGesture: preferredGesture,
+            userBinding: effectiveBinding,
+            forceFunctionKey: true
+        ) {
+            return plan
+        }
+        guard effectiveBinding != nil else { return nil }
+        return resolve(
+            tool: tool,
+            controlSource: controlSource,
+            preferredGesture: preferredGesture,
+            userBinding: nil,
+            forceFunctionKey: true
+        )
+    }
+
     static func resolve(
         tool: OnboardingVoiceTool,
         controlSource: OnboardingControlSource,
@@ -853,9 +899,13 @@ struct OnboardingVoicePairingPlan: Equatable {
         controlSource: OnboardingControlSource,
         evidenceState: VoiceToolEvidenceState
     ) -> Self {
+        // Chromecast has its own voice mode that drives Fn taps. Every other source only
+        // starts/stops a voice session (or holds a key), so a toggle binding still needs
+        // Mac-side Fn tap conversion even when the source supports a toggle gesture.
+        let sourceDrivesFunctionTap = controlSource == .chromecastRemote
         let fnTap = binding.gestureMode == .toggle &&
             binding.shortcut == .function &&
-            !controlSource.supportedGestureModes.contains(.toggle)
+            !sourceDrivesFunctionTap
         let chromecastMode: ChromecastVoiceMode? = controlSource == .chromecastRemote
             ? (binding.gestureMode == .toggle ? .toggle : .hold)
             : nil
@@ -917,11 +967,7 @@ enum OnboardingVoiceToolVisibilityPolicy {
     static func visibleTools(
         availability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]
     ) -> [OnboardingVoiceTool] {
-        var tools: [OnboardingVoiceTool] = [.doubao]
-        if availability[.weixin] == .available {
-            tools.append(.weixin)
-        }
-        tools.append(.vokie)
+        var tools: [OnboardingVoiceTool] = [.vokie]
         if availability[.typeless] == .available {
             tools.append(.typeless)
         }
@@ -942,7 +988,7 @@ enum OnboardingVoiceToolRuntimePolicy {
         switch VoiceToolAdapterProfile.profile(for: tool).installationProbe {
         case .applicationBundle, .publicURLScheme:
             return true
-        case .inputSource, .none:
+        case .none:
             return false
         }
     }
@@ -1058,6 +1104,54 @@ enum OnboardingVoiceStreamPolicy {
         default:
             return .ignore
         }
+    }
+}
+
+enum OnboardingVoiceTranscriptVerificationPolicy {
+    static func isVerified(
+        transcriptionAppeared: Bool,
+        manualInputObserved: Bool,
+        attemptPhase: FirstUseVoiceAttemptPhase
+    ) -> Bool {
+        transcriptionAppeared &&
+            !manualInputObserved &&
+            attemptPhase == .passed
+    }
+}
+
+enum OnboardingVoiceTestCompletionPolicy {
+    static func canContinue(
+        policyAllowsContinue: Bool,
+        configurationConfirmed: Bool,
+        requiresInputMethodAcknowledgment: Bool,
+        inputMethodAcknowledged: Bool,
+        verifiedTranscriptionAppeared: Bool,
+        selectedVoiceToolRuntimeReady: Bool
+    ) -> Bool {
+        policyAllowsContinue &&
+            configurationConfirmed &&
+            (!requiresInputMethodAcknowledgment || inputMethodAcknowledged) &&
+            verifiedTranscriptionAppeared &&
+            selectedVoiceToolRuntimeReady
+    }
+}
+
+enum OnboardingCompletionConfigurationPolicy {
+    static func canContinue(
+        policyAllowsContinue: Bool,
+        voiceConfigurationReady: Bool
+    ) -> Bool {
+        policyAllowsContinue && voiceConfigurationReady
+    }
+}
+
+enum OnboardingCompletionRecoveryPolicy {
+    static func recoveryStep(
+        capabilityRecoveryStep: OnboardingStep?,
+        voiceConfigurationReady: Bool
+    ) -> OnboardingStep? {
+        if let capabilityRecoveryStep { return capabilityRecoveryStep }
+        return voiceConfigurationReady ? nil : .voiceTest
     }
 }
 

@@ -104,10 +104,14 @@ struct CompleteConfigurationPreferences: Codable {
     /// 旧备份没有该字段；缺失时保持当前值，避免恢复旧配置把反馈重新打开。
     var siriRemoteCursorFeedbackVisible: Bool?
     /// 旧备份没有该字段；缺失时保持当前值。
+    var siriRemoteTouchEnabled: Bool?
+    /// 旧备份没有该字段；缺失时保持当前值。
     var mouseCursorIndicatorEnabled: Bool?
     var siriRemoteEnabled: Bool
     var siriRemoteNeedsUserAction: Bool
     var localTranscriptHistoryEnabled: Bool
     var localOriginalAudioRecordingEnabled: Bool
+    /// 旧备份没有该字段；导入时按空允许列表处理，保持默认拒绝。
+    var localTranscriptAllowedBundleIdentifiers: [String]?
     var voiceTool: OnboardingVoiceTool?
 }

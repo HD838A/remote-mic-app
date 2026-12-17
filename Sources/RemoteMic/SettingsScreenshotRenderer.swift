@@ -143,6 +143,11 @@ enum SettingsScreenshotRenderer {
         settings.completeOnboarding()
         // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。
         if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE_TOUCH_DISABLED"
+        ] {
+            settings.siriRemoteTouchEnabled = value != "1"
+        }
+        if let value = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CLICK_ON_OK"
         ] {
             settings.mouseClickOnOKEnabled = value != "off"
@@ -290,8 +295,35 @@ enum SettingsScreenshotRenderer {
         let recordingStore = RecordingAssetStore(
             rootDirectoryURL: historyDirectory.appendingPathComponent("recordings")
         )
+        let transcriptState = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_TRANSCRIPT_STATE"
+        ]
         if ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_MIXED_HISTORY"] == "1" {
             try seedMixedHistory(transcriptStore: transcriptStore, recordingStore: recordingStore)
+        }
+        if transcriptState == "off" {
+            settings.localTranscriptHistoryEnabled = false
+            settings.localTranscriptAllowedBundleIdentifiers = []
+        } else if transcriptState == "empty" {
+            settings.localTranscriptHistoryEnabled = true
+            settings.localOriginalAudioRecordingEnabled = false
+            settings.localTranscriptAllowedBundleIdentifiers = []
+        } else if transcriptState == "populated" {
+            settings.localTranscriptHistoryEnabled = true
+            settings.localOriginalAudioRecordingEnabled = true
+            settings.addAllowedTranscriptApplications([
+                "com.apple.Notes",
+                "com.apple.dt.Xcode",
+            ])
+        } else if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_MIXED_HISTORY"
+        ] == "1" {
+            settings.localTranscriptHistoryEnabled = true
+            settings.localOriginalAudioRecordingEnabled = true
+            settings.addAllowedTranscriptApplications([
+                "com.apple.Notes",
+                "com.apple.dt.Xcode",
+            ])
         }
         if interactive && onlySection == SettingsSection.transcripts.rawValue {
             // Give interactive review a disposable record without accessing user history.
@@ -300,6 +332,8 @@ enum SettingsScreenshotRenderer {
                 applicationName: "SayAll", bundleIdentifier: "com.sayall.screenshot",
                 source: .unknown, originalTranscript: "SayAll UI review"
             ))
+            settings.localTranscriptHistoryEnabled = true
+            settings.addAllowedTranscriptApplications(["com.sayall.screenshot"])
         }
         let model = BridgeAppModel(
             settings: settings,
@@ -697,6 +731,21 @@ enum SettingsScreenshotRenderer {
                     mediaURL: draft.temporaryMediaURL,
                     applicationName: "Notes", bundleIdentifier: "com.apple.Notes")
             }
+        }
+        for offset in 0..<2 {
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: now) else {
+                continue
+            }
+            try transcriptStore.append(TranscriptRecord(
+                sessionID: UUID(),
+                startedAt: date.addingTimeInterval(-90),
+                endedAt: date.addingTimeInterval(-30),
+                applicationName: "Xcode",
+                bundleIdentifier: "com.apple.dt.Xcode",
+                source: .bluetoothRemote,
+                originalTranscript: "Xcode fixture / 构建输出检查",
+                calendar: calendar
+            ))
         }
         if ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_OLDER_HISTORY"

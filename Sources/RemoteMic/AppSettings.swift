@@ -351,12 +351,15 @@ final class AppSettings: ObservableObject {
         static let voiceKeyMode = "voiceKeyMode"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
+        static let siriRemoteTouchEnabled = "siriRemote.touchEnabled"
         static let siriRemoteEnabled = "siriRemote.enabled"
         static let siriRemoteNeedsUserAction = "siriRemote.needsUserAction"
         static let chromecastEnabled = "chromecast.enabled"
         static let chromecastVoiceMode = "chromecast.voiceMode"
         static let localTranscriptHistoryEnabled = "localTranscriptHistoryEnabled"
         static let localOriginalAudioRecordingEnabled = "localOriginalAudioRecordingEnabled"
+        static let localTranscriptAllowedBundleIdentifiers = "localTranscript.allowedBundleIdentifiers"
+        static let localTranscriptPolicyVersion = "localTranscript.policyVersion"
         static let continuousRecordingPowerBindingBackup = "continuousRecordingPowerBindingBackup"
         static let lastLaunchedBuild = "launch.lastLaunchedBuild"
         static let totalButtonPressCount = "usage.totalButtonPressCount"
@@ -377,6 +380,7 @@ final class AppSettings: ObservableObject {
         static let onboardingVerifiedVoiceBinding = "onboarding.verifiedVoiceBinding"
         static let onboardingStagedVoiceBinding = "onboarding.stagedVoiceBinding"
         static let onboardingTrialSnapshot = "onboarding.trialSnapshot"
+        static let onboardingRerunSnapshot = "onboarding.rerunSnapshot"
         static let onboardingSiriRemoteInitiallyEnabled = "onboarding.siriRemoteInitiallyEnabled"
         static let onboardingAgentConfigurationPending = "onboarding.agentConfigurationPending"
         static let onboardingMigrationVersion = "onboarding.migrationVersion"
@@ -405,6 +409,7 @@ final class AppSettings: ObservableObject {
         "remoteDeviceProfilesPreviousBackup"
     static let remoteProfilesSchemaVersionKey = "remoteDeviceProfilesSchemaVersion"
     static let currentRemoteProfilesSchemaVersion = 1
+    static let currentLocalTranscriptPolicyVersion = 1
     static let unreadableRemoteProfilesBackupKey = "remoteDeviceProfilesUnreadableBackup"
     static let customApplicationProfilesSchemaVersionKey = "customApplicationProfilesSchemaVersion"
     static let currentCustomApplicationProfilesSchemaVersion = 1
@@ -908,6 +913,16 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 只控制苹果遥控器触摸面的移动、滚动和点击；实体按键、语音与其他触控入口不受影响。
+    @Published var siriRemoteTouchEnabled: Bool {
+        didSet {
+            defaults.set(
+                siriRemoteTouchEnabled,
+                forKey: Keys.siriRemoteTouchEnabled
+            )
+        }
+    }
+
     /// Only an explicit user action enables Apple Remote runtime services.
     @Published var siriRemoteEnabled: Bool {
         didSet { defaults.set(siriRemoteEnabled, forKey: Keys.siriRemoteEnabled) }
@@ -943,6 +958,9 @@ final class AppSettings: ObservableObject {
                 localTranscriptHistoryEnabled,
                 forKey: Keys.localTranscriptHistoryEnabled
             )
+            if !localTranscriptHistoryEnabled, localOriginalAudioRecordingEnabled {
+                localOriginalAudioRecordingEnabled = false
+            }
         }
     }
 
@@ -953,6 +971,38 @@ final class AppSettings: ObservableObject {
                 forKey: Keys.localOriginalAudioRecordingEnabled
             )
         }
+    }
+
+    /// Applications the user explicitly allowed. Empty means Reflections records nothing.
+    @Published var localTranscriptAllowedBundleIdentifiers: [String] {
+        didSet {
+            defaults.set(
+                localTranscriptAllowedBundleIdentifiers,
+                forKey: Keys.localTranscriptAllowedBundleIdentifiers
+            )
+        }
+    }
+
+    var transcriptAccessPolicy: TranscriptAccessPolicy {
+        TranscriptAccessPolicy(
+            isEnabled: localTranscriptHistoryEnabled,
+            isRecordingEnabled: localOriginalAudioRecordingEnabled,
+            allowedBundleIdentifiers: Set(localTranscriptAllowedBundleIdentifiers)
+        )
+    }
+
+    func addAllowedTranscriptApplications(_ bundleIdentifiers: [String]) {
+        let merged = TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+            localTranscriptAllowedBundleIdentifiers + bundleIdentifiers
+        )
+        guard merged != localTranscriptAllowedBundleIdentifiers else { return }
+        localTranscriptAllowedBundleIdentifiers = merged
+    }
+
+    func removeAllowedTranscriptApplication(_ bundleIdentifier: String) {
+        let updated = localTranscriptAllowedBundleIdentifiers.filter { $0 != bundleIdentifier }
+        guard updated != localTranscriptAllowedBundleIdentifiers else { return }
+        localTranscriptAllowedBundleIdentifiers = updated
     }
 
     private var continuousRecordingPowerBindingBackup: ConfiguredButtonAction? {
@@ -1067,6 +1117,26 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(onboardingPreferredGesture?.rawValue, forKey: Keys.onboardingPreferredGesture)
         }
+    }
+
+    /// 已进入过主页面的用户重新运行 Onboarding 时保存的正式状态。
+    /// 非空表示本次向导可以整体关闭并回到主页面；首次用户始终为 nil。
+    @Published private(set) var onboardingRerunSnapshot: OnboardingRerunSnapshot? {
+        didSet {
+            if let onboardingRerunSnapshot,
+               let data = try? JSONEncoder().encode(onboardingRerunSnapshot) {
+                defaults.set(data, forKey: Keys.onboardingRerunSnapshot)
+            } else {
+                defaults.removeObject(forKey: Keys.onboardingRerunSnapshot)
+            }
+        }
+    }
+
+    /// 本次关闭重跑向导后设置页应回到的位置；只影响当前进程，不持久化。
+    @Published private(set) var lastOnboardingExitDestination: OnboardingReturnDestination? = nil
+
+    var canCancelOnboardingRerun: Bool {
+        onboardingRerunSnapshot != nil
     }
 
     @Published private(set) var verifiedVoiceToolBinding: VoiceToolUserBinding? {
@@ -1386,6 +1456,9 @@ final class AppSettings: ObservableObject {
         siriRemoteCursorFeedbackVisible = defaults.object(
             forKey: Keys.siriRemoteCursorFeedbackVisible
         ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteCursorFeedbackVisible)
+        siriRemoteTouchEnabled = defaults.object(
+            forKey: Keys.siriRemoteTouchEnabled
+        ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteTouchEnabled)
         siriRemoteEnabled = defaults.bool(forKey: Keys.siriRemoteEnabled)
         siriRemoteNeedsUserAction = defaults.bool(forKey: Keys.siriRemoteNeedsUserAction)
         // 首次运行默认开启：私有包只会被编入有该硬件的构建，让用户先找开关再测试没有意义。
@@ -1398,12 +1471,17 @@ final class AppSettings: ObservableObject {
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .productDefault
-        localTranscriptHistoryEnabled = defaults.bool(
+        let storedTranscriptHistoryEnabled = defaults.bool(
             forKey: Keys.localTranscriptHistoryEnabled
         )
-        localOriginalAudioRecordingEnabled = defaults.bool(
+        localTranscriptHistoryEnabled = storedTranscriptHistoryEnabled
+        localOriginalAudioRecordingEnabled = storedTranscriptHistoryEnabled && defaults.bool(
             forKey: Keys.localOriginalAudioRecordingEnabled
         )
+        localTranscriptAllowedBundleIdentifiers =
+            TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+                defaults.stringArray(forKey: Keys.localTranscriptAllowedBundleIdentifiers) ?? []
+            )
         continuousRecordingPowerBindingBackup = Self.decodeSetting(
             ConfiguredButtonAction.self,
             forKey: Keys.continuousRecordingPowerBindingBackup,
@@ -1487,7 +1565,7 @@ final class AppSettings: ObservableObject {
             AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=unselected")
         }
         onboardingVoiceTool = persistedOnboardingVoiceTool
-            .flatMap(OnboardingVoiceTool.init(rawValue:))
+            .map { OnboardingVoiceTool(rawValue: $0) ?? ($0 == "chatterfly" ? .unselected : .other) }
             ?? .unselected
         onboardingVoiceBindingPreference = defaults.string(
             forKey: Keys.onboardingVoiceBindingPreference
@@ -1496,6 +1574,12 @@ final class AppSettings: ObservableObject {
             ?? .documentedDefault
         onboardingPreferredGesture = defaults.string(forKey: Keys.onboardingPreferredGesture)
             .flatMap(VoiceGestureMode.init(rawValue:))
+        onboardingRerunSnapshot = Self.decodeSetting(
+            OnboardingRerunSnapshot.self,
+            forKey: Keys.onboardingRerunSnapshot,
+            from: defaults,
+            corrupted: &corruptedKeys
+        )
         verifiedVoiceToolBinding = Self.decodeSetting(
             VoiceToolUserBinding.self,
             forKey: Keys.onboardingVerifiedVoiceBinding,
@@ -1810,12 +1894,31 @@ final class AppSettings: ObservableObject {
         )
         corruptedSettingKeys = corruptedKeys
         isLoadingStoredSettings = false
+        migrateTranscriptAccessPolicyIfNeeded()
         persistRemoteProfiles(updatePreviousBackup: false)
         if let data = try? JSONEncoder().encode(interactionSettings) {
             persistConfigData(data, forKey: "buttonInteractionSettings")
         }
         recoverRemoteProfileDataIfNeeded()
         _ = localUsageLedger
+    }
+
+    private func migrateTranscriptAccessPolicyIfNeeded() {
+        let storedVersion = defaults.integer(forKey: Keys.localTranscriptPolicyVersion)
+        guard storedVersion < Self.currentLocalTranscriptPolicyVersion else { return }
+        // This policy version deliberately turns Reflections off for every existing user.
+        // Existing archive files stay on disk; the page hides them until the user enables
+        // the feature and explicitly allows applications.
+        localTranscriptHistoryEnabled = false
+        localOriginalAudioRecordingEnabled = false
+        localTranscriptAllowedBundleIdentifiers = []
+        defaults.set(
+            Self.currentLocalTranscriptPolicyVersion,
+            forKey: Keys.localTranscriptPolicyVersion
+        )
+        AppLogger.shared.write(
+            "SETTINGS TRANSCRIPT_POLICY phase=migrated result=default_off"
+        )
     }
 
     func setOnboardingStep(_ step: OnboardingStep) {
@@ -2059,12 +2162,39 @@ final class AppSettings: ObservableObject {
         recordFirstUseEvent(.completed, step: .complete)
         onboardingStep = .complete
         onboardingCompletedVersion = Self.currentOnboardingVersion
+        onboardingRerunSnapshot = nil
+        lastOnboardingExitDestination = nil
         pendingOnboardingVoiceKeyMigration = nil
         defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
     }
 
-    func restartOnboarding() {
+    func restartOnboarding(returnDestination: OnboardingReturnDestination = .settings) {
+        let canReturnToMain = isOnboardingComplete
+        // 先丢弃可能残留的试用快照，确保重跑快照记录的是进入前的正式配置。
         discardOnboardingVoiceTrial()
+        if canReturnToMain {
+            onboardingRerunSnapshot = OnboardingRerunSnapshot(
+                completedVersion: onboardingCompletedVersion,
+                step: onboardingStep,
+                remoteAvailability: onboardingRemoteAvailability,
+                controlMethod: onboardingControlMethod,
+                controlSource: onboardingControlSource,
+                xiaomiRemoteModel: onboardingXiaomiRemoteModel,
+                appleRemoteGeneration: onboardingAppleRemoteGeneration,
+                voiceTool: onboardingVoiceTool,
+                voiceBindingPreference: onboardingVoiceBindingPreference,
+                preferredGesture: onboardingPreferredGesture,
+                verifiedVoiceBinding: verifiedVoiceToolBinding,
+                voiceKeyMode: voiceKeyMode,
+                voiceFnTapModeEnabled: voiceFnTapModeEnabled,
+                chromecastVoiceMode: chromecastVoiceMode,
+                selectedAudioDeviceUID: selectedAudioDeviceUID,
+                outputVolumePercent: outputVolumePercent,
+                customMappingEnabled: customMappingEnabled,
+                returnDestination: returnDestination
+            )
+        }
+        lastOnboardingExitDestination = nil
         onboardingVoiceTool = .unselected
         onboardingRemoteAvailability = .unselected
         onboardingControlMethod = .unselected
@@ -2077,6 +2207,47 @@ final class AppSettings: ObservableObject {
         onboardingCompletedVersion = 0
         defaults.removeObject(forKey: Keys.firstUseStepStartedAt)
         defaults.removeObject(forKey: Keys.firstUseLastSignature)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=started result=reset " +
+                "return_destination=\(returnDestination.rawValue) can_exit=\(canReturnToMain)"
+        )
+    }
+
+    /// 关闭已进入过主页面的用户重新运行的向导，并恢复进入前的正式向导状态。
+    @discardableResult
+    func cancelOnboardingRerun() -> Bool {
+        guard let snapshot = onboardingRerunSnapshot else {
+            AppLogger.shared.write(
+                "ONBOARDING RERUN phase=ignored result=rejected reason=no_snapshot"
+            )
+            return false
+        }
+        discardOnboardingVoiceTrial()
+        onboardingVoiceTool = snapshot.voiceTool
+        onboardingRemoteAvailability = snapshot.remoteAvailability
+        onboardingControlMethod = snapshot.controlMethod
+        onboardingControlSource = snapshot.controlSource
+        onboardingXiaomiRemoteModel = snapshot.xiaomiRemoteModel
+        onboardingAppleRemoteGeneration = snapshot.appleRemoteGeneration
+        onboardingVoiceBindingPreference = snapshot.voiceBindingPreference
+        onboardingPreferredGesture = snapshot.preferredGesture
+        verifiedVoiceToolBinding = snapshot.verifiedVoiceBinding
+        voiceKeyMode = snapshot.voiceKeyMode
+        voiceFnTapModeEnabled = snapshot.voiceFnTapModeEnabled && snapshot.voiceKeyMode == .function
+        chromecastVoiceMode = snapshot.chromecastVoiceMode
+        selectedAudioDeviceUID = snapshot.selectedAudioDeviceUID
+        outputVolumePercent = snapshot.outputVolumePercent
+        customMappingEnabled = snapshot.customMappingEnabled
+        lastOnboardingExitDestination = snapshot.returnDestination
+        onboardingCompletedVersion = snapshot.completedVersion
+        onboardingStep = snapshot.step
+        onboardingRerunSnapshot = nil
+        defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=completed result=exited_to_main_surface " +
+                "reason=user_close return_destination=\(snapshot.returnDestination.rawValue)"
+        )
+        return true
     }
 
     /// Re-enters the real verification page without clearing the user's saved device,
@@ -3869,10 +4040,12 @@ final class AppSettings: ObservableObject {
             chromecastEnabled: chromecastEnabled, chromecastVoiceMode: chromecastVoiceMode,
             siriRemoteScrollArrowReversed: siriRemoteScrollArrowReversed,
             siriRemoteCursorFeedbackVisible: siriRemoteCursorFeedbackVisible,
+            siriRemoteTouchEnabled: siriRemoteTouchEnabled,
             mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
             localOriginalAudioRecordingEnabled: localOriginalAudioRecordingEnabled,
+            localTranscriptAllowedBundleIdentifiers: localTranscriptAllowedBundleIdentifiers,
             voiceTool: onboardingVoiceTool)
     }
 
@@ -3990,13 +4163,22 @@ final class AppSettings: ObservableObject {
             if let visible = preferences.siriRemoteCursorFeedbackVisible {
                 siriRemoteCursorFeedbackVisible = visible
             }
+            if let enabled = preferences.siriRemoteTouchEnabled {
+                siriRemoteTouchEnabled = enabled
+            }
             if let indicator = preferences.mouseCursorIndicatorEnabled {
                 mouseCursorIndicatorEnabled = indicator
             }
             siriRemoteEnabled = preferences.siriRemoteEnabled
             siriRemoteNeedsUserAction = preferences.siriRemoteNeedsUserAction
             localTranscriptHistoryEnabled = preferences.localTranscriptHistoryEnabled
-            localOriginalAudioRecordingEnabled = preferences.localOriginalAudioRecordingEnabled
+            localOriginalAudioRecordingEnabled =
+                preferences.localTranscriptHistoryEnabled &&
+                preferences.localOriginalAudioRecordingEnabled
+            localTranscriptAllowedBundleIdentifiers =
+                TranscriptAccessPolicy.sanitizedAllowedBundleIdentifiers(
+                    preferences.localTranscriptAllowedBundleIdentifiers ?? []
+                )
             if let voiceTool = preferences.voiceTool { onboardingVoiceTool = voiceTool }
         }
         if let supplement, try configurationSupplementSnapshot?() != supplement {

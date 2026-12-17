@@ -474,6 +474,23 @@ enum MappingActionFilter: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 点按键时落在哪颗胶囊：已配置动作决定分类，未配置（禁用）回落到「全部」。
+    /// 触摸面遥控器用「触摸」胶囊替代「鼠标」；动作分类为鼠标时回落到「全部」，
+    /// 保留动作编辑入口，同时胶囊行始终由 `visibleCases` 提供「触摸」。
+    static func configuredAction(
+        _ category: ButtonActionCategory?,
+        macroFeatureVisible: Bool,
+        touchSurfaceVisible: Bool
+    ) -> Self {
+        guard let category else { return .all }
+        let filter = MappingActionFilter(category: category)
+        let visible = visibleCases(
+            macroFeatureVisible: macroFeatureVisible,
+            touchSurfaceVisible: touchSurfaceVisible
+        )
+        return visible.contains(filter) ? filter : .all
+    }
+
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
     static func visibleCases(
@@ -1942,7 +1959,7 @@ struct SettingsView: View {
                     AppLogger.shared.write(
                         "CONNECTION NEW DEVICE phase=requested action=restart_onboarding source=connection_page"
                     )
-                    settings.restartOnboarding()
+                    settings.restartOnboarding(returnDestination: .connection)
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "plus")
@@ -2076,6 +2093,29 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var inputMethodHint: some View {
+        Label(localization.text("connection.voice_key_mode.input_method_hint"), systemImage: "info.circle")
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var virtualMicrophoneGuide: some View {
+        DisclosureGroup(localization.text("audio.virtual_mic.guide.title")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("audio.virtual_mic.guide.install")
+                Link(destination: AppLinks.githubRepository.appendingPathComponent("releases/latest")) {
+                    Label("audio.virtual_mic.guide.download", systemImage: "arrow.up.right.square")
+                }
+                Text("audio.virtual_mic.guide.refresh")
+                Text("audio.virtual_mic.guide.select")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+        }
+        .font(.system(size: 12))
+    }
+
     /// 音频输出面板：设备选择 + 唯一的用户音量（0–1000%）+ 状态与刷新。
     private var audioSettingsPanel: some View {
         GlassPanel {
@@ -2084,6 +2124,7 @@ struct SettingsView: View {
                     .font(.headline)
 
                 macMicrophoneControls
+                inputMethodHint
                 Divider()
 
                 HStack(spacing: 14) {
@@ -2116,13 +2157,10 @@ struct SettingsView: View {
                         }
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
-                        Spacer(minLength: 8)
-                        Button("audio.compatibility.open_install_guide") {
-                            model.openDoubaoDriverInstructions(using: localization)
-                        }
-                        .compatibilityButtonStyle(.standard)
                     }
                 }
+
+                virtualMicrophoneGuide
 
                 VStack(alignment: .leading, spacing: 5) {
                     OutputVolumeSlider(settings: settings, model: model)
@@ -2282,11 +2320,39 @@ struct SettingsView: View {
         }
     }
 
+    /// 点击任意非语音键卡片都进入单击动作编辑器，胶囊行因此始终显示；触发格仍会
+    /// 在同一次更新中把目标覆盖成被点击的单击/双击/长按。保留原有触发选择语义。
+    private var siriRemoteSelectedControlBinding: Binding<String> {
+        Binding(
+            get: { selectedSiriRemoteControlID },
+            set: { controlID in
+                selectedSiriRemoteControlID = controlID
+                guard let button = siriRemoteButton(for: controlID),
+                      mappingEditingTarget?.button != button
+                else { return }
+                mappingPageStateDeviceID = settings.selectedRemoteProfileID
+                mappingActionFilter = mappingFilterForConfiguredAction(
+                    button: button,
+                    trigger: .singleClick
+                )
+                mappingHoldEditingButton = nil
+                isMappingVoiceSettingsPresented = false
+                shortcutCaptureTarget = nil
+                applicationShortcutCaptureProfileID = nil
+                mappingEditingTarget = ShortcutEditingTarget(
+                    button: button,
+                    trigger: .singleClick
+                )
+                mappingFilterScrollRequest &+= 1
+            }
+        )
+    }
+
     #if SAYALL_SIRI_PROFILE_ACTION_STYLE
     /// 与宿主共享画布同一套来源/主题色语义；旧私有组件没有这些闭包时走下面的兼容分支。
     private var siriRemoteMappingCanvas: some View {
         SiriRemoteMappingCanvas(
-            selectedControlID: $selectedSiriRemoteControlID,
+            selectedControlID: siriRemoteSelectedControlBinding,
             activeControlIDs: model.activeAppleRemoteControlIDs,
             voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
             labels: siriRemoteMappingLabels,
@@ -2305,7 +2371,7 @@ struct SettingsView: View {
     #else
     private var siriRemoteMappingCanvas: some View {
         SiriRemoteMappingCanvas(
-            selectedControlID: $selectedSiriRemoteControlID,
+            selectedControlID: siriRemoteSelectedControlBinding,
             activeControlIDs: model.activeAppleRemoteControlIDs,
             voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
             labels: siriRemoteMappingLabels,
@@ -2566,12 +2632,11 @@ struct SettingsView: View {
         trigger: ButtonTrigger
     ) -> MappingActionFilter {
         let action = mappingConfiguration(for: button, trigger: trigger).action
-        guard action != .disabled else { return .all }
-        let filter = MappingActionFilter(category: action.category)
-        return MappingActionFilter.visibleCases(
+        return MappingActionFilter.configuredAction(
+            action == .disabled ? nil : action.category,
             macroFeatureVisible: macroFeature.isFeatureVisible,
             touchSurfaceVisible: showsTouchSurfaceTab
-        ).contains(filter) ? filter : .all
+        )
     }
 
     private func requestMappingEditorScroll(focusHold: Bool) {
@@ -3922,8 +3987,6 @@ struct SettingsView: View {
     /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
     /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
     private func mappingVoiceSettingsPanel() -> some View {
-        // 能力一律取自「链路自报优先、型号默认兜底」的判定结果（见 RemoteVoiceCapabilities）。
-        let capabilities = model.selectedRemoteVoiceCapabilities
         let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
         return GlassPanel {
             VStack(alignment: .leading, spacing: 12) {
@@ -3940,13 +4003,10 @@ struct SettingsView: View {
                     chromecastVoiceModeControl
                 }
                 #endif
-                // 「语音键模拟 Fn 点按」只对「不会按一次收音」的遥控器有意义：
-                // 它把按住模拟成点按，用来驱动只认点按的工具。Chromecast 自己能按一次收音，
-                // 驱动方式由语音模式直接决定，页面不出现该开关（见能力矩阵文档）。
-                if VoiceFunctionKeyTapApplicability.isApplicable(capabilities: capabilities) {
-                    Divider()
-                    mappingVoiceFnTapControl
-                }
+                // 手机 / 微信小程序语音与只能按住收音的遥控器共用这个全局开关。
+                // 即使当前选中的是 Chromecast，也必须保留入口；Chromecast 档案下另附说明。
+                Divider()
+                mappingVoiceFnTapControl(showsChromecastNote: usesChromecastVoiceMode)
                 HStack {
                     Spacer(minLength: 0)
                     mappingRestoreDefaultsButton
@@ -3962,13 +4022,42 @@ struct SettingsView: View {
                 Text(localization.text("button_mapping.action_filter.touch"))
                     .font(.system(size: 13, weight: .semibold))
                 Divider()
+                #if SAYALL_SIRI_TOUCH_ENABLED
+                siriRemoteTouchEnabledControl
+                Divider()
+                #endif
                 HStack(alignment: .top, spacing: 28) {
                     siriRemoteScrollArrowControl
                     siriRemoteCursorFeedbackControl
                 }
+                .disabled(siriRemoteTouchSubcontrolsDisabled)
+                .opacity(siriRemoteTouchSubcontrolsDisabled ? 0.42 : 1)
             }
         }
     }
+
+    private var siriRemoteTouchSubcontrolsDisabled: Bool {
+        #if SAYALL_SIRI_TOUCH_ENABLED
+        !settings.siriRemoteTouchEnabled
+        #else
+        false
+        #endif
+    }
+
+    #if SAYALL_SIRI_TOUCH_ENABLED
+    private var siriRemoteTouchEnabledControl: some View {
+        siriRemoteTouchToggle(
+            icon: "hand.tap",
+            titleKey: "siri_remote.touch.enabled.title",
+            detailKey: "siri_remote.touch.enabled.detail",
+            helpKey: "siri_remote.touch.enabled.help",
+            isOn: Binding(
+                get: { settings.siriRemoteTouchEnabled },
+                set: { model.setSiriRemoteTouchEnabled($0) }
+            )
+        )
+    }
+    #endif
 
     private var siriRemoteScrollArrowControl: some View {
         siriRemoteTouchToggle(
@@ -4044,6 +4133,8 @@ struct SettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
+            inputMethodHint
+                .padding(.top, 4)
             if settings.voiceKeyMode != .function {
                 // 非 Fn 触发键要求目标工具配成同一个键，而 SayAll 读不到对方的设置。
                 // 这段原来只是一行灰色小字，容易被当成说明跳过；改成有标题和动作的
@@ -4067,7 +4158,7 @@ struct SettingsView: View {
         .help(localization.text("connection.voice_key_mode.help"))
     }
 
-    private var mappingVoiceFnTapControl: some View {
+    private func mappingVoiceFnTapControl(showsChromecastNote: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle("connection.voice_fn_tap.enabled", isOn: Binding(
                 get: { settings.voiceFnTapModeEnabled },
@@ -4079,6 +4170,13 @@ struct SettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+            if showsChromecastNote {
+                Text("connection.voice_fn_tap.chromecast_note")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
         }
         .help(localization.text("connection.voice_fn_tap.hint"))
         .opacity(settings.voiceKeyMode == .function ? 1 : 0.55)
@@ -7465,6 +7563,8 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .font(.system(size: 13, weight: .medium))
                 .fixedSize()
+                .disabled(!settings.localTranscriptHistoryEnabled)
+                .opacity(settings.localTranscriptHistoryEnabled ? 1 : 0.55)
             }
         } content: {
             CompatibilityGlassContainer(spacing: 14) {
@@ -7989,7 +8089,7 @@ struct SettingsView: View {
                                 })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
-                                    settings.restartOnboarding()
+                                    settings.restartOnboarding(returnDestination: .settings)
                                 }
                                 .compatibilityButtonStyle(.standard)
                             }
@@ -8439,9 +8539,21 @@ struct SettingsView: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
         calendar.locale = localization.locale
+        let policy = settings.transcriptAccessPolicy
+        let records = policy.isEnabled
+            ? model.transcriptRecords.filter {
+                policy.isAllowed(bundleIdentifier: $0.bundleIdentifier)
+            }
+            : []
+        let assets = policy.isEnabled
+            ? model.recordingAssets.filter { asset in
+                guard let bundleIdentifier = asset.bundleIdentifier else { return false }
+                return policy.isAllowed(bundleIdentifier: bundleIdentifier)
+            }
+            : []
         return StatisticsCalendarDay.recentDays(
             settings: settings, endingAt: date, calendar: calendar,
-            records: model.transcriptRecords, assets: model.recordingAssets
+            records: records, assets: assets
         )
     }
 

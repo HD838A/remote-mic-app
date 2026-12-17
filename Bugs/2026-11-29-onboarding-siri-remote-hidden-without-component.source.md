@@ -17,7 +17,7 @@ Lead: 用户安装 PKG 时未勾选可选的苹果遥控器组件，Onboarding �
 
 ### 证据
 
-- `packaging/doubao-driver/distribution/apple-silicon.xml` 和 `intel.xml` 的 `siri-remote` choice 使用 `start_selected="siriRemoteSupportWasPreviouslyInstalled()"`；首次安装时该函数返回 false，因此组件默认不安装。
+- `packaging/virtual-mic-driver/distribution/apple-silicon.xml` 和 `intel.xml` 的 `siri-remote` choice 使用 `start_selected="siriRemoteSupportWasPreviouslyInstalled()"`；首次安装时该函数返回 false，因此组件默认不安装。
 - `Sources/RemoteMic/OnboardingFlow.swift` 的 `availableControlSources` 原先只在 `siriRemoteComponentAvailable` 为 true 时追加 `.siriRemote`。
 - `OnboardingBuildCapabilities.isSiriRemoteComponentAvailable` 用 Installer 收据或 helper + LaunchDaemon 判断组件状态。两者都不存在时返回 false，直接过滤掉苹果遥控器来源。
 - `OnboardingPhysicalRemoteCard.ordered(availableSources:)` 只在来源包含 `.siriRemote` 时生成两代苹果遥控器卡片；`OnboardingView` 的「更多控制方式」只读取 `.appleCompanion` 和 `.webRemote`，没有苹果遥控器兜底入口。

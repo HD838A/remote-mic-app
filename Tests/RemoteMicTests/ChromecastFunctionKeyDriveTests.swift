@@ -7,13 +7,13 @@ struct ChromecastFunctionKeyDriveTests {
     // MARK: - 事件形状
 
     @Test func holdDriveSendsPressOnStartAndReleaseOnStop() {
-        // 长按式工具（豆包「长按模式」）：按住说话、松开结束。
+        // 长按式工具（语音输入工具「长按模式」）：按住说话、松开结束。
         #expect(ChromecastFunctionKeyDrive.hold.startEvents == [.press])
         #expect(ChromecastFunctionKeyDrive.hold.stopEvents == [.release])
     }
 
     @Test func tapsDriveSendsPairedTapsOnBothEdges() {
-        // 点按式工具（豆包「免按模式」、Typeless）：开始一次点按、结束再一次点按。
+        // 点按式工具（语音输入工具「免按模式」、Typeless）：开始一次点按、结束再一次点按。
         #expect(ChromecastFunctionKeyDrive.taps.startEvents == [.press, .release])
         #expect(ChromecastFunctionKeyDrive.taps.stopEvents == [.press, .release])
     }
@@ -33,7 +33,7 @@ struct ChromecastFunctionKeyDriveTests {
     // MARK: - 驱动推导（能力矩阵）
 
     @Test func resolveFollowsTheRemoteVoiceModeWhenToolSupportsHold() {
-        // 工具支持长按（豆包长按模式/微信/Vokie/ChatterFly）：跟随遥控器自己的收音方式。
+        // 工具支持长按（语音输入工具长按模式/微信/Vokie/ChatterFly）：跟随遥控器自己的收音方式。
         #expect(
             ChromecastFunctionKeyDrive.resolve(
                 voiceMode: .toggle,

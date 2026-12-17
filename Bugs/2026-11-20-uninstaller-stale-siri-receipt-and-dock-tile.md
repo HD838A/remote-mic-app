@@ -9,7 +9,7 @@
 
 ## 复现与证据
 
-1. 检查卸载脚本：`packaging/doubao-driver/uninstall/postinstall` 只移走 App、驱动、HCI helper、LaunchDaemon、HCI 状态目录和驱动名称记录，没有 `pkgutil --forget`。
+1. 检查卸载脚本：`packaging/virtual-mic-driver/uninstall/postinstall` 只移走 App、驱动、HCI helper、LaunchDaemon、HCI 状态目录和驱动名称记录，没有 `pkgutil --forget`。
 2. 安装器用 `my.target.receiptForIdentifier('com.hd838a.RemoteMic.siri-remote')` 决定是否自动勾选 Siri Remote。收据存在时，完整卸载后的下一次安装仍会选中该组件。
 3. App 的 Onboarding 直接检查 `/var/db/receipts/com.hd838a.RemoteMic.siri-remote.plist`。收据残留时，没有 helper 的 App 仍显示 Siri Remote 来源。
 4. 卸载脚本没有引用 `persistent-apps` 或 Dock。用户固定到 Dock 的条目保存在 `~/Library/Preferences/com.apple.dock.plist`，把 App 移入废纸篓不会删除该条目。
@@ -35,7 +35,7 @@
 
 ## 验证
 
-- `zsh -n packaging/doubao-driver/uninstall/postinstall`
+- `zsh -n packaging/virtual-mic-driver/uninstall/postinstall`
 - `./scripts/test-uninstaller-cleanup.sh`
 - `./scripts/test-installer-architecture-guard.sh`
 - `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter BuildSigningTests`
