@@ -2240,6 +2240,38 @@ struct OnboardingFlowTests {
         #expect(!source.contains("\"onboarding.voice_test.configuration.voice_gesture_checkbox\""))
         #expect(source.contains("bridgedGestureHintVisible"))
         #expect(source.contains("proposedPairingPlan?.fnTapModeEnabled == true"))
+        #expect(source.contains("!settings.onboardingControlSource.supportedGestureModes.contains(.toggle)"))
+    }
+
+    @Test func mobileToggleToolPairingStagesFnTapForBothMobileSources() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote] {
+            let suiteName = "RemoteMicTests.OnboardingMobileFnTap.\(source.rawValue).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+
+            let settings = AppSettings(defaults: defaults)
+            settings.setOnboardingVoiceTool(.typeless)
+            settings.setOnboardingControlSource(source)
+            let plan = try #require(OnboardingVoicePairingPlan.resolve(
+                tool: .typeless,
+                controlSource: source
+            ))
+            #expect(plan.fnTapModeEnabled)
+
+            settings.beginOnboardingVoiceTrial(plan)
+            #expect(settings.voiceKeyMode == .function)
+            #expect(settings.voiceFnTapModeEnabled)
+            #expect(settings.stagedVoiceToolBinding == plan.binding)
+
+            defaults.set(true, forKey: AppSettings.agentConfigurationPendingKey)
+            let resumed = AppSettings(defaults: defaults)
+            #expect(resumed.voiceKeyMode == .function)
+            #expect(resumed.voiceFnTapModeEnabled)
+            #expect(resumed.stagedVoiceToolBinding == plan.binding)
+
+            resumed.discardOnboardingVoiceTrial()
+            #expect(!resumed.voiceFnTapModeEnabled)
+        }
     }
 
     @Test func voiceTestFailureHintOnlyMentionsGlobalActivationWhenTheToolHasIt() throws {

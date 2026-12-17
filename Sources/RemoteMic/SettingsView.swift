@@ -3917,8 +3917,6 @@ struct SettingsView: View {
     /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
     /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
     private func mappingVoiceSettingsPanel() -> some View {
-        // 能力一律取自「链路自报优先、型号默认兜底」的判定结果（见 RemoteVoiceCapabilities）。
-        let capabilities = model.selectedRemoteVoiceCapabilities
         let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
         return GlassPanel {
             VStack(alignment: .leading, spacing: 12) {
@@ -3935,13 +3933,10 @@ struct SettingsView: View {
                     chromecastVoiceModeControl
                 }
                 #endif
-                // 「语音键模拟 Fn 点按」只对「不会按一次收音」的遥控器有意义：
-                // 它把按住模拟成点按，用来驱动只认点按的工具。Chromecast 自己能按一次收音，
-                // 驱动方式由语音模式直接决定，页面不出现该开关（见能力矩阵文档）。
-                if VoiceFunctionKeyTapApplicability.isApplicable(capabilities: capabilities) {
-                    Divider()
-                    mappingVoiceFnTapControl
-                }
+                // 手机 / 微信小程序语音与只能按住收音的遥控器共用这个全局开关。
+                // 即使当前选中的是 Chromecast，也必须保留入口；Chromecast 档案下另附说明。
+                Divider()
+                mappingVoiceFnTapControl(showsChromecastNote: usesChromecastVoiceMode)
                 HStack {
                     Spacer(minLength: 0)
                     mappingRestoreDefaultsButton
@@ -4064,7 +4059,7 @@ struct SettingsView: View {
         .help(localization.text("connection.voice_key_mode.help"))
     }
 
-    private var mappingVoiceFnTapControl: some View {
+    private func mappingVoiceFnTapControl(showsChromecastNote: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle("connection.voice_fn_tap.enabled", isOn: Binding(
                 get: { settings.voiceFnTapModeEnabled },
@@ -4076,6 +4071,13 @@ struct SettingsView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+            if showsChromecastNote {
+                Text("connection.voice_fn_tap.chromecast_note")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
         }
         .help(localization.text("connection.voice_fn_tap.hint"))
         .opacity(settings.voiceKeyMode == .function ? 1 : 0.55)

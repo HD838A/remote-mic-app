@@ -3832,9 +3832,11 @@ struct OnboardingView: View {
         ).text(using: localization)
     }
 
-    /// 遥控器只能按住、语音工具只能按一下时，两边动作本来就不一致，靠 Fn 点按换算桥接。
+    /// 只能按住的控制来源与按一次工具之间需要 Fn 点按换算时，提醒用户工具侧仍选“按一下”。
+    /// 移动来源本身支持按一次手势，不显示“遥控器只能按住”的提示。
     private var bridgedGestureHintVisible: Bool {
-        proposedPairingPlan?.fnTapModeEnabled == true
+        guard proposedPairingPlan?.fnTapModeEnabled == true else { return false }
+        return !settings.onboardingControlSource.supportedGestureModes.contains(.toggle)
     }
 
     /// 失败提示按工具能力分叉：没有全局唤起的工具不该被指向一个不存在的开关。

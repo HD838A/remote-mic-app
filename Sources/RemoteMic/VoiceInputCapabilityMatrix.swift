@@ -18,7 +18,8 @@ import Foundation
 //
 // 由此得到的搭配规则：
 // 1. 「语音键模拟 Fn 点按」只在**不会按一次收音**的遥控器上才有意义（它把「按住」模拟成「点按」，
-//    用来驱动只认点按的工具）。Chromecast 自己能按一次收音，页面不得出现该开关。
+//    用来驱动只认点按的工具）。Chromecast 自己能按一次收音，不读这个开关；但设置页仍保留
+//    开关入口，因为手机 / 微信小程序语音和其他只能按住的遥控器共用它，Chromecast 档案下另附说明。
 // 2. 触摸面类设置（滑动/光标）只有具备触摸面的遥控器才显示。
 // 3. Chromecast 的语音键驱动方式由它自己的语音模式决定，不读上面的开关。
 
@@ -82,10 +83,11 @@ struct RemoteVoiceCapabilities: Equatable {
     }
 }
 
-/// 「语音键模拟 Fn 点按」的适用性：界面据此决定是否展示该开关。
+/// 「语音键模拟 Fn 点按」对当前遥控器档案是否适用。
 ///
-/// 该开关存在的唯一理由是把遥控器的「按住」模拟成「点按」，去驱动只认点按的输入工具。
-/// 因此只有在**不支持按一次收音**的遥控器档案页面上才适用。
+/// 该开关存在的理由是把遥控器的「按住」模拟成「点按」，去驱动只认点按的输入工具；
+/// 能自己按一次收音的遥控器档案不依赖它。设置页不再据此隐藏开关：手机 / 微信小程序语音
+/// 与其他只能按住的遥控器共用该全局开关，Chromecast 档案下用说明解释它不作用于 Chromecast。
 enum VoiceFunctionKeyTapApplicability {
     static func isApplicable(capabilities: RemoteVoiceCapabilities) -> Bool {
         !capabilities.supportsToggleVoiceRecording

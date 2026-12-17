@@ -411,7 +411,8 @@
 "connection.status.voice_trigger" = "Voice trigger";
 "connection.voice_fn_tap.enabled" = "Use Fn Taps for Voice Typing";
 "connection.voice_fn_tap.hint" = "For apps that use one key press to start voice typing and another to stop, such as Typeless. SayAll sends an Fn tap at the start and end of each session. Leave this off for apps that require you to hold the key. Requires Accessibility (new name: Device Control and Data Access) permission.";
-"connection.voice_fn_tap.hint_short" = "Use with hold-to-talk remotes when your voice typing app requires a press to start and another to stop.";
+"connection.voice_fn_tap.hint_short" = "Use with hold-to-talk remotes, iPhone, Apple Watch, and WeChat mini program when your voice typing app needs one press to start and another to stop.";
+"connection.voice_fn_tap.chromecast_note" = "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above.\nThis switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk.";
 "connection.voice_key_mode.title" = "Voice Trigger Key";
 "connection.voice_key.mode.fn" = "Fn";
 "connection.voice_key.mode.left_command" = "Left Command (⌘)";
