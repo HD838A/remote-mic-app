@@ -5,6 +5,16 @@ import Testing
 @Suite("Voice mapping runtime health policy")
 struct VoiceMappingHealthPolicyTests {
     @Test func expectedNeutralizeMatchesTheAppliedMappingModes() {
+        #expect(VoiceMappingHealthPolicy.expectedNeutralize(
+            voiceKeyMode: .function,
+            fnTapModeEnabled: false,
+            softwareFnHoldEnabled: true
+        ))
+        #expect(!VoiceMappingHealthPolicy.expectedNeutralize(
+            voiceKeyMode: .function,
+            fnTapModeEnabled: false,
+            softwareFnHoldEnabled: false
+        ))
         #expect(!VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: .function,
             fnTapModeEnabled: false

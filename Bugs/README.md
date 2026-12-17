@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [自动切换输入法到豆包后语音偶尔不唤起](./2026-12-17-auto-switch-doubao-fn-race.md)
 - [语音输入页第一步工具卡在 Fn 点按排空后仍置灰](./2026-12-17-voice-input-fn-cleanup-disabled.md)
 - [翻页与翻半页滚动距离过大](./2026-12-17-page-scroll-distance-too-large.md)
 - [Onboarding 全路径审计：语音测试门禁、手势选择与重启恢复缺口](./2026-12-17-onboarding-path-audit-gaps.md)

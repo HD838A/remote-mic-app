@@ -113,6 +113,9 @@
 5. 选择一个有效目标，再用真实遥控器按住语音键说话并松开。
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
    - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失。
+6. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
+   - 预期：每次都先切到豆包输入法并确认选中，再发送软件 Fn 按下；松键排空后发送 Fn 释放并恢复原输入法；每次都能唤起豆包语音，不出现「输入法已切换但语音未唤起」。
+   - 日志顺序：`VOICE INPUT source_prepare phase=requested` → `source_prepare phase=completed result=selected` → `source_ready trigger=software_fn_hold` → `VOICE KEY fn_submit mode=fn edge=down` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up`；不得在 `source_prepare` 前出现目标输入法已收到物理 Fn 的 `fn_observe`。
 6. 关闭恢复选项后重复一次。
    - 预期：结束后保持目标输入法。
 7. 在会话开始前改选另一个输入法，再开始语音。
@@ -181,6 +184,7 @@
 - 2026-12-17 反馈调整：Vokie/Typeless 官网入口移到第一步状态下方，只显示「官网」并使用系统强调色；目标输入法改为卡片内下拉列表，去掉 popover 边框和第一项描边；去掉 Typeless 自定义模式和自定义触发模块；修复 Fn 点按排空结束后第一步工具卡仍置灰的问题。
 - 2026-12-17 状态简化：第一步 Vokie/Typeless 卡片右上角改为灰色「未安装」、红色「未打开」、绿色「已打开」三种状态，不再显示「已安装」；应用启动或退出时即时刷新。
 - 2026-12-17 反馈调整：三种状态和官网只对选中的 Vokie/Typeless 显示；移除语音输入工具的「手动配置」状态；测试输入框占位改为「鼠标放到这里」。
+- 2026-12-17 自动切换修复：语音输入工具 + Fn + 自动切换时中和物理语音键，确认目标输入法后由软件按下/释放 Fn；补充 source_prepare 耗时、source_ready 触发路径、fn_hold 和映射回退日志。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。

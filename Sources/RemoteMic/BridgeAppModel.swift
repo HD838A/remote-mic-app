@@ -4644,6 +4644,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let requestedVoiceKeyMode = settings.voiceKeyMode
         let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
         let requestedFnTapMode = settings.voiceFnTapModeEnabled && requestedVoiceKeyMode == .function
+        let requestedSoftwareFnHold = requestedVoiceKeyMode == .function &&
+            !requestedFnTapMode &&
+            settings.voiceInputTool == .other &&
+            settings.automaticInputSourceSwitchEnabled
         if settings.voiceFnTapModeEnabled != requestedFnTapMode {
             settings.voiceFnTapModeEnabled = requestedFnTapMode
         }
@@ -4691,6 +4695,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 settings.voiceFnTapModeEnabled = false
                 voiceFnTapSession.setEnabled(false)
                 powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
+            }
+        } else if requestedSoftwareFnHold, accessibilityGranted {
+            powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: true)
+            voiceFnTapSession.setEnabled(false)
+            if !voiceFunctionMapper.isVoiceKeyNeutralized {
+                powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
+                AppLogger.shared.write(
+                    "VOICE INPUT fn_hold_fallback reason=voice_mapping_failed " +
+                        "mapping_applied=\(voiceFunctionMapper.isApplied)"
+                )
             }
         } else if requestedVoiceKeyMode != .function {
             powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: true)
@@ -5076,7 +5090,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         // 非 Fn 模式同样中和后由软件注入。
         let neutralize = VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: settings.voiceKeyMode,
-            fnTapModeEnabled: settings.voiceFnTapModeEnabled
+            fnTapModeEnabled: settings.voiceFnTapModeEnabled,
+            softwareFnHoldEnabled: softwareFnHoldRequested
         )
         // 只写语音键映射，不走 `applyVoiceFunctionMapping`：后者还会重建原生键
         // 中和并在失败时排一整套 `applyHIDSettings` 重试，唤醒期间不需要。
@@ -5143,7 +5158,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let expectedNeutralize = VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: settings.voiceKeyMode,
-            fnTapModeEnabled: settings.voiceFnTapModeEnabled
+            fnTapModeEnabled: settings.voiceFnTapModeEnabled,
+            softwareFnHoldEnabled: softwareFnHoldRequested
         )
         let verification = voiceFunctionMapper.verify(
             expectedNeutralized: expectedNeutralize
@@ -5205,7 +5221,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let expectedNeutralize = VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: settings.voiceKeyMode,
-            fnTapModeEnabled: settings.voiceFnTapModeEnabled
+            fnTapModeEnabled: settings.voiceFnTapModeEnabled,
+            softwareFnHoldEnabled: softwareFnHoldRequested
         )
         let before = voiceFunctionMapper.verify(
             expectedNeutralized: expectedNeutralize
@@ -5576,7 +5593,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         suppressPowerKey: false,
                         neutralizeVoiceKey: VoiceMappingHealthPolicy.expectedNeutralize(
                             voiceKeyMode: self.settings.voiceKeyMode,
-                            fnTapModeEnabled: self.settings.voiceFnTapModeEnabled
+                            fnTapModeEnabled: self.settings.voiceFnTapModeEnabled,
+                            softwareFnHoldEnabled: self.softwareFnHoldRequested
                         ),
                         preservePowerKeyMapping: true
                     )
@@ -5883,6 +5901,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping
     }
 
+    /// Auto-switch with the generic hold-to-talk tool uses software Fn hold so
+    /// the input source is confirmed before Fn reaches the target input method.
+    private var softwareFnHoldRequested: Bool {
+        settings.voiceKeyMode == .function &&
+            settings.voiceInputTool == .other &&
+            settings.automaticInputSourceSwitchEnabled &&
+            !settings.voiceFnTapModeEnabled
+    }
+
     func setVoiceInputTool(_ tool: VoiceInputTool) {
         guard !isVoiceTriggerShortcutEditingBlocked else {
             AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
@@ -5942,6 +5969,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         guard settings.automaticInputSourceSwitchEnabled != enabled else { return }
         settings.automaticInputSourceSwitchEnabled = enabled
         automaticInputSourceSwitchFailed = false
+        if settings.voiceInputTool == .other, settings.voiceKeyMode == .function {
+            applyHIDSettings(restartSiriRemote: false)
+        }
         AppLogger.shared.write("VOICE INPUT auto_switch enabled=\(enabled)")
     }
 
@@ -8751,7 +8781,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
-        if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled {
+        if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled || softwareFnHoldRequested {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
         guard Self.canStartBluetoothVoice(
@@ -8948,7 +8978,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             mappingApplied: voiceFunctionMapper.isApplied,
             readbackMatched: voiceFunctionMapper.voiceMappingReadbackMatched,
             matchingServices: voiceFunctionMapper.matchedServiceCount,
-            eventTapRunning: hidEventSuppressor.isRunning
+            eventTapRunning: hidEventSuppressor.isRunning,
+            softwareFnHoldEnabled: softwareFnHoldRequested && voiceFunctionMapper.isVoiceKeyNeutralized
         )
         flushPendingCommandVoiceAudio(for: bridge)
     }
@@ -12104,13 +12135,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             ? settings.voiceKeyMode
             : (heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode)
         let autoSwitchEnabled = settings.automaticInputSourceSwitchEnabled
+        let softwareFnTap = mode == .function &&
+            settings.voiceFnTapModeEnabled &&
+            settings.voiceInputTool.requiresFunctionTap
+        let softwareFnHold = mode == .function &&
+            settings.voiceInputTool == .other &&
+            autoSwitchEnabled &&
+            !settings.voiceFnTapModeEnabled &&
+            voiceFunctionMapper.isVoiceKeyNeutralized
         if streaming, autoSwitchEnabled {
-            // Switch before any software-emitted voice key. Physical Fn cannot be
-            // delayed, so that path remains best-effort and is logged as such.
-            let softwareFnTap = mode == .function &&
-                settings.voiceFnTapModeEnabled &&
-                settings.voiceInputTool.requiresFunctionTap
-            let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap
+            // Switch before any software-emitted voice key. Generic Fn hold uses
+            // neutralized HID mapping + software Fn after source activation;
+            // other hardware-mapped paths remain best-effort and log the boundary.
+            let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap || softwareFnHold
             let prepared = preferredInputSourceMonitor.beginVoiceSession()
             automaticInputSourceSwitchFailed = !prepared
             if !prepared {
@@ -12127,9 +12164,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     failureSink?(.sourcePrepare)
                     return false
                 }
+            } else {
+                let triggerPath = softwareFnHold
+                    ? "software_fn_hold"
+                    : softwareFnTap
+                        ? "software_fn_tap"
+                        : (mode.usesHardwareMapping ? "hardware_mapping" : "software_modifier")
+                AppLogger.shared.write(
+                    "VOICE INPUT source_ready mode=\(mode.rawValue) trigger=\(triggerPath) " +
+                        "fn_neutralized=\(voiceFunctionMapper.isVoiceKeyNeutralized)"
+                )
             }
         }
-        guard forceSoftware || !mode.usesHardwareMapping else {
+        guard forceSoftware || softwareFnHold || !mode.usesHardwareMapping else {
             keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "hardware_path_unobserved")
             return true
         }
@@ -12195,6 +12242,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return false
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")
+        if softwareFnHold {
+            AppLogger.shared.write(
+                "VOICE INPUT fn_hold phase=\(shouldHold ? "triggered" : "released") " +
+                    "result=event_submitted source=software mode=fn"
+            )
+        }
         heldSoftwareVoiceKeyDiagnostic = shouldHold ? keyDiagnostic : nil
         if !shouldHold, settings.automaticInputSourceSwitchEnabled || mode != .function {
             preferredInputSourceMonitor.endVoiceSession()

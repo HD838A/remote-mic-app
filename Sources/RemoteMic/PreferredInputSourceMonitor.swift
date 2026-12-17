@@ -25,6 +25,7 @@ final class PreferredInputSourceMonitor {
     private let installMonitor: MonitorInstaller
     private let removeMonitor: MonitorRemover
     private let logger: Logger
+    private let uptime: () -> TimeInterval
 
     private var monitor: Any?
     private var functionKeyIsPressed = false
@@ -78,7 +79,8 @@ final class PreferredInputSourceMonitor {
             }
         },
         removeMonitor: @escaping MonitorRemover = NSEvent.removeMonitor,
-        logger: @escaping Logger = AppLogger.shared.write
+        logger: @escaping Logger = AppLogger.shared.write,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.currentInputSourceID = currentInputSourceID
         self.restoreInputSource = restoreInputSource
@@ -88,6 +90,7 @@ final class PreferredInputSourceMonitor {
         self.installMonitor = installMonitor
         self.removeMonitor = removeMonitor
         self.logger = logger
+        self.uptime = uptime
     }
 
     func start() {
@@ -121,7 +124,7 @@ final class PreferredInputSourceMonitor {
             lastFunctionKeyUpAtForDiagnostics = ProcessInfo.processInfo.systemUptime
         }
         if !pressed {
-            if managedInputSourceSession != nil {
+            if managedInputSourceSession != nil || automaticTarget() != nil {
                 logger("VOICE INPUT function_key edge=up mode=automatic")
             }
             // Fn alone (without a SayAll voice session) never reaches an audio
@@ -136,7 +139,7 @@ final class PreferredInputSourceMonitor {
             )
             return
         }
-        if managedInputSourceSession != nil {
+        if managedInputSourceSession != nil || automaticTarget() != nil {
             logger("VOICE INPUT function_key edge=down mode=automatic")
         }
         beginVoiceSession(reason: "function_key_down", owner: .functionKey)
@@ -174,7 +177,11 @@ final class PreferredInputSourceMonitor {
     ) -> Bool {
         guard let automatic = automaticTarget() else { return true }
         let targetInputSourceID = automatic.inputSourceID
-        logger("VOICE INPUT session edge=down reason=\(reason) mode=automatic")
+        let startedAt = uptime()
+        logger(
+            "VOICE INPUT session edge=down reason=\(reason) mode=automatic " +
+                "target_present=\(!targetInputSourceID.isEmpty)"
+        )
 
         if var session = managedInputSourceSession {
             if session.targetInputSourceID != targetInputSourceID {
@@ -239,9 +246,11 @@ final class PreferredInputSourceMonitor {
         }
 
         let result = prepareAutomaticInputSource(targetInputSourceID)
+        let prepareElapsed = elapsedMilliseconds(since: startedAt)
         logger(
-            "VOICE INPUT source_prepare mode=automatic result=\(result.rawValue) " +
-                "managed=\(result == .selected && previousInputSourceID != nil)"
+            "VOICE INPUT source_prepare phase=requested mode=automatic result=\(result.rawValue) " +
+                "managed=\(result == .selected && previousInputSourceID != nil) " +
+                "elapsed_ms=\(prepareElapsed)"
         )
         guard result == .selected else { return false }
         managedInputSourceSession = ManagedInputSourceSession(
@@ -254,12 +263,23 @@ final class PreferredInputSourceMonitor {
             restorePending: false,
             drainCompleted: false
         )
-        return completeActivation(
+        let activated = completeActivation(
             targetInputSourceID: targetInputSourceID,
             owner: owner,
             activationShouldContinue: activationShouldContinue,
             logMode: "automatic"
         )
+        logger(
+            "VOICE INPUT source_prepare phase=completed mode=automatic " +
+                "result=\(activated ? "selected" : "failed") " +
+                "current_matches_target=\(currentInputSourceID() == targetInputSourceID) " +
+                "elapsed_ms=\(elapsedMilliseconds(since: startedAt))"
+        )
+        return activated
+    }
+
+    private func elapsedMilliseconds(since start: TimeInterval) -> Int {
+        max(0, Int((uptime() - start) * 1_000))
     }
 
     /// Restores only after the voice audio tail has drained. Callers invoke this

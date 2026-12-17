@@ -1343,6 +1343,10 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("onSessionIdle:"))
         #expect(bridgeSource.contains("notifyVoiceFnTapCleanupStateChanged()"))
         #expect(bridgeSource.contains("objectWillChange.send()"))
+        #expect(bridgeSource.contains("private var softwareFnHoldRequested: Bool"))
+        #expect(bridgeSource.contains("softwareFnHold"))
+        #expect(bridgeSource.contains("VOICE INPUT fn_hold"))
+        #expect(bridgeSource.contains("VOICE INPUT source_ready"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
