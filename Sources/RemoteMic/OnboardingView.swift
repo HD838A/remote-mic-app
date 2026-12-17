@@ -5411,10 +5411,23 @@ struct OnboardingView: View {
             "ONBOARDING NAVIGATION from=\(settings.onboardingStep.rawValue) " +
                 "to=main_surface reason=user_close"
         )
+        let audioDeviceBeforeClose = settings.selectedAudioDeviceUID
         model.endSiriRemoteOnboardingTrialIfNeeded()
         if settings.cancelOnboardingRerun() {
+            model.updateOutputVolumePercent(settings.outputVolumePercent)
+            if settings.selectedAudioDeviceUID != audioDeviceBeforeClose {
+                model.endOnboardingAudioPreparation(reason: "onboarding_closed_audio_restore")
+                model.applyAudioSettings(reason: "onboarding_closed_audio_restore")
+            }
             model.applyHIDSettings()
+            applyRestoredChromecastSettingsIfNeeded()
         }
+    }
+
+    private func applyRestoredChromecastSettingsIfNeeded() {
+        #if SAYALL_CHROMECAST_ENABLED
+        model.applyChromecastSettings()
+        #endif
     }
 
     private func applyChromecastModeIfNeeded(_ plan: OnboardingVoicePairingPlan) {

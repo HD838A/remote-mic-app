@@ -2170,6 +2170,8 @@ final class AppSettings: ObservableObject {
 
     func restartOnboarding(returnDestination: OnboardingReturnDestination = .settings) {
         let canReturnToMain = isOnboardingComplete
+        // 先丢弃可能残留的试用快照，确保重跑快照记录的是进入前的正式配置。
+        discardOnboardingVoiceTrial()
         if canReturnToMain {
             onboardingRerunSnapshot = OnboardingRerunSnapshot(
                 completedVersion: onboardingCompletedVersion,
@@ -2182,11 +2184,17 @@ final class AppSettings: ObservableObject {
                 voiceTool: onboardingVoiceTool,
                 voiceBindingPreference: onboardingVoiceBindingPreference,
                 preferredGesture: onboardingPreferredGesture,
+                verifiedVoiceBinding: verifiedVoiceToolBinding,
+                voiceKeyMode: voiceKeyMode,
+                voiceFnTapModeEnabled: voiceFnTapModeEnabled,
+                chromecastVoiceMode: chromecastVoiceMode,
+                selectedAudioDeviceUID: selectedAudioDeviceUID,
+                outputVolumePercent: outputVolumePercent,
+                customMappingEnabled: customMappingEnabled,
                 returnDestination: returnDestination
             )
         }
         lastOnboardingExitDestination = nil
-        discardOnboardingVoiceTrial()
         onboardingVoiceTool = .unselected
         onboardingRemoteAvailability = .unselected
         onboardingControlMethod = .unselected
@@ -2210,7 +2218,7 @@ final class AppSettings: ObservableObject {
     func cancelOnboardingRerun() -> Bool {
         guard let snapshot = onboardingRerunSnapshot else {
             AppLogger.shared.write(
-                "ONBOARDING RERUN phase=completed result=noop reason=no_snapshot"
+                "ONBOARDING RERUN phase=ignored result=rejected reason=no_snapshot"
             )
             return false
         }
@@ -2223,6 +2231,13 @@ final class AppSettings: ObservableObject {
         onboardingAppleRemoteGeneration = snapshot.appleRemoteGeneration
         onboardingVoiceBindingPreference = snapshot.voiceBindingPreference
         onboardingPreferredGesture = snapshot.preferredGesture
+        verifiedVoiceToolBinding = snapshot.verifiedVoiceBinding
+        voiceKeyMode = snapshot.voiceKeyMode
+        voiceFnTapModeEnabled = snapshot.voiceFnTapModeEnabled && snapshot.voiceKeyMode == .function
+        chromecastVoiceMode = snapshot.chromecastVoiceMode
+        selectedAudioDeviceUID = snapshot.selectedAudioDeviceUID
+        outputVolumePercent = snapshot.outputVolumePercent
+        customMappingEnabled = snapshot.customMappingEnabled
         lastOnboardingExitDestination = snapshot.returnDestination
         onboardingCompletedVersion = snapshot.completedVersion
         onboardingStep = snapshot.step

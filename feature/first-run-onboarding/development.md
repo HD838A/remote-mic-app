@@ -58,7 +58,7 @@
 32. 2026-11-07 起音频门禁按控制来源而非控制方式裁决：Siri Remote 的语音音频同样只在按下语音键时建立（连接遥控器只登记资料与 HID，不启动虚拟音频引擎），音频页与完成页因此只要求受支持设备已选择且仍存在；小米遥控器与 Chromecast 的桥在连接期间保持 Ready，仍要求持续 Ready。诊断的 `audio_gate` 记录本次采用的门禁，现场见 `Bugs/2026-11-07-siri-remote-onboarding-audio-gate.md`。
 33. 2026-11-18 起小米遥控器在 Onboarding 拆成 RC003 / RC001 两张卡片。选择结果持久化在 `onboarding.xiaomiRemoteModel`；连接、HID、语音和完成门禁按档案型号校验。选择型号时优先对匹配档案发起定向重连，不依赖“任意小米已连接”。其他已识别型号的按键/语音不得切换选择或满足门禁；未识别档案的第一份普通按键可暂存，但 DIS 确认型号前不能通过。
 34. 2026-12-17 起语音测试页顶部操作提示改用 `OnboardingVoicePairingPlan.controlGestureMode`：只支持一种手势的控制来源固定显示该来源手势，支持两种手势的来源跟随配对计划。第一条勾选继续使用 `binding.gestureMode` 确认工具侧设置；只能按住来源配合按一次工具时，同时显示 Fn 点按换算小字。失败恢复提示使用同一控制侧手势来源。
-35. 2026-12-17 起已完成并进入过主页面的用户从设置页“重新运行设置向导”或连接页“添加新设备”启动向导时，`AppSettings.restartOnboarding(returnDestination:)` 保存 `OnboardingRerunSnapshot`（向导状态、控制来源、工具和手势、返回目标）。向导顶部显示“关闭”；关闭调用 `cancelOnboardingRerun()` 恢复快照与语音试用配置，返回对应设置或连接页，不记录完成事件。首次用户没有快照，不显示关闭按钮。入口和关闭动作分别写入 `ONBOARDING RERUN` 与 `ONBOARDING NAVIGATION` 日志。
+35. 2026-12-17 起已完成并进入过主页面的用户从设置页“重新运行设置向导”或连接页“添加新设备”启动向导时，`AppSettings.restartOnboarding(returnDestination:)` 保存 `OnboardingRerunSnapshot`（向导状态、控制来源、工具和手势、原始 verified Binding、运行时语音键/Fn 点按/Chromecast 模式、音频设备、输出音量、自定义映射开关、返回目标）。向导顶部显示“关闭”；关闭调用 `cancelOnboardingRerun()` 恢复快照与语音配置（包括重跑中已通过语音验证并删除试用快照的情况），同步音量与音频/Chromecast 运行时并返回对应设置或连接页，不记录完成事件。首次用户没有快照，不显示关闭按钮。入口和关闭动作分别写入 `ONBOARDING RERUN` 与 `ONBOARDING NAVIGATION` 日志。
 
 ## 全流程门禁审计结论
 

@@ -1605,7 +1605,7 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 1. 首次安装或未完成 Onboarding 的用户进入欢迎页和语音测试页。预期：顶部没有“关闭”按钮；未完成时调用重跑接口也不会出现关闭能力。
 2. 已完成并进入主页面的用户从“设置 → 重新运行设置向导”进入 Onboarding。预期：从欢迎页到完成页，顶部右上角持续显示“关闭”按钮；点击后回到设置页，恢复进入前的语音工具、控制来源、语音键、Fn 点按、小米型号和手势配置；不写入新的完成事件。
 3. 已完成用户从“连接 → 添加新设备”进入 Onboarding 后点击“关闭”。预期：回到连接页；配置恢复和步骤 2 一致。
-4. 在重跑中改变语音工具、控制来源或进入语音测试暂存 Fn 点按配置，再点击“关闭”。预期：正式语音键、Fn 点按、小米型号选择、语音工具和用户按键映射恢复到重跑前；重跑中临时启用的苹果遥控器恢复为进入前状态。
+4. 在重跑中改变语音工具、控制来源，进入语音测试暂存 Fn 点按配置，并通过语音测试点击“继续”（覆盖正式 verified Binding）后再点击“关闭”。预期：正式语音键、Fn 点按、Chromecast 模式、已验证 Binding、小米型号选择、语音工具、音频设备选择、输出音量、自定义映射开关和用户按键映射恢复到重跑前；重跑中临时启用的苹果遥控器恢复为进入前状态。
 5. 重跑过程中退出并重新启动 App。预期：仍显示保存的 Onboarding 页面，顶部仍有“关闭”按钮；关闭后仍能恢复进入前配置和对应返回页面。
 6. 重跑中正常走完全部步骤。预期：正常提交新配置并清除关闭入口；之后再次从设置或连接页重跑时重新出现关闭按钮。
 7. 小米遥控器 + Typeless 进入语音测试页。预期：顶部显示“按住语音键说话，说完松开”/“Hold the voice button while speaking, then release it”；第一条勾选确认 Typeless 为“按一下开始，再按一下结束”；下方显示“遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选‘按一下’”。
@@ -1627,7 +1627,7 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 ### 自动化与构建结果
 
 - `swift build --disable-keychain`：通过。
-- `swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests|LocalizationTests'`：164 项、4 个套件通过。新增 `holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle`、`rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration`、`freshnessAndRelaunchRulesForRerunClose`、`rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface`；更新 `voiceTestGestureCheckboxFollowsTheResolvedGesture` 和 `completedUpdateOpensPermissionRepairOnlyWhenARequiredPermissionIsMissing`。
+- `swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests|LocalizationTests'`：164 项、4 个套件通过。新增 `holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle`、`rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration`、`freshnessAndRelaunchRulesForRerunClose`、`rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface`；更新 `voiceTestGestureCheckboxFollowsTheResolvedGesture` 和 `completedUpdateOpensPermissionRepairOnlyWhenARequiredPermissionIsMissing`。其中 `rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration` 覆盖重跑中已通过语音验证（覆盖正式 verified Binding 并删除试用快照）后关闭，仍恢复原 verified Binding、语音键、Fn 点按、Chromecast 模式、音频设备、输出音量、自定义映射开关和向导状态。
 - `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
 - `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过（待在最终提交前重跑确认）。
 

@@ -2304,8 +2304,6 @@ struct OnboardingFlowTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = AppSettings(defaults: defaults)
-        settings.voiceKeyMode = .rightOption
-        settings.voiceFnTapModeEnabled = false
         settings.setAction(.escape, for: .ok)
         settings.setOnboardingVoiceTool(.other)
         settings.setOnboardingRemoteAvailability(.hasRemote)
@@ -2314,6 +2312,24 @@ struct OnboardingFlowTests {
         settings.setOnboardingXiaomiRemoteModel(.rc003)
         settings.setOnboardingVoiceBindingPreference(.documentedDefault)
         settings.setOnboardingPreferredGesture(.hold)
+        let originalPlan = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            forceFunctionKey: true
+        ))
+        settings.beginOnboardingVoiceTrial(originalPlan)
+        settings.verifyOnboardingVoiceBinding(at: Date(timeIntervalSince1970: 100))
+        let originalVerifiedBinding = settings.verifiedVoiceToolBinding
+        #expect(originalVerifiedBinding?.tool == .other)
+        #expect(originalVerifiedBinding?.gestureMode == .hold)
+        // 用与重跑不同的正式运行时配置，核对关闭后不只恢复向导字段。
+        settings.voiceKeyMode = .rightOption
+        settings.voiceFnTapModeEnabled = false
+        settings.chromecastVoiceMode = .hold
+        settings.selectedAudioDeviceUID = "MiRemoteV2ch_UID"
+        settings.outputVolumePercent = 120
+        settings.customMappingEnabled = false
         settings.completeOnboarding()
         #expect(settings.isOnboardingComplete)
 
@@ -2321,9 +2337,19 @@ struct OnboardingFlowTests {
         #expect(!settings.isOnboardingComplete)
         #expect(settings.canCancelOnboardingRerun)
         #expect(settings.onboardingRerunSnapshot?.returnDestination == .connection)
+        #expect(settings.onboardingRerunSnapshot?.verifiedVoiceBinding == originalVerifiedBinding)
+        #expect(settings.onboardingRerunSnapshot?.voiceKeyMode == .rightOption)
+        #expect(settings.onboardingRerunSnapshot?.chromecastVoiceMode == .hold)
+        #expect(settings.onboardingRerunSnapshot?.selectedAudioDeviceUID == "MiRemoteV2ch_UID")
+        #expect(settings.onboardingRerunSnapshot?.outputVolumePercent == 120)
+        #expect(settings.onboardingRerunSnapshot?.customMappingEnabled == false)
         #expect(settings.onboardingStep == .welcome)
 
-        // 重跑过程中暂存另一套语音配置，整体关闭时必须恢复进入前的正式状态。
+        // 重跑中完成语音验证会覆盖 verified Binding 并删除试用快照；
+        // 此时关闭仍必须恢复进入前的正式绑定与运行时配置。
+        settings.selectedAudioDeviceUID = "BlackHole2ch_UID"
+        settings.outputVolumePercent = 400
+        settings.customMappingEnabled = true
         settings.setOnboardingVoiceTool(.typeless)
         let trial = try #require(OnboardingVoicePairingPlan.resolve(
             tool: .typeless,
@@ -2331,8 +2357,11 @@ struct OnboardingFlowTests {
             forceFunctionKey: true
         ))
         settings.beginOnboardingVoiceTrial(trial)
+        settings.verifyOnboardingVoiceBinding(at: Date(timeIntervalSince1970: 200))
         #expect(settings.voiceKeyMode == .function)
         #expect(settings.voiceFnTapModeEnabled)
+        #expect(settings.verifiedVoiceToolBinding?.tool == .typeless)
+        #expect(defaults.data(forKey: "onboarding.trialSnapshot") == nil)
 
         #expect(settings.cancelOnboardingRerun())
         #expect(settings.isOnboardingComplete)
@@ -2342,8 +2371,13 @@ struct OnboardingFlowTests {
         #expect(settings.onboardingControlSource == .xiaomiRemote)
         #expect(settings.onboardingXiaomiRemoteModel == .rc003)
         #expect(settings.onboardingPreferredGesture == .hold)
+        #expect(settings.verifiedVoiceToolBinding == originalVerifiedBinding)
         #expect(settings.voiceKeyMode == .rightOption)
         #expect(!settings.voiceFnTapModeEnabled)
+        #expect(settings.chromecastVoiceMode == .hold)
+        #expect(settings.selectedAudioDeviceUID == "MiRemoteV2ch_UID")
+        #expect(settings.outputVolumePercent == 120)
+        #expect(!settings.customMappingEnabled)
         #expect(settings.lastOnboardingExitDestination == .connection)
         #expect(settings.action(for: .ok) == .escape)
     }

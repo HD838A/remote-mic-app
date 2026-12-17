@@ -74,6 +74,15 @@ struct OnboardingRerunSnapshot: Codable, Equatable {
     let voiceTool: OnboardingVoiceTool
     let voiceBindingPreference: OnboardingVoiceBindingPreference
     let preferredGesture: VoiceGestureMode?
+    /// 重跑中通过语音测试会覆盖正式 verified Binding 并删除试用快照；
+    /// 关闭重跑时必须从本快照恢复，不能依赖已经删除的试用快照。
+    let verifiedVoiceBinding: VoiceToolUserBinding?
+    let voiceKeyMode: VoiceKeyMode
+    let voiceFnTapModeEnabled: Bool
+    let chromecastVoiceMode: ChromecastVoiceMode
+    let selectedAudioDeviceUID: String
+    let outputVolumePercent: Double
+    let customMappingEnabled: Bool
     let returnDestination: OnboardingReturnDestination
 }
 
