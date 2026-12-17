@@ -32,7 +32,7 @@
 
 - 新增 `VoiceFnTapSessionControllerTests.returningToIdleNotifiesCleanupObserverAfterDrain`：排空完成并结束停止点按后，空闲回调恰好触发一次。
 - 定向测试 `SettingsPageRegressionTests|VoiceInputSettingsTests|VoiceFnTapSessionControllerTests|ChromecastIntegrationTests`：158 tests / 5 suites passed。
-- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1888 tests / 133 suites passed。
+- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1900 tests / 133 suites passed。
 - 本地公开模式测试包构建通过（Build 600，`APP VERIFY PASS`）。
 
 ## 真实验证边界
