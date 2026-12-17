@@ -2211,6 +2211,7 @@ struct OnboardingFlowTests {
         ))
         #expect(plan.binding.gestureMode == .toggle)
         #expect(plan.fnTapModeEnabled)
+        #expect(plan.controlGestureMode == .hold)
 
         // 反过来：语音输入工具两种手势都支持，配上只能按住的遥控器仍然保持按住，不需要换算。
         let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
@@ -2220,6 +2221,58 @@ struct OnboardingFlowTests {
         ))
         #expect(genericTool.binding.gestureMode == .hold)
         #expect(!genericTool.fnTapModeEnabled)
+        #expect(genericTool.controlGestureMode == .hold)
+    }
+
+    @Test func holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle() throws {
+        let chinese = Locale(identifier: "zh-Hans")
+        let typeless = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            forceFunctionKey: true
+        ))
+        #expect(typeless.binding.gestureMode == .toggle)
+        #expect(typeless.fnTapModeEnabled)
+        #expect(typeless.controlGestureMode == .hold)
+        #expect(OnboardingVoiceGesturePrompt.text(for: typeless.controlGestureMode, locale: chinese)
+            == "按住语音键说话，说完松开")
+
+        // 其他语音工具保存过“按一次”绑定时，工具侧勾选仍是按一下，但遥控器操作提示保持按住。
+        let otherToggle = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .toggle,
+            forceFunctionKey: true
+        ))
+        #expect(otherToggle.binding.gestureMode == .toggle)
+        #expect(otherToggle.fnTapModeEnabled)
+        #expect(otherToggle.controlGestureMode == .hold)
+
+        let restoredBinding = VoiceToolUserBinding(
+            tool: .other,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .userLearned,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let restored = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .xiaomiRemote,
+            userBinding: restoredBinding,
+            forceFunctionKey: true
+        ))
+        #expect(restored.binding.gestureMode == .toggle)
+        #expect(restored.controlGestureMode == .hold)
+
+        // 支持按一次的来源继续显示按一下；不能把移动来源与按住专用遥控器混为一类。
+        let web = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .webRemote,
+            forceFunctionKey: true
+        ))
+        #expect(web.controlGestureMode == .toggle)
     }
 
     @Test func voiceTestGestureCheckboxFollowsTheResolvedGesture() throws {
@@ -2231,8 +2284,10 @@ struct OnboardingFlowTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
             encoding: .utf8
         )
-        // 遥控器可能只能按住，语音工具可能只能按一下。勾选项必须和提示条同源于
-        // plan.binding.gestureMode，否则会出现「上面说按一下、下面让你确认按住」。
+        // 顶部操作提示按控制设备实际手势显示；第一条勾选确认语音工具侧设置。
+        #expect(source.contains("for: plan.controlGestureMode"))
+        #expect(!source.contains("for: plan.binding.gestureMode"))
+        #expect(source.contains("private var recoveryControlGestureMode: VoiceGestureMode"))
         #expect(source.contains("private var resolvedVoiceGestureMode: VoiceGestureMode"))
         #expect(source.contains("proposedPairingPlan?.binding.gestureMode\n            ?? settings.onboardingPreferredGesture"))
         #expect(source.contains("\"onboarding.voice_test.configuration.gesture_checkbox.hold\""))
@@ -2241,6 +2296,105 @@ struct OnboardingFlowTests {
         #expect(source.contains("bridgedGestureHintVisible"))
         #expect(source.contains("proposedPairingPlan?.fnTapModeEnabled == true"))
         #expect(source.contains("!settings.onboardingControlSource.supportedGestureModes.contains(.toggle)"))
+    }
+
+    @Test func rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration() throws {
+        let suiteName = "RemoteMicTests.Onboarding.RerunClose.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        settings.voiceKeyMode = .rightOption
+        settings.voiceFnTapModeEnabled = false
+        settings.setAction(.escape, for: .ok)
+        settings.setOnboardingVoiceTool(.other)
+        settings.setOnboardingRemoteAvailability(.hasRemote)
+        settings.setOnboardingControlMethod(.physicalRemote)
+        settings.setOnboardingControlSource(.xiaomiRemote)
+        settings.setOnboardingXiaomiRemoteModel(.rc003)
+        settings.setOnboardingVoiceBindingPreference(.documentedDefault)
+        settings.setOnboardingPreferredGesture(.hold)
+        settings.completeOnboarding()
+        #expect(settings.isOnboardingComplete)
+
+        settings.restartOnboarding(returnDestination: .connection)
+        #expect(!settings.isOnboardingComplete)
+        #expect(settings.canCancelOnboardingRerun)
+        #expect(settings.onboardingRerunSnapshot?.returnDestination == .connection)
+        #expect(settings.onboardingStep == .welcome)
+
+        // 重跑过程中暂存另一套语音配置，整体关闭时必须恢复进入前的正式状态。
+        settings.setOnboardingVoiceTool(.typeless)
+        let trial = try #require(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            forceFunctionKey: true
+        ))
+        settings.beginOnboardingVoiceTrial(trial)
+        #expect(settings.voiceKeyMode == .function)
+        #expect(settings.voiceFnTapModeEnabled)
+
+        #expect(settings.cancelOnboardingRerun())
+        #expect(settings.isOnboardingComplete)
+        #expect(!settings.canCancelOnboardingRerun)
+        #expect(settings.onboardingStep == .complete)
+        #expect(settings.onboardingVoiceTool == .other)
+        #expect(settings.onboardingControlSource == .xiaomiRemote)
+        #expect(settings.onboardingXiaomiRemoteModel == .rc003)
+        #expect(settings.onboardingPreferredGesture == .hold)
+        #expect(settings.voiceKeyMode == .rightOption)
+        #expect(!settings.voiceFnTapModeEnabled)
+        #expect(settings.lastOnboardingExitDestination == .connection)
+        #expect(settings.action(for: .ok) == .escape)
+    }
+
+    @Test func freshnessAndRelaunchRulesForRerunClose() throws {
+        let freshSuite = "RemoteMicTests.Onboarding.FreshClose.\(UUID().uuidString)"
+        let freshDefaults = try #require(TestUserDefaults(suiteName: freshSuite))
+        defer { freshDefaults.removePersistentDomain(forName: freshSuite) }
+        let fresh = AppSettings(defaults: freshDefaults)
+        #expect(!fresh.isOnboardingComplete)
+        fresh.restartOnboarding(returnDestination: .settings)
+        #expect(!fresh.canCancelOnboardingRerun)
+        #expect(!fresh.cancelOnboardingRerun())
+
+        let rerunSuite = "RemoteMicTests.Onboarding.RelaunchClose.\(UUID().uuidString)"
+        let rerunDefaults = try #require(TestUserDefaults(suiteName: rerunSuite))
+        defer { rerunDefaults.removePersistentDomain(forName: rerunSuite) }
+        let completed = AppSettings(defaults: rerunDefaults)
+        completed.completeOnboarding()
+        completed.restartOnboarding(returnDestination: .settings)
+        let resumed = AppSettings(defaults: rerunDefaults)
+        #expect(resumed.canCancelOnboardingRerun)
+        #expect(resumed.onboardingRerunSnapshot?.returnDestination == .settings)
+        #expect(resumed.cancelOnboardingRerun())
+        #expect(resumed.isOnboardingComplete)
+        #expect(resumed.lastOnboardingExitDestination == .settings)
+    }
+
+    @Test @MainActor func rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .welcome,
+            controlSource: .xiaomiRemote,
+            siriRemoteInitiallyEnabled: false
+        )
+        defer { fixture.close() }
+        // 首次用户没有整体关闭按钮。
+        #expect(fixture.probe.actions["close-onboarding"] == nil)
+
+        fixture.settings.completeOnboarding()
+        fixture.settings.restartOnboarding(returnDestination: .settings)
+        fixture.model.enableSiriRemoteForOnboarding()
+        #expect(fixture.settings.siriRemoteEnabled)
+        fixture.settleLayout()
+        #expect(fixture.probe.actions["close-onboarding"] != nil)
+
+        fixture.probe.invoke("close-onboarding")
+        fixture.settleLayout()
+        #expect(fixture.settings.isOnboardingComplete)
+        #expect(!fixture.settings.canCancelOnboardingRerun)
+        #expect(fixture.settings.lastOnboardingExitDestination == .settings)
+        #expect(!fixture.settings.siriRemoteEnabled)
     }
 
     @Test func mobileToggleToolPairingStagesFnTapForBothMobileSources() throws {
@@ -3748,7 +3902,8 @@ struct OnboardingFlowTests {
         )
         #expect(appSource.contains("showSettingsWindow(initialSection: .about)"))
         #expect(appSource.contains("UPDATE PERMISSION_REPAIR"))
-        #expect(rootViewSource.contains("initialSection: initialSettingsSection"))
+        #expect(rootViewSource.contains("initialSection: returnedSettingsSection"))
+        #expect(rootViewSource.contains("return initialSettingsSection"))
     }
 
     @Test func firstUseFailuresPointToTheExactRecoveryStep() {

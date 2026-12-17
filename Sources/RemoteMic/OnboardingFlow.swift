@@ -55,6 +55,28 @@ enum OnboardingStep: String, CaseIterable, Codable {
     }
 }
 
+/// 已进入过主页面的用户重新运行 Onboarding 后，关闭向导时应回到的页面。
+enum OnboardingReturnDestination: String, Codable, Equatable {
+    case settings
+    case connection
+}
+
+/// 从主页面重新进入 Onboarding 前保存的正式向导状态。
+/// 中途关闭向导时必须恢复它，避免把未完成的重新配置当成用户设置。
+struct OnboardingRerunSnapshot: Codable, Equatable {
+    let completedVersion: Int
+    let step: OnboardingStep
+    let remoteAvailability: OnboardingRemoteAvailability
+    let controlMethod: OnboardingControlMethod
+    let controlSource: OnboardingControlSource
+    let xiaomiRemoteModel: OnboardingXiaomiRemoteModel?
+    let appleRemoteGeneration: OnboardingAppleRemoteGeneration?
+    let voiceTool: OnboardingVoiceTool
+    let voiceBindingPreference: OnboardingVoiceBindingPreference
+    let preferredGesture: VoiceGestureMode?
+    let returnDestination: OnboardingReturnDestination
+}
+
 enum OnboardingPhase: String, CaseIterable {
     case prepare
     case setup
@@ -713,6 +735,19 @@ struct OnboardingVoicePairingPlan: Equatable {
     let fnTapModeEnabled: Bool
     let chromecastVoiceMode: ChromecastVoiceMode?
     let evidenceState: VoiceToolEvidenceState
+
+    /// 用户在控制设备上实际执行的手势。
+    ///
+    /// `binding.gestureMode` 描述语音工具侧的设置。只支持一种手势的控制来源
+    /// （小米遥控器、苹果遥控器只支持按住）不能把工具侧的“按一下”当成用户操作；
+    /// 支持两种手势的来源才跟随配对计划选定的手势。
+    var controlGestureMode: VoiceGestureMode {
+        let supported = controlSource.supportedGestureModes
+        if supported.count == 1, let only = supported.first {
+            return only
+        }
+        return binding.gestureMode
+    }
 
     static func resolve(
         tool: OnboardingVoiceTool,

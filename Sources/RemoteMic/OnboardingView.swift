@@ -499,33 +499,58 @@ struct OnboardingView: View {
     }
 
     private var phaseHeader: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 22) {
-                ForEach(Array(OnboardingPhase.allCases.enumerated()), id: \.element.rawValue) { index, phase in
-                    if index > 0 {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 14) {
+                HStack(spacing: 22) {
+                    ForEach(Array(OnboardingPhase.allCases.enumerated()), id: \.element.rawValue) { index, phase in
+                        if index > 0 {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(localization.text(phase.localizationKey))
+                            .font(.system(size: 14, weight: phase == currentPhase ? .semibold : .regular))
+                            .foregroundStyle(phase == currentPhase ? Color.primary : Color.secondary)
                     }
-                    Text(localization.text(phase.localizationKey))
-                        .font(.system(size: 14, weight: phase == currentPhase ? .semibold : .regular))
-                        .foregroundStyle(phase == currentPhase ? Color.primary : Color.secondary)
                 }
-            }
-            .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.09))
-                    Capsule()
-                        .fill(Color.primary)
-                        .frame(width: proxy.size.width * settings.onboardingStep.progress)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.09))
+                        Capsule()
+                            .fill(Color.primary)
+                            .frame(width: proxy.size.width * settings.onboardingStep.progress)
+                    }
                 }
+                .frame(height: 3)
+                .padding(.horizontal, 28)
             }
-            .frame(height: 3)
-            .padding(.horizontal, 28)
+            .padding(.top, 12)
+            .frame(height: 76)
+
+            // 已进入过主页面的用户从设置或连接页重新运行向导时，可以整体关闭并回到主页面。
+            // 首次设置用户没有该入口，避免提供跳过必要检查的旁路。
+            if settings.canCancelOnboardingRerun {
+                onboardingActionButton(id: "close-onboarding", action: closeOnboardingRerun) {
+                    Label {
+                        Text(verbatim: localization.text("common.action.close"))
+                    } icon: {
+                        Image(systemName: "xmark")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("onboarding.close")
+                .padding(.top, 8)
+                .padding(.trailing, 24)
+            }
         }
-        .padding(.top, 12)
+        .frame(maxWidth: .infinity)
         .frame(height: 76)
     }
 
@@ -2794,8 +2819,12 @@ struct OnboardingView: View {
         }
     }
 
+    private var recoveryControlGestureMode: VoiceGestureMode {
+        proposedPairingPlan?.controlGestureMode ?? effectivePreferredGesture
+    }
+
     private var recoveryVoiceGestureInstruction: String {
-        switch effectivePreferredGesture {
+        switch recoveryControlGestureMode {
         case .hold:
             return localization.text("onboarding.recovery.voice.gesture.hold")
         case .toggle:
@@ -2804,7 +2833,7 @@ struct OnboardingView: View {
     }
 
     private var recoveryVoiceFinishInstruction: String {
-        switch effectivePreferredGesture {
+        switch recoveryControlGestureMode {
         case .hold:
             return localization.text("onboarding.recovery.voice.finish.hold")
         case .toggle:
@@ -3778,12 +3807,14 @@ struct OnboardingView: View {
             settings.voiceFnTapModeEnabled == plan.fnTapModeEnabled
     }
 
+    /// 用户实际要执行的操作提示必须跟随控制设备的能力。
+    /// 小米遥控器与苹果遥控器只支持按住，不能把工具侧 Fn 点按绑定显示成“按一下开始、再按一下结束”。
     private var voiceGestureInstruction: String {
         guard let plan = proposedPairingPlan else {
             return localization.text("onboarding.voice_test.waiting_voice")
         }
         return OnboardingVoiceGesturePrompt.text(
-            for: plan.binding.gestureMode,
+            for: plan.controlGestureMode,
             locale: localization.locale
         )
     }
@@ -3807,11 +3838,9 @@ struct OnboardingView: View {
         )
     }
 
-    /// 第一条勾选：把「要在这个工具里设成什么动作」直接写出来。
-    ///
-    /// 不能简单回退 `.hold`：Typeless 只支持「按一下开始」，遥控器也只支持按住时还要靠
-    /// Fn 点按换算。配对计划尚未解析出来时，先按用户偏好、再按工具推荐值取，
-    /// 免得勾选项说的动作和这个工具实际能用的动作不一致。
+    /// 第一条勾选确认的是语音工具内部的设置，不是用户在遥控器上的手势。
+    /// 工具侧按一次、遥控器只能按住时，这里保留“按一下开始，再按一下结束”，
+    /// 并由下方桥接说明解释 SayAll 的 Fn 点按换算。
     private var resolvedVoiceGestureMode: VoiceGestureMode {
         proposedPairingPlan?.binding.gestureMode
             ?? settings.onboardingPreferredGesture
@@ -5374,6 +5403,18 @@ struct OnboardingView: View {
             model.applyHIDSettings()
         }
         settings.setOnboardingStep(previous)
+    }
+
+    private func closeOnboardingRerun() {
+        guard settings.canCancelOnboardingRerun else { return }
+        AppLogger.shared.write(
+            "ONBOARDING NAVIGATION from=\(settings.onboardingStep.rawValue) " +
+                "to=main_surface reason=user_close"
+        )
+        model.endSiriRemoteOnboardingTrialIfNeeded()
+        if settings.cancelOnboardingRerun() {
+            model.applyHIDSettings()
+        }
     }
 
     private func applyChromecastModeIfNeeded(_ plan: OnboardingVoicePairingPlan) {
