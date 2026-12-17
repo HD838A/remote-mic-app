@@ -31,16 +31,13 @@ struct VoiceInputSettingsView: View {
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var isCapturingTrigger = false
-    @State private var triggerErrorKey: String?
-    @State private var triggerCaptureID = UUID()
     @State private var installation: [VoiceInputTool: VoiceInputToolInstallationState] = [:]
     @State private var runningTools: Set<VoiceInputTool> = []
     @State private var didEnsureFnTapMode = false
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
     @State private var toolActionFeedback: VoiceToolActionFeedback?
     @State private var availableInputSources: [SystemInputSource] = []
-    @State private var isInputSourceMenuPresented = false
+    @State private var isInputSourceListExpanded = false
     @State private var voiceTestText = ""
     @FocusState private var isVoiceTestFieldFocused: Bool
 
@@ -88,6 +85,7 @@ struct VoiceInputSettingsView: View {
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
         .onAppear {
             refreshSystemState()
+            normalizeLegacyVoiceInputModeIfNeeded()
             if !didEnsureFnTapMode {
                 didEnsureFnTapMode = true
                 if settings.voiceInputTool.requiresFunctionTap,
@@ -103,15 +101,11 @@ struct VoiceInputSettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshSystemState()
+            normalizeLegacyVoiceInputModeIfNeeded()
             ensureFnTapModeIfAccessibilityGranted()
         }
         .onChange(of: settings.voiceInputTool) { _ in
-            isCapturingTrigger = false
-            triggerErrorKey = nil
-        }
-        .onChange(of: settings.voiceInputMode) { _ in
-            isCapturingTrigger = false
-            triggerErrorKey = nil
+            isInputSourceListExpanded = false
         }
         .onChange(of: settings.voiceKeyMode) { _ in
             accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
@@ -119,7 +113,7 @@ struct VoiceInputSettingsView: View {
         .onChange(of: settings.automaticInputSourceSwitchEnabled) { _ in
             availableInputSources = SystemInputSourceCatalog.selectableKeyboardSources()
             if !settings.automaticInputSourceSwitchEnabled {
-                isInputSourceMenuPresented = false
+                isInputSourceListExpanded = false
             }
         }
     }
@@ -134,6 +128,16 @@ struct VoiceInputSettingsView: View {
         }
         let state = VoiceInputToolActionService.availability(for: tool)
         return state
+    }
+
+    /// The custom trigger module is no longer shown; old configurations fall back
+    /// to the standard Fn dictation mode when the voice-input page opens.
+    private func normalizeLegacyVoiceInputModeIfNeeded() {
+        guard settings.voiceInputTool == .typeless,
+              settings.voiceInputMode == .custom,
+              !model.isStreaming,
+              !model.isVoiceTriggerShortcutEditingBlocked else { return }
+        model.setVoiceInputMode(.dictation)
     }
 
     /// Re-applies Typeless' automatic Fn-tap setting after the user grants
@@ -345,8 +349,6 @@ struct VoiceInputSettingsView: View {
         model.setVoiceInputTool(tool)
         guard settings.voiceInputTool == tool, previousTool != tool else { return }
         toolActionFeedback = nil
-        isCapturingTrigger = false
-        triggerErrorKey = nil
     }
 
     private var pageHeader: some View {
@@ -645,7 +647,13 @@ struct VoiceInputSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                toolStatusBadge(tool)
+                VStack(alignment: .trailing, spacing: 6) {
+                    toolStatusBadge(tool)
+                    if showsWebsiteLink(for: tool) {
+                        Color.clear
+                            .frame(width: 24, height: 16)
+                    }
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
@@ -663,7 +671,28 @@ struct VoiceInputSettingsView: View {
         }
         .buttonStyle(.plain)
         .disabled(blocked)
+        .overlay(alignment: .bottomTrailing) {
+            if showsWebsiteLink(for: tool), let website = tool.websiteURL {
+                Link(destination: website) {
+                    Text("voice_input.website")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(designAccent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localization.text("voice_input.website"))
+                .disabled(blocked)
+                .opacity(blocked ? 0.55 : 1)
+                .padding(.trailing, 12)
+                .padding(.bottom, 8)
+            }
+        }
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func showsWebsiteLink(for tool: VoiceInputTool) -> Bool {
+        tool.isApplication &&
+            tool.websiteURL != nil &&
+            installationState(for: tool) == .installed
     }
 
     private func toolStatusBadge(_ tool: VoiceInputTool) -> some View {
@@ -685,20 +714,6 @@ struct VoiceInputSettingsView: View {
                 title: LocalizedStringKey(triggerTitle),
                 detail: LocalizedStringKey(triggerDetail)
             )
-            if let website = settings.voiceInputTool.websiteURL {
-                Link(destination: website) {
-                    HStack(spacing: 5) {
-                        Text("voice_input.website")
-                            .foregroundStyle(.secondary)
-                        Text(website.host ?? website.absoluteString)
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .font(.system(size: 12.5, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(designAccent)
-            }
             if selectedToolInstalled {
                 voiceKeySection
             }
@@ -770,52 +785,64 @@ struct VoiceInputSettingsView: View {
 
             Divider()
 
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 Text("voice_input.auto_switch.target")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .padding(.top, 7)
                 if settings.automaticInputSourceSwitchEnabled {
-                    Button {
-                        isInputSourceMenuPresented.toggle()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(
-                                automaticInputSourceTargetName
-                                    ?? (settings.automaticInputSourceTargetID == nil
-                                        ? localization.text("voice_input.auto_switch.placeholder")
-                                        : localization.text("voice_input.auto_switch.unavailable"))
-                            )
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(
-                                automaticInputSourceTargetAvailable || settings.automaticInputSourceTargetID == nil
-                                    ? Color.primary : adaptiveWarn
-                            )
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 9)
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(
-                            Color(nsColor: .textBackgroundColor),
-                            in: RoundedRectangle(cornerRadius: 7)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7)
-                                .stroke(
-                                    automaticInputSourceTargetAvailable || settings.automaticInputSourceTargetID == nil
-                                        ? Color(nsColor: .separatorColor)
-                                        : adaptiveWarn.opacity(0.55),
-                                    lineWidth: 1
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button {
+                            isInputSourceListExpanded.toggle()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(
+                                    automaticInputSourceTargetName
+                                        ?? (settings.automaticInputSourceTargetID == nil
+                                            ? localization.text("voice_input.auto_switch.placeholder")
+                                            : localization.text("voice_input.auto_switch.unavailable"))
                                 )
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(
+                                    automaticInputSourceTargetAvailable || settings.automaticInputSourceTargetID == nil
+                                        ? Color.primary : adaptiveWarn
+                                )
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .rotationEffect(.degrees(isInputSourceListExpanded ? 180 : 0))
+                            }
+                            .padding(.horizontal, 9)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .background(
+                                Color(nsColor: .textBackgroundColor),
+                                in: RoundedRectangle(cornerRadius: 7)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .stroke(
+                                        automaticInputSourceTargetAvailable || settings.automaticInputSourceTargetID == nil
+                                            ? Color(nsColor: .separatorColor)
+                                            : adaptiveWarn.opacity(0.55),
+                                        lineWidth: 1
+                                    )
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
-                    .popover(isPresented: $isInputSourceMenuPresented, arrowEdge: .bottom) {
-                        inputSourceMenuContent
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
+                        .accessibilityValue(
+                            automaticInputSourceTargetName
+                                ?? (settings.automaticInputSourceTargetID == nil
+                                    ? localization.text("voice_input.auto_switch.placeholder")
+                                    : localization.text("voice_input.auto_switch.unavailable"))
+                        )
+                        .accessibilityAddTraits(isInputSourceListExpanded ? .isSelected : [])
+
+                        if isInputSourceListExpanded {
+                            inputSourceDropdownList
+                        }
                     }
                 } else {
                     HStack(spacing: 6) {
@@ -879,8 +906,8 @@ struct VoiceInputSettingsView: View {
         .disabled(model.isStreaming)
     }
 
-    private var inputSourceMenuContent: some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private var inputSourceDropdownList: some View {
+        VStack(alignment: .leading, spacing: 1) {
             if availableInputSources.isEmpty {
                 Text("voice_input.auto_switch.empty")
                     .font(.system(size: 12))
@@ -892,7 +919,7 @@ struct VoiceInputSettingsView: View {
                     let selected = source.id == settings.automaticInputSourceTargetID
                     Button {
                         model.setAutomaticInputSourceTargetID(source.id)
-                        isInputSourceMenuPresented = false
+                        isInputSourceListExpanded = false
                     } label: {
                         HStack(spacing: 12) {
                             Text(source.name)
@@ -905,7 +932,7 @@ struct VoiceInputSettingsView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
-                        .frame(minWidth: 200, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             selected ? designAccent.opacity(0.10) : Color.clear,
                             in: RoundedRectangle(cornerRadius: 5)
@@ -918,7 +945,13 @@ struct VoiceInputSettingsView: View {
             }
         }
         .padding(4)
-        .frame(minWidth: 220)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 
     private var automaticInputSourceNeedsAttention: Bool {
@@ -1134,7 +1167,7 @@ struct VoiceInputSettingsView: View {
         if tool.isApplication {
             return String(format: localization.text("voice_input.tool.installed.app_detail"), toolName)
         }
-        return String(format: localization.text("voice_input.custom.detail"), toolName)
+        return String(format: localization.text("voice_input.tool.other.manual_detail"), toolName)
     }
 
     private func activateTool(_ tool: VoiceInputTool) {
@@ -1167,47 +1200,6 @@ struct VoiceInputSettingsView: View {
             ForEach([VoiceInputMode.dictation, .translate, .ask]) { mode in
                 typelessModeButton(mode)
             }
-            customModeAccessory
-            if settings.voiceInputMode == .custom {
-                customTriggerCard(title: "voice_input.custom.title")
-            }
-        }
-    }
-
-    private var customModeAccessory: some View {
-        let selected = settings.voiceInputMode == .custom
-        let shortcut = settings.voiceTriggerShortcut?.displayName(using: localization)
-            ?? localization.text("voice_input.custom.unset")
-        return VStack(spacing: 0) {
-            Button {
-                model.setVoiceInputMode(.custom)
-            } label: {
-                HStack(spacing: 8) {
-                    Text("voice_input.mode.custom.title")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(selected ? designAccent : .secondary)
-                    Spacer(minLength: 6)
-                    Text(shortcut)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(designAccent)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(
-                    selected ? designAccent.opacity(0.06) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 9)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9)
-                        .stroke(selected ? designAccent.opacity(0.35) : Color(nsColor: .separatorColor), lineWidth: 1)
-                }
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -1495,108 +1487,6 @@ struct VoiceInputSettingsView: View {
                 localization.text("voice_input.steps.speak_release"),
                 localization.text("voice_input.steps.hold_finish"),
             ]
-        }
-    }
-
-    private func customTriggerCard(title: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if !isCapturingTrigger {
-                    Button(settings.voiceTriggerShortcut == nil
-                        ? "voice_input.custom.record"
-                        : "voice_input.custom.record_again") {
-                        triggerErrorKey = nil
-                        triggerCaptureID = UUID()
-                        isCapturingTrigger = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .font(.system(size: 12))
-                    if settings.voiceTriggerShortcut != nil {
-                        Button("voice_input.custom.clear") {
-                            if model.setVoiceTriggerShortcut(nil) {
-                                triggerErrorKey = nil
-                            }
-                        }
-                        .compatibilityButtonStyle(.standard)
-                        .controlSize(.small)
-                        .font(.system(size: 12))
-                    }
-                }
-            }
-            Text(settings.voiceTriggerShortcut?.displayName(using: localization)
-                ?? localization.text("voice_input.custom.unset"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            if isCapturingTrigger {
-                HStack {
-                    Text("voice_input.custom.recording")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                    Spacer()
-                    Button("common.action.cancel") {
-                        isCapturingTrigger = false
-                    }
-                    .compatibilityButtonStyle(.standard)
-                    .controlSize(.small)
-                    .font(.system(size: 12))
-                }
-                ShortcutCaptureView(
-                    allowsModifierChord: true,
-                    onCapture: { shortcut in
-                        guard shortcut.isValidVoiceTriggerShortcut else {
-                            triggerErrorKey = "connection.voice_trigger_shortcut.error.modifier_required"
-                            isCapturingTrigger = false
-                            return
-                        }
-                        guard model.setVoiceTriggerShortcut(shortcut) else {
-                            triggerErrorKey = "connection.voice_trigger_shortcut.error.voice_active"
-                            isCapturingTrigger = false
-                            return
-                        }
-                        triggerErrorKey = nil
-                        isCapturingTrigger = false
-                    },
-                    onFailure: { failure in
-                        isCapturingTrigger = false
-                        triggerErrorKey = failure == .accessibilityPermissionRequired
-                            ? "shortcut.editor.permission_required"
-                            : "shortcut.editor.capture_unavailable"
-                        if failure == .accessibilityPermissionRequired {
-                            _ = KeyboardInjector.requestAccessibilityAccess()
-                        }
-                    }
-                )
-                .id(triggerCaptureID)
-                .frame(height: 1)
-            }
-            if let triggerErrorKey {
-                Text(LocalizedStringKey(triggerErrorKey))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Text("voice_input.custom.detail")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.primary.opacity(0.08))
-        }
-        .disabled(model.isVoiceTriggerShortcutEditingBlocked || !fnTapReadyForVoiceInput)
-        .onChange(of: model.isVoiceTriggerShortcutEditingBlocked) { blocked in
-            if blocked { isCapturingTrigger = false }
-        }
-        .onChange(of: fnTapReadyForVoiceInput) { ready in
-            if !ready { isCapturingTrigger = false }
         }
     }
 

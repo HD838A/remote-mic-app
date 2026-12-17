@@ -1189,7 +1189,12 @@ struct SettingsPageRegressionTests {
         #expect(settingsSource.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(voiceSource.contains("voice_input.voice_key.title"))
         #expect(!voiceSource.contains("fnTapControl"))
-        #expect(voiceSource.contains("voice_input.custom.title"))
+        #expect(!voiceSource.contains("customModeAccessory"))
+        #expect(!voiceSource.contains("customTriggerCard"))
+        #expect(!voiceSource.contains("voice_input.custom.record"))
+        #expect(voiceSource.contains("showsWebsiteLink(for:"))
+        #expect(voiceSource.contains("Link(destination: website)"))
+        #expect(!voiceSource.contains("website.host"))
         #expect(voiceSource.contains("automaticInputSourceCard"))
         #expect(voiceSource.contains("voice_input.auto_switch.title"))
         #expect(voiceSource.contains("chromecastVoiceModeControl"))
@@ -1210,8 +1215,9 @@ struct SettingsPageRegressionTests {
         #expect(!voiceSource.contains("autoSwitchStatusIcon"))
         #expect(!voiceSource.contains("selected ? adaptiveGreen : .secondary"))
         #expect(voiceSource.contains("Spacer(minLength: 24)"))
-        #expect(voiceSource.contains("inputSourceMenuContent"))
-        #expect(voiceSource.contains(".popover(isPresented: $isInputSourceMenuPresented"))
+        #expect(voiceSource.contains("inputSourceDropdownList"))
+        #expect(voiceSource.contains("isInputSourceListExpanded"))
+        #expect(!voiceSource.contains(".popover"))
         #expect(!voiceSource.contains("Label(source.name, systemImage: \"checkmark\")"))
         #expect(!settingsSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
         #expect(settingsSource.contains("let selectedTint = Color.accentColor"))
@@ -1260,7 +1266,6 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("let enabled = fnTapReadyForVoiceInput && !model.isVoiceTriggerShortcutEditingBlocked"))
         #expect(voiceSource.contains("disabled(!enabled)"))
         #expect(voiceSource.contains("disabled(blocked)"))
-        #expect(voiceSource.contains("disabled(model.isVoiceTriggerShortcutEditingBlocked || !fnTapReadyForVoiceInput)"))
         #expect(!voiceSource.contains("copySummary"))
         #expect(!voiceSource.contains("resetButton"))
 
@@ -1326,6 +1331,9 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("typelessModeCards"))
         #expect(bridgeSource.contains("settings.voiceFnTapModeEnabled = true"))
         #expect(bridgeSource.contains("if settings.voiceInputTool.requiresFunctionTap {"))
+        #expect(bridgeSource.contains("onSessionIdle:"))
+        #expect(bridgeSource.contains("notifyVoiceFnTapCleanupStateChanged()"))
+        #expect(bridgeSource.contains("objectWillChange.send()"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。

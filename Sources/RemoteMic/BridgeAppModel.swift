@@ -1159,8 +1159,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         onFailure: { [weak self] failure in
             self?.handleVoiceFnTapFailure(failure)
         },
+        onSessionIdle: { [weak self] in
+            self?.notifyVoiceFnTapCleanupStateChanged()
+        },
         logger: { AppLogger.shared.write($0) }
     )
+
+    private func notifyVoiceFnTapCleanupStateChanged() {
+        if Thread.isMainThread {
+            objectWillChange.send()
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.objectWillChange.send()
+            }
+        }
+    }
     private lazy var mobileVoiceInputSession = MobileVoiceInputSession(
         destinationReadiness: { [weak self] completion in
             self?.voiceInputDestinationCoordinator.waitUntilReady(completion: completion) ?? .immediate

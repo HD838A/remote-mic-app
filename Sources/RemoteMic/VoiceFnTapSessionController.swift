@@ -90,6 +90,9 @@ final class VoiceFnTapSessionController {
     private let enqueueAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
     private let onFailure: (VoiceFnTapFailure) -> Void
+    /// Called when the session returns to idle and `requiresCleanupBeforeMapping`
+    /// may have changed, so observers can refresh disabled controls.
+    private let onSessionIdle: (() -> Void)?
     private let logger: (String) -> Void
     private let uptime: () -> TimeInterval
 
@@ -130,6 +133,7 @@ final class VoiceFnTapSessionController {
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
         onFailure: @escaping (VoiceFnTapFailure) -> Void,
+        onSessionIdle: (() -> Void)? = nil,
         logger: @escaping (String) -> Void = { _ in },
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
@@ -148,6 +152,7 @@ final class VoiceFnTapSessionController {
         self.enqueueAudio = enqueueAudio
         self.drainAudio = drainAudio
         self.onFailure = onFailure
+        self.onSessionIdle = onSessionIdle
         self.logger = logger
         self.uptime = uptime
     }
@@ -676,6 +681,7 @@ final class VoiceFnTapSessionController {
 
     private func runIdleCompletions() {
         guard phase == .idle, !suppressAudioUntilRemoteStop else { return }
+        onSessionIdle?()
         let completions = idleCompletions
         idleCompletions.removeAll()
         completions.forEach { $0() }

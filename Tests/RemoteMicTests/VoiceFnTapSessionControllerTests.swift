@@ -358,6 +358,20 @@ struct VoiceFnTapSessionControllerTests {
         #expect(harness.controller.phase == .idle)
     }
 
+    @Test func returningToIdleNotifiesCleanupObserverAfterDrain() {
+        let harness = Harness()
+        harness.controller.setEnabled(true)
+        harness.startActiveSession()
+        #expect(harness.idleNotifications == 0)
+        #expect(harness.controller.stopVoice())
+        #expect(harness.controller.phase == .draining(1))
+        harness.completeNextDrain()
+        #expect(harness.controller.phase == .stopping(1))
+        harness.scheduler.advance(by: 0.12)
+        #expect(harness.controller.phase == .idle)
+        #expect(harness.idleNotifications == 1)
+    }
+
     @Test func shutdownDuringActiveCustomSessionClosesWithTheCustomTrigger() {
         let harness = Harness(customTriggerResults: [true, true])
         harness.controller.setEnabled(true)
@@ -385,6 +399,7 @@ private final class Harness {
     var enqueuedAudio: [[Int16]] = []
     var drainCompletions: [() -> Void] = []
     var failures: [VoiceFnTapFailure] = []
+    var idleNotifications = 0
     var logs: [String] = []
     lazy var controller = VoiceFnTapSessionController(
         schedule: scheduler.schedule,
@@ -412,6 +427,9 @@ private final class Harness {
         },
         onFailure: { [unowned self] failure in
             failures.append(failure)
+        },
+        onSessionIdle: { [unowned self] in
+            idleNotifications += 1
         },
         logger: { [unowned self] message in logs.append(message) },
         uptime: { [unowned self] in scheduler.currentTime }
