@@ -119,6 +119,60 @@ struct VoiceKeyModeTests {
         #expect(logs.isEmpty)
     }
 
+    @Test func keyStateEventUsesFlagsChangedForAllVoiceAndStandaloneModifiers() throws {
+        let source = try #require(CGEventSource(stateID: .privateState))
+        for mode in VoiceKeyMode.allCases {
+            let down = try #require(KeyboardInjector.makeKeyStateEvent(
+                code: mode.keyCode,
+                isDown: true,
+                flags: mode.eventFlags,
+                source: source
+            ))
+            let up = try #require(KeyboardInjector.makeKeyStateEvent(
+                code: mode.keyCode,
+                isDown: false,
+                flags: [],
+                source: source
+            ))
+
+            #expect(down.type == .flagsChanged)
+            #expect(down.getIntegerValueField(.keyboardEventKeycode) == Int64(mode.keyCode))
+            #expect(down.flags.contains(mode.eventFlags))
+            #expect(down.getIntegerValueField(.eventSourceUserData) == KeyboardInjector.syntheticEventMarker)
+
+            #expect(up.type == .flagsChanged)
+            #expect(up.getIntegerValueField(.keyboardEventKeycode) == Int64(mode.keyCode))
+            #expect(!up.flags.contains(mode.eventFlags))
+            #expect(up.getIntegerValueField(.eventSourceUserData) == KeyboardInjector.syntheticEventMarker)
+        }
+
+        for modifier in StandaloneKeyboardModifier.allCases {
+            let event = try #require(KeyboardInjector.makeKeyStateEvent(
+                code: CGKeyCode(modifier.keyCode),
+                isDown: true,
+                flags: modifier.deviceFlag,
+                source: source
+            ))
+            #expect(event.type == .flagsChanged)
+            #expect(event.getIntegerValueField(.keyboardEventKeycode) == Int64(modifier.keyCode))
+        }
+
+        let ordinaryDown = try #require(KeyboardInjector.makeKeyStateEvent(
+            code: 36,
+            isDown: true,
+            flags: [],
+            source: source
+        ))
+        let ordinaryUp = try #require(KeyboardInjector.makeKeyStateEvent(
+            code: 36,
+            isDown: false,
+            flags: [],
+            source: source
+        ))
+        #expect(ordinaryDown.type == .keyDown)
+        #expect(ordinaryUp.type == .keyUp)
+    }
+
     @Test func rightOptionVoiceKeyInjectionPreservesModifierSideAndReleasesCleanly() {
         var posted: [(CGKeyCode, Bool, CGEventFlags)] = []
         let poster: KeyboardInjector.KeyStatePoster = { code, isDown, flags in
