@@ -16,6 +16,24 @@ struct KeyboardEventSuppressorTests {
         #expect(!logs.contains { $0.contains("reenable_requested") })
     }
 
+    @Test @MainActor func syntheticFnReleaseNotifiesObserver() async throws {
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        var notified = false
+        suppressor.observeNextSyntheticFunctionKeyRelease { notified = true }
+        let event = try #require(
+            CGEvent(keyboardEventSource: nil, virtualKey: 63, keyDown: false)
+        )
+        event.type = .flagsChanged
+        event.flags = []
+        event.setIntegerValueField(
+            .eventSourceUserData,
+            value: KeyboardInjector.syntheticEventMarker
+        )
+        _ = suppressor.handle(type: .flagsChanged, event: event)
+        await Task.yield()
+        #expect(notified)
+    }
+
     @Test func systemDisableAllowsOneRetryPerVoiceSession() {
         var recovery = SystemDisableRecovery()
         var retried = recovery.consumeVoiceSessionRetry()

@@ -4,7 +4,7 @@
 - 状态：候选修复完成；待真实遥控器与豆包输入法复测
 - 影响范围：macOS「语音输入」页的「语音输入工具」+ Fn 语音键 + 自动切换输入法
 - 功能点：自动切换输入法与 Fn 语音触发顺序
-- 简单描述：目标输入法为豆包输入法、当前输入法为其他输入法，且豆包输入法未开启全局快捷键时，按住遥控器语音键后输入法会切到豆包，但豆包语音偶尔无法唤起。
+- 简单描述：目标输入法为豆包输入法、当前输入法为其他输入法，且豆包输入法未开启全局快捷键时，按住遥控器语音键后输入法会切到豆包，但豆包语音偶尔无法唤起；修复后复测发现语音有时停在带下划线的未提交状态。
 
 ## 原始记录与证据
 
@@ -29,13 +29,19 @@
   - `ATVV AUDIO diagnostic ... trigger_path=software_fn_hold`。
   - `VOICE INPUT function_key edge=down|up`：全局 Fn 观察是否到达自动切换监控。
 
+## 复测发现：语音停在未提交状态
+
+- Build 604 日志（pid 22321）显示，会话 1 在 `16:30:02.579Z` 提交软件 Fn 释放，`16:30:02.587Z` 就恢复了原输入法（间隔 8 ms）；而 session tap 在 `16:30:02.638Z` 才观察到该合成 Fn 释放（比输入法恢复晚 51 ms）。会话 2、3、5、6 的恢复间隔也只有 1–25 ms。
+- `VOICE KEY fn_observe source=session_tap ... synthetic=true pressed=false` 晚于 `source_restore`，说明目标输入法在 Fn 释放送达前就失去了当前输入源上下文，组合文字留在下划线状态。
+- 修复：软件 Fn 释放后先等待 `KeyboardEventSuppressor` 观察到合成 Fn 释放（300 ms 上限），再保留 200 ms 目标输入法处理窗口，之后才恢复原输入法；日志新增 `VOICE INPUT fn_hold_release observed=... elapsed_ms=...` 与 `phase=settled settle_ms=...`。
+
 ## 自动化验证
 
 - `VoiceMappingHealthPolicyTests`：验证软件 Fn hold 要求中和物理语音键。
 - `ATVVAudioDiagnosticsTests.softwareFnHoldIsReportedAsItsOwnTriggerPath`：验证诊断路径。
 - 定向 `VoiceInputSettingsTests|PreferredInputSourceMonitorTests|VoiceMappingHealthPolicyTests|ATVVAudioDiagnosticsTests|SettingsPageRegressionTests|VoiceFnTapSessionControllerTests|ChromecastIntegrationTests`：192 tests / 8 suites passed。
 - 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1901 tests / 133 suites passed。
-- 本地公开模式测试包构建通过（Build 604，`APP VERIFY PASS`）。
+- 本地公开模式测试包构建通过（Build 604，`APP VERIFY PASS`）；收尾修复后重新构建并复测。
 
 ## 真实验证边界
 
