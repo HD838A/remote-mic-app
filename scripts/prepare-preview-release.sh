@@ -140,11 +140,12 @@ fi
 # Preview and private Draft share one build-number series. Draft tags record
 # every consumed number, so Preview must start from the larger of that remote
 # maximum and main's plist baseline, then leave a gap for Drafts that will be
-# produced before the next Preview.
+# produced before the next Preview. Only macOS v<version>-local.<build> tags
+# count; Windows and other Draft tags use different prefixes.
 private_build_max="$("$GH_BIN" release list --repo "$PRIVATE_DRAFT_REPOSITORY" \
   --limit 100 --json tagName --jq '
     [.[].tagName
-     | select(test("-local\\.[0-9]+$"))
+     | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+-local\\.[0-9]+$"))
      | capture("\\.(?<n>[0-9]+)$").n
      | tonumber] | max // 0')" || {
   print -u2 "unable to read remote private Draft build tags from $PRIVATE_DRAFT_REPOSITORY; refusing to guess the Build number"

@@ -533,7 +533,7 @@ print -r -- '# History
 print -r -- '#!/bin/zsh
 set -euo pipefail
 if [[ "$1" == release && "$2" == list ]]; then
-  print -r -- "[{\"tagName\":\"v2.0.0-local.271\"},{\"tagName\":\"v2.0.5-local.393\"},{\"tagName\":\"v2.0.6-local.394\"},{\"tagName\":\"remote-mic-1.8.5-intel-ventura-test-build66-20260812\"}]" \
+  print -r -- "[{\"tagName\":\"windows-2.0.0-local.20261217\"},{\"tagName\":\"windows-2.0.0-local.20261213-4\"},{\"tagName\":\"v2.0.0-local.271\"},{\"tagName\":\"v2.0.5-local.393\"},{\"tagName\":\"v2.0.6-local.394\"},{\"tagName\":\"remote-mic-1.8.5-intel-ventura-test-build66-20260812\"}]" \
     | /usr/bin/jq -r "${@[-1]}"
   exit 0
 fi
