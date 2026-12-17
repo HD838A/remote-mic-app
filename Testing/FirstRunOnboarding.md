@@ -1627,9 +1627,10 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 ### 自动化与构建结果
 
 - `swift build --disable-keychain`：通过。
+- `swift test --disable-keychain`：最新提交（含合并最新主线 `31dd7c03`）1841 项 / 130 个套件通过。
 - `swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests|LocalizationTests'`：164 项、4 个套件通过。新增 `holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle`、`rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration`、`freshnessAndRelaunchRulesForRerunClose`、`rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface`；更新 `voiceTestGestureCheckboxFollowsTheResolvedGesture` 和 `completedUpdateOpensPermissionRepairOnlyWhenARequiredPermissionIsMissing`。其中 `rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration` 覆盖重跑中已通过语音验证（覆盖正式 verified Binding 并删除试用快照）后关闭，仍恢复原 verified Binding、语音键、Fn 点按、Chromecast 模式、音频设备、输出音量、自定义映射开关和向导状态。
 - `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
-- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过（待在最终提交前重跑确认）。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过。
 
 ### 离屏截图
 
