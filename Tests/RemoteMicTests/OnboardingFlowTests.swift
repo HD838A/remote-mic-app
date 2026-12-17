@@ -2029,7 +2029,7 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains(".onChange(of: transcript)"))
         #expect(!viewSource.contains(".onChange(of: transcript) { _, updatedText in"))
         #expect(viewSource.contains("OnboardingTranscriptInputPolicy.isConfirmedPhysicalKeyboardInput"))
-        #expect(viewSource.contains("verifiedTranscriptionAppeared &&"))
+        #expect(viewSource.contains("verifiedTranscriptionAppeared: verifiedTranscriptionAppeared"))
         #expect(viewSource.contains("selectedVoiceToolRuntimeReady"))
         #expect(viewSource.contains("externalToolConfigurationConfirmed"))
         #expect(viewSource.contains("sayAllVoiceKeyConfigurationReady"))
@@ -2273,6 +2273,264 @@ struct OnboardingFlowTests {
             forceFunctionKey: true
         ))
         #expect(web.controlGestureMode == .toggle)
+    }
+
+    @Test func voiceTestCompletionRequiresConfigurationConfirmationForEveryTool() {
+        #expect(OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: false,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        // 语音工具勾选、麦克风勾选、SayAll 自身语音配置或音频路线任一未确认/未就绪都不能继续。
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: false,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        // 其他语音工具必须额外确认手动切换输入法/全局唤起。
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: true,
+            inputMethodAcknowledged: false,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: true,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: false,
+            selectedVoiceToolRuntimeReady: true
+        ))
+        #expect(!OnboardingVoiceTestCompletionPolicy.canContinue(
+            policyAllowsContinue: true,
+            configurationConfirmed: true,
+            requiresInputMethodAcknowledgment: false,
+            inputMethodAcknowledged: true,
+            verifiedTranscriptionAppeared: true,
+            selectedVoiceToolRuntimeReady: false
+        ))
+    }
+
+    @Test func verifiedTranscriptRequiresPassedAttempt() {
+        #expect(OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .passed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .awaitingTranscript
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: false,
+            attemptPhase: .failed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: false,
+            manualInputObserved: false,
+            attemptPhase: .passed
+        ))
+        #expect(!OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: true,
+            manualInputObserved: true,
+            attemptPhase: .passed
+        ))
+    }
+
+    @Test func completionRequiresSayAllVoiceConfigurationStillReady() {
+        #expect(OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: true,
+            voiceConfigurationReady: true
+        ))
+        #expect(!OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: true,
+            voiceConfigurationReady: false
+        ))
+        #expect(!OnboardingCompletionConfigurationPolicy.canContinue(
+            policyAllowsContinue: false,
+            voiceConfigurationReady: true
+        ))
+        // 能力退化优先回到对应修复页；能力都正常而语音配置异常时回到语音测试页。
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: .remote,
+            voiceConfigurationReady: false
+        ) == .remote)
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: nil,
+            voiceConfigurationReady: false
+        ) == .voiceTest)
+        #expect(OnboardingCompletionRecoveryPolicy.recoveryStep(
+            capabilityRecoveryStep: nil,
+            voiceConfigurationReady: true
+        ) == nil)
+    }
+
+    @Test func explicitPreferredGestureOverridesOlderVerifiedBindingGesture() throws {
+        let verifiedToggle = VoiceToolUserBinding(
+            tool: .vokie,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .documentedDefault,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let holdPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie,
+            controlSource: .appleCompanion,
+            preferredGesture: .hold,
+            userBinding: verifiedToggle
+        ))
+        #expect(holdPlan.binding.gestureMode == .hold)
+        #expect(!holdPlan.fnTapModeEnabled)
+
+        let retainedPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie,
+            controlSource: .appleCompanion,
+            preferredGesture: nil,
+            userBinding: verifiedToggle
+        ))
+        #expect(retainedPlan.binding.gestureMode == .toggle)
+        #expect(retainedPlan.fnTapModeEnabled)
+
+        // Typeless 只能按一次；单手势来源自动写入的按住偏好不能覆盖工具能力。
+        let typelessBinding = VoiceToolUserBinding(
+            tool: .typeless,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .documentedDefault,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let typelessPlan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            userBinding: typelessBinding
+        ))
+        #expect(typelessPlan.binding.gestureMode == .toggle)
+        #expect(typelessPlan.fnTapModeEnabled)
+    }
+
+    @Test func incompatibleSavedBindingFallsBackToDocumentedOnboardingPlan() throws {
+        let saved = VoiceToolUserBinding(
+            tool: .typeless,
+            shortcut: .function,
+            gestureMode: .hold,
+            source: .userLearned,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: nil
+        )
+        let plan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            preferredGesture: .hold,
+            userBinding: saved
+        ))
+        #expect(plan.binding.tool == .typeless)
+        #expect(plan.binding.shortcut == .function)
+        #expect(plan.binding.gestureMode == .toggle)
+        #expect(plan.controlGestureMode == .hold)
+        // 底层 resolve 仍保留严格语义，避免影响诊断对不兼容绑定的判断。
+        #expect(OnboardingVoicePairingPlan.resolve(
+            tool: .typeless,
+            controlSource: .xiaomiRemote,
+            userBinding: saved
+        ) == nil)
+    }
+
+    @Test @MainActor func gestureChoicesOnlyShowModesSupportedByBothSourceAndTool() throws {
+        let typeless = try OnboardingOffscreenFixture(
+            step: .voiceTool,
+            remoteAvailability: .noRemote,
+            controlMethod: .iPhoneApp,
+            voiceTool: .typeless
+        )
+        defer { typeless.close() }
+        // Typeless 只支持按一次；iPhone 来源虽支持两种手势，不能显示无效的“按住说话”。
+        #expect(typeless.probe.actions["gesture.hold"] == nil)
+        #expect(typeless.probe.actions["gesture.toggle"] == nil)
+
+        let vokie = try OnboardingOffscreenFixture(
+            step: .voiceTool,
+            remoteAvailability: .noRemote,
+            controlMethod: .iPhoneApp,
+            voiceTool: .vokie
+        )
+        defer { vokie.close() }
+        #expect(vokie.probe.actions["gesture.hold"] != nil)
+        #expect(vokie.probe.actions["gesture.toggle"] != nil)
+        vokie.probe.invoke("gesture.hold")
+        vokie.settleLayout()
+        #expect(vokie.settings.onboardingPreferredGesture == .hold)
+        vokie.probe.invoke("gesture.toggle")
+        vokie.settleLayout()
+        #expect(vokie.settings.onboardingPreferredGesture == .toggle)
+    }
+
+    @Test @MainActor func changingResolvedVoiceGestureRequiresReconfirmingToolSetup() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .vokie,
+            controlSource: .appleCompanion
+        )
+        defer { fixture.close() }
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
+        fixture.probe.invoke("voice-test.confirm.voice-key")
+        fixture.settleLayout()
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == true)
+
+        // 工具确认文案按按住/按一下变化；手势改变后必须重新确认，不能沿用旧勾选。
+        fixture.settings.setOnboardingPreferredGesture(.hold)
+        fixture.settleLayout()
+        #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
+    }
+
+    @Test @MainActor func resumingAtVoiceTestRestagesPairingPlan() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .typeless,
+            controlSource: .xiaomiRemote
+        )
+        defer { fixture.close() }
+        // 正式配置在重启后会恢复为进入向导前的值；语音测试页必须重新暂存配对计划，
+        // 不能因 SayAll 自身配置门禁把恢复路径卡死。
+        #expect(fixture.settings.voiceKeyMode == .function)
+        #expect(fixture.settings.voiceFnTapModeEnabled)
+        #expect(fixture.settings.stagedVoiceToolBinding?.tool == .typeless)
+
+        // 即使正式配置恰好与文档计划一致，重启后 staged Binding 已被清掉，
+        // 也必须重新暂存，保证语音测试通过后能原子提交 verified Binding。
+        let alreadyMatching = try OnboardingOffscreenFixture(
+            step: .voiceTest,
+            voiceTool: .other,
+            controlSource: .xiaomiRemote
+        )
+        defer { alreadyMatching.close() }
+        #expect(alreadyMatching.settings.voiceKeyMode == .function)
+        #expect(!alreadyMatching.settings.voiceFnTapModeEnabled)
+        #expect(alreadyMatching.settings.stagedVoiceToolBinding?.tool == .other)
     }
 
     @Test func voiceTestGestureCheckboxFollowsTheResolvedGesture() throws {

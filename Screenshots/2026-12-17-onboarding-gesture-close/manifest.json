@@ -1,7 +1,7 @@
 {
   "batch": "2026-12-17-onboarding-gesture-close",
   "date": "2026-12-17",
-  "purpose": "验证 Onboarding 语音测试页按控制设备实际手势显示操作提示，以及已进入过主页面的用户从设置或连接页重跑时显示整体关闭按钮",
+  "purpose": "验证 Onboarding 语音测试页按控制设备实际手势显示操作提示、原生文字与手势门禁、已进入过主页面的用户从设置或连接页重跑时显示整体关闭按钮，以及工具页只显示来源与工具都支持的手势选项",
   "branch": "fix/onboarding-gesture-close-20261217",
   "source_state": "public build scripts/build-app.sh from the worktree content; production OnboardingView offscreen entry in dist/SayAll.app",
   "storage": "external-persistent-directory",
@@ -15,14 +15,14 @@
     2040,
     1600
   ],
-  "count": 42,
-  "combined_sha256": "91468d7677a3586406d22d8349ea8791e26e14f6727a00994f15b607bea8e4f7",
+  "count": 45,
+  "combined_sha256": "ab875258dd28dc0ec677d7095af7d9c1a3ba81b818f605681dcd32285e5535bc",
   "combined_sha256_method": "SHA-256 of sorted per-file '<sha256>  <file>\\n' lines",
   "notes": [
     "full-rerun 使用 REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1、VOICE_TOOL=other、CONTROL_SOURCE=xiaomi_remote、PREFERRED_GESTURE=toggle，覆盖中文/英文、浅色/深色 9 页，用于核对整体关闭按钮和工具侧按一次、遥控器侧按住的桥接提示。",
-    "focused 覆盖首次用户不带关闭按钮的欢迎页与语音测试页，以及默认按住模式下的语音测试页。",
+    "focused 覆盖首次用户不带关闭按钮的欢迎页与语音测试页、默认按住模式下的语音测试页，以及 iPhone / Apple Watch 来源下 Typeless（不显示无效手势）与 Vokie（保留按住/按一次）的语音工具页。",
     "离屏截图只能证明静态布局与文案；真实设置页/连接页入口跳转、真实小米遥控器按键与第三方工具文字上屏仍须现场验收。",
-    "全部 42 张截图已上传到 PR #1383（主描述 19 张，补充评论 23 张）；external_url 为对应 GitHub 附件地址。"
+    "全部 45 张截图对应 PR #1383（主描述 19 张，补充评论 23 张，2026-12-17 全路径审计补充评论 3 张）；external_url 为对应 GitHub 附件地址。"
   ],
   "images": [
     {
@@ -612,6 +612,51 @@
       "state": "first_run_no_close",
       "page": "welcome-first-run-zh-Hans-light",
       "external_url": "https://github.com/user-attachments/assets/d1ae6781-f98a-4a1a-bf70-88404ac95108"
+    },
+    {
+      "file": "focused/voice-tool-apple-companion-typeless-zh-Hans-light.png",
+      "format": "PNG",
+      "width": 2040,
+      "height": 1600,
+      "sha256": "9325a3cb1d33ceaae68e61c6061507160c16a3c1c5b6c3280cb1f8907f461474",
+      "bytes": 761045,
+      "control_source": "apple_companion",
+      "voice_tool": "typeless",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "rerun_from_main_typeless_no_gesture_choice",
+      "page": "voice-tool",
+      "external_url": "https://github.com/user-attachments/assets/d89bd60b-697d-4f6f-936f-1ebf61f9018a"
+    },
+    {
+      "file": "focused/voice-tool-apple-companion-typeless-en-dark.png",
+      "format": "PNG",
+      "width": 2040,
+      "height": 1600,
+      "sha256": "744bbdd3f7391dac6aa71740fec2282e1f8c8676e62994d90544d1eb467cce47",
+      "bytes": 988262,
+      "control_source": "apple_companion",
+      "voice_tool": "typeless",
+      "language": "en",
+      "appearance": "dark",
+      "state": "rerun_from_main_typeless_no_gesture_choice",
+      "page": "voice-tool",
+      "external_url": "https://github.com/user-attachments/assets/a7bd4544-7f49-426c-8be0-d88c9cc9215a"
+    },
+    {
+      "file": "focused/voice-tool-apple-companion-vokie-zh-Hans-light.png",
+      "format": "PNG",
+      "width": 2040,
+      "height": 1600,
+      "sha256": "48ebb21848574b9e51536364f82ff8f6924115734de27f6e990f03d5cf5b2bfb",
+      "bytes": 770713,
+      "control_source": "apple_companion",
+      "voice_tool": "vokie",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "rerun_from_main_vokie_gesture_choice",
+      "page": "voice-tool",
+      "external_url": "https://github.com/user-attachments/assets/bfbf8523-5880-4825-a53c-ecbc8392313d"
     }
   ],
   "pr_url": "https://github.com/HD838A/remote-mic-app/pull/1383"

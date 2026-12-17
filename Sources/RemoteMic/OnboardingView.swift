@@ -439,6 +439,9 @@ struct OnboardingView: View {
             resetExternalToolMicrophoneConfirmation(reason: "voice_tool_changed")
             refreshSelectedVoiceToolRuntimeState()
         }
+        .onChange(of: resolvedVoiceGestureMode) { _ in
+            resetExternalToolVoiceKeyConfirmation(reason: "voice_gesture_changed")
+        }
         .onChange(of: settings.selectedAudioDeviceUID) { _ in
             resetExternalToolMicrophoneConfirmation(reason: "audio_device_changed")
         }
@@ -741,7 +744,7 @@ struct OnboardingView: View {
                 }
             }
 
-            if settings.onboardingControlSource.supportedGestureModes.count > 1 {
+            if selectableGestureModes.count > 1 {
                 gestureModeChoice
             }
 
@@ -1174,7 +1177,7 @@ struct OnboardingView: View {
             Text(verbatim: localization.text("onboarding.gesture.title"))
                 .font(.system(size: 13, weight: .semibold))
             HStack(spacing: 6) {
-                ForEach(VoiceGestureMode.allCases) { mode in
+                ForEach(VoiceGestureMode.allCases.filter { selectableGestureModes.contains($0) }) { mode in
                     onboardingActionButton(id: "gesture.\(mode.rawValue)") {
                         selectPreferredGesture(mode)
                     } label: {
@@ -3505,13 +3508,20 @@ struct OnboardingView: View {
             phoneAppInstallConfirmed: didConfirmPhoneAppInstalled
         )
         if settings.onboardingStep == .voiceTest {
-            if settings.onboardingVoiceTool == .other {
-                guard externalToolVoiceKeyConfirmed, externalToolMicrophoneConfirmed,
-                      inputMethodSwitchAcknowledged else { return false }
-            }
-            return policyAllowsContinue &&
-                verifiedTranscriptionAppeared &&
-                selectedVoiceToolRuntimeReady
+            return OnboardingVoiceTestCompletionPolicy.canContinue(
+                policyAllowsContinue: policyAllowsContinue,
+                configurationConfirmed: externalToolConfigurationConfirmed,
+                requiresInputMethodAcknowledgment: settings.onboardingVoiceTool == .other,
+                inputMethodAcknowledged: inputMethodSwitchAcknowledged,
+                verifiedTranscriptionAppeared: verifiedTranscriptionAppeared,
+                selectedVoiceToolRuntimeReady: selectedVoiceToolRuntimeReady
+            )
+        }
+        if settings.onboardingStep == .complete {
+            return OnboardingCompletionConfigurationPolicy.canContinue(
+                policyAllowsContinue: policyAllowsContinue,
+                voiceConfigurationReady: sayAllVoiceKeyConfigurationReady
+            )
         }
         if settings.onboardingStep == .remoteAvailability {
             return visibleControlSources.contains(settings.onboardingControlSource) &&
@@ -3557,6 +3567,12 @@ struct OnboardingView: View {
         }
     }
 
+    private var selectableGestureModes: Set<VoiceGestureMode> {
+        settings.onboardingControlSource.supportedGestureModes.intersection(
+            VoiceToolAdapterProfile.profile(for: settings.onboardingVoiceTool).supportedModes
+        )
+    }
+
     private var effectivePreferredGesture: VoiceGestureMode {
         settings.onboardingPreferredGesture ?? proposedPairingPlan?.binding.gestureMode ?? .hold
     }
@@ -3570,17 +3586,16 @@ struct OnboardingView: View {
                   verified.tool == settings.onboardingVoiceTool,
                   verified.validationState == .verified {
             // 重跑 Onboarding 时，已验证的用户 Binding 高于工具文档默认值。
-            // 如果它与当前来源不兼容，resolve 会拒绝并回退到可用的推荐路径。
+            // 如果它与当前来源不兼容，resolveForOnboarding 会回退到可用的推荐路径。
             selectedBinding = verified
         } else {
             selectedBinding = nil
         }
-        return OnboardingVoicePairingPlan.resolve(
+        return OnboardingVoicePairingPlan.resolveForOnboarding(
             tool: settings.onboardingVoiceTool,
             controlSource: settings.onboardingControlSource,
             preferredGesture: settings.onboardingPreferredGesture,
-            userBinding: selectedBinding,
-            forceFunctionKey: true
+            userBinding: selectedBinding
         )
     }
 
@@ -3607,6 +3622,9 @@ struct OnboardingView: View {
            let completeRuntimeReadyOverride,
            completeRuntimeReadyOverride {
             return nil
+        }
+        if settings.onboardingStep == .complete, !sayAllVoiceKeyConfigurationReady {
+            return .completeRuntimeRegressed
         }
         return diagnosticContext.failureReason
     }
@@ -3696,7 +3714,11 @@ struct OnboardingView: View {
     }
 
     private var verifiedTranscriptionAppeared: Bool {
-        transcriptionAppeared && !manualTranscriptInputObserved
+        OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: transcriptionAppeared,
+            manualInputObserved: manualTranscriptInputObserved,
+            attemptPhase: voiceAttempt.phase
+        )
     }
 
     private var selectedControlConnected: Bool {
@@ -4196,6 +4218,7 @@ struct OnboardingView: View {
     }
 
     private func selectPreferredGesture(_ gesture: VoiceGestureMode) {
+        guard selectableGestureModes.contains(gesture) else { return }
         settings.setOnboardingPreferredGesture(gesture)
     }
 
@@ -4542,6 +4565,11 @@ struct OnboardingView: View {
         case .voiceTest:
             refreshSelectedVoiceToolRuntimeState()
             ensureSelectedVoiceToolRunning()
+            // 退出 App 或强制结束后，试用快照会被还原并清掉 staged Binding；
+            // 回到语音测试页时必须重新暂存，否则真实测试通过后没有 Binding 可提交。
+            if settings.stagedVoiceToolBinding == nil || !sayAllVoiceKeyConfigurationReady {
+                stageCurrentDocumentedPairingPlanIfPossible()
+            }
             resetVoiceTestForRetry()
         case .controls:
             testedControlButtons.removeAll()
@@ -4652,15 +4680,19 @@ struct OnboardingView: View {
             model.applyAudioSettings(reason: "onboarding_voice_retry")
             resetVoiceTestForRetry()
         case .completeRuntimeRegressed:
-            guard let recoveryStep = OnboardingFlowPolicy.recoveryStep(
-                from: .complete,
-                voiceTool: settings.onboardingVoiceTool,
-                remoteAvailability: settings.onboardingRemoteAvailability,
-                controlMethod: settings.onboardingControlMethod,
-                controlSource: settings.onboardingControlSource,
-                capabilities: capabilities,
-                hasSelectedAudioUID: !settings.selectedAudioDeviceUID.isEmpty
-            ) else { return }
+            let recoveryStep = OnboardingCompletionRecoveryPolicy.recoveryStep(
+                capabilityRecoveryStep: OnboardingFlowPolicy.recoveryStep(
+                    from: .complete,
+                    voiceTool: settings.onboardingVoiceTool,
+                    remoteAvailability: settings.onboardingRemoteAvailability,
+                    controlMethod: settings.onboardingControlMethod,
+                    controlSource: settings.onboardingControlSource,
+                    capabilities: capabilities,
+                    hasSelectedAudioUID: !settings.selectedAudioDeviceUID.isEmpty
+                ),
+                voiceConfigurationReady: sayAllVoiceKeyConfigurationReady
+            )
+            guard let recoveryStep else { return }
             settings.setOnboardingStep(recoveryStep)
         }
     }
@@ -4848,9 +4880,12 @@ struct OnboardingView: View {
             audioDeliveryResult: voiceAttempt.audioDelivery.result,
             finalObservation: false
         )
-        if result == .manualInput || result == .noSamples || result == .audioDeliveryFailed {
+        if result == .manualInput || result == .noSamples ||
+            result == .audioDeliveryFailed || result == .passed {
             finishVoiceAttempt(result: result)
         } else {
+            // 文字可能先于松键出现；音频仍在排空时也要继续观察，排空完成后立即通过。
+            scheduleVoiceCompletionEvaluation(attemptID: voiceAttempt.attemptID)
             scheduleVoiceTranscriptDeadline(attemptID: voiceAttempt.attemptID)
         }
     }
