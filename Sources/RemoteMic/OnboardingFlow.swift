@@ -815,9 +815,13 @@ struct OnboardingVoicePairingPlan: Equatable {
         controlSource: OnboardingControlSource,
         evidenceState: VoiceToolEvidenceState
     ) -> Self {
+        // Chromecast has its own voice mode that drives Fn taps. Every other source only
+        // starts/stops a voice session (or holds a key), so a toggle binding still needs
+        // Mac-side Fn tap conversion even when the source supports a toggle gesture.
+        let sourceDrivesFunctionTap = controlSource == .chromecastRemote
         let fnTap = binding.gestureMode == .toggle &&
             binding.shortcut == .function &&
-            !controlSource.supportedGestureModes.contains(.toggle)
+            !sourceDrivesFunctionTap
         let chromecastMode: ChromecastVoiceMode? = controlSource == .chromecastRemote
             ? (binding.gestureMode == .toggle ? .toggle : .hold)
             : nil

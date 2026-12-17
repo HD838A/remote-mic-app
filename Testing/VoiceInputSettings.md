@@ -145,7 +145,7 @@
    - 预期：按住工具说明更新为当前键名；Typeless 在非 Fn 时显示「需要 Fn 语音键」并阻止可用的 Fn 点按模式。
 2. 连接 Chromecast，查看语音输入页；再选中另一台遥控器档案后返回查看。
    - 预期：Chromecast 已连接时，语音键区域显示「按住说话 / 按一次说话」控制，不因选中其他遥控器而消失；按键页点击语音键只进入本页，不再显示第二份面板。
-   - 依次切换到 Vokie、Typeless：Chromecast 模式控制仍显示；Vokie 不显示「当前遥控器不支持按住」错误；选中 Chromecast 档案时 Typeless 不显示「语音键模拟 Fn 点按」开关。
+   - 依次切换到 Vokie、Typeless：Chromecast 模式控制仍显示；Vokie 不显示「当前遥控器不支持按住」错误；选中 Chromecast 档案时 Typeless 保留「语音键模拟 Fn 点按」开关，并在下方说明该开关不作用于 Chromecast、由上方「语音键模式」控制 Chromecast，且仍影响 iPhone、Apple Watch、微信小程序和其他只能按住的遥控器。
 3. 在真实 Chromecast 上分别测试两种语音模式。
    - 预期：开始和结束语义与设置一致；不伪造设备能力。
 
@@ -174,6 +174,7 @@
 - 2026-12-16：语音输入工具第 2 栏新增「自动切换输入法」；默认关闭，目标来自系统输入源，结束后音频排空再恢复。真实 RC003、音频、目标工具文字上屏和 Fn 透传边界仍待现场验收。
 - 2026-12-17 审查修复：未选择目标按不可用处理并阻断软件触发；语音会话真正结束后释放显式输入源 owner；只按 Fn 而未开始语音会话时松键立即恢复，不等待不存在的音频排空；移除残留的侧边栏数字徽标代码。
 - 2026-12-17 二次审查修复：软件触发 Fn 注入失败时清理自动切换会话；会话先结束、Fn 后松开时仍等待音频排空；切换失败或激活超时在卡片显示错误；恢复后确认当前输入源并记录 `unconfirmed`；补齐激活超时、恢复失败和时序回归测试。
+- 2026-12-17 同步 main 修复：Chromecast 档案下 Typeless 保留「语音键模拟 Fn 点按」开关并显示适用范围说明；Chromecast 语音键模式控件位于其上方。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。

@@ -111,6 +111,17 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(AppSettings(defaults: defaults).siriRemoteScrollArrowReversed)
     }
 
+    @Test func touchEnabledDefaultsToOnAndPersists() throws {
+        let suiteName = "RemoteMicTests.SiriRemoteTouchEnabled.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.siriRemoteTouchEnabled)
+        settings.siriRemoteTouchEnabled = false
+        #expect(!AppSettings(defaults: defaults).siriRemoteTouchEnabled)
+    }
+
     @Test func cursorFeedbackVisibilityDefaultsToShownAndPersists() throws {
         let suiteName = "RemoteMicTests.SiriRemoteCursorFeedbackVisibility.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))
@@ -181,6 +192,9 @@ struct SiriRemoteCursorFeedbackTests {
                 "siri_remote.cursor_feedback.visible.title",
                 "siri_remote.cursor_feedback.visible.detail",
                 "siri_remote.cursor_feedback.visible.help",
+                "siri_remote.touch.enabled.title",
+                "siri_remote.touch.enabled.detail",
+                "siri_remote.touch.enabled.help",
             ] {
                 #expect(contents.contains("\"\(key)\" ="))
             }
@@ -300,6 +314,10 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(model.contains("siriRemoteCursorFeedback.setVisualFeedbackEnabled("))
         #expect(model.contains("func setSiriRemoteCursorFeedbackVisible("))
         #expect(model.contains("settings.siriRemoteCursorFeedbackVisible"))
+        #expect(model.contains("func setSiriRemoteTouchEnabled("))
+        #expect(model.contains("siriRemoteFeature.setTouchEnabled("))
+        #expect(model.contains("siriRemoteCursorFeedback.cancelInteraction(reason: \"surface_button\")"))
+        #expect(model.contains("siriRemoteCursorFeedback.cancelInteraction(reason: \"touch_disabled\")"))
         #expect(model.contains("siriRemoteCursorFeedback.stop()"))
         #expect(model.contains("siriRemoteCursorFeedback.activateHoveredElementIfAvailable()"))
         #expect(model.contains("appleRemoteHoverClickDevices.insert(event.device)"))
@@ -308,6 +326,7 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(model.contains("siriRemoteCursorFeedback.cancelInteraction(reason: \"device_reset\")"))
         #expect(model.contains("APPLE REMOTE HOVER_CLICK phase=ended result=consumed"))
         #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE"))
+        #expect(renderer.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE_TOUCH_DISABLED"))
         #expect(settingsView.contains("hardwareMappingPage {"))
         #expect(settingsView.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(settingsView.contains("mappingTouchSettingsPanel"))
@@ -323,6 +342,11 @@ struct SiriRemoteCursorFeedbackTests {
             "set: { model.setSiriRemoteCursorFeedbackVisible($0) }"
         ))
         #expect(settingsView.contains("siri_remote.cursor_feedback.visible.title"))
+        #expect(settingsView.contains("siriRemoteTouchEnabledControl"))
+        #expect(settingsView.contains("siri_remote.touch.enabled.title"))
+        #expect(settingsView.contains("set: { model.setSiriRemoteTouchEnabled($0) }"))
+        #expect(settingsView.contains("siriRemoteSelectedControlBinding"))
+        #expect(settingsView.contains("MappingActionFilter.configuredAction("))
     }
 
     @MainActor

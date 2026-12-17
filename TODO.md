@@ -474,6 +474,8 @@
   - 已完成辅助功能权限门、全目标 HID neutralize 与失败回滚、generation 会话状态、开头 pre-roll、结尾排空、配置兼容及自动化测试；新增跨组件首次语音门禁，覆盖目标延迟 0～3 秒、5 秒缓存、提前松开、超时、目标切换、敏感字段以及 RC001/RC003 模拟 `STREAM_START → AUDIO → STREAM_STOP`，不再把第三次成功视为通过。待实体遥控器复验默认语音路径、Typeless 路径、录音中关闭开关、断连恢复和唤起目标后的第一次文字上屏，再标记完成。
   - `1.7.6` 预览版已因 macOS 26 启动阶段的 HID 服务生命周期崩溃撤回；修复后服务对象会在映射读取和写入期间持续持有所属 HID 客户端，并由生命周期回归测试覆盖。`1.7.7` 已在 RC003 连接和代表性持久化设置下通过最终 ZIP App 的首次启动、正常退出、二次启动、四种功能状态及无新增崩溃报告门禁；PKG 内嵌 App 与已启动验证的 App 完全一致，已发布为 Pre-release。Typeless 等实验路径仍按本条后续真机范围继续验证。
   - 2026-09-01 修复 1.9.18 中启动、唤醒或手动开启时 HID service 暂未枚举导致 Fn 点按偏好被持久化关闭：`matched=0` 现在保持用户开关并进入有限恢复，已枚举目标后的真实写入失败仍按安全策略关闭并回退硬件 Fn；自动化通过，仍待 RC003 休眠后先启 App、再唤醒遥控器并完成 Typeless 第一次语音真机验收。
+  - 2026-12-16 将同一语义接入 iPhone、Apple Watch、微信小程序（云端通道）和 Android App（附近连接）：目标就绪后开始一次 Fn 点按，尾音自然排空后结束一次 Fn 点按；关闭开关保持原有按住/释放路径，Mac 备用麦克风不发送语音键；点按失败不再关闭全局开关或改 HID 映射，目标等待取消/开口失败会通知并结束当前移动会话，Fn 点按会话与实体遥控器互斥。自动化覆盖枚举映射、pre-roll、自然排空与超时、迟到排空、极短会话、失败清理、目标取消和连续会话；真实客户端与 Typeless 文字上屏按 [`Testing/MobileTypelessFnTap.md`](Testing/MobileTypelessFnTap.md) 验收，父项保持未完成。
+  - 2026-12-16 Onboarding 对移动来源选择 Typeless / Vokie 时自动启用 Fn 点按，并在来源支持按一次手势时隐藏“遥控器只能按住”提示；设置页始终显示“语音键模拟 Fn 点按”，Chromecast 档案下附说明该开关不作用于 Chromecast、由上方“语音键模式”工作。自动化与离屏截图覆盖，真实移动连接、文字上屏和完整私有构建待验收。
 - [ ] 为 Typeless 等点按式工具配置自定义语音触发快捷键
   - 入口已迁到「语音输入」页；仅在语音键为 Fn/地球键且“语音键模拟 Fn 点按”开启时可用。用户可录入带至少一个修饰键的组合（如 Typeless 翻译 Fn + Shift + S 或纯修饰键 Fn + Shift），每次语音开始和结束各发送一次，同一次会话固定一种触发、不混发 Fn。未设置时继续发送现有 Fn 点按；收音、pre-roll、尾部排空和 RC003 按住采音不变。
   - 候选代码和自动化已完成：组合键校验、本机持久化、旧格式、导入导出、无效导入拒绝、录音中禁止修改、控制器自定义/回退/失败、禁用/挂起/退出时发送匹配关闭触发。见 [功能规范](feature/voice-trigger-shortcut/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceTriggerShortcut.md)。
@@ -487,11 +489,11 @@
   - 候选代码和自动化已覆盖工具/模式持久化、公开安装探针、设置目的地、触发计划、含 Fn 自定义结束、配置导入导出、工具隐藏规则和页面静态结构。按键页页头保留全局“恢复默认”；语音会话期间工具和模式控件禁用。
   - 2026-12-12：生产离屏入口已生成中文浅色/深色、英文浅色/深色 `1067 × 760` 截图；OCR 和几何检查通过，真实视觉复核仍待人工。
   - 2026-12-13：按新设计稿完成三列布局、页头设备状态、工具能力摘要、工具状态卡和最大内容宽度；工具顺序改为语音输入工具、Vokie、Typeless，只有曾选 Vokie/Typeless 时保留原选择，其余默认语音输入工具；Fn 点按模拟仅保留给 Typeless；语音输入工具的自定义快捷键注入只支持 Fn 语音键。浅色/深色、中英文、1067/1600 宽度静态截图通过复核。本机公开 AX 探针确认 Typeless 可见「设置…」可打开独立窗口，Vokie 无 Settings 菜单。
-  - 2026-12-16：语音输入工具第二列增加自动切换输入法（默认关闭，系统输入源 ID；未选目标或目标不可用时阻断软件触发；音频排空后恢复，用户换源不覆盖）；移除该工具的自定义触发录入，仅保留 Fn、左右 Command、左右 Option。2026-12-17 审查修复：软件触发注入失败清理、会话先结束再松 Fn 仍等待排空、切换失败或激活超时在卡片显示错误、恢复结果确认。Chromecast 语音键模式在连接或选中 Chromecast 时显示，Vokie/Typeless 切换保持一致；Chromecast 选中时 Typeless 隐藏 Fn 点按模拟开关。工具状态卡移到步骤 3，去掉打开设置链接；页面顶部增加自动聚焦测试框；页面和侧边栏选中态跟随 macOS 强调色；移除交接卡和数字提醒；统一「打开 Vokie / 打开 Typeless」；页面文案去除句号并精简。公开构建、相关自动化与静态截图通过；真实遥控器、音频、Typeless 翻译/询问、按住工具文字上屏、输入法切换和 Chromecast 首字尾音仍待验收，因此本条保持未完成。见 [功能规范](feature/voice-input-settings/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceInputSettings.md)。
+  - 2026-12-16：语音输入工具第二列增加自动切换输入法（默认关闭，系统输入源 ID；未选目标或目标不可用时阻断软件触发；音频排空后恢复，用户换源不覆盖）；移除该工具的自定义触发录入，仅保留 Fn、左右 Command、左右 Option。2026-12-17 审查修复：软件触发注入失败清理、会话先结束再松 Fn 仍等待排空、切换失败或激活超时在卡片显示错误、恢复结果确认。Chromecast 语音键模式在连接或选中 Chromecast 时显示，Vokie/Typeless 切换保持一致；Chromecast 选中时 Typeless 保留 Fn 点按模拟开关并说明不作用于 Chromecast。工具状态卡移到步骤 3，去掉打开设置链接；页面顶部增加自动聚焦测试框；页面和侧边栏选中态跟随 macOS 强调色；移除交接卡和数字提醒；统一「打开 Vokie / 打开 Typeless」；页面文案去除句号并精简。公开构建、相关自动化与静态截图通过；真实遥控器、音频、Typeless 翻译/询问、按住工具文字上屏、输入法切换和 Chromecast 首字尾音仍待验收，因此本条保持未完成。见 [功能规范](feature/voice-input-settings/PRODUCT_SPEC.md) 和 [测试手册](Testing/VoiceInputSettings.md)。
 - [ ] 语音键支持 Fn/左 Command/右 Command/左 Option/右 Option 长按模式
-  - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch 和网页版语音入口。
+  - 默认保持 Fn/地球键；可在“按键映射”页选择左 Command、右 Command、左 Option 或右 Option 长按。修饰键模式需要辅助功能权限，并覆盖 RC003、iPhone、Apple Watch、微信小程序和 Android App 语音入口。
   - 修饰键模式不得通过全局 flagsChanged 监听普通键盘；只在真实语音会话开始/结束时发送成对 keyDown/keyUp。Fn 点按模式仅在 Fn/地球键模式有效。
-  - 组件和策略自动化已覆盖配置迁移与原子导入门禁、左右键码、跨来源 owner latch、输入源多 owner、每个 Bridge Ready 策略、F5 映射事务和设置页紧凑布局；部分 BridgeAppModel 接线仍由源码范围断言保护，未启用硬件模拟依赖，不能替代回调级事件回放。待 RC003、iPhone、Apple Watch、网页版、系统权限及目标第三方语音应用真实环境验收后再标记完成。详细测试步骤见 [`Testing/VoiceKeyModes.md`](Testing/VoiceKeyModes.md)。
+  - 组件和策略自动化已覆盖配置迁移与原子导入门禁、左右键码、跨来源 owner latch、输入源多 owner、每个 Bridge Ready 策略、F5 映射事务和设置页紧凑布局；部分 BridgeAppModel 接线仍由源码范围断言保护，未启用硬件模拟依赖，不能替代回调级事件回放。待 RC003、iPhone、Apple Watch、微信小程序、Android App、系统权限及目标第三方语音应用真实环境验收后再标记完成。详细测试步骤见 [`Testing/VoiceKeyModes.md`](Testing/VoiceKeyModes.md)。
   - 2026-08-29 补充 RC003 HID service 晚于 BLE Ready 时的有限恢复：重试完整读取当前 `voiceKeyMode` 的映射流程，不把模式写死为 Fn；Fn 真机已命中 `matched=0 → recovery completed`，Fn 点按与左/右 Command 的恢复自动化已覆盖，真实硬件和第三方 App 仍按测试手册验收。
   - 2026-10-03 清理陈旧标题：主线已支持 Right Option，并重新通过模式持久化、权限门、左右侧注入、Right Option 释放、跨来源 owner 与恢复路径自动化；RC003、移动端入口和第三方语音工具真机矩阵仍未完成，因此父项继续保持未完成。
   - 2026-10-06 增加 Left Option 模式，沿用专用左侧键码与辅助功能权限门；真实遥控器和第三方语音工具矩阵仍待验收。

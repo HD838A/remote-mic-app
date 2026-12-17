@@ -196,7 +196,7 @@ struct ChromecastIntegrationTests {
         #expect(voiceView.contains("model.chromecastVoiceCapabilities"))
         #expect(voiceView.contains("model.applyChromecastSettings()"))
         #expect(voiceView.contains(
-            "if settings.voiceInputTool.requiresFunctionTap, !selectedRemoteIsChromecast"
+            "fnTapControl(showsChromecastNote: selectedRemoteIsChromecast)"
         ))
         #expect(voiceView.contains("return model.effectiveChromecastVoiceMode == .toggle"))
 

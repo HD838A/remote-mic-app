@@ -496,6 +496,23 @@ enum MappingActionFilter: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 点按键时落在哪颗胶囊：已配置动作决定分类，未配置（禁用）回落到「全部」。
+    /// 触摸面遥控器用「触摸」胶囊替代「鼠标」；动作分类为鼠标时回落到「全部」，
+    /// 保留动作编辑入口，同时胶囊行始终由 `visibleCases` 提供「触摸」。
+    static func configuredAction(
+        _ category: ButtonActionCategory?,
+        macroFeatureVisible: Bool,
+        touchSurfaceVisible: Bool
+    ) -> Self {
+        guard let category else { return .all }
+        let filter = MappingActionFilter(category: category)
+        let visible = visibleCases(
+            macroFeatureVisible: macroFeatureVisible,
+            touchSurfaceVisible: touchSurfaceVisible
+        )
+        return visible.contains(filter) ? filter : .all
+    }
+
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
     static func visibleCases(
@@ -2258,11 +2275,38 @@ struct SettingsView: View {
         }
     }
 
+    /// 点击任意非语音键卡片都进入单击动作编辑器，胶囊行因此始终显示；触发格仍会
+    /// 在同一次更新中把目标覆盖成被点击的单击/双击/长按。保留原有触发选择语义。
+    private var siriRemoteSelectedControlBinding: Binding<String> {
+        Binding(
+            get: { selectedSiriRemoteControlID },
+            set: { controlID in
+                selectedSiriRemoteControlID = controlID
+                guard let button = siriRemoteButton(for: controlID),
+                      mappingEditingTarget?.button != button
+                else { return }
+                mappingPageStateDeviceID = settings.selectedRemoteProfileID
+                mappingActionFilter = mappingFilterForConfiguredAction(
+                    button: button,
+                    trigger: .singleClick
+                )
+                mappingHoldEditingButton = nil
+                shortcutCaptureTarget = nil
+                applicationShortcutCaptureProfileID = nil
+                mappingEditingTarget = ShortcutEditingTarget(
+                    button: button,
+                    trigger: .singleClick
+                )
+                mappingFilterScrollRequest &+= 1
+            }
+        )
+    }
+
     #if SAYALL_SIRI_PROFILE_ACTION_STYLE
     /// 与宿主共享画布同一套来源/主题色语义；旧私有组件没有这些闭包时走下面的兼容分支。
     private var siriRemoteMappingCanvas: some View {
         SiriRemoteMappingCanvas(
-            selectedControlID: $selectedSiriRemoteControlID,
+            selectedControlID: siriRemoteSelectedControlBinding,
             activeControlIDs: model.activeAppleRemoteControlIDs,
             voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
             labels: siriRemoteMappingLabels,
@@ -2281,7 +2325,7 @@ struct SettingsView: View {
     #else
     private var siriRemoteMappingCanvas: some View {
         SiriRemoteMappingCanvas(
-            selectedControlID: $selectedSiriRemoteControlID,
+            selectedControlID: siriRemoteSelectedControlBinding,
             activeControlIDs: model.activeAppleRemoteControlIDs,
             voiceActive: model.activeAppleRemoteControlIDs.contains("siri"),
             labels: siriRemoteMappingLabels,
@@ -2542,12 +2586,11 @@ struct SettingsView: View {
         trigger: ButtonTrigger
     ) -> MappingActionFilter {
         let action = mappingConfiguration(for: button, trigger: trigger).action
-        guard action != .disabled else { return .all }
-        let filter = MappingActionFilter(category: action.category)
-        return MappingActionFilter.visibleCases(
+        return MappingActionFilter.configuredAction(
+            action == .disabled ? nil : action.category,
             macroFeatureVisible: macroFeature.isFeatureVisible,
             touchSurfaceVisible: showsTouchSurfaceTab
-        ).contains(filter) ? filter : .all
+        )
     }
 
     private func requestMappingEditorScroll(focusHold: Bool) {
@@ -3890,13 +3933,42 @@ struct SettingsView: View {
                 Text(localization.text("button_mapping.action_filter.touch"))
                     .font(.system(size: 13, weight: .semibold))
                 Divider()
+                #if SAYALL_SIRI_TOUCH_ENABLED
+                siriRemoteTouchEnabledControl
+                Divider()
+                #endif
                 HStack(alignment: .top, spacing: 28) {
                     siriRemoteScrollArrowControl
                     siriRemoteCursorFeedbackControl
                 }
+                .disabled(siriRemoteTouchSubcontrolsDisabled)
+                .opacity(siriRemoteTouchSubcontrolsDisabled ? 0.42 : 1)
             }
         }
     }
+
+    private var siriRemoteTouchSubcontrolsDisabled: Bool {
+        #if SAYALL_SIRI_TOUCH_ENABLED
+        !settings.siriRemoteTouchEnabled
+        #else
+        false
+        #endif
+    }
+
+    #if SAYALL_SIRI_TOUCH_ENABLED
+    private var siriRemoteTouchEnabledControl: some View {
+        siriRemoteTouchToggle(
+            icon: "hand.tap",
+            titleKey: "siri_remote.touch.enabled.title",
+            detailKey: "siri_remote.touch.enabled.detail",
+            helpKey: "siri_remote.touch.enabled.help",
+            isOn: Binding(
+                get: { settings.siriRemoteTouchEnabled },
+                set: { model.setSiriRemoteTouchEnabled($0) }
+            )
+        )
+    }
+    #endif
 
     private var siriRemoteScrollArrowControl: some View {
         siriRemoteTouchToggle(

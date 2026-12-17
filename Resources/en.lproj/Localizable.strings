@@ -115,6 +115,9 @@
 "siri_remote.cursor_feedback.visible.title" = "Show Mouse Feedback";
 "siri_remote.cursor_feedback.visible.detail" = "Turn off to hide the on-screen cursor halo and scrolling arrows. Pointer movement, clicks, and scrolling still work.";
 "siri_remote.cursor_feedback.visible.help" = "Controls the on-screen indicator only. Touch control keeps working when hidden.";
+"siri_remote.touch.enabled.title" = "Enable Touch";
+"siri_remote.touch.enabled.detail" = "When off, the Apple Remote touch surface stops moving the pointer, scrolling, and clicking. Physical buttons, the phone trackpad, and mouse actions are unaffected.";
+"siri_remote.touch.enabled.help" = "Disables only Apple Remote touch input. Physical buttons, the phone trackpad, and mouse actions keep working.";
 "chromecast.section_title" = "Chromecast remote";
 "chromecast.section_subtitle" = "Bluetooth voice remote";
 "chromecast.status.unavailable" = "Not included in this build";
@@ -412,7 +415,8 @@
 "connection.status.voice_trigger" = "Voice trigger";
 "connection.voice_fn_tap.enabled" = "Use Fn Taps for Voice Typing";
 "connection.voice_fn_tap.hint" = "For apps that use one key press to start voice typing and another to stop, such as Typeless. SayAll sends an Fn tap at the start and end of each session. Leave this off for apps that require you to hold the key. Requires Accessibility (new name: Device Control and Data Access) permission.";
-"connection.voice_fn_tap.hint_short" = "Use with hold-to-talk remotes when your voice typing app requires a press to start and another to stop.";
+"connection.voice_fn_tap.hint_short" = "Use with hold-to-talk remotes, iPhone, Apple Watch, and WeChat mini program when your voice typing app needs one press to start and another to stop.";
+"connection.voice_fn_tap.chromecast_note" = "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above.\nThis switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk.";
 "connection.voice_trigger_shortcut.title" = "Custom voice trigger";
 "connection.voice_trigger_shortcut.unset" = "Not set (uses Fn)";
 "connection.voice_trigger_shortcut.record" = "Record";

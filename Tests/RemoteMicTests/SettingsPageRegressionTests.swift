@@ -1297,6 +1297,48 @@ struct SettingsPageRegressionTests {
         #expect(endSource.contains("preferredInputSourceMonitor.finishAfterAudioDrain"))
     }
 
+    @Test func voiceFnTapSwitchStaysVisibleWithChromecastExplanation() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        #expect(voiceSource.contains(
+            "fnTapControl(showsChromecastNote: selectedRemoteIsChromecast)"
+        ))
+        let controlStart = try #require(voiceSource.range(of: "private func fnTapControl"))
+        let controlEnd = try #require(voiceSource.range(
+            of: "private func instructionSection",
+            range: controlStart.upperBound..<voiceSource.endIndex
+        ))
+        let controlSource = voiceSource[controlStart.lowerBound..<controlEnd.lowerBound]
+        #expect(controlSource.contains("if showsChromecastNote"))
+        #expect(controlSource.contains("connection.voice_fn_tap.chromecast_note"))
+        #expect(controlSource.contains(".font(.system(size: 12))"))
+        #expect(controlSource.contains(".fixedSize(horizontal: false, vertical: true)"))
+
+        let chinese = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let english = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        #expect(chinese.contains(
+            "Chromecast 遥控器自己就能按一次说话，不用这个开关；它按上面的「语音键模式」工作。\\n这个开关只影响 iPhone、Apple Watch、微信小程序，以及其他只能按住的遥控器。"
+        ))
+        #expect(english.contains(
+            "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above."
+        ))
+        #expect(english.contains(
+            "This switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk."
+        ))
+    }
+
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
     @Test func voiceKeyCardNavigatesToTheDedicatedVoiceInputPage() throws {
         let root = URL(fileURLWithPath: #filePath)
@@ -1828,9 +1870,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(
             "mappingHoldEditingButton = nil\n                    mappingEditingTarget = ShortcutEditingTarget("
         ))
-        // 点按键时落在它已配置动作所属的胶囊；未配置才回落到「全部」。
+        // 点按键时落在它已配置动作所属的胶囊；未配置、禁用或分类不可见时回落到「全部」。
         #expect(source.contains("mappingFilterForConfiguredAction("))
-        #expect(source.contains("guard action != .disabled else { return .all }"))
+        #expect(source.contains("MappingActionFilter.configuredAction("))
+        #expect(source.contains("action == .disabled ? nil : action.category"))
         // 打开编辑器滚到胶囊而不是面板顶部，否则胶囊会被顶出视口。
         #expect(source.contains("proxy.scrollTo(\"mapping-action-filter\", anchor: .top)"))
         #expect(source.contains("mappingActionFilterControl"))

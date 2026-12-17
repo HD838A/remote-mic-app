@@ -443,13 +443,13 @@ struct VoiceInputSettingsView: View {
                 }
             }
 
-            if settings.voiceInputTool.requiresFunctionTap, !selectedRemoteIsChromecast {
-                fnTapControl
-            }
-
             if model.isChromecastVoiceRemoteAvailable {
                 Divider()
                 chromecastVoiceModeControl
+            }
+
+            if settings.voiceInputTool.requiresFunctionTap {
+                fnTapControl(showsChromecastNote: selectedRemoteIsChromecast)
             }
         }
     }
@@ -1322,7 +1322,7 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private var fnTapControl: some View {
+    private func fnTapControl(showsChromecastNote: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("voice_input.fn_tap.title")
@@ -1332,6 +1332,13 @@ struct VoiceInputSettingsView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if showsChromecastNote {
+                    Text("connection.voice_fn_tap.chromecast_note")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                }
             }
             Spacer(minLength: 8)
             Toggle("", isOn: Binding(
