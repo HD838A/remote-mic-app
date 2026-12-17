@@ -1788,6 +1788,8 @@
 "voice_input.test.field_label" = "语音输入测试输入框";
 "voice_input.test.clear" = "清空";
 "voice_input.tool.status.installed" = "已安装";
+"voice_input.tool.status.opened" = "已打开";
+"voice_input.tool.status.not_opened" = "未打开";
 "voice_input.tool.status.not_installed" = "未安装";
 "voice_input.tool.status.manual" = "手动配置";
 "voice_input.tool.install" = "前往下载";

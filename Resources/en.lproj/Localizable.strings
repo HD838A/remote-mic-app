@@ -1789,6 +1789,8 @@
 "voice_input.test.field_label" = "Voice input test field";
 "voice_input.test.clear" = "Clear";
 "voice_input.tool.status.installed" = "Installed";
+"voice_input.tool.status.opened" = "Opened";
+"voice_input.tool.status.not_opened" = "Not opened";
 "voice_input.tool.status.not_installed" = "Not installed";
 "voice_input.tool.status.manual" = "Manual setup";
 "voice_input.tool.install" = "Download";

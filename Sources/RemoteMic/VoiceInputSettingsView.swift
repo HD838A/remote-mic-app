@@ -104,6 +104,16 @@ struct VoiceInputSettingsView: View {
             normalizeLegacyVoiceInputModeIfNeeded()
             ensureFnTapModeIfAccessibilityGranted()
         }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(
+            for: NSWorkspace.didLaunchApplicationNotification
+        )) { _ in
+            refreshRunningTools()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(
+            for: NSWorkspace.didTerminateApplicationNotification
+        )) { _ in
+            refreshRunningTools()
+        }
         .onChange(of: settings.voiceInputTool) { _ in
             isInputSourceListExpanded = false
         }
@@ -128,6 +138,10 @@ struct VoiceInputSettingsView: View {
         }
         let state = VoiceInputToolActionService.availability(for: tool)
         return state
+    }
+
+    private func refreshRunningTools() {
+        runningTools = Set(VoiceInputTool.allCases.filter { VoiceInputToolActionService.isRunning($0) })
     }
 
     /// The custom trigger module is no longer shown; old configurations fall back
@@ -157,7 +171,7 @@ struct VoiceInputSettingsView: View {
             updated[tool] = VoiceInputToolActionService.availability(for: tool)
         }
         installation = updated
-        runningTools = Set(VoiceInputTool.allCases.filter { VoiceInputToolActionService.isRunning($0) })
+        refreshRunningTools()
         accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
         availableInputSources = SystemInputSourceCatalog.selectableKeyboardSources()
 
@@ -699,9 +713,12 @@ struct VoiceInputSettingsView: View {
         let state = installationState(for: tool)
         switch state {
         case .installed:
-            return statusChip(localization.text("voice_input.tool.status.installed"), tone: .ok)
+            if runningTools.contains(tool) {
+                return statusChip(localization.text("voice_input.tool.status.opened"), tone: .ok)
+            }
+            return statusChip(localization.text("voice_input.tool.status.not_opened"), tone: .danger)
         case .notInstalled:
-            return statusChip(localization.text("voice_input.tool.status.not_installed"), tone: .warn)
+            return statusChip(localization.text("voice_input.tool.status.not_installed"), tone: .neutral)
         case .manual:
             return statusChip(localization.text("voice_input.tool.status.manual"), tone: .neutral)
         }
@@ -1137,14 +1154,28 @@ struct VoiceInputSettingsView: View {
     private enum StatusChipTone {
         case ok
         case warn
+        case danger
         case neutral
     }
 
     private func statusChip(_ text: String, tone: StatusChipTone) -> some View {
-        let color: Color = tone == .ok ? adaptiveGreen : tone == .warn ? adaptiveWarn : .secondary
-        let background: Color = tone == .ok
-            ? greenSoft
-            : tone == .warn ? warnSoft : Color.primary.opacity(0.06)
+        let dangerColor = Color(nsColor: .systemRed)
+        let color: Color
+        let background: Color
+        switch tone {
+        case .ok:
+            color = adaptiveGreen
+            background = greenSoft
+        case .warn:
+            color = adaptiveWarn
+            background = warnSoft
+        case .danger:
+            color = dangerColor
+            background = dangerColor.opacity(0.10)
+        case .neutral:
+            color = .secondary
+            background = Color.primary.opacity(0.06)
+        }
         return Text(text)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(color)
