@@ -21,7 +21,8 @@
   "notes": [
     "full-rerun 使用 REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1、VOICE_TOOL=other、CONTROL_SOURCE=xiaomi_remote、PREFERRED_GESTURE=toggle，覆盖中文/英文、浅色/深色 9 页，用于核对整体关闭按钮和工具侧按一次、遥控器侧按住的桥接提示。",
     "focused 覆盖首次用户不带关闭按钮的欢迎页与语音测试页，以及默认按住模式下的语音测试页。",
-    "离屏截图只能证明静态布局与文案；真实设置页/连接页入口跳转、真实小米遥控器按键与第三方工具文字上屏仍须现场验收。"
+    "离屏截图只能证明静态布局与文案；真实设置页/连接页入口跳转、真实小米遥控器按键与第三方工具文字上屏仍须现场验收。",
+    "全部 42 张截图已上传到 PR #1383（主描述 19 张，补充评论 23 张）；external_url 为对应 GitHub 附件地址。"
   ],
   "images": [
     {
@@ -36,7 +37,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "01-welcome",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/a0f8313e-c671-45fc-9422-a3eed4462fbc"
     },
     {
       "file": "full-rerun/zh-Hans/light/02-control-source.png",
@@ -50,7 +51,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "02-control-source",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/5c682c4f-0e18-4353-b0ef-9f4f446aba9d"
     },
     {
       "file": "full-rerun/zh-Hans/light/03-permissions.png",
@@ -64,7 +65,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "03-permissions",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/525d7f4d-41cf-4895-a210-7aaf6216f267"
     },
     {
       "file": "full-rerun/zh-Hans/light/04-remote.png",
@@ -78,7 +79,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "04-remote",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/048fcc1e-1985-49ee-aae0-f6f15b34deae"
     },
     {
       "file": "full-rerun/zh-Hans/light/05-audio.png",
@@ -92,7 +93,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "05-audio",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/c9fdca95-9124-4788-b02b-02f351bf7b2f"
     },
     {
       "file": "full-rerun/zh-Hans/light/06-voice-tool.png",
@@ -106,7 +107,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "06-voice-tool",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/6700e5ea-8df8-4f70-8669-d4c7e86a6771"
     },
     {
       "file": "full-rerun/zh-Hans/light/07-voice-test.png",
@@ -120,7 +121,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "07-voice-test",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/fbd3e6c7-1589-4748-9e12-b5986b0efd9a"
     },
     {
       "file": "full-rerun/zh-Hans/light/08-controls.png",
@@ -134,7 +135,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "08-controls",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/179cd837-8d00-4bf9-9d9c-59df2678c7ce"
     },
     {
       "file": "full-rerun/zh-Hans/light/09-complete.png",
@@ -148,7 +149,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "09-complete",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/1c2de00c-23f9-486e-be78-4639a45f585d"
     },
     {
       "file": "full-rerun/zh-Hans/dark/01-welcome.png",
@@ -162,7 +163,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "01-welcome",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/94a45fe0-a5aa-43b0-b24a-f023d0740a68"
     },
     {
       "file": "full-rerun/zh-Hans/dark/02-control-source.png",
@@ -176,7 +177,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "02-control-source",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/fe0837d7-6764-4565-850e-d1c2b4341f2d"
     },
     {
       "file": "full-rerun/zh-Hans/dark/03-permissions.png",
@@ -190,7 +191,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "03-permissions",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/8dc32911-c604-4fcc-8987-b0ced9b130b1"
     },
     {
       "file": "full-rerun/zh-Hans/dark/04-remote.png",
@@ -204,7 +205,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "04-remote",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/f362d555-350a-4413-90fb-51a110fb51cf"
     },
     {
       "file": "full-rerun/zh-Hans/dark/05-audio.png",
@@ -218,7 +219,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "05-audio",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/c23d38f5-7291-4e7f-87c5-eaf010d1319f"
     },
     {
       "file": "full-rerun/zh-Hans/dark/06-voice-tool.png",
@@ -232,7 +233,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "06-voice-tool",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/11a3d0a9-1ff6-4ef1-bde0-996ca465dcc4"
     },
     {
       "file": "full-rerun/zh-Hans/dark/07-voice-test.png",
@@ -246,7 +247,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "07-voice-test",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/534ba088-5c51-43b8-bb83-d11ce3fd05df"
     },
     {
       "file": "full-rerun/zh-Hans/dark/08-controls.png",
@@ -260,7 +261,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "08-controls",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/cb78a34a-3085-410a-a1e4-5e6dc47b1dfc"
     },
     {
       "file": "full-rerun/zh-Hans/dark/09-complete.png",
@@ -274,7 +275,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "09-complete",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/1ff3ab2b-219a-40d2-a5fe-afc52e74477a"
     },
     {
       "file": "full-rerun/en/light/01-welcome.png",
@@ -288,7 +289,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "01-welcome",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/49f839db-f0f9-4a80-b5f2-37cfde7df4cf"
     },
     {
       "file": "full-rerun/en/light/02-control-source.png",
@@ -302,7 +303,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "02-control-source",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/6f65ffe7-453e-4d14-baa4-fbd290899e40"
     },
     {
       "file": "full-rerun/en/light/03-permissions.png",
@@ -316,7 +317,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "03-permissions",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/e0533de4-9857-41c4-9932-b386a824a2df"
     },
     {
       "file": "full-rerun/en/light/04-remote.png",
@@ -330,7 +331,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "04-remote",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/a78b803a-84ae-49af-b21b-a1bcad5bc108"
     },
     {
       "file": "full-rerun/en/light/05-audio.png",
@@ -344,7 +345,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "05-audio",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/5713e423-39cc-4ea8-8215-a5fe35ff7e12"
     },
     {
       "file": "full-rerun/en/light/06-voice-tool.png",
@@ -358,7 +359,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "06-voice-tool",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/610cf925-3b89-4e7e-a7f7-71bf89389d93"
     },
     {
       "file": "full-rerun/en/light/07-voice-test.png",
@@ -372,7 +373,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "07-voice-test",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/3da7fdf1-89d7-408b-983a-a31404a7e5cf"
     },
     {
       "file": "full-rerun/en/light/08-controls.png",
@@ -386,7 +387,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "08-controls",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/a53384d8-d04c-438a-af0c-68f489b55e80"
     },
     {
       "file": "full-rerun/en/light/09-complete.png",
@@ -400,7 +401,7 @@
       "appearance": "light",
       "state": "rerun_from_main",
       "page": "09-complete",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/ec658ce1-1f46-474f-9dea-c3c0634e31b9"
     },
     {
       "file": "full-rerun/en/dark/01-welcome.png",
@@ -414,7 +415,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "01-welcome",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/90bb1e4c-dca8-4479-b825-f275dac63983"
     },
     {
       "file": "full-rerun/en/dark/02-control-source.png",
@@ -428,7 +429,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "02-control-source",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/a6aeb5ef-240a-475e-a24e-6b89f557de42"
     },
     {
       "file": "full-rerun/en/dark/03-permissions.png",
@@ -442,7 +443,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "03-permissions",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/3d4b80ab-3142-4a74-ac54-7898bb4eb8b2"
     },
     {
       "file": "full-rerun/en/dark/04-remote.png",
@@ -456,7 +457,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "04-remote",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/6ca70b8c-c23f-4657-9fec-4e00c91e62ab"
     },
     {
       "file": "full-rerun/en/dark/05-audio.png",
@@ -470,7 +471,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "05-audio",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/7833d591-9b6e-4186-9948-ab22af76ac29"
     },
     {
       "file": "full-rerun/en/dark/06-voice-tool.png",
@@ -484,7 +485,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "06-voice-tool",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/8e778627-2b16-4811-87ff-b28fec84eb36"
     },
     {
       "file": "full-rerun/en/dark/07-voice-test.png",
@@ -498,7 +499,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "07-voice-test",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/4e40dd83-a3ce-4124-b585-b52b66acbf0f"
     },
     {
       "file": "full-rerun/en/dark/08-controls.png",
@@ -512,7 +513,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "08-controls",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/0f1e9b68-6594-4272-8b4b-0450f8e158fd"
     },
     {
       "file": "full-rerun/en/dark/09-complete.png",
@@ -526,7 +527,7 @@
       "appearance": "dark",
       "state": "rerun_from_main",
       "page": "09-complete",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/6a52d7f4-8daf-41c8-a585-ea70dec1e24e"
     },
     {
       "file": "focused/voice-test-default-hold-en-dark.png",
@@ -540,7 +541,7 @@
       "appearance": "dark",
       "state": "rerun_default_hold",
       "page": "voice-test-default-hold-en-dark",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/9432ffc0-1f0d-4f07-8e14-7cb97433f1d5"
     },
     {
       "file": "focused/voice-test-default-hold-zh-Hans-light.png",
@@ -554,7 +555,7 @@
       "appearance": "light",
       "state": "rerun_default_hold",
       "page": "voice-test-default-hold-zh-Hans-light",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/b3529989-6053-4e4b-b7a6-cfd4e259d5fd"
     },
     {
       "file": "focused/voice-test-first-run-en-dark.png",
@@ -568,7 +569,7 @@
       "appearance": "dark",
       "state": "first_run_no_close",
       "page": "voice-test-first-run-en-dark",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/3719f927-d03e-4783-88f0-f6afb09c7cf9"
     },
     {
       "file": "focused/voice-test-first-run-zh-Hans-light.png",
@@ -582,7 +583,7 @@
       "appearance": "light",
       "state": "first_run_no_close",
       "page": "voice-test-first-run-zh-Hans-light",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/868619ff-bd7c-4497-9019-d42ff4327439"
     },
     {
       "file": "focused/welcome-first-run-en-dark.png",
@@ -596,7 +597,7 @@
       "appearance": "dark",
       "state": "first_run_no_close",
       "page": "welcome-first-run-en-dark",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/122ca931-e512-43f8-96be-7a5aa62b2d98"
     },
     {
       "file": "focused/welcome-first-run-zh-Hans-light.png",
@@ -610,7 +611,8 @@
       "appearance": "light",
       "state": "first_run_no_close",
       "page": "welcome-first-run-zh-Hans-light",
-      "external_url": null
+      "external_url": "https://github.com/user-attachments/assets/d1ae6781-f98a-4a1a-bf70-88404ac95108"
     }
-  ]
+  ],
+  "pr_url": "https://github.com/HD838A/remote-mic-app/pull/1383"
 }
