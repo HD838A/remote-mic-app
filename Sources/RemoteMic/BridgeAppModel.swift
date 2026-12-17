@@ -858,6 +858,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var phoneRemoteState: PhoneRemoteSessionState = .idle
     @Published private(set) var webRemoteState: WebRemoteSessionState = .disabled
     @Published private(set) var voiceShortcutStatus = LocalizedMessage("voice_button.status.preparing")
+    @Published private(set) var automaticInputSourceSwitchFailed = false
     @Published private(set) var voiceKeyCompatibilityWarning: VoiceKeyCompatibilityWarning?
     @Published private(set) var diagnosticUploadStatus = LocalizedMessage("diagnostics.upload.ready")
     @Published private(set) var isSendingDiagnosticLogs = false
@@ -5716,6 +5717,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         preferredInputSourceMonitor.endVoiceSession()
         preferredInputSourceMonitor.finishAfterAudioDrain(reason: "configuration_restore")
+        automaticInputSourceSwitchFailed = false
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
     }
@@ -5739,6 +5741,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             preferredInputSourceMonitor.endVoiceSession()
             preferredInputSourceMonitor.finishAfterAudioDrain(reason: "configuration_import")
         }
+        automaticInputSourceSwitchFailed = false
         applyAudioSettings(reason: "configuration_import")
         applyHIDSettings()
     }
@@ -5764,6 +5767,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         preferredInputSourceMonitor.endVoiceSession()
         preferredInputSourceMonitor.finishAfterAudioDrain(reason: "voice_key_mode_change")
+        automaticInputSourceSwitchFailed = false
         if mode != .function {
             settings.voiceFnTapModeEnabled = false
             voiceFnTapSession.setEnabled(false) { [weak self] in
@@ -5803,6 +5807,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         settings.voiceInputTool = tool
+        automaticInputSourceSwitchFailed = false
         if let onboarding = tool.onboardingTool {
             settings.setOnboardingVoiceTool(onboarding)
         }
@@ -5840,6 +5845,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         guard settings.automaticInputSourceSwitchEnabled != enabled else { return }
         settings.automaticInputSourceSwitchEnabled = enabled
+        automaticInputSourceSwitchFailed = false
         AppLogger.shared.write("VOICE INPUT auto_switch enabled=\(enabled)")
     }
 
@@ -5851,6 +5857,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let normalized = id?.isEmpty == false ? id : nil
         guard settings.automaticInputSourceTargetID != normalized else { return }
         settings.automaticInputSourceTargetID = normalized
+        automaticInputSourceSwitchFailed = false
         AppLogger.shared.write(
             "VOICE INPUT auto_target configured=\(normalized != nil)"
         )
@@ -11895,7 +11902,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 settings.voiceFnTapModeEnabled &&
                 settings.voiceInputTool.requiresFunctionTap
             let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap
-            if !preferredInputSourceMonitor.beginVoiceSession() {
+            let prepared = preferredInputSourceMonitor.beginVoiceSession()
+            automaticInputSourceSwitchFailed = !prepared
+            if !prepared {
                 keyDiagnostic?.softwareKey(
                     edge: edge,
                     mode: mode.rawValue,
@@ -11923,6 +11932,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "VOICE KEY start_rejected reason=pending_down owner=\(owner)"
             )
+            preferredInputSourceMonitor.endVoiceSession()
+            preferredInputSourceMonitor.finishAfterAudioDrain(reason: "pending_down_rejected")
             failureSink?(.pendingDown)
             return false
         }
@@ -11958,7 +11969,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         guard KeyboardInjector.setVoiceKeyPressed(mode, isPressed: shouldHold) else {
             keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submit_failed")
-            if shouldHold, mode != .function {
+            if shouldHold {
                 pendingVoiceKeyMode = nil
                 if owner == .bluetooth {
                     cancelPendingCommandVoiceAudio(reason: "event_submit_failed")

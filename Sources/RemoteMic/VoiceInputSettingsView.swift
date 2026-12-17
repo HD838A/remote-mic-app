@@ -744,7 +744,7 @@ struct VoiceInputSettingsView: View {
                 .accessibilityLabel(localization.text("voice_input.auto_switch.title"))
                 .accessibilityValue(
                     settings.automaticInputSourceSwitchEnabled
-                        ? localization.text("voice_input.auto_switch.ready")
+                        ? autoSwitchStatusText
                         : localization.text("voice_input.auto_switch.off_hint")
                 )
                 .disabled(model.isStreaming)
@@ -868,7 +868,7 @@ struct VoiceInputSettingsView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(
-                    settings.automaticInputSourceSwitchEnabled && !automaticInputSourceTargetAvailable
+                    automaticInputSourceNeedsAttention
                         ? adaptiveWarn.opacity(0.35)
                         : Color(nsColor: .separatorColor),
                     lineWidth: 1
@@ -877,11 +877,16 @@ struct VoiceInputSettingsView: View {
         .disabled(model.isStreaming)
     }
 
+    private var automaticInputSourceNeedsAttention: Bool {
+        settings.automaticInputSourceSwitchEnabled &&
+            (!automaticInputSourceTargetAvailable || model.automaticInputSourceSwitchFailed)
+    }
+
     private var autoSwitchStatusIcon: String {
         if settings.automaticInputSourceTargetID == nil {
             return "exclamationmark.circle.fill"
         }
-        return automaticInputSourceTargetAvailable
+        return automaticInputSourceTargetAvailable && !model.automaticInputSourceSwitchFailed
             ? "checkmark.circle.fill"
             : "exclamationmark.circle.fill"
     }
@@ -890,13 +895,19 @@ struct VoiceInputSettingsView: View {
         if settings.automaticInputSourceTargetID == nil {
             return localization.text("voice_input.auto_switch.no_target")
         }
-        return automaticInputSourceTargetAvailable
-            ? localization.text("voice_input.auto_switch.ready")
-            : localization.text("voice_input.auto_switch.unavailable_hint")
+        if !automaticInputSourceTargetAvailable {
+            return localization.text("voice_input.auto_switch.unavailable_hint")
+        }
+        if model.automaticInputSourceSwitchFailed {
+            return localization.text("voice_input.auto_switch.failed_hint")
+        }
+        return localization.text("voice_input.auto_switch.ready")
     }
 
     private var autoSwitchStatusColor: Color {
-        if automaticInputSourceTargetAvailable { return adaptiveGreen }
+        if automaticInputSourceTargetAvailable && !model.automaticInputSourceSwitchFailed {
+            return adaptiveGreen
+        }
         return adaptiveWarn
     }
 

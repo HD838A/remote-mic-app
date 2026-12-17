@@ -50,6 +50,7 @@ final class PreferredInputSourceMonitor {
         let targetInputSourceID: String
         var owners: Set<Owner>
         var activationPending: Bool
+        var voiceSessionStarted: Bool
         var restoresPrevious: Bool
         var restorePending: Bool
         var drainCompleted: Bool
@@ -124,13 +125,14 @@ final class PreferredInputSourceMonitor {
                 logger("VOICE INPUT function_key edge=up mode=automatic")
             }
             // Fn alone (without a SayAll voice session) never reaches an audio
-            // drain callback, so restore immediately; only wait for drain when
-            // the voice session actually started.
-            let hasVoiceSession = managedInputSourceSession?.owners.contains(.explicitVoice) == true
+            // drain callback, so restore immediately. Once a voice session has
+            // started, keep waiting even if endVoiceSession() already removed
+            // the explicit owner before the Fn key-up event arrives.
+            let voiceSessionStarted = managedInputSourceSession?.voiceSessionStarted == true
             finishManagedInputSourceSession(
                 reason: "function_key_up",
                 owner: .functionKey,
-                restoreNow: !hasVoiceSession
+                restoreNow: !voiceSessionStarted
             )
             return
         }
@@ -195,6 +197,7 @@ final class PreferredInputSourceMonitor {
                         return false
                     }
                     session.owners.insert(owner)
+                    session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                     session.restorePending = false
                     session.drainCompleted = false
                     managedInputSourceSession = session
@@ -202,6 +205,7 @@ final class PreferredInputSourceMonitor {
                 }
                 if currentInputSourceID() == targetInputSourceID {
                     session.owners.insert(owner)
+                    session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                     session.restorePending = false
                     session.drainCompleted = false
                     managedInputSourceSession = session
@@ -213,6 +217,7 @@ final class PreferredInputSourceMonitor {
                 }
                 session.owners.insert(owner)
                 session.activationPending = true
+                session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                 session.restorePending = false
                 session.drainCompleted = false
                 managedInputSourceSession = session
@@ -244,6 +249,7 @@ final class PreferredInputSourceMonitor {
             targetInputSourceID: targetInputSourceID,
             owners: [owner],
             activationPending: true,
+            voiceSessionStarted: owner == .explicitVoice,
             restoresPrevious: automatic.restoresPrevious,
             restorePending: false,
             drainCompleted: false
@@ -363,8 +369,20 @@ final class PreferredInputSourceMonitor {
             return
         }
         let result = restoreInputSource(previousInputSourceID)
+        guard result == .selected else {
+            logger(
+                "VOICE INPUT source_restore mode=\(logMode) result=\(result.rawValue) reason=\(reason)"
+            )
+            return
+        }
+        let confirmed = waitForInputSourceActivation(
+            previousInputSourceID,
+            currentInputSourceID,
+            { true }
+        )
         logger(
-            "VOICE INPUT source_restore mode=\(logMode) result=\(result.rawValue) reason=\(reason)"
+            "VOICE INPUT source_restore mode=\(logMode) " +
+                "result=\(confirmed ? "selected" : "unconfirmed") reason=\(reason)"
         )
     }
 

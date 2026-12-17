@@ -454,4 +454,133 @@ struct AutomaticInputSourceSettingsTests {
         #expect(restoreCount == 1)
         #expect(current == "com.apple.keylayout.ABC")
     }
+
+    @Test func voiceSessionEndedBeforeFunctionKeyReleaseStillWaitsForDrain() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(monitor.beginVoiceSession())
+        monitor.endVoiceSession()
+        #expect(restoreCount == 0)
+
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoreCount == 0)
+
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
+    }
+
+    @Test func activationTimeoutRejectsStartAndRestoresImmediately() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        var logs: [String] = []
+        var waitCalls = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            waitForInputSourceActivation: { _, _, _ in
+                waitCalls += 1
+                return waitCalls > 1
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { logs.append($0) }
+        )
+
+        #expect(!monitor.beginVoiceSession())
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
+        #expect(logs.contains { $0.contains("result=activation_timeout") })
+        #expect(logs.contains { $0.contains("source_restore") && $0.contains("result=selected") })
+    }
+
+    @Test func restoreUnconfirmedAndFailedResultsAreLogged() {
+        var current = "com.apple.keylayout.ABC"
+        var logs: [String] = []
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { _ in .selected },
+            waitForInputSourceActivation: { target, current, _ in current() == target },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { logs.append($0) }
+        )
+
+        #expect(monitor.beginVoiceSession())
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(logs.contains { $0.contains("source_restore") && $0.contains("result=unconfirmed") })
+
+        logs.removeAll()
+        current = "com.apple.keylayout.ABC"
+        let failedRestore = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { _ in .failed },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { logs.append($0) }
+        )
+
+        #expect(failedRestore.beginVoiceSession())
+        failedRestore.endVoiceSession()
+        failedRestore.finishAfterAudioDrain(reason: "test_drain")
+        #expect(logs.contains { $0.contains("source_restore") && $0.contains("result=failed") })
+    }
 }

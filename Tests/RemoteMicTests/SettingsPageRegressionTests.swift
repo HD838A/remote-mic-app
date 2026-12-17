@@ -1201,6 +1201,8 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("Color(nsColor: .controlAccentColor)"))
         #expect(!voiceSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
         #expect(voiceSource.contains("isVoiceTestFieldFocused = true"))
+        #expect(voiceSource.contains("model.automaticInputSourceSwitchFailed"))
+        #expect(voiceSource.contains("voice_input.auto_switch.failed_hint"))
         #expect(!settingsSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
         #expect(settingsSource.contains("let selectedTint = Color.accentColor"))
         #expect(!settingsSource.contains("voiceHandoffRemainingCount"))
@@ -1265,6 +1267,26 @@ struct SettingsPageRegressionTests {
         ))
         let targetSource = bridgeSource[targetStart.lowerBound..<targetEnd.lowerBound]
         #expect(targetSource.contains("automaticInputSourceTargetID ?? \"\""))
+        let updateStart = try #require(bridgeSource.range(of: "private func updateVoiceKeyState"))
+        let updateEnd = try #require(bridgeSource.range(
+            of: "private func forceHardwareVoiceKeyRelease",
+            range: updateStart.upperBound..<bridgeSource.endIndex
+        ))
+        let updateSource = bridgeSource[updateStart.lowerBound..<updateEnd.lowerBound]
+        #expect(updateSource.contains("automaticInputSourceSwitchFailed = !prepared"))
+        #expect(updateSource.contains("finishAfterAudioDrain(reason: \"pending_down_rejected\")"))
+        let injectionStart = try #require(updateSource.range(
+            of: "guard KeyboardInjector.setVoiceKeyPressed(mode, isPressed: shouldHold)"
+        ))
+        let injectionEnd = try #require(updateSource.range(
+            of: "keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: \"event_submitted\")",
+            range: injectionStart.upperBound..<updateSource.endIndex
+        ))
+        let injectionSource = updateSource[injectionStart.lowerBound..<injectionEnd.lowerBound]
+        #expect(!injectionSource.contains("mode != .function"))
+        #expect(injectionSource.contains("if shouldHold {"))
+        #expect(injectionSource.contains("preferredInputSourceMonitor.endVoiceSession()"))
+        #expect(injectionSource.contains("finishAfterAudioDrain(reason: \"event_submit_failed\")"))
         let endStart = try #require(bridgeSource.range(of: "private func endVoiceSessionIfNeeded"))
         let endEnd = try #require(bridgeSource.range(
             of: "private var currentVoiceUsageSource",

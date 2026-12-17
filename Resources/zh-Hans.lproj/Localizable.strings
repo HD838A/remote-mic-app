@@ -518,6 +518,7 @@
 "voice_input.auto_switch.ready" = "开始语音输入时自动切换";
 "voice_input.auto_switch.no_target" = "请选择需要自动切换的输入法";
 "voice_input.auto_switch.unavailable_hint" = "所选输入法当前不可用，请重新选择";
+"voice_input.auto_switch.failed_hint" = "未能确认目标输入法已选中，请重试";
 "voice_input.auto_switch.empty" = "没有可用的系统输入法";
 "voice_input.custom.detail" = "录入一次完整的公开快捷键；按住遥控器语音键时保持按下，松开时释放；不能是裸字符，避免向目标 App 输入文字";
 "connection.voice_key_mode.title" = "语音触发键";

@@ -518,6 +518,7 @@
 "voice_input.auto_switch.ready" = "Switches automatically when voice input starts";
 "voice_input.auto_switch.no_target" = "Choose the input source to switch to";
 "voice_input.auto_switch.unavailable_hint" = "The selected input source is unavailable; Choose another one";
+"voice_input.auto_switch.failed_hint" = "Could not confirm the target input source; try again";
 "voice_input.auto_switch.empty" = "No selectable system input source";
 "voice_input.custom.detail" = "Record one complete public shortcut; It stays pressed while the remote voice key is held and is released when you let go; A bare character is rejected so it never types into the target app";
 "connection.voice_key_mode.title" = "Voice Trigger Key";
