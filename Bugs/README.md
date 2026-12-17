@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [翻页与翻半页滚动距离过大](./2026-12-17-page-scroll-distance-too-large.md)
 - [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md)
 - [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
 - [Mac 下载入口测试仍匹配旧版 README](./2026-12-16-readme-mac-download-test.md)
