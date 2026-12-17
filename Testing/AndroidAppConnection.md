@@ -33,7 +33,7 @@
 ## 用例二：会员门禁与共享动态二维码
 
 1. 在未登录或无 Plus 状态点击手机连接入口。预期：只显示会员入口，不生成可用连接码；两个下载入口和复制菜单仍可操作。
-2. 开通或恢复有效 Plus，再次点击连接。预期：生成当前监听周期的动态连接二维码、扫码说明和有效期，不出现第二个 Android 专用二维码。
+2. 开通或恢复有效 Plus，再次点击“连接”。预期：状态变为“正在等待 App”，设置页在“无线麦 SayAll App”行下方显示当前监听周期的动态连接二维码和扫码说明；向导中选择手机 App 后右栏显示同一动态二维码。不出现第二个 Android 专用二维码。
 3. 分别用 iOS 和 Android 扫描同一监听周期内的二维码。每次只让一台手机完成配对；需要新手机时重新生成当前邀请。
 4. 核对手机与 Mac 显示的校验码，在 Mac 批准首次连接。
 5. 停止等待后重新开启，确认旧二维码失效，新二维码可以连接。
@@ -105,3 +105,10 @@
 - 带固定私有 `2.22.3` 构件的集成构建通过，仅用于生产视图截图，使用 ad-hoc 签名，不代表可分发候选。设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态），覆盖中文/英文、浅色/深色；设置页入口、下载降级态和动态二维码等待态的 `04-remote.png` 已逐张查看。
 - 完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，不能代替真实扫码。
 - 截图使用公开/非会员下载降级态；共享动态二维码由唯一源码路径和自动化覆盖，不能替代真实扫码。真实 Android 安装、扫码、会员、批准、按键、触控、断网和升级验收仍待完成。在完成前不得把本项标记为已验收。
+
+2026-12-18（同步最新主线后）：
+
+- 合并 `origin/main` `b5fc545acf0bbfcb41f2e882ee627ef3d3d39e97`（合并提交 `a222c4d1beab1641d12cb1d52be337232a84aeae`），保留主线最新文案与流程，解决本地化、TODO、测试手册、设计 QA 和平台附件冲突。
+- Code review 复核生产会员态时发现：设置页第一行同时显示右侧“连接”按钮时，英文 `Copy Link` 菜单会被挤压成纯图标。已将下载/复制操作行移到状态与连接按钮下方；中英文 `1067 × 760` 复验中三枚操作、状态和连接按钮均完整显示，无截断或重叠。
+- 公开 `swift build --disable-keychain` 通过；完整 `swift test --disable-keychain` 1850 项 / 130 个 suite 通过；布局修复后定向 `OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 252 项通过；`scripts/verify-localizations.sh`、`plutil -lint`、`git diff --check`、`scripts/verify-repository-governance.sh` 通过。
+- 真实 Android 安装、扫码、会员、批准、按键、触控、断网和升级验收仍待完成；本项保持未完成。
