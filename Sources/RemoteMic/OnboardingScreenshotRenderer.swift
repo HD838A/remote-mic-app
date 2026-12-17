@@ -103,6 +103,13 @@ enum OnboardingScreenshotRenderer {
 
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = screenshotLanguage.appLanguage
+        // 模拟「已进入过主页面」的用户从设置页重新打开向导，才能核对整体关闭按钮。
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN"
+        ] == "1" {
+            settings.completeOnboarding()
+            settings.restartOnboarding(returnDestination: .settings)
+        }
         let requestedVoiceTool = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL"
         ].flatMap(OnboardingVoiceTool.init(rawValue:))
@@ -161,6 +168,11 @@ enum OnboardingScreenshotRenderer {
         }
         settings.setOnboardingVoiceTool(requestedVoiceTool ?? .other)
         settings.setOnboardingControlSource(controlSource)
+        if let rawGesture = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_PREFERRED_GESTURE"
+        ], let gesture = VoiceGestureMode(rawValue: rawGesture) {
+            settings.setOnboardingPreferredGesture(gesture)
+        }
         if let modelName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL"
         ], let remoteModel = XiaomiRemoteModel(rawValue: modelName) {

@@ -439,6 +439,9 @@ struct OnboardingView: View {
             resetExternalToolMicrophoneConfirmation(reason: "voice_tool_changed")
             refreshSelectedVoiceToolRuntimeState()
         }
+        .onChange(of: resolvedVoiceGestureMode) { _ in
+            resetExternalToolVoiceKeyConfirmation(reason: "voice_gesture_changed")
+        }
         .onChange(of: settings.selectedAudioDeviceUID) { _ in
             resetExternalToolMicrophoneConfirmation(reason: "audio_device_changed")
         }
@@ -499,33 +502,58 @@ struct OnboardingView: View {
     }
 
     private var phaseHeader: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 22) {
-                ForEach(Array(OnboardingPhase.allCases.enumerated()), id: \.element.rawValue) { index, phase in
-                    if index > 0 {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 14) {
+                HStack(spacing: 22) {
+                    ForEach(Array(OnboardingPhase.allCases.enumerated()), id: \.element.rawValue) { index, phase in
+                        if index > 0 {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(localization.text(phase.localizationKey))
+                            .font(.system(size: 14, weight: phase == currentPhase ? .semibold : .regular))
+                            .foregroundStyle(phase == currentPhase ? Color.primary : Color.secondary)
                     }
-                    Text(localization.text(phase.localizationKey))
-                        .font(.system(size: 14, weight: phase == currentPhase ? .semibold : .regular))
-                        .foregroundStyle(phase == currentPhase ? Color.primary : Color.secondary)
                 }
-            }
-            .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.09))
-                    Capsule()
-                        .fill(Color.primary)
-                        .frame(width: proxy.size.width * settings.onboardingStep.progress)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.09))
+                        Capsule()
+                            .fill(Color.primary)
+                            .frame(width: proxy.size.width * settings.onboardingStep.progress)
+                    }
                 }
+                .frame(height: 3)
+                .padding(.horizontal, 28)
             }
-            .frame(height: 3)
-            .padding(.horizontal, 28)
+            .padding(.top, 12)
+            .frame(height: 76)
+
+            // 已进入过主页面的用户从设置或连接页重新运行向导时，可以整体关闭并回到主页面。
+            // 首次设置用户没有该入口，避免提供跳过必要检查的旁路。
+            if settings.canCancelOnboardingRerun {
+                onboardingActionButton(id: "close-onboarding", action: closeOnboardingRerun) {
+                    Label {
+                        Text(verbatim: localization.text("common.action.close"))
+                    } icon: {
+                        Image(systemName: "xmark")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("onboarding.close")
+                .padding(.top, 8)
+                .padding(.trailing, 24)
+            }
         }
-        .padding(.top, 12)
+        .frame(maxWidth: .infinity)
         .frame(height: 76)
     }
 
@@ -716,7 +744,7 @@ struct OnboardingView: View {
                 }
             }
 
-            if settings.onboardingControlSource.supportedGestureModes.count > 1 {
+            if selectableGestureModes.count > 1 {
                 gestureModeChoice
             }
 
@@ -1149,7 +1177,7 @@ struct OnboardingView: View {
             Text(verbatim: localization.text("onboarding.gesture.title"))
                 .font(.system(size: 13, weight: .semibold))
             HStack(spacing: 6) {
-                ForEach(VoiceGestureMode.allCases) { mode in
+                ForEach(VoiceGestureMode.allCases.filter { selectableGestureModes.contains($0) }) { mode in
                     onboardingActionButton(id: "gesture.\(mode.rawValue)") {
                         selectPreferredGesture(mode)
                     } label: {
@@ -2794,8 +2822,12 @@ struct OnboardingView: View {
         }
     }
 
+    private var recoveryControlGestureMode: VoiceGestureMode {
+        proposedPairingPlan?.controlGestureMode ?? effectivePreferredGesture
+    }
+
     private var recoveryVoiceGestureInstruction: String {
-        switch effectivePreferredGesture {
+        switch recoveryControlGestureMode {
         case .hold:
             return localization.text("onboarding.recovery.voice.gesture.hold")
         case .toggle:
@@ -2804,7 +2836,7 @@ struct OnboardingView: View {
     }
 
     private var recoveryVoiceFinishInstruction: String {
-        switch effectivePreferredGesture {
+        switch recoveryControlGestureMode {
         case .hold:
             return localization.text("onboarding.recovery.voice.finish.hold")
         case .toggle:
@@ -3476,13 +3508,20 @@ struct OnboardingView: View {
             phoneAppInstallConfirmed: didConfirmPhoneAppInstalled
         )
         if settings.onboardingStep == .voiceTest {
-            if settings.onboardingVoiceTool == .other {
-                guard externalToolVoiceKeyConfirmed, externalToolMicrophoneConfirmed,
-                      inputMethodSwitchAcknowledged else { return false }
-            }
-            return policyAllowsContinue &&
-                verifiedTranscriptionAppeared &&
-                selectedVoiceToolRuntimeReady
+            return OnboardingVoiceTestCompletionPolicy.canContinue(
+                policyAllowsContinue: policyAllowsContinue,
+                configurationConfirmed: externalToolConfigurationConfirmed,
+                requiresInputMethodAcknowledgment: settings.onboardingVoiceTool == .other,
+                inputMethodAcknowledged: inputMethodSwitchAcknowledged,
+                verifiedTranscriptionAppeared: verifiedTranscriptionAppeared,
+                selectedVoiceToolRuntimeReady: selectedVoiceToolRuntimeReady
+            )
+        }
+        if settings.onboardingStep == .complete {
+            return OnboardingCompletionConfigurationPolicy.canContinue(
+                policyAllowsContinue: policyAllowsContinue,
+                voiceConfigurationReady: sayAllVoiceKeyConfigurationReady
+            )
         }
         if settings.onboardingStep == .remoteAvailability {
             return visibleControlSources.contains(settings.onboardingControlSource) &&
@@ -3528,6 +3567,12 @@ struct OnboardingView: View {
         }
     }
 
+    private var selectableGestureModes: Set<VoiceGestureMode> {
+        settings.onboardingControlSource.supportedGestureModes.intersection(
+            VoiceToolAdapterProfile.profile(for: settings.onboardingVoiceTool).supportedModes
+        )
+    }
+
     private var effectivePreferredGesture: VoiceGestureMode {
         settings.onboardingPreferredGesture ?? proposedPairingPlan?.binding.gestureMode ?? .hold
     }
@@ -3541,17 +3586,16 @@ struct OnboardingView: View {
                   verified.tool == settings.onboardingVoiceTool,
                   verified.validationState == .verified {
             // 重跑 Onboarding 时，已验证的用户 Binding 高于工具文档默认值。
-            // 如果它与当前来源不兼容，resolve 会拒绝并回退到可用的推荐路径。
+            // 如果它与当前来源不兼容，resolveForOnboarding 会回退到可用的推荐路径。
             selectedBinding = verified
         } else {
             selectedBinding = nil
         }
-        return OnboardingVoicePairingPlan.resolve(
+        return OnboardingVoicePairingPlan.resolveForOnboarding(
             tool: settings.onboardingVoiceTool,
             controlSource: settings.onboardingControlSource,
             preferredGesture: settings.onboardingPreferredGesture,
-            userBinding: selectedBinding,
-            forceFunctionKey: true
+            userBinding: selectedBinding
         )
     }
 
@@ -3578,6 +3622,9 @@ struct OnboardingView: View {
            let completeRuntimeReadyOverride,
            completeRuntimeReadyOverride {
             return nil
+        }
+        if settings.onboardingStep == .complete, !sayAllVoiceKeyConfigurationReady {
+            return .completeRuntimeRegressed
         }
         return diagnosticContext.failureReason
     }
@@ -3667,7 +3714,11 @@ struct OnboardingView: View {
     }
 
     private var verifiedTranscriptionAppeared: Bool {
-        transcriptionAppeared && !manualTranscriptInputObserved
+        OnboardingVoiceTranscriptVerificationPolicy.isVerified(
+            transcriptionAppeared: transcriptionAppeared,
+            manualInputObserved: manualTranscriptInputObserved,
+            attemptPhase: voiceAttempt.phase
+        )
     }
 
     private var selectedControlConnected: Bool {
@@ -3778,12 +3829,14 @@ struct OnboardingView: View {
             settings.voiceFnTapModeEnabled == plan.fnTapModeEnabled
     }
 
+    /// 用户实际要执行的操作提示必须跟随控制设备的能力。
+    /// 小米遥控器与苹果遥控器只支持按住，不能把工具侧 Fn 点按绑定显示成“按一下开始、再按一下结束”。
     private var voiceGestureInstruction: String {
         guard let plan = proposedPairingPlan else {
             return localization.text("onboarding.voice_test.waiting_voice")
         }
         return OnboardingVoiceGesturePrompt.text(
-            for: plan.binding.gestureMode,
+            for: plan.controlGestureMode,
             locale: localization.locale
         )
     }
@@ -3807,11 +3860,9 @@ struct OnboardingView: View {
         )
     }
 
-    /// 第一条勾选：把「要在这个工具里设成什么动作」直接写出来。
-    ///
-    /// 不能简单回退 `.hold`：Typeless 只支持「按一下开始」，遥控器也只支持按住时还要靠
-    /// Fn 点按换算。配对计划尚未解析出来时，先按用户偏好、再按工具推荐值取，
-    /// 免得勾选项说的动作和这个工具实际能用的动作不一致。
+    /// 第一条勾选确认的是语音工具内部的设置，不是用户在遥控器上的手势。
+    /// 工具侧按一次、遥控器只能按住时，这里保留“按一下开始，再按一下结束”，
+    /// 并由下方桥接说明解释 SayAll 的 Fn 点按换算。
     private var resolvedVoiceGestureMode: VoiceGestureMode {
         proposedPairingPlan?.binding.gestureMode
             ?? settings.onboardingPreferredGesture
@@ -4167,6 +4218,7 @@ struct OnboardingView: View {
     }
 
     private func selectPreferredGesture(_ gesture: VoiceGestureMode) {
+        guard selectableGestureModes.contains(gesture) else { return }
         settings.setOnboardingPreferredGesture(gesture)
     }
 
@@ -4513,6 +4565,11 @@ struct OnboardingView: View {
         case .voiceTest:
             refreshSelectedVoiceToolRuntimeState()
             ensureSelectedVoiceToolRunning()
+            // 退出 App 或强制结束后，试用快照会被还原并清掉 staged Binding；
+            // 回到语音测试页时必须重新暂存，否则真实测试通过后没有 Binding 可提交。
+            if settings.stagedVoiceToolBinding == nil || !sayAllVoiceKeyConfigurationReady {
+                stageCurrentDocumentedPairingPlanIfPossible()
+            }
             resetVoiceTestForRetry()
         case .controls:
             testedControlButtons.removeAll()
@@ -4623,15 +4680,19 @@ struct OnboardingView: View {
             model.applyAudioSettings(reason: "onboarding_voice_retry")
             resetVoiceTestForRetry()
         case .completeRuntimeRegressed:
-            guard let recoveryStep = OnboardingFlowPolicy.recoveryStep(
-                from: .complete,
-                voiceTool: settings.onboardingVoiceTool,
-                remoteAvailability: settings.onboardingRemoteAvailability,
-                controlMethod: settings.onboardingControlMethod,
-                controlSource: settings.onboardingControlSource,
-                capabilities: capabilities,
-                hasSelectedAudioUID: !settings.selectedAudioDeviceUID.isEmpty
-            ) else { return }
+            let recoveryStep = OnboardingCompletionRecoveryPolicy.recoveryStep(
+                capabilityRecoveryStep: OnboardingFlowPolicy.recoveryStep(
+                    from: .complete,
+                    voiceTool: settings.onboardingVoiceTool,
+                    remoteAvailability: settings.onboardingRemoteAvailability,
+                    controlMethod: settings.onboardingControlMethod,
+                    controlSource: settings.onboardingControlSource,
+                    capabilities: capabilities,
+                    hasSelectedAudioUID: !settings.selectedAudioDeviceUID.isEmpty
+                ),
+                voiceConfigurationReady: sayAllVoiceKeyConfigurationReady
+            )
+            guard let recoveryStep else { return }
             settings.setOnboardingStep(recoveryStep)
         }
     }
@@ -4819,9 +4880,12 @@ struct OnboardingView: View {
             audioDeliveryResult: voiceAttempt.audioDelivery.result,
             finalObservation: false
         )
-        if result == .manualInput || result == .noSamples || result == .audioDeliveryFailed {
+        if result == .manualInput || result == .noSamples ||
+            result == .audioDeliveryFailed || result == .passed {
             finishVoiceAttempt(result: result)
         } else {
+            // 文字可能先于松键出现；音频仍在排空时也要继续观察，排空完成后立即通过。
+            scheduleVoiceCompletionEvaluation(attemptID: voiceAttempt.attemptID)
             scheduleVoiceTranscriptDeadline(attemptID: voiceAttempt.attemptID)
         }
     }
@@ -5374,6 +5438,31 @@ struct OnboardingView: View {
             model.applyHIDSettings()
         }
         settings.setOnboardingStep(previous)
+    }
+
+    private func closeOnboardingRerun() {
+        guard settings.canCancelOnboardingRerun else { return }
+        AppLogger.shared.write(
+            "ONBOARDING NAVIGATION from=\(settings.onboardingStep.rawValue) " +
+                "to=main_surface reason=user_close"
+        )
+        let audioDeviceBeforeClose = settings.selectedAudioDeviceUID
+        model.endSiriRemoteOnboardingTrialIfNeeded()
+        if settings.cancelOnboardingRerun() {
+            model.updateOutputVolumePercent(settings.outputVolumePercent)
+            if settings.selectedAudioDeviceUID != audioDeviceBeforeClose {
+                model.endOnboardingAudioPreparation(reason: "onboarding_closed_audio_restore")
+                model.applyAudioSettings(reason: "onboarding_closed_audio_restore")
+            }
+            model.applyHIDSettings()
+            applyRestoredChromecastSettingsIfNeeded()
+        }
+    }
+
+    private func applyRestoredChromecastSettingsIfNeeded() {
+        #if SAYALL_CHROMECAST_ENABLED
+        model.applyChromecastSettings()
+        #endif
     }
 
     private func applyChromecastModeIfNeeded(_ plan: OnboardingVoicePairingPlan) {
