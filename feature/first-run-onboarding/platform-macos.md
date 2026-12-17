@@ -9,7 +9,7 @@
 | 主控制来源 | 小米蓝牙遥控器 2 Pro（RC003）、小米蓝牙遥控器 2（RC001）；私有 Package 存在时增加苹果遥控器第 6 / 7 代与 Chromecast 语音遥控器 |
 | 替代控制来源 | 仅 `SAYALL_MAC_REMOTE_ENABLED` 构建显示 iPhone / Apple Watch App 与手机网页版 |
 | 必要权限 | 蓝牙、输入监控、辅助功能；具体分支仍以生产能力要求为准 |
-| 语音工具 | Vokie、Typeless、其他支持语音输入的工具 |
+| 语音工具 | 语音输入工具、Typeless、Vokie |
 | Onboarding 语音键 | 本次 staged 配置统一固定为 Fn；真实语音文字通过后才提交 |
 | 音频路线 | SayAll 输出到受支持的虚拟音频设备，第三方工具把同一设备选择为麦克风 |
 | 输入目标 | 原生 AppKit 文本编辑器必须成为当前 key window 的 first responder |
@@ -38,13 +38,13 @@
 
 ### 输入法与语音键
 
-- 依次显示 Vokie、已安装的 Typeless 和其他语音工具。
+- 依次显示语音输入工具、已安装的 Typeless 和 Vokie。Typeless 卡片提供 [typeless.com](https://www.typeless.com/?via=sayall) 官网入口。
 - 控制设备卡片中的设备名称必须保持单行；空间不足时优先调整卡片内部布局，不得把型号名称拆成两行。
 - Onboarding 不展示配置来源、快捷键学习或 Command/Option 选择，所有工具的本次 staged 语音键固定为 Fn。
 - Vokie 使用对应主题的引导图。其他工具使用文字说明。
 
 - Vokie 卡片使用“智能整理，不占用输入法，实时显示文字”的简短介绍，并提供 `https://vokie.com` 官方入口。
-- 英文卡片名称使用 Vokie、Typeless 和 Other Voice App。
+- 英文卡片名称使用 Other Voice App、Typeless 和 Vokie。
 - 选择工具或主动重跑 Onboarding 不得立即改写正式 `VoiceKeyMode`、Fn 点按或 Chromecast 模式。
 - 配对计划只创建 staged Binding；真实文字测试通过后才提交 verified Binding，失败、返回或退出时恢复原配置。
 

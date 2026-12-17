@@ -861,12 +861,12 @@
 "onboarding.welcome.ai_prompt.failed" = "复制失败，请重试";
 "onboarding.voice_tool.title" = "你准备在哪个工具里说话？";
 "onboarding.voice_tool.detail" = "选择常用工具，无线麦 SayAll 会适配语音键；之后仍可在设置中修改";
-"onboarding.voice_tool.none_detected" = "如需使用其他语音输入工具，请选择“其他语音工具”";
+"onboarding.voice_tool.none_detected" = "如需使用输入法或其他语音应用，请选择“语音输入工具”";
 "onboarding.voice_tool.unselected.title" = "尚未选择";
 "onboarding.voice_tool.unselected.detail" = "尚未选择常用语音工具";
 "onboarding.voice_tool.typeless.title" = "Typeless";
 "onboarding.voice_tool.typeless.detail" = "在 Typeless 中使用语音键输入";
-"onboarding.voice_tool.other.title" = "其他语音工具";
+"onboarding.voice_tool.other.title" = "语音输入工具";
 "onboarding.voice_tool.other.detail" = "推荐使用支持语音输入功能的输入法";
 "onboarding.voice_tool.other.setup_detail" = "请选择支持长按 Fn 说话的语音输入工具，并将麦克风设为 SayAll";
 "onboarding.voice_tool.status.not_installed" = "尚未安装";
@@ -906,6 +906,7 @@
 "onboarding.voice_tool.system_fn.open_settings" = "打开键盘设置";
 "onboarding.voice_tool.vokie.title" = "Vokie";
 "onboarding.voice_tool.vokie.detail" = "实时显示并整理文字";
+"onboarding.voice_tool.typeless.website" = "typeless.com";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "请打开工具后继续";
 "onboarding.voice_tool.binding.title" = "快捷键配置来源";
@@ -1066,8 +1067,8 @@
 "onboarding.voice_test.configuration.detail" = "都勾上才能开始测试";
 "onboarding.voice_test.configuration.sayall_audio_output" = "音频输出设备";
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@（尚未连接）";
-"onboarding.voice_test.configuration.other_hold_checkbox" = "我已把其他语音工具的“按住说话”或“长按模式”快捷键设为“Fn”";
-"onboarding.voice_test.configuration.input_method_checkbox" = "如果其他语音工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音";
+"onboarding.voice_test.configuration.other_hold_checkbox" = "我已把语音输入工具的“按住说话”或“长按模式”快捷键设为“Fn”";
+"onboarding.voice_test.configuration.input_method_checkbox" = "如果语音输入工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "我已把%@设为“按住说话”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "我已把%@设为“按一下开始，再按一下结束”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选“按一下”";

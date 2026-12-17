@@ -907,6 +907,7 @@
 "onboarding.voice_tool.system_fn.open_settings" = "Open Keyboard Settings";
 "onboarding.voice_tool.vokie.title" = "Vokie";
 "onboarding.voice_tool.vokie.detail" = "Shows and polishes text as you speak";
+"onboarding.voice_tool.typeless.website" = "typeless.com";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "Open the tool to continue";
 "onboarding.voice_tool.binding.title" = "Shortcut configuration";
