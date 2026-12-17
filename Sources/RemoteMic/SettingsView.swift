@@ -1914,7 +1914,7 @@ struct SettingsView: View {
                     AppLogger.shared.write(
                         "CONNECTION NEW DEVICE phase=requested action=restart_onboarding source=connection_page"
                     )
-                    settings.restartOnboarding()
+                    settings.restartOnboarding(returnDestination: .connection)
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "plus")
@@ -7912,7 +7912,7 @@ struct SettingsView: View {
                                 })
                                 Spacer(minLength: 20)
                                 Button("about.preferences.restart_onboarding_action") {
-                                    settings.restartOnboarding()
+                                    settings.restartOnboarding(returnDestination: .settings)
                                 }
                                 .compatibilityButtonStyle(.standard)
                             }

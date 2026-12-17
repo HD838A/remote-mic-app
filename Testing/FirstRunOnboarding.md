@@ -1590,3 +1590,69 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 - `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装和 ad-hoc 签名通过。
 - 未执行真实 iPhone / Apple Watch / 微信小程序 / Android App 连接、真实音频、Typeless / Vokie 文字上屏和完整私有构建；离屏截图与单元测试不能替代这些现场验收。
+
+## 2026-12-17 语音测试手势提示与重跑整体关闭
+
+适用分支：`fix/onboarding-gesture-close-20261217`。本次包含两项同属 Onboarding 的修改：
+
+1. 修复语音测试页在只能按住的遥控器（小米、苹果）配按一次工具时，顶部把工具侧手势显示成“按一下语音键开始说话，再按一下结束”的错误；顶部和失败恢复提示改为控制设备的实际操作手势，第一条勾选继续确认工具侧设置。
+2. 已进入过主页面的用户从设置页“重新运行设置向导”或连接页“添加新设备”重新运行 Onboarding 时，顶部右上角显示“关闭”按钮；关闭后恢复进入前的正式配置并回到对应设置或连接页。首次用户不显示该按钮。
+3. 全路径审计补齐语音测试、手势选择、重启恢复和完成页门禁：Typeless/Vokie/其他工具都必须完成配置核对；手势变化使旧勾选失效；只显示来源与工具都支持的手势；旧不兼容绑定回退文档默认计划，显式新选择优先于旧手势；重启停在语音测试页时重新暂存配对计划；只有单次 `passed` attempt 的非手动文字才点亮“文字已经出现”；完成页再次核对 SayAll 语音配置。
+
+影响分类：流程/能力变化（新增整体关闭路径、持久化重跑快照、语音测试与完成页门禁、手势选择和重启恢复）和受影响页面文案变化。产品规则同步到 [`PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md)、[`platform-macos.md`](../feature/first-run-onboarding/platform-macos.md) 与 [`design-qa.md`](../design-qa.md)。
+
+### 验证步骤
+
+1. 首次安装或未完成 Onboarding 的用户进入欢迎页和语音测试页。预期：顶部没有“关闭”按钮；未完成时调用重跑接口也不会出现关闭能力。
+2. 已完成并进入主页面的用户从“设置 → 重新运行设置向导”进入 Onboarding。预期：从欢迎页到完成页，顶部右上角持续显示“关闭”按钮；点击后回到设置页，恢复进入前的语音工具、控制来源、语音键、Fn 点按、小米型号和手势配置；不写入新的完成事件。
+3. 已完成用户从“连接 → 添加新设备”进入 Onboarding 后点击“关闭”。预期：回到连接页；配置恢复和步骤 2 一致。
+4. 在重跑中改变语音工具、控制来源，进入语音测试暂存 Fn 点按配置，并通过语音测试点击“继续”（覆盖正式 verified Binding）后再点击“关闭”。预期：正式语音键、Fn 点按、Chromecast 模式、已验证 Binding、小米型号选择、语音工具、音频设备选择、输出音量、自定义映射开关和用户按键映射恢复到重跑前；重跑中临时启用的苹果遥控器恢复为进入前状态。
+5. 重跑过程中退出并重新启动 App。预期：仍显示保存的 Onboarding 页面，顶部仍有“关闭”按钮；关闭后仍能恢复进入前配置和对应返回页面。
+6. 重跑中正常走完全部步骤。预期：正常提交新配置并清除关闭入口；之后再次从设置或连接页重跑时重新出现关闭按钮。
+7. 小米遥控器 + Typeless 进入语音测试页。预期：顶部显示“按住语音键说话，说完松开”/“Hold the voice button while speaking, then release it”；第一条勾选确认 Typeless 为“按一下开始，再按一下结束”；下方显示“遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选‘按一下’”。
+8. 小米遥控器 + 其他语音工具 + 已保存“按一次”绑定进入语音测试页。预期：顶部仍显示按住；第一条勾选仍为工具侧按一下；桥接小字保留。
+9. 小米遥控器 + 其他语音工具 + 默认按住配置进入语音测试页。预期：顶部显示按住；第一条勾选为“按住说话”或“长按模式”快捷键设为 Fn；不显示桥接小字。
+10. 小米遥控器 + Typeless 触发语音未开始/未结束恢复提示。预期：提示按按住/松开描述，不出现“按一下开始、再按一下结束”。
+11. 支持按一次的来源（iPhone / Apple Watch、Web）配合按一次工具。预期：顶部继续显示“按一下语音键开始说话，再按一下结束”，不显示“遥控器只能按住”。
+12. 中文、英文、浅色、深色下检查 `1020 × 772` 窗口。预期：关闭按钮位于顶部右上角，不遮挡阶段导航、进度条、红黄绿窗口按钮或页面内容；中文最终显示字号不小于 12pt；页面无裁切或内部滚动。
+13. 分别在 iPhone / Apple Watch、网页版来源下选择 Typeless 和 Vokie。预期：Typeless 不显示“按住/按一次”按钮；Vokie 显示两个按钮，点击切换后手势高亮与配对计划一致；未选择控制来源时不显示手势按钮。
+14. 在语音测试页分别测试 Typeless、Vokie 和其他语音工具：不勾选第一条语音工具确认、第二条麦克风确认，其他工具不勾选输入法确认，或 SayAll 语音配置/音频输出/工具运行状态不满足时，“继续”不可用且页面状态与未满足项一致。用手动键盘输入文字不能让“文字已经出现”通过。
+15. 构造一次语音会话，确认在单次 attempt 未进入 `passed` 前“文字已经出现”不点亮；文字先于松键出现且音频随后排空时，排空完成后应立即通过；若三秒截止已记为失败，迟到文字不得重新点亮通过。
+16. 在语音测试页暂存计划后强制退出并重启 App；预期仍停在语音测试页，重新进入时会暂存当前配对计划，真实测试通过后提交 verified Binding；从普通按键页返回语音测试页也保留可提交状态。重跑中执行相同操作后点击“关闭”，仍恢复进入前配置。
+17. 重跑时先保留旧 verified Binding（如 Vokie 按一次），再在工具页显式改选按住；预期配对计划和语音测试提示切换到新选择；若旧 Binding 与当前工具/来源不兼容（如 Typeless + 按住），预期回退到文档默认计划而不是空计划。仅在真实测试通过后更新 verified Binding。
+18. 在完成页前模拟 SayAll 自身语音键配置与当前配对计划不一致，并分别模拟权限、连接、音频能力退化。预期：完成页阻止继续；能力退化时“修复受影响项目”分别回到权限、遥控器或音频页，能力正常而语音配置异常时回到语音测试页。
+
+### 失败判定
+
+- 只支持按住的遥控器上，语音测试页顶部或恢复提示再次出现“按一下语音键开始说话，再按一下结束”或“按一下开始”，判定失败。
+- 桥接场景缺少“遥控器只能按住”换算说明，或把工具侧按一下勾选误删，判定失败。
+- 首次用户出现“关闭”按钮，或任何用户能从关闭按钮进入未完成的主页面，判定失败。
+- 关闭后没有恢复重跑前的语音工具、控制来源、语音键、Fn 点按或小米型号，或错误写入完成事件，判定失败。
+- 从设置页或连接页重跑后关闭没有回到对应页面，或重跑中启用的苹果遥控器未恢复进入前状态，判定失败。
+- 关闭按钮遮挡顶部导航、进度条、窗口按钮或页面内容，或中文小于 12pt，判定失败。
+- Typeless 或未选择来源时仍显示无效手势按钮、手势切换后旧工具侧勾选未失效、显式新手势被旧 verified Binding 覆盖或旧不兼容 Binding 让配对计划为空，判定失败。
+- 未勾选核对卡、SayAll 配置异常、音频/工具未就绪或单次 attempt 未进入 `passed` 时“继续”可用，或失败后迟到文字仍点亮“文字已经出现”，判定失败。
+- 重启停在语音测试页后无 staged Binding 可提交，或完成页对 SayAll 语音配置异常仍允许完成，判定失败。
+
+### 自动化与构建结果
+
+- `swift build --disable-keychain`：通过。
+- `swift test --disable-keychain`：当前提交 1849 项 / 130 个套件通过。
+- `swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests|FirstUse|LocalizationTests'`：173 项、5 个套件通过。新增或更新 `holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle`、`voiceTestCompletionRequiresConfigurationConfirmationForEveryTool`、`verifiedTranscriptRequiresPassedAttempt`、`changingResolvedVoiceGestureRequiresReconfirmingToolSetup`、`gestureChoicesOnlyShowModesSupportedByBothSourceAndTool`、`explicitPreferredGestureOverridesOlderVerifiedBindingGesture`、`incompatibleSavedBindingFallsBackToDocumentedOnboardingPlan`、`resumingAtVoiceTestRestagesPairingPlan`、`completionRequiresSayAllVoiceConfigurationStillReady`、`rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration`、`freshnessAndRelaunchRulesForRerunClose`、`rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface`、`voiceTestGestureCheckboxFollowsTheResolvedGesture` 和 `completedUpdateOpensPermissionRepairOnlyWhenARequiredPermissionIsMissing`。其中 `rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration` 覆盖重跑中已通过语音验证（覆盖正式 verified Binding 并删除试用快照）后关闭，仍恢复原 verified Binding、语音键、Fn 点按、Chromecast 模式、音频设备、输出音量、自定义映射开关和向导状态；全路径审计测试覆盖核对卡、单次 `passed` attempt、手势交集、显式手势优先、旧绑定回退、重启暂存和完成页复核。
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过（`RESULT passed=50 failed=0`）。
+- `bash scripts/verify-repository-governance.sh`：通过。
+- 合并最新主线 `2398963d` 后（合并提交 `d7aed6da`）：目标测试 173 项 / 5 个套件、`SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` 50 项和治理检查再次通过；该次主线合并只更新 2.1.0 发布元数据与 release 脚本。
+
+### 离屏截图
+
+- 使用公开构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口（`Sources/RemoteMic/OnboardingScreenshotRenderer.swift`），设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark`。
+- 重跑状态：`REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=other`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_PREFERRED_GESTURE=toggle`，共 2 语言 × 2 外观 × 9 页 = 36 张 PNG，全部 `2040 × 1600`。逐张通过 3×3 联系表检查窗口 chrome、阶段导航、右上角“关闭”按钮、状态卡、右栏、裁切、对比度和中文字号；另单独查看中文浅色与英文深色 `07-voice-test.png` 原图，确认顶部为按住提示，第一条勾选为工具侧按一下，桥接小字完整。
+- 定向核对 6 张：首次用户中文浅色/英文深色的欢迎页与语音测试页（均无关闭按钮，默认按住模式），以及重跑默认按住模式的中文浅色/英文深色语音测试页（有关闭按钮、按住提示、无桥接小字）。
+- 全路径审计补充 3 张（`focused/`，PNG，2040 × 1600）：`REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless|vokie`，分别生成中文浅色 Typeless、英文深色 Typeless 和中文浅色 Vokie 的 `06-voice-tool.png`。逐张查看确认：Typeless 不显示无效手势按钮；Vokie 显示“按住说话 / 按一次说话”；标题、导航、右栏、关闭按钮和中英文文字无裁切。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-17-onboarding-gesture-close/manifest.json)；原始字节保存在仓库外目录 `/Users/andy/SayAllEvidence/onboarding-gesture-close-20261217/`，共 45 张，组合 SHA-256 `ab875258dd28dc0ec677d7095af7d9c1a3ba81b818f605681dcd32285e5535bc`。新增 3 张已作为 `github-pr-media` 补充评论附件上传到 PR #1383（`issuecomment-7808317670`）。
+
+### 验证边界
+
+- 单元测试与离屏截图只证明状态恢复、门禁、按钮显隐、文案和静态布局。
+- 未在本轮执行真实小米遥控器按住/松开、真实 Typeless/其他语音工具文字上屏、真实设置页/连接页点击关闭后的窗口切换现场、苹果遥控器组件启用与会员权益现场；这些仍需签名候选包和真机验收。

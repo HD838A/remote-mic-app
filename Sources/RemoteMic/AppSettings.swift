@@ -418,6 +418,7 @@ final class AppSettings: ObservableObject {
         static let onboardingVerifiedVoiceBinding = "onboarding.verifiedVoiceBinding"
         static let onboardingStagedVoiceBinding = "onboarding.stagedVoiceBinding"
         static let onboardingTrialSnapshot = "onboarding.trialSnapshot"
+        static let onboardingRerunSnapshot = "onboarding.rerunSnapshot"
         static let onboardingSiriRemoteInitiallyEnabled = "onboarding.siriRemoteInitiallyEnabled"
         static let onboardingAgentConfigurationPending = "onboarding.agentConfigurationPending"
         static let onboardingMigrationVersion = "onboarding.migrationVersion"
@@ -1227,6 +1228,26 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 已进入过主页面的用户重新运行 Onboarding 时保存的正式状态。
+    /// 非空表示本次向导可以整体关闭并回到主页面；首次用户始终为 nil。
+    @Published private(set) var onboardingRerunSnapshot: OnboardingRerunSnapshot? {
+        didSet {
+            if let onboardingRerunSnapshot,
+               let data = try? JSONEncoder().encode(onboardingRerunSnapshot) {
+                defaults.set(data, forKey: Keys.onboardingRerunSnapshot)
+            } else {
+                defaults.removeObject(forKey: Keys.onboardingRerunSnapshot)
+            }
+        }
+    }
+
+    /// 本次关闭重跑向导后设置页应回到的位置；只影响当前进程，不持久化。
+    @Published private(set) var lastOnboardingExitDestination: OnboardingReturnDestination? = nil
+
+    var canCancelOnboardingRerun: Bool {
+        onboardingRerunSnapshot != nil
+    }
+
     @Published private(set) var verifiedVoiceToolBinding: VoiceToolUserBinding? {
         didSet {
             if let verifiedVoiceToolBinding,
@@ -1702,6 +1723,12 @@ final class AppSettings: ObservableObject {
             ?? .documentedDefault
         onboardingPreferredGesture = defaults.string(forKey: Keys.onboardingPreferredGesture)
             .flatMap(VoiceGestureMode.init(rawValue:))
+        onboardingRerunSnapshot = Self.decodeSetting(
+            OnboardingRerunSnapshot.self,
+            forKey: Keys.onboardingRerunSnapshot,
+            from: defaults,
+            corrupted: &corruptedKeys
+        )
         verifiedVoiceToolBinding = Self.decodeSetting(
             VoiceToolUserBinding.self,
             forKey: Keys.onboardingVerifiedVoiceBinding,
@@ -2284,12 +2311,39 @@ final class AppSettings: ObservableObject {
         recordFirstUseEvent(.completed, step: .complete)
         onboardingStep = .complete
         onboardingCompletedVersion = Self.currentOnboardingVersion
+        onboardingRerunSnapshot = nil
+        lastOnboardingExitDestination = nil
         pendingOnboardingVoiceKeyMigration = nil
         defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
     }
 
-    func restartOnboarding() {
+    func restartOnboarding(returnDestination: OnboardingReturnDestination = .settings) {
+        let canReturnToMain = isOnboardingComplete
+        // 先丢弃可能残留的试用快照，确保重跑快照记录的是进入前的正式配置。
         discardOnboardingVoiceTrial()
+        if canReturnToMain {
+            onboardingRerunSnapshot = OnboardingRerunSnapshot(
+                completedVersion: onboardingCompletedVersion,
+                step: onboardingStep,
+                remoteAvailability: onboardingRemoteAvailability,
+                controlMethod: onboardingControlMethod,
+                controlSource: onboardingControlSource,
+                xiaomiRemoteModel: onboardingXiaomiRemoteModel,
+                appleRemoteGeneration: onboardingAppleRemoteGeneration,
+                voiceTool: onboardingVoiceTool,
+                voiceBindingPreference: onboardingVoiceBindingPreference,
+                preferredGesture: onboardingPreferredGesture,
+                verifiedVoiceBinding: verifiedVoiceToolBinding,
+                voiceKeyMode: voiceKeyMode,
+                voiceFnTapModeEnabled: voiceFnTapModeEnabled,
+                chromecastVoiceMode: chromecastVoiceMode,
+                selectedAudioDeviceUID: selectedAudioDeviceUID,
+                outputVolumePercent: outputVolumePercent,
+                customMappingEnabled: customMappingEnabled,
+                returnDestination: returnDestination
+            )
+        }
+        lastOnboardingExitDestination = nil
         onboardingVoiceTool = .unselected
         onboardingRemoteAvailability = .unselected
         onboardingControlMethod = .unselected
@@ -2302,6 +2356,47 @@ final class AppSettings: ObservableObject {
         onboardingCompletedVersion = 0
         defaults.removeObject(forKey: Keys.firstUseStepStartedAt)
         defaults.removeObject(forKey: Keys.firstUseLastSignature)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=started result=reset " +
+                "return_destination=\(returnDestination.rawValue) can_exit=\(canReturnToMain)"
+        )
+    }
+
+    /// 关闭已进入过主页面的用户重新运行的向导，并恢复进入前的正式向导状态。
+    @discardableResult
+    func cancelOnboardingRerun() -> Bool {
+        guard let snapshot = onboardingRerunSnapshot else {
+            AppLogger.shared.write(
+                "ONBOARDING RERUN phase=ignored result=rejected reason=no_snapshot"
+            )
+            return false
+        }
+        discardOnboardingVoiceTrial()
+        onboardingVoiceTool = snapshot.voiceTool
+        onboardingRemoteAvailability = snapshot.remoteAvailability
+        onboardingControlMethod = snapshot.controlMethod
+        onboardingControlSource = snapshot.controlSource
+        onboardingXiaomiRemoteModel = snapshot.xiaomiRemoteModel
+        onboardingAppleRemoteGeneration = snapshot.appleRemoteGeneration
+        onboardingVoiceBindingPreference = snapshot.voiceBindingPreference
+        onboardingPreferredGesture = snapshot.preferredGesture
+        verifiedVoiceToolBinding = snapshot.verifiedVoiceBinding
+        voiceKeyMode = snapshot.voiceKeyMode
+        voiceFnTapModeEnabled = snapshot.voiceFnTapModeEnabled && snapshot.voiceKeyMode == .function
+        chromecastVoiceMode = snapshot.chromecastVoiceMode
+        selectedAudioDeviceUID = snapshot.selectedAudioDeviceUID
+        outputVolumePercent = snapshot.outputVolumePercent
+        customMappingEnabled = snapshot.customMappingEnabled
+        lastOnboardingExitDestination = snapshot.returnDestination
+        onboardingCompletedVersion = snapshot.completedVersion
+        onboardingStep = snapshot.step
+        onboardingRerunSnapshot = nil
+        defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=completed result=exited_to_main_surface " +
+                "reason=user_close return_destination=\(snapshot.returnDestination.rawValue)"
+        )
+        return true
     }
 
     /// Re-enters the real verification page without clearing the user's saved device,
