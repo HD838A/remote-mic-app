@@ -15,6 +15,7 @@ struct ScrollRegionTarget: Codable, Equatable {
 
     enum Strategy: String, Codable {
         case accessibilityPageAction
+        /// 合成滚轮翻页；具体使用像素滚轮还是行滚轮由预置规则决定。
         case lineWheel
 
         init(from decoder: Decoder) throws {
@@ -77,6 +78,19 @@ enum ScrollPageStep {
     }
 }
 
+/// Synthetic wheel units used by page and half-page actions.
+///
+/// AppKit、WebKit 和 Chromium 实测按像素单位精确移动；WorkBuddy 只接受行单位，
+/// 因此由 `ScrollRegionPreset.Rule` 为每个 App 选择单位。
+enum ScrollPageWheelUnit: String, Equatable {
+    case pixel
+    case line
+
+    var logName: String { rawValue }
+    var totalLogField: String { self == .pixel ? "total_pixels" : "total_lines" }
+    var chunkLogField: String { self == .pixel ? "pixels_per_chunk" : "lines_per_chunk" }
+}
+
 enum ScrollRegionMatch {
     case matched(Int)
     case failed(ScrollPageOutcome)
@@ -125,19 +139,21 @@ enum ScrollRegionRule {
     /// skipped when a wider content area exists.
     static let sidebarWidthRatio: Double = 0.45
 
-    /// Chromium ignores synthetic pixel-unit wheel events and accelerates large
-    /// line deltas, so a page is posted as several line-wheel chunks.
+    /// 像素单位滚轮在 AppKit、WebKit 和 Chromium 中按请求点数精确移动，翻页优先使用像素滚轮。
     ///
-    /// 目标距离按目标区域可视高度计算（见 feature/scroll-region-page-actions/PRODUCT_SPEC.md）：
-    /// 整页取 0.9 屏，半页取 0.5 屏。因为部分 App 只接受行单位滚轮，这里把目标点数按
-    /// 实测的 12 pt/行换算成总行数，再以 20 行一块投递；最后一块可以不足 20 行。
-    /// 12 pt/行只是行滚轮的换算基准，不是产品层面的“一屏”定义。
+    /// WorkBuddy 实测忽略合成像素滚轮，只接受行单位滚轮；其回退保持已验证的
+    /// 12 pt/行、10 行一块（实测 10 行约 120 pt）。20 行块会在 Chromium 中被视口封顶，
+    /// 多块叠加会把整页/半页放大成多屏。12 pt/行只是行滚轮回退的换算基准，不是产品层面的
+    /// “一屏”定义；目标距离按目标区域可视高度计算（见
+    /// feature/scroll-region-page-actions/PRODUCT_SPEC.md）。
     static let overlapRatio: Double = 0.10
     static let fullPageFraction: Double = 1 - overlapRatio
     static let halfPageFraction: Double = 0.50
-    static let linesPerChunk: Int32 = 20
+    /// 像素滚轮单块上限：避免一次投递过大事件，同时保持总像素数精确相加。
+    static let pixelsPerChunk: Int32 = 400
+    static let linesPerChunk: Int32 = 10
     static let pointsPerLine: Double = 12
-    /// 超高窗口的总行数上限，避免一次按键产生过长的投递队列。
+    /// 超高窗口的行回退总行数上限，避免一次按键产生过长的投递队列。
     static let maximumPageLines: Int32 = 120
     static let chunkInterval: TimeInterval = 0.060
 
@@ -147,7 +163,16 @@ enum ScrollRegionRule {
     /// 单块上限：一次投递太多行会被部分 App 加速，分块更稳。
     static let edgeLinesPerChunk: Int32 = 150
 
-    /// Total line-wheel lines for one page or half page.
+    /// Total pixel-wheel points for one page or half page.
+    static func pageScrollPixels(regionHeight: Double, step: ScrollPageStep) -> Int32 {
+        guard regionHeight > 0, regionHeight.isFinite else { return 1 }
+        let target = regionHeight * step.fraction
+        let pixels = target.rounded()
+        guard pixels.isFinite else { return 1 }
+        return max(1, Int32(min(Double(Int32.max), pixels)))
+    }
+
+    /// Total line-wheel lines for one page or half page (WorkBuddy fallback).
     static func pageScrollLines(regionHeight: Double, step: ScrollPageStep) -> Int32 {
         guard regionHeight > 0, regionHeight.isFinite else { return 1 }
         let target = regionHeight * step.fraction
@@ -156,18 +181,36 @@ enum ScrollRegionRule {
         return max(1, Int32(min(Double(maximumPageLines), lines)))
     }
 
+    static func wheelChunkCount(total: Int32, chunk: Int32) -> Int {
+        guard total > 0, chunk > 0 else { return 0 }
+        return Int((Int64(total) + Int64(chunk) - 1) / Int64(chunk))
+    }
+
+    static func wheelChunkAmount(total: Int32, chunk: Int32, index: Int) -> Int32 {
+        guard total > 0, chunk > 0, index >= 0 else { return 0 }
+        let sent = Int64(index) * Int64(chunk)
+        guard sent < Int64(total) else { return 0 }
+        return Int32(min(Int64(chunk), Int64(total) - sent))
+    }
+
     /// Number of line-wheel chunks needed for a page distance.
     static func pageWheelChunks(totalLines: Int32) -> Int {
-        guard totalLines > 0 else { return 0 }
-        return Int((totalLines + linesPerChunk - 1) / linesPerChunk)
+        wheelChunkCount(total: totalLines, chunk: linesPerChunk)
     }
 
     /// Lines sent by one chunk; the final chunk may be shorter than `linesPerChunk`.
     static func pageWheelLines(totalLines: Int32, index: Int) -> Int32 {
-        guard totalLines > 0, index >= 0 else { return 0 }
-        let sent = Int64(index) * Int64(linesPerChunk)
-        guard sent < Int64(totalLines) else { return 0 }
-        return min(linesPerChunk, totalLines - Int32(sent))
+        wheelChunkAmount(total: totalLines, chunk: linesPerChunk, index: index)
+    }
+
+    /// Number of pixel-wheel chunks needed for a page distance.
+    static func pixelWheelChunks(totalPixels: Int32) -> Int {
+        wheelChunkCount(total: totalPixels, chunk: pixelsPerChunk)
+    }
+
+    /// Pixels sent by one chunk; the final chunk may be shorter than `pixelsPerChunk`.
+    static func pixelWheelPixels(totalPixels: Int32, index: Int) -> Int32 {
+        wheelChunkAmount(total: totalPixels, chunk: pixelsPerChunk, index: index)
     }
 
     /// Rejects records that would map outside the target window.
@@ -311,6 +354,19 @@ enum ScrollRegionPreset {
         let bundleIdentifier: String
         let strategy: ScrollRegionTarget.Strategy
         let placement: Placement
+        let wheelUnit: ScrollPageWheelUnit
+
+        init(
+            bundleIdentifier: String,
+            strategy: ScrollRegionTarget.Strategy,
+            placement: Placement,
+            wheelUnit: ScrollPageWheelUnit = .pixel
+        ) {
+            self.bundleIdentifier = bundleIdentifier
+            self.strategy = strategy
+            self.placement = placement
+            self.wheelUnit = wheelUnit
+        }
     }
 
     /// Every app the product ships as a preset works without learning. Apps with
@@ -322,7 +378,8 @@ enum ScrollRegionPreset {
         Rule(bundleIdentifier: "com.google.Chrome", strategy: .lineWheel, placement: .container),
         Rule(bundleIdentifier: "com.tinyspeck.slackmacgap", strategy: .lineWheel, placement: .container),
         Rule(bundleIdentifier: "com.openai.codex", strategy: .lineWheel, placement: .container),
-        Rule(bundleIdentifier: "com.tencent.workbuddy.mac", strategy: .lineWheel, placement: .windowRect),
+        Rule(bundleIdentifier: "com.tencent.workbuddy.mac", strategy: .lineWheel, placement: .windowRect,
+             wheelUnit: .line),
         // DimAgent 只暴露一个覆盖整窗的 WebArea，学习记录也落在窗口矩形上，
         // 所以按窗口矩形投递滚轮，和记录命中时的结果一致，不必再挑容器。
         Rule(bundleIdentifier: "com.dimcode.app", strategy: .lineWheel, placement: .windowRect),
