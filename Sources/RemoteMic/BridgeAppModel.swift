@@ -5855,7 +5855,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 
         settings.voiceKeyMode = .function
-        applyHIDSettings(restartSiriRemote: false)
+        if settings.voiceInputTool.requiresFunctionTap {
+            settings.voiceFnTapModeEnabled = true
+            enableVoiceFnTapMode()
+        } else {
+            applyHIDSettings(restartSiriRemote: false)
+        }
         AppLogger.shared.write(
             "VOICE KEY mode_change completed from=\(previousMode) to=fn result=applied"
         )
@@ -5876,6 +5881,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if let preferredMode = tool.preferredVoiceKeyMode,
                settings.voiceKeyMode != preferredMode {
                 setVoiceKeyMode(preferredMode)
+            }
+            if tool.requiresFunctionTap,
+               settings.voiceKeyMode == .function,
+               !settings.voiceFnTapModeEnabled {
+                applyVoiceInputToolRuntime(tool)
             }
             return
         }

@@ -1188,7 +1188,7 @@ struct SettingsPageRegressionTests {
         #expect(settingsSource.contains("case .voiceInput:"))
         #expect(settingsSource.contains("VoiceInputSettingsView(model: model, settings: settings)"))
         #expect(voiceSource.contains("voice_input.voice_key.title"))
-        #expect(voiceSource.contains("voice_input.fn_tap.title"))
+        #expect(!voiceSource.contains("fnTapControl"))
         #expect(voiceSource.contains("voice_input.custom.title"))
         #expect(voiceSource.contains("automaticInputSourceCard"))
         #expect(voiceSource.contains("voice_input.auto_switch.title"))
@@ -1203,6 +1203,16 @@ struct SettingsPageRegressionTests {
         #expect(voiceSource.contains("isVoiceTestFieldFocused = true"))
         #expect(voiceSource.contains("model.automaticInputSourceSwitchFailed"))
         #expect(voiceSource.contains("voice_input.auto_switch.failed_hint"))
+        #expect(voiceSource.contains("VoiceInputToolActionService.isRunning"))
+        #expect(voiceSource.contains("runningTools"))
+        #expect(voiceSource.contains("isWarning: needsOpen"))
+        #expect(!voiceSource.contains("voice_input.auto_switch.detail"))
+        #expect(!voiceSource.contains("autoSwitchStatusIcon"))
+        #expect(!voiceSource.contains("selected ? adaptiveGreen : .secondary"))
+        #expect(voiceSource.contains("Spacer(minLength: 24)"))
+        #expect(voiceSource.contains("inputSourceMenuContent"))
+        #expect(voiceSource.contains(".popover(isPresented: $isInputSourceMenuPresented"))
+        #expect(!voiceSource.contains("Label(source.name, systemImage: \"checkmark\")"))
         #expect(!settingsSource.contains("Color(red: 10 / 255, green: 132 / 255, blue: 255 / 255)"))
         #expect(settingsSource.contains("let selectedTint = Color.accentColor"))
         #expect(!settingsSource.contains("voiceHandoffRemainingCount"))
@@ -1246,7 +1256,7 @@ struct SettingsPageRegressionTests {
         let selectSource = voiceSource[selectStart.lowerBound..<selectEnd.lowerBound]
         #expect(selectSource.contains("model.setVoiceInputTool(tool)"))
         #expect(!selectSource.contains("VoiceInputToolActionService.activate"))
-        // 模式在 Fn 点按关闭时禁用；说明区保留开关，用户先开启再选择模式。
+        // 模式在 Fn 点按关闭时禁用；Typeless 在 Fn 语音键下自动启用 Fn 点按，不显示重复开关。
         #expect(voiceSource.contains("let enabled = fnTapReadyForVoiceInput && !model.isVoiceTriggerShortcutEditingBlocked"))
         #expect(voiceSource.contains("disabled(!enabled)"))
         #expect(voiceSource.contains("disabled(blocked)"))
@@ -1297,7 +1307,7 @@ struct SettingsPageRegressionTests {
         #expect(endSource.contains("preferredInputSourceMonitor.finishAfterAudioDrain"))
     }
 
-    @Test func voiceFnTapSwitchStaysVisibleWithChromecastExplanation() throws {
+    @Test func typelessSecondStepOmitsDuplicateFnTapSwitch() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -1306,37 +1316,16 @@ struct SettingsPageRegressionTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
             encoding: .utf8
         )
-        #expect(voiceSource.contains(
-            "fnTapControl(showsChromecastNote: selectedRemoteIsChromecast)"
-        ))
-        let controlStart = try #require(voiceSource.range(of: "private func fnTapControl"))
-        let controlEnd = try #require(voiceSource.range(
-            of: "private func instructionSection",
-            range: controlStart.upperBound..<voiceSource.endIndex
-        ))
-        let controlSource = voiceSource[controlStart.lowerBound..<controlEnd.lowerBound]
-        #expect(controlSource.contains("if showsChromecastNote"))
-        #expect(controlSource.contains("connection.voice_fn_tap.chromecast_note"))
-        #expect(controlSource.contains(".font(.system(size: 12))"))
-        #expect(controlSource.contains(".fixedSize(horizontal: false, vertical: true)"))
-
-        let chinese = try String(
-            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+        let bridgeSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
         )
-        let english = try String(
-            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
-            encoding: .utf8
-        )
-        #expect(chinese.contains(
-            "Chromecast 遥控器自己就能按一次说话，不用这个开关；它按上面的「语音键模式」工作。\\n这个开关只影响 iPhone、Apple Watch、微信小程序，以及其他只能按住的遥控器。"
-        ))
-        #expect(english.contains(
-            "Chromecast remotes can start and stop voice typing with one press, so they do not use this switch; they follow the Voice Button Mode above."
-        ))
-        #expect(english.contains(
-            "This switch only affects iPhone, Apple Watch, WeChat mini program, and remotes that can only hold to talk."
-        ))
+        #expect(!voiceSource.contains("fnTapControl"))
+        #expect(!voiceSource.contains("voice_input.fn_tap.title"))
+        #expect(voiceSource.contains("else if settings.voiceInputTool == .typeless"))
+        #expect(voiceSource.contains("typelessModeCards"))
+        #expect(bridgeSource.contains("settings.voiceFnTapModeEnabled = true"))
+        #expect(bridgeSource.contains("if settings.voiceInputTool.requiresFunctionTap {"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
@@ -1762,7 +1751,7 @@ struct SettingsPageRegressionTests {
             "model.reconnect()",
             "model.applyAudioSettings()",
             "model.refreshAudioDevices()",
-            "model.setVoiceFnTapModeEnabled",
+            "model.setAutomaticInputSourceSwitchEnabled",
             "model.togglePhoneRemoteConnection()",
             "model.toggleWatchRemoteConnection()",
             "copyIOSAppStoreLink()",

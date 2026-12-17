@@ -467,8 +467,6 @@
 "voice_input.preview.start_end" = "Voice start / voice finish";
 "voice_input.hold.title" = "The tool's own voice key";
 "voice_input.hold.detail" = "Use the tool's own voice shortcut; SayAll only captures audio";
-"voice_input.fn_tap.title" = "Simulate Fn tap with the voice key";
-"voice_input.fn_tap.detail" = "Required only for Typeless tap mode";
 "voice_input.fn_required.title" = "Fn voice key required";
 "voice_input.fn_required.detail" = "Switch the voice key to Fn before these modes can run";
 "voice_input.setup.title" = "One-time setup";
@@ -512,7 +510,6 @@
 "voice_input.custom.recording" = "Press the shortcut to send";
 "voice_input.tool.other.manual_detail" = "Set the voice key to the key above; never bind a bare character";
 "voice_input.auto_switch.title" = "Switch Input Source Automatically";
-"voice_input.auto_switch.detail" = "Switch to the target input source when voice starts";
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
 "voice_input.auto_switch.unavailable" = "Selected input source unavailable";

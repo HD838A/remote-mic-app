@@ -467,8 +467,6 @@
 "voice_input.preview.start_end" = "语音开始 / 语音结束";
 "voice_input.hold.title" = "工具自己的语音键";
 "voice_input.hold.detail" = "请按该工具自己的语音快捷键设置；无线麦 SayAll 只负责收音";
-"voice_input.fn_tap.title" = "语音键模拟 Fn 点按";
-"voice_input.fn_tap.detail" = "仅 Typeless 点按模式需要开启";
 "voice_input.fn_required.title" = "需要 Fn 语音键";
 "voice_input.fn_required.detail" = "先切换语音键到 Fn，模式才会生效";
 "voice_input.setup.title" = "一次性设置";
@@ -512,7 +510,6 @@
 "voice_input.custom.recording" = "请按下要发送的快捷键";
 "voice_input.tool.other.manual_detail" = "把语音键设为上方按键，别设成裸字符";
 "voice_input.auto_switch.title" = "自动切换输入法";
-"voice_input.auto_switch.detail" = "开始语音时自动切到目标输入法";
 "voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.placeholder" = "选择输入法";
 "voice_input.auto_switch.unavailable" = "所选输入法不可用";

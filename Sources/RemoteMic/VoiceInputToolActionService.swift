@@ -52,6 +52,14 @@ enum VoiceInputToolActionService {
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
     }
 
+    /// Public Launch Services check for whether the selected voice tool is already running.
+    static func isRunning(_ tool: VoiceInputTool) -> Bool {
+        guard let bundleIdentifier = tool.applicationBundleIdentifier else { return false }
+        return NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier == bundleIdentifier
+        }
+    }
+
     /// Called when the user selects a tool. Only public app activation is used;
     /// no private data is read.
     static func activate(

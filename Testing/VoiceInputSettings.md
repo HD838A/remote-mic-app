@@ -75,16 +75,16 @@
 
 ## Typeless 模式
 
-1. 选择 Typeless，确认语音键为 Fn、Fn 点按开启。
-   - 预期：默认选中「Fn 语音输入」；「Fn 语音输入」「翻译」「问任何问题」三个主模式均可见；「自定义」 作为次要行显示当前落点；基础模式说明为最基础的语音转文字。
+1. 选择 Typeless，确认语音键为 Fn。
+   - 预期：默认选中「Fn 语音输入」；「Fn 语音输入」「翻译」「问任何问题」三个主模式均可见；「自定义」 作为次要行显示当前落点；基础模式说明为最基础的语音转文字；第二步不显示重复的「语音键模拟 Fn 点按」开关、摘要或说明卡，模式卡高度紧凑。
 2. 选择「翻译」。
    - 预期：预览显示 Fn + Left Shift → Fn；一次性设置说明翻译快捷键和虚拟麦克风。
 3. 选择「问任何问题」。
    - 预期：预览显示 Fn + Space → Fn。
 4. 选择「自定义」，录入一个含 Fn 的组合，再录入一个不含 Fn 的组合。
    - 预期：含 Fn 时开始发组合、结束发 Fn；不含 Fn 时开始和结束发送同一组合；裸字符被拒绝并显示错误。
-5. 关闭 Fn 点按，或把语音键切换到 Command。
-   - 预期：模式禁用并显示可操作提示；不能开始 Typeless 点按会话。
+5. 把语音键切换到 Command，再切回 Fn。
+   - 预期：非 Fn 时模式禁用并显示「需要 Fn 语音键」提示；切回 Fn 后自动启用 Fn 点按，模式恢复可用。
 6. 用真实 Typeless 验证基础、翻译、询问的开始、结束、快速按放、连续会话和尾音完整。
    - 预期：每次只产生一组正确触发；松键后尾音不丢失；没有静默混发 Fn/组合。
 
@@ -109,7 +109,7 @@
 3. 开启自动切换但不选择目标，再尝试一次软件语音触发。
    - 预期：卡片显示橙色「请选择需要自动切换的输入法」；软件语音触发不发送语音键，日志记录 `source_prepare_failed`。
 4. 选择目标，打开目标输入法菜单。
-   - 预期：只列出系统已启用且可选择的输入法；不启用、不安装、不打开第三方输入法；不显示已移除工具或品牌专属入口。
+   - 预期：只列出系统已启用且可选择的输入法；当前选中项的勾选在菜单右侧；不启用、不安装、不打开第三方输入法；不显示已移除工具或品牌专属入口。
 5. 选择一个有效目标，再用真实遥控器按住语音键说话并松开。
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
    - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失。
@@ -128,10 +128,10 @@
 
 ## 工具操作与设置入口
 
-1. 选中已安装的 Typeless，查看第三列顶部工具状态卡，点击「打开 Typeless」。
-   - 预期：打开/激活 Typeless；工具状态卡不显示「打开应用」或「打开「Typeless」设置」。
-2. 选中 Vokie。
-   - 预期：第三列工具状态卡只显示「打开 Vokie」，不显示「打开应用」或「打开「Vokie」」。
+1. 退出 Typeless 和 Vokie，选中已安装的 Typeless，查看第三列顶部工具状态卡。
+   - 预期：「打开 Typeless」按钮以红色提示；点击后打开/激活 Typeless，按钮恢复正常；工具状态卡不显示「打开应用」或「打开「Typeless」设置」。
+2. 退出 Vokie，选中 Vokie。
+   - 预期：第三列工具状态卡只显示「打开 Vokie」，按钮以红色提示；打开 Vokie 后恢复正常，不显示「打开应用」或「打开「Vokie」」。
 3. 选中「语音输入工具」。
    - 预期：工具状态卡不显示打开应用或设置按钮；不猜测第三方入口。
 4. 检查日志。
@@ -145,7 +145,7 @@
    - 预期：按住工具说明更新为当前键名；Typeless 在非 Fn 时显示「需要 Fn 语音键」并阻止可用的 Fn 点按模式。
 2. 连接 Chromecast，查看语音输入页；再选中另一台遥控器档案后返回查看。
    - 预期：Chromecast 已连接时，语音键区域显示「按住说话 / 按一次说话」控制，不因选中其他遥控器而消失；按键页点击语音键只进入本页，不再显示第二份面板。
-   - 依次切换到 Vokie、Typeless：Chromecast 模式控制仍显示；Vokie 不显示「当前遥控器不支持按住」错误；选中 Chromecast 档案时 Typeless 保留「语音键模拟 Fn 点按」开关，并在下方说明该开关不作用于 Chromecast、由上方「语音键模式」控制 Chromecast，且仍影响 iPhone、Apple Watch、微信小程序和其他只能按住的遥控器。
+   - 依次切换到 Vokie、Typeless：Chromecast 模式控制仍显示；Vokie 不显示「当前遥控器不支持按住」错误；Typeless 第二步保持紧凑，不显示重复的 Fn 点按开关或说明卡，Chromecast 的语音行为由「语音键模式」控制。
 3. 在真实 Chromecast 上分别测试两种语音模式。
    - 预期：开始和结束语义与设置一致；不伪造设备能力。
 
@@ -175,6 +175,7 @@
 - 2026-12-17 审查修复：未选择目标按不可用处理并阻断软件触发；语音会话真正结束后释放显式输入源 owner；只按 Fn 而未开始语音会话时松键立即恢复，不等待不存在的音频排空；移除残留的侧边栏数字徽标代码。
 - 2026-12-17 二次审查修复：软件触发 Fn 注入失败时清理自动切换会话；会话先结束、Fn 后松开时仍等待音频排空；切换失败或激活超时在卡片显示错误；恢复后确认当前输入源并记录 `unconfirmed`；补齐激活超时、恢复失败和时序回归测试。
 - 2026-12-17 同步 main 修复：Chromecast 档案下 Typeless 保留「语音键模拟 Fn 点按」开关并显示适用范围说明；Chromecast 语音键模式控件位于其上方。
+- 2026-12-17 界面精简：目标输入法勾选移到右侧；自动切换卡移除重复说明和正常状态行；选中的语音触发键和自定义开关使用系统强调色；Typeless 第二步移除重复 Fn 点按开关和说明卡并压缩模式卡高度；未运行的 Vokie/Typeless「打开 <工具名>」按钮标红。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。
