@@ -258,6 +258,41 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!reloaded.restorePreviousInputSourceEnabled)
     }
 
+    @Test func explicitSessionReportsFreshInputSourceSwitchOnlyWhenSwitched() {
+        var current = "com.apple.keylayout.ABC"
+        let target = "com.apple.keylayout.US"
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: target,
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        #expect(monitor.beginVoiceSession())
+        #expect(monitor.lastExplicitSessionSwitchedInputSource)
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(current == "com.apple.keylayout.ABC")
+
+        current = target
+        #expect(monitor.beginVoiceSession())
+        #expect(!monitor.lastExplicitSessionSwitchedInputSource)
+    }
+
     @Test func functionKeyDownPreparesAutomaticTargetAndRestoresAfterDrain() {
         var current = "com.apple.keylayout.ABC"
         var preparedTarget: String?

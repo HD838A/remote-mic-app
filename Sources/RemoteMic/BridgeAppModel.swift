@@ -8781,7 +8781,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
-        if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled || softwareFnHoldRequested {
+        if settings.voiceKeyMode != .function ||
+            settings.voiceFnTapModeEnabled ||
+            (softwareFnHoldRequested &&
+             (!voiceFunctionMapper.isVoiceKeyNeutralized || !hidEventSuppressor.isRunning)) {
+            // softwareFnHold already keeps the HID mapping neutralized and the
+            // session tap running. Reapplying settings here restarts the tap
+            // right before the synthetic Fn edge and adds startup latency.
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
         guard Self.canStartBluetoothVoice(
@@ -9003,6 +9009,32 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         finishBluetoothVoice(bridge, reason: reason)
+    }
+
+    /// After TIS confirms the target input source, the input method still needs
+    /// a short bounded window to become ready for synthetic Fn. The target's
+    /// consumption of Fn is not observable through public APIs, so this remains
+    /// a fixed post-switch readiness window and is skipped when already target.
+    private static let softwareFnSourceSettleMilliseconds = 120
+
+    private func waitForSoftwareFnSourceReady() {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let deadline = Date().addingTimeInterval(
+            Double(Self.softwareFnSourceSettleMilliseconds) / 1_000
+        )
+        while Date() < deadline {
+            _ = RunLoop.main.run(
+                mode: .default,
+                before: min(deadline, Date().addingTimeInterval(0.02))
+            )
+        }
+        let elapsed = max(
+            0,
+            Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+        )
+        AppLogger.shared.write(
+            "VOICE INPUT source_ready_settle mode=automatic settle_ms=\(elapsed)"
+        )
     }
 
     /// A synthetic Fn release can reach the session event tap tens of milliseconds
@@ -12225,6 +12257,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     return false
                 }
             } else {
+                if softwareFnHold,
+                   preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource {
+                    waitForSoftwareFnSourceReady()
+                    if owner == .bluetooth,
+                       activeBluetoothVoiceDeviceIdentifier == nil || !bluetoothVoiceActive {
+                        AppLogger.shared.write(
+                            "VOICE INPUT source_ready_settle result=aborted " +
+                                "reason=voice_stopped"
+                        )
+                        preferredInputSourceMonitor.endVoiceSession()
+                        return false
+                    }
+                }
                 let triggerPath = softwareFnHold
                     ? "software_fn_hold"
                     : softwareFnTap

@@ -31,6 +31,9 @@ final class PreferredInputSourceMonitor {
     private var functionKeyIsPressed = false
     private var explicitVoiceSessionActivationPending = false
     private var managedInputSourceSession: ManagedInputSourceSession?
+    /// True only when the latest explicit `beginVoiceSession()` call switched
+    /// the system input source from another source to the target.
+    private(set) var lastExplicitSessionSwitchedInputSource = false
     private static let activationTimeout: TimeInterval = 0.5
     private static let activationPollInterval: TimeInterval = 0.02
 
@@ -75,6 +78,8 @@ final class PreferredInputSourceMonitor {
         prepareAutomaticInputSource: @escaping AutomaticInputSourcePreparer = OnboardingInputSourceSwitcher.prepareForVoiceSession(targetID:),
         installMonitor: @escaping MonitorInstaller = { handler in
             NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { event in
+                guard PreferredInputSourceMonitor.shouldReportFunctionModifierEvent(event)
+                else { return }
                 handler(event.modifierFlags.contains(.function))
             }
         },
@@ -91,6 +96,14 @@ final class PreferredInputSourceMonitor {
         self.removeMonitor = removeMonitor
         self.logger = logger
         self.uptime = uptime
+    }
+
+    /// The global Fn monitor represents physical keys only. Software-emitted
+    /// Fn edges must not create a physical owner in the managed session, or a
+    /// missed matching release leaves input-source restore pending forever.
+    static func shouldReportFunctionModifierEvent(_ event: NSEvent) -> Bool {
+        event.cgEvent?.getIntegerValueField(.eventSourceUserData) !=
+            KeyboardInjector.syntheticEventMarker
     }
 
     func start() {
@@ -148,6 +161,7 @@ final class PreferredInputSourceMonitor {
     /// Starts the automatic input-source session for a software-emitted voice key.
     @discardableResult
     func beginVoiceSession() -> Bool {
+        lastExplicitSessionSwitchedInputSource = false
         explicitVoiceSessionActivationPending = true
         defer { explicitVoiceSessionActivationPending = false }
         return beginVoiceSession(
@@ -269,6 +283,9 @@ final class PreferredInputSourceMonitor {
             activationShouldContinue: activationShouldContinue,
             logMode: "automatic"
         )
+        if activated, owner == .explicitVoice {
+            lastExplicitSessionSwitchedInputSource = true
+        }
         logger(
             "VOICE INPUT source_prepare phase=completed mode=automatic " +
                 "result=\(activated ? "selected" : "failed") " +

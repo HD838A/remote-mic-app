@@ -114,8 +114,8 @@
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
    - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失。
 6. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
-   - 预期：每次都先切到豆包输入法并确认选中，再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 `fn_hold_release` 事件观察和处理窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态。
-   - 日志顺序：`VOICE INPUT source_prepare phase=requested` → `source_prepare phase=completed result=selected` → `source_ready trigger=software_fn_hold` → `VOICE KEY fn_submit mode=fn edge=down` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `fn_hold_release observed=event_tap|timeout` → `fn_hold_release phase=settled` → `source_restore`；不得在 `source_prepare` 前出现目标输入法已收到物理 Fn 的 `fn_observe`，也不得在 `fn_hold_release` 前恢复输入法。
+   - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 `fn_hold_release` 事件观察或超时及处理窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
+   - 日志顺序：`VOICE INPUT source_prepare phase=requested` → `source_prepare phase=completed result=selected` →（实际切换时）`source_ready_settle mode=automatic` → `source_ready trigger=software_fn_hold` → `VOICE KEY fn_submit mode=fn edge=down` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `fn_hold_release observed=event_tap|timeout` → `fn_hold_release phase=settled` → `source_restore`；不得在 `source_prepare` 前出现 `fn_submit edge=down`，`fn_observe synthetic=true` 不得触发 `VOICE INPUT function_key edge=down/up`，也不得在 `fn_hold_release` 前恢复输入法。
 6. 关闭恢复选项后重复一次。
    - 预期：结束后保持目标输入法。
 7. 在会话开始前改选另一个输入法，再开始语音。
@@ -186,6 +186,7 @@
 - 2026-12-17 反馈调整：三种状态和官网只对选中的 Vokie/Typeless 显示；移除语音输入工具的「手动配置」状态；测试输入框占位改为「鼠标放到这里」。
 - 2026-12-17 自动切换修复：语音输入工具 + Fn + 自动切换时中和物理语音键，确认目标输入法后由软件按下/释放 Fn；补充 source_prepare 耗时、source_ready 触发路径、fn_hold 和映射回退日志。
 - 2026-12-17 自动切换收尾修复：软件 Fn 释放后等待 session tap 观察到释放并保留 200 ms 目标输入法处理窗口，再恢复原输入法，修复豆包输入法文字停在未提交下划线状态。
+- 2026-12-18 自动切换启动与恢复修复：全局 Fn 观察忽略合成 Fn 边沿，避免 `.functionKey` 所有者残留阻塞恢复；实际切换输入源后增加 120 ms 有界就绪窗口再发送软件 Fn，并避免映射已中和时重复重启 session tap；新增 `source_ready_settle` 日志。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。
