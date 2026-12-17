@@ -36,6 +36,7 @@ struct CompleteConfigurationBackupTests {
         ])
         source.siriRemoteScrollArrowReversed = true
         source.siriRemoteCursorFeedbackVisible = false
+        source.siriRemoteTouchEnabled = false
         source.mouseCursorIndicatorEnabled = false
         source.chromecastSystemReservedExceptions = ["left", "right"]
         let data = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
@@ -61,6 +62,7 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.localTranscriptAllowedBundleIdentifiers == ["com.example.unused"])
         #expect(destination.siriRemoteScrollArrowReversed)
         #expect(!destination.siriRemoteCursorFeedbackVisible)
+        #expect(!destination.siriRemoteTouchEnabled)
         #expect(!destination.mouseCursorIndicatorEnabled)
         #expect(destination.chromecastSystemReservedExceptions == ["left", "right"])
         destination.selectRemoteProfile(first)

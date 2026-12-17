@@ -115,6 +115,9 @@
 "siri_remote.cursor_feedback.visible.title" = "Show Mouse Feedback";
 "siri_remote.cursor_feedback.visible.detail" = "Turn off to hide the on-screen cursor halo and scrolling arrows. Pointer movement, clicks, and scrolling still work.";
 "siri_remote.cursor_feedback.visible.help" = "Controls the on-screen indicator only. Touch control keeps working when hidden.";
+"siri_remote.touch.enabled.title" = "Enable Touch";
+"siri_remote.touch.enabled.detail" = "When off, the Apple Remote touch surface stops moving the pointer, scrolling, and clicking. Physical buttons, the phone trackpad, and mouse actions are unaffected.";
+"siri_remote.touch.enabled.help" = "Disables only Apple Remote touch input. Physical buttons, the phone trackpad, and mouse actions keep working.";
 "chromecast.section_title" = "Chromecast remote";
 "chromecast.section_subtitle" = "Bluetooth voice remote";
 "chromecast.status.unavailable" = "Not included in this build";

@@ -23,6 +23,38 @@ struct MappingActionFilterTests {
         #expect(!mouse.contains(.touch))
     }
 
+    @Test func touchCapsuleStaysVisibleForEveryConfiguredActionCategory() {
+        let visible = MappingActionFilter.visibleCases(
+            macroFeatureVisible: true,
+            touchSurfaceVisible: true
+        )
+
+        #expect(visible.contains(.touch))
+        #expect(!visible.contains(.mouse))
+        for category in ButtonActionCategory.allCases {
+            let selected = MappingActionFilter.configuredAction(
+                category,
+                macroFeatureVisible: true,
+                touchSurfaceVisible: true
+            )
+            #expect(visible.contains(selected))
+            #expect(selected != .mouse)
+            if category == .mouse {
+                #expect(selected == .all)
+            }
+        }
+        #expect(MappingActionFilter.configuredAction(
+            nil,
+            macroFeatureVisible: true,
+            touchSurfaceVisible: true
+        ) == .all)
+        #expect(MappingActionFilter.configuredAction(
+            .mouse,
+            macroFeatureVisible: false,
+            touchSurfaceVisible: false
+        ) == .mouse)
+    }
+
     @Test func touchFilterNeverExposesActionCategories() {
         for category in ButtonActionCategory.allCases {
             #expect(!MappingActionFilter.touch.includes(category))

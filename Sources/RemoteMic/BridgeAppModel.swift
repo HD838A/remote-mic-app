@@ -1533,6 +1533,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         siriRemoteCursorFeedback.setVisualFeedbackEnabled(
             settings.siriRemoteCursorFeedbackVisible
         )
+        #if SAYALL_SIRI_REMOTE_ENABLED
+        siriRemoteFeature.setTouchEnabled(settings.siriRemoteTouchEnabled)
+        #endif
         if settings.siriRemoteEnabled, settings.siriRemoteNeedsUserAction {
             siriRemoteAudioStatus = "unavailable:authorization_user_action_required"
         }
@@ -4665,6 +4668,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         startHIDMonitors(powerKeySuppressed: powerKeySuppressed)
 #if SAYALL_SIRI_REMOTE_ENABLED
+        siriRemoteFeature.setTouchEnabled(settings.siriRemoteTouchEnabled)
         if started, restartSiriRemote, settings.siriRemoteEnabled {
             siriRemoteFeature.restart(customMappingEnabled: settings.customMappingEnabled)
         } else if started, settings.siriRemoteEnabled {
@@ -4743,6 +4747,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         AppLogger.shared.write(
             "APPLE REMOTE TOUCH FEEDBACK phase=preference result=\(visible ? "visible" : "hidden")"
         )
+    }
+
+    /// 只开关苹果遥控器触摸面；实体按键、语音、手机触控板和鼠标动作不受影响。
+    func setSiriRemoteTouchEnabled(_ enabled: Bool) {
+        settings.siriRemoteTouchEnabled = enabled
+#if SAYALL_SIRI_REMOTE_ENABLED
+        siriRemoteFeature.setTouchEnabled(enabled)
+        if !enabled {
+            siriRemoteCursorFeedback.cancelInteraction(reason: "touch_disabled")
+        }
+#endif
     }
 
     /// Call only from enable/retry controls, never from startup or device discovery.
@@ -6954,6 +6969,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 return
             }
+        }
+        if event.phase == .began, control.isOnTouchSurface {
+            siriRemoteCursorFeedback.cancelInteraction(reason: "surface_button")
         }
         guard settings.customMappingEnabled || suppressConfiguredAction else {
             if event.phase == .began {

@@ -115,6 +115,9 @@
 "siri_remote.cursor_feedback.visible.title" = "显示鼠标反馈";
 "siri_remote.cursor_feedback.visible.detail" = "关闭后，触摸移动和滚动时不再显示光标光环与方向箭头；指针、点击和滚动本身不受影响。";
 "siri_remote.cursor_feedback.visible.help" = "只控制屏幕上的视觉提示；关闭后触控操作仍然正常。";
+"siri_remote.touch.enabled.title" = "启用触摸功能";
+"siri_remote.touch.enabled.detail" = "关闭后，苹果遥控器的触摸面不再移动鼠标、滚动页面或点击；实体按键、手机触控板和鼠标动作不受影响。";
+"siri_remote.touch.enabled.help" = "只关闭苹果遥控器的触摸面输入；实体按键、手机触控板和鼠标动作不受影响。";
 "chromecast.section_title" = "Chromecast 遥控器";
 "chromecast.section_subtitle" = "蓝牙语音遥控器";
 "chromecast.status.unavailable" = "本版本未包含";

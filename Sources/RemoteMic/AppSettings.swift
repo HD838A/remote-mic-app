@@ -351,6 +351,7 @@ final class AppSettings: ObservableObject {
         static let voiceKeyMode = "voiceKeyMode"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
+        static let siriRemoteTouchEnabled = "siriRemote.touchEnabled"
         static let siriRemoteEnabled = "siriRemote.enabled"
         static let siriRemoteNeedsUserAction = "siriRemote.needsUserAction"
         static let chromecastEnabled = "chromecast.enabled"
@@ -911,6 +912,16 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 只控制苹果遥控器触摸面的移动、滚动和点击；实体按键、语音与其他触控入口不受影响。
+    @Published var siriRemoteTouchEnabled: Bool {
+        didSet {
+            defaults.set(
+                siriRemoteTouchEnabled,
+                forKey: Keys.siriRemoteTouchEnabled
+            )
+        }
+    }
+
     /// Only an explicit user action enables Apple Remote runtime services.
     @Published var siriRemoteEnabled: Bool {
         didSet { defaults.set(siriRemoteEnabled, forKey: Keys.siriRemoteEnabled) }
@@ -1424,6 +1435,9 @@ final class AppSettings: ObservableObject {
         siriRemoteCursorFeedbackVisible = defaults.object(
             forKey: Keys.siriRemoteCursorFeedbackVisible
         ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteCursorFeedbackVisible)
+        siriRemoteTouchEnabled = defaults.object(
+            forKey: Keys.siriRemoteTouchEnabled
+        ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteTouchEnabled)
         siriRemoteEnabled = defaults.bool(forKey: Keys.siriRemoteEnabled)
         siriRemoteNeedsUserAction = defaults.bool(forKey: Keys.siriRemoteNeedsUserAction)
         // 首次运行默认开启：私有包只会被编入有该硬件的构建，让用户先找开关再测试没有意义。
@@ -3931,6 +3945,7 @@ final class AppSettings: ObservableObject {
             chromecastEnabled: chromecastEnabled, chromecastVoiceMode: chromecastVoiceMode,
             siriRemoteScrollArrowReversed: siriRemoteScrollArrowReversed,
             siriRemoteCursorFeedbackVisible: siriRemoteCursorFeedbackVisible,
+            siriRemoteTouchEnabled: siriRemoteTouchEnabled,
             mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
@@ -4052,6 +4067,9 @@ final class AppSettings: ObservableObject {
             siriRemoteScrollArrowReversed = preferences.siriRemoteScrollArrowReversed
             if let visible = preferences.siriRemoteCursorFeedbackVisible {
                 siriRemoteCursorFeedbackVisible = visible
+            }
+            if let enabled = preferences.siriRemoteTouchEnabled {
+                siriRemoteTouchEnabled = enabled
             }
             if let indicator = preferences.mouseCursorIndicatorEnabled {
                 mouseCursorIndicatorEnabled = indicator
