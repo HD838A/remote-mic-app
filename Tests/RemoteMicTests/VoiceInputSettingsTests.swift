@@ -560,6 +560,7 @@ struct AutomaticInputSourceSettingsTests {
         )
 
         #expect(!monitor.beginVoiceSession())
+        #expect(!monitor.lastExplicitSessionSwitchedInputSource)
         #expect(restoreCount == 1)
         #expect(current == "com.apple.keylayout.ABC")
         #expect(logs.contains { $0.contains("result=activation_timeout") })

@@ -93,8 +93,6 @@ final class KeyboardEventSuppressor {
     private var prearmEnabled = false
     /// 由锁保护；系统禁用 tap 后记住需要在下一个语音会话重试恢复。
     private var systemDisableRecovery = SystemDisableRecovery()
-    private let syntheticReleaseLock = NSLock()
-    private var syntheticFunctionKeyReleaseWaiters: [() -> Void] = []
 
     private(set) var isRunning = false
 
@@ -104,25 +102,6 @@ final class KeyboardEventSuppressor {
         lock.lock()
         defer { lock.unlock() }
         return prearmEnabled
-    }
-
-    /// Waits for the next synthetic Fn release observed on the session tap.
-    /// The caller is responsible for a bounded timeout when the tap is unavailable.
-    func observeNextSyntheticFunctionKeyRelease(_ handler: @escaping () -> Void) {
-        syntheticReleaseLock.lock()
-        syntheticFunctionKeyReleaseWaiters.append(handler)
-        syntheticReleaseLock.unlock()
-    }
-
-    private func notifySyntheticFunctionKeyRelease() {
-        syntheticReleaseLock.lock()
-        let waiters = syntheticFunctionKeyReleaseWaiters
-        syntheticFunctionKeyReleaseWaiters.removeAll()
-        syntheticReleaseLock.unlock()
-        guard !waiters.isEmpty else { return }
-        DispatchQueue.main.async {
-            waiters.forEach { $0() }
-        }
     }
 
     /// 仅用于单元测试：测试进程无法建立真实 `CGEvent` tap，`start()` 必然失败，
@@ -463,12 +442,6 @@ final class KeyboardEventSuppressor {
             event: event
         ) {
             logger(observation)
-            if type == .flagsChanged,
-               event.getIntegerValueField(.keyboardEventKeycode) == Int64(FnKeyDiagnostics.functionKeyCode),
-               event.getIntegerValueField(.eventSourceUserData) == KeyboardInjector.syntheticEventMarker,
-               !event.flags.contains(.maskSecondaryFn) {
-                notifySyntheticFunctionKeyRelease()
-            }
         }
         if let observation = FnKeyDiagnostics.combinationObservation(
             source: "session_tap",

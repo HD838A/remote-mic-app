@@ -1269,6 +1269,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var webMembershipRetryCancellable: AnyCancellable?
     private var testToneGeneration = 0
     private var voiceKeyLatch = VoiceFunctionKeyLatch()
+    private var voiceKeyReleaseGeneration: UInt64 = 0
     private var heldVoiceKeyMode: VoiceKeyMode?
     private var pendingVoiceKeyMode: VoiceKeyMode?
     private var heldSoftwareVoiceKeyDiagnostic: ATVVAudioDiagnostics?
@@ -8781,13 +8782,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         let profileID = activateRemoteProfile(for: bridge)
-        if settings.voiceKeyMode != .function ||
-            settings.voiceFnTapModeEnabled ||
-            (softwareFnHoldRequested &&
-             (!voiceFunctionMapper.isVoiceKeyNeutralized || !hidEventSuppressor.isRunning)) {
-            // softwareFnHold already keeps the HID mapping neutralized and the
-            // session tap running. Reapplying settings here restarts the tap
-            // right before the synthetic Fn edge and adds startup latency.
+        if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled || softwareFnHoldRequested {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
         guard Self.canStartBluetoothVoice(
@@ -9037,45 +9032,34 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
 
-    /// A synthetic Fn release can reach the session event tap tens of milliseconds
-    /// after posting. Switching the input source back before that release arrives
-    /// leaves the target input method with an unfinished composition. Register the
-    /// tap observation before posting the release, wait for it (bounded), then
-    /// leave a short processing window while the target input source is still active.
+    /// The target input method may consume the software Fn release before the
+    /// session tap sees it, so tap observation is not a reliable delivery
+    /// signal. Keep the target input source active for a bounded commit window
+    /// after posting the release, then allow input-source restore.
+    private static let softwareFnReleaseSettleMilliseconds = 300
+
     private func waitForSoftwareFnReleaseBeforeRestore(
         release: () -> Void,
         completion: @escaping () -> Void
     ) {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        var completed = false
-        let settle: (String) -> Void = { observation in
-            guard !completed else { return }
-            completed = true
+        release()
+        let settleMilliseconds = Self.softwareFnReleaseSettleMilliseconds
+        AppLogger.shared.write(
+            "VOICE INPUT fn_hold_release phase=scheduled settle_ms=\(settleMilliseconds)"
+        )
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(settleMilliseconds)
+        ) {
             let elapsed = max(
                 0,
                 Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
             )
             AppLogger.shared.write(
-                "VOICE INPUT fn_hold_release observed=\(observation) elapsed_ms=\(elapsed)"
+                "VOICE INPUT fn_hold_release phase=settled elapsed_ms=\(elapsed)"
             )
-            let settleMilliseconds = observation == "event_tap" ? 200 : 250
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(settleMilliseconds)
-            ) {
-                AppLogger.shared.write(
-                    "VOICE INPUT fn_hold_release phase=settled " +
-                        "settle_ms=\(settleMilliseconds)"
-                )
-                completion()
-            }
+            completion()
         }
-        hidEventSuppressor.observeNextSyntheticFunctionKeyRelease {
-            settle("event_tap")
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) {
-            settle("timeout")
-        }
-        release()
     }
 
     private func finishBluetoothVoice(_ bridge: XiaomiBluetoothBridge, reason: BluetoothVoiceStopReason?) {
@@ -12221,6 +12205,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         audioDiagnostic: ATVVAudioDiagnostics? = nil,
         failureSink: ((VoiceKeyPressFailure) -> Void)? = nil
     ) -> Bool {
+        if !streaming {
+            voiceKeyReleaseGeneration &+= 1
+        }
+        let releaseGeneration = voiceKeyReleaseGeneration
         let keyDiagnostic = audioDiagnostic ?? (streaming ? nil : heldSoftwareVoiceKeyDiagnostic)
         let edge = streaming ? "down" : "up"
         let mode = streaming
@@ -12260,11 +12248,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 if softwareFnHold,
                    preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource {
                     waitForSoftwareFnSourceReady()
-                    if owner == .bluetooth,
-                       activeBluetoothVoiceDeviceIdentifier == nil || !bluetoothVoiceActive {
+                    guard releaseGeneration == voiceKeyReleaseGeneration else {
                         AppLogger.shared.write(
                             "VOICE INPUT source_ready_settle result=aborted " +
-                                "reason=voice_stopped"
+                                "reason=voice_key_released"
                         )
                         preferredInputSourceMonitor.endVoiceSession()
                         return false

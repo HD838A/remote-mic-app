@@ -34,6 +34,7 @@
 - Build 604 日志（pid 22321）显示，会话 1 在 `16:30:02.579Z` 提交软件 Fn 释放，`16:30:02.587Z` 就恢复了原输入法（间隔 8 ms）；而 session tap 在 `16:30:02.638Z` 才观察到该合成 Fn 释放（比输入法恢复晚 51 ms）。会话 2、3、5、6 的恢复间隔也只有 1–25 ms。
 - `VOICE KEY fn_observe source=session_tap ... synthetic=true pressed=false` 晚于 `source_restore`，说明目标输入法在 Fn 释放送达前就失去了当前输入源上下文，组合文字留在下划线状态。
 - 修复：软件 Fn 释放后先等待 `KeyboardEventSuppressor` 观察到合成 Fn 释放（300 ms 上限），再保留 200 ms 目标输入法处理窗口，之后才恢复原输入法；日志新增 `VOICE INPUT fn_hold_release observed=... elapsed_ms=...` 与 `phase=settled settle_ms=...`。
+- 2026-12-18 Code review 更新：目标输入法会优先消费合成 Fn 释放，session tap 观察不可靠；已改为排空并提交释放后的 300 ms 有界提交窗口，详见 [Build 606 复测记录](./2026-12-18-auto-switch-doubao-start-and-restore.md)。
 
 ## 自动化验证
 

@@ -23,26 +23,26 @@
 
 1. 输入源切换确认（`currentInputSourceID() == target`）不代表豆包输入法已经准备好消费本次软件 Fn。刚切换后的 1–2 ms 内发送 Fn 时，Fn 事件可能未被豆包消费而穿透到 session tap 和全局 Fn 观察。
 2. `PreferredInputSourceMonitor` 的全局 `flagsChanged` 观察把带 `KeyboardInjector.syntheticEventMarker` 的软件 Fn 按下当成了真实物理 Fn，增加 `.functionKey` 会话所有者；软件 Fn 释放被目标输入法消费或未送达观察器，导致所有者无法移除，恢复被无限推迟。
-3. `startBluetoothVoice` 在每次软件 Fn 会话开始时再次调用 `applyHIDSettings`，即使映射已中和也会重写 HID 映射并重启 session tap，增加启动耗时和事件观察不确定性。
 
 ## 修复
 
 - 全局 Fn 观察忽略带 `syntheticEventMarker` 的事件，只把真实物理 Fn 记入输入法会话所有者；软件 Fn 会话仅由 `.explicitVoice` 所有者管理恢复。
-- 显式语音会话发生实际输入源切换时，确认目标选中后等待 120 ms 有界就绪窗口（`VOICE INPUT source_ready_settle`），再发送软件 Fn 按下；目标已是当前输入法时不等待。等待期间蓝牙语音已停止时记录 `source_ready_settle result=aborted reason=voice_stopped`，结束输入法会话且不发送软件 Fn 按下。
-- 软件 Fn hold 在映射已中和且 session tap 正在运行时，不再在每次语音开始重复执行 `applyHIDSettings`；仅映射失效或 tap 未运行时重新应用。
-- 保留上一修复的软件 Fn 释放收尾：排空后等待合成 Fn 释放观察（300 ms 上限）并留出目标输入法处理窗口，再恢复原输入法。
+- 显式语音会话发生实际输入源切换时，确认目标选中后等待 120 ms 有界就绪窗口（`VOICE INPUT source_ready_settle`），再发送软件 Fn 按下；目标已是当前输入法时不等待。等待使用 `voiceKeyReleaseGeneration` 复核：期间只要发生松键状态更新就记录 `source_ready_settle result=aborted reason=voice_key_released`，结束输入法会话且不发送软件 Fn 按下。
+- 软件 Fn 释放收尾改为音频排空并提交释放后保留 300 ms 有界提交窗口（`fn_hold_release phase=scheduled` → `phase=settled`），再恢复原输入法。Code review 发现目标输入法会优先消费合成 Fn 释放，session tap 经常观察不到；原等待观察器的实现会在每次会话留下未消费的 waiter，并产生 550 ms 不稳定延迟，因此改为不依赖事件观察的有界窗口。
+- Code review 撤销了“映射已中和时跳过 `applyHIDSettings`”的改动：保留每次软件 Fn hold 会话开始前的既有映射复核与事件 tap 初始化，避免弱化其他语音键路径的映射健康保证。
 
 ## 自动化验证
 
 - `PreferredInputSourceMonitorTests.globalMonitorIgnoresSyntheticVoiceKeyEdges`：验证全局 Fn 观察过滤合成事件并放行物理事件。
 - `VoiceInputSettingsTests.explicitSessionReportsFreshInputSourceSwitchOnlyWhenSwitched`：验证仅实际切换时标记新切换会话。
-- `SettingsPageRegressionTests`：静态检查 `waitForSoftwareFnSourceReady`、`VOICE INPUT source_ready_settle` 与 `lastExplicitSessionSwitchedInputSource`。
-- 定向测试相关套件：175 tests / 4 suites passed（另复跑先前受并发构建影响的应用切换测试通过）。
-- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1904 tests / 133 suites passed。
-- 本地公开模式测试包构建通过（Build 608，`APP VERIFY PASS`）。
+- `SettingsPageRegressionTests`：静态检查 `waitForSoftwareFnSourceReady`、`VOICE INPUT source_ready_settle`、`lastExplicitSessionSwitchedInputSource`、`voiceKeyReleaseGeneration` 与 `fn_hold_release phase=scheduled`。
+- 定向测试 `PreferredInputSourceMonitorTests|VoiceInputSettingsTests|SettingsPageRegressionTests|KeyboardEventSuppressorTests|ATVVAudioDiagnosticsTests|VoiceMappingHealthPolicyTests|VoiceFnTapSessionControllerTests|ChromecastIntegrationTests`：248 tests / 9 suites passed。
+- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1903 tests / 133 suites passed。
+- 自测 `50 passed / 0 failed`；本地化与仓库治理检查通过。
+- 本地公开模式测试包构建通过（Build 609，`APP VERIFY PASS`）。
 
 ## 真实验证边界
 
-- 120 ms 就绪窗口和 release 处理窗口属于有界等待，不替代音频排空；其数值需要真实遥控器 + 豆包输入法连续复测确认。
+- 120 ms 就绪窗口和排空释放后的 300 ms 提交窗口属于有界等待，不替代音频排空；其数值需要真实遥控器 + 豆包输入法连续复测确认。
 - 自动化不证明豆包输入法接受合成 Fn 或恢复后文字提交完成；需真机复测豆包启动成功率、文字提交状态与原输入法恢复。
 - 若仍出现启动失败，需结合新日志中 `source_ready_settle`、`fn_observe synthetic=true`、`function_key edge` 与 `source_restore` 的顺序继续定位，不读取豆包私有状态。

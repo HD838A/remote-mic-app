@@ -1349,10 +1349,12 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("VOICE INPUT source_ready"))
         #expect(bridgeSource.contains("waitForSoftwareFnReleaseBeforeRestore"))
         #expect(bridgeSource.contains("VOICE INPUT fn_hold_release"))
-        #expect(bridgeSource.contains("observeNextSyntheticFunctionKeyRelease"))
+        #expect(bridgeSource.contains("fn_hold_release phase=scheduled"))
         #expect(bridgeSource.contains("waitForSoftwareFnSourceReady"))
         #expect(bridgeSource.contains("VOICE INPUT source_ready_settle"))
         #expect(bridgeSource.contains("lastExplicitSessionSwitchedInputSource"))
+        #expect(bridgeSource.contains("voiceKeyReleaseGeneration"))
+        #expect(bridgeSource.contains("source_ready_settle result=aborted"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
