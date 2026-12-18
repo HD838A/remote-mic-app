@@ -1243,14 +1243,24 @@ struct SettingsPageRegressionTests {
         #expect(!voiceSource[triggerStart.lowerBound..<triggerEnd.lowerBound].contains(
             "toolAvailabilityCard"
         ))
+        let toolButtonStart = try #require(voiceSource.range(of: "private func toolButton"))
+        let toolButtonEnd = try #require(voiceSource.range(
+            of: "private func showsWebsiteLink",
+            range: toolButtonStart.upperBound..<voiceSource.endIndex
+        ))
+        let toolButtonSource = voiceSource[toolButtonStart.lowerBound..<toolButtonEnd.lowerBound]
+        #expect(toolButtonSource.contains(".frame(width: 14, height: 14)"))
+        #expect(toolButtonSource.contains("lineWidth: selected ? 4 : 1.5"))
         let instructionsStart = try #require(voiceSource.range(of: "private var instructionsColumn"))
         let instructionsEnd = try #require(voiceSource.range(
             of: "private func blockedStateCard",
             range: instructionsStart.upperBound..<voiceSource.endIndex
         ))
-        #expect(voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound].contains(
-            "toolAvailabilityCard"
+        let instructionsSource = voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound]
+        #expect(instructionsSource.contains(
+            "if installationState(for: settings.voiceInputTool) != .manual"
         ))
+        #expect(instructionsSource.contains("toolAvailabilityCard"))
         let cardStart = try #require(voiceSource.range(of: "private var toolAvailabilityCard"))
         let cardEnd = try #require(voiceSource.range(
             of: "private func toolPrimaryButton",
@@ -1260,6 +1270,10 @@ struct SettingsPageRegressionTests {
         #expect(!cardSource.contains("voice_input.settings.open_app_settings"))
         #expect(!cardSource.contains("voice_input.tool.action.open_app"))
         #expect(cardSource.contains("voice_input.settings.open_app"))
+        #expect(cardSource.contains("voice_input.tool.status.opened"))
+        #expect(cardSource.contains("voice_input.tool.status.installed"))
+        #expect(!cardSource.contains("toolStateTitle"))
+        #expect(!cardSource.contains("voice_input.tool.activate.opened"))
         #expect(!cardSource.contains("openToolSettings"))
         #expect(!cardSource.contains("secondaryActionButton"))
 
