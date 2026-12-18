@@ -8162,6 +8162,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 return
             }
+            audioOutput.logRouteIODiagnostic(context: "reason=apple_remote_voice_start")
         }
         guard updateVoiceKeyState(
             streaming: true,
@@ -8435,6 +8436,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "audio_samples=\(appleRemoteAudioSampleCount) " +
                 "enqueue_failures=\(appleRemoteAudioEnqueueFailureCount) route=MiRemoteV_2ch"
         )
+        audioOutput.logRouteIODiagnostic(context: "reason=apple_remote_voice_stopped")
         if let operationID = activeAppleRemoteVoiceOperationID {
             recordVoiceSessionCompletion(
                 operationID: operationID,
@@ -8488,6 +8490,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "first_batch_samples=\(samples.count) " +
                     "pending_buffers=\(audioOutput.pendingVoiceBufferCountForDiagnostics)"
             )
+            audioOutput.logRouteIODiagnostic(context: "reason=apple_remote_audio_first_batch")
         }
     }
 
