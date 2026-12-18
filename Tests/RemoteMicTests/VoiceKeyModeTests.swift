@@ -146,23 +146,39 @@ struct VoiceKeyModeTests {
         #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
             mode: .function,
             softwareFnHoldRequested: true,
-            switchedInputSource: true
+            switchedInputSource: true,
+            restoresPrevious: true
         ))
         #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
             mode: .function,
             softwareFnHoldRequested: false,
-            switchedInputSource: true
+            switchedInputSource: true,
+            restoresPrevious: true
+        ))
+        #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: true,
+            switchedInputSource: true,
+            restoresPrevious: false
         ))
         for mode in [VoiceKeyMode.leftCommand, .rightCommand, .leftOption, .rightOption] {
             #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
                 mode: mode,
                 softwareFnHoldRequested: false,
-                switchedInputSource: true
+                switchedInputSource: true,
+                restoresPrevious: true
             ))
             #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
                 mode: mode,
                 softwareFnHoldRequested: false,
-                switchedInputSource: false
+                switchedInputSource: false,
+                restoresPrevious: true
+            ))
+            #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: true,
+                restoresPrevious: false
             ))
         }
     }

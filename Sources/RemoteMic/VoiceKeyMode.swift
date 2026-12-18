@@ -76,9 +76,10 @@ enum SoftwareVoiceKeyReleaseWindowPolicy {
     static func shouldWait(
         mode: VoiceKeyMode,
         softwareFnHoldRequested: Bool,
-        switchedInputSource: Bool
+        switchedInputSource: Bool,
+        restoresPrevious: Bool
     ) -> Bool {
-        guard switchedInputSource else { return false }
+        guard switchedInputSource, restoresPrevious else { return false }
         return mode == .function ? softwareFnHoldRequested : !mode.usesHardwareMapping
     }
 }
