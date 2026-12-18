@@ -52,7 +52,7 @@
 ## 自动化验证
 
 - `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
-- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1926 tests / 134 suites 通过。
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`（合并最新 `origin/main` `bd0fd030` 后）：1930 tests / 134 suites 通过。
 - 定向 `VoiceKeyModeTests|PreferredInputSourceMonitorTests|SettingsPageRegressionTests|VoiceInputSettingsTests` 通过。
 - `scripts/verify-repository-governance.sh`、`scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`、`git diff --check`：通过。
 - 新增回归覆盖：提交窗口策略覆盖 Fn 与非 Fn 软件语音键；输入源诊断字段包含目标属性与系统错误码且不包含来源 ID；系统启用来源通知名称；设置页监听通知、展开刷新与日志接线；Fn/非 Fn 语音键日志带事件类型与修饰位。
