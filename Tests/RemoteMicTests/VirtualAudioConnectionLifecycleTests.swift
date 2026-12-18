@@ -751,6 +751,31 @@ struct VirtualAudioConnectionLifecycleTests {
         #expect(!source.contains("isAudioOutputReady || configureVirtualAudioOutput"))
     }
 
+    @Test func routeIODiagnosticsCoverEngineAndAppleRemoteVoiceBoundaries() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let outputSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/AudioOutput.swift"),
+            encoding: .utf8
+        )
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(outputSource.contains("func logRouteIODiagnostic(context: String)"))
+        #expect(outputSource.contains("\"AUDIO ROUTE IO \\(context) state={\\(diagnosticState())} \""))
+        #expect(outputSource.contains("output_unit_running="))
+        #expect(outputSource.contains("CoreAudioDeviceCatalog.routeIOObservation()"))
+        #expect(outputSource.contains("reason=engine_ready operation_id=\\(operationID)"))
+        #expect(outputSource.contains("reason=engine_configuration_changed generation=\\(generation)"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_start\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_audio_first_batch\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_stopped\")"))
+    }
+
     @Test func audioEngineConfigurationRunsOffTheMainThread() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -1054,6 +1079,34 @@ struct VirtualAudioConnectionLifecycleTests {
             #expect(snapshot.pendingSamples == 0)
             try await Task.sleep(for: .milliseconds(100))
             #expect(loopback.signalFrames - signalFramesBefore >= Int(loopback.sampleRate * 0.095))
+        }
+    }
+
+    @Test @MainActor func installedVirtualOutputLogsRouteIOObservation() async throws {
+        guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1"
+        else { return }
+        let device = try #require(await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().first { $0.uid == "MiRemoteV2ch_UID" }
+        }.value)
+        let logs = ConfigurationLogRecorder()
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineQueue: DispatchQueue(label: "test.virtual_audio_route_io")
+        )
+        defer { output.stop() }
+        let configured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(configured)
+        let routeLog = try #require(logs.values.last {
+            $0.contains("AUDIO ROUTE IO reason=engine_ready")
+        })
+        #expect(routeLog.contains("output_unit_running=true"))
+        #expect(routeLog.contains("own_aggregates=["))
+        #expect(routeLog.contains("default_output_kind="))
+        if routeLog.contains("process_io=available") {
+            #expect(routeLog.contains("process_output_running=true"))
+            #expect(routeLog.contains("process_outputs={sayall_virtual#\(device.id)}"))
         }
     }
 
