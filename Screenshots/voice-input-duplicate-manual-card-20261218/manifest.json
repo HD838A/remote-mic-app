@@ -1,0 +1,124 @@
+{
+  "batch": "voice-input-duplicate-manual-card-20261218",
+  "date": "2026-12-18",
+  "purpose": "PR #1399: remove the duplicate manual configuration card from the third column of the voice-input settings page while keeping application-tool status cards",
+  "branch": "fix/voice-input-duplicate-manual-card-20261218",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1399",
+  "source_commit": "2b82519030d29de1e3bd684b0e01409f1871f948",
+  "app_version": "2.1.0",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "storage_path": "/Users/andy/Pictures/SayAllEvidence/voice-input-duplicate-card-20261218/out",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "The before image is the user's original feedback screenshot of the redundant card in the third column.",
+    "After screenshots come from the production SettingsScreenshotRenderer voiceInput section at 1067x760 points (2134x1520 PNG), covering zh-Hans light/dark, English light, disconnected blocking state, and Vokie/Typeless selected states.",
+    "The screenshots use the renderer's existing remote-connection and tool-availability fixtures with isolated storage.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions and SHA-256 values."
+  ],
+  "images": [
+    {
+      "file": "voiceInput-before-user-feedback.png",
+      "format": "PNG",
+      "width": 610,
+      "height": 520,
+      "sha256": "275d83a0439a0c298ee09c8d1feca4d5b06cc6a17ba2a1ac07f13357cf9c7517",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "user-feedback-before",
+      "fixture_state": "before-fix",
+      "external_url": "https://github.com/user-attachments/assets/448f3f7a-5b5d-47c7-bad2-b9db15d0be74"
+    },
+    {
+      "file": "voiceInput-generic-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "ed5e41932f65fe11f7cadb3f0d6c44aade86dad416ecdb719d2f8ef6c135fd3e",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/f8e52c32-90f9-49d5-89e3-d47eb85693a6"
+    },
+    {
+      "file": "voiceInput-generic-zh-light-disconnected.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a2a6911da59c481710d6476389fc2aa4de2b00477b9be269a93e278735e20f43",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, remote-disconnected",
+      "external_url": "https://github.com/user-attachments/assets/3c60cbe8-e322-40f4-b186-9e388091e77e"
+    },
+    {
+      "file": "voiceInput-generic-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "6f691ecbecdc5508d9967ee6c73e07878c03be027f903d6f6962c52c94406692",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/9491ed23-5cc5-432b-8664-fd6c119ce5b4"
+    },
+    {
+      "file": "voiceInput-generic-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "bb2f9f2fdb99675cb6c9974a7169f22f3f023997ec306ae4e8eb517e1be89f72",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/e858c6fc-5c44-401c-bfa4-6ad391935334"
+    },
+    {
+      "file": "voiceInput-vokie-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f90d2dc148d50d62623ac9e8f61c60d23f357332b57676eaeec7c29200d79074",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-vokie, installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/53c1607c-f8aa-483e-8b75-f391a0c8a411"
+    },
+    {
+      "file": "voiceInput-typeless-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "9bec933e761c3f872edf45d21b5553a418508bcfc46f3e3d2468227b0b4f7030",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-typeless, installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/8b9ab00b-d31c-47fa-9169-e488fb838251"
+    }
+  ]
+}
