@@ -112,11 +112,11 @@
    - 预期：列表直接在卡片内向下展开，不是带箭头的 popover 弹窗；第一项没有边框或焦点描边；只列出系统已启用且可选择的来源；当前选中项的勾选在右侧；不启用、不安装、不打开第三方来源；不显示已移除工具或品牌专属入口；每次展开都重新读取列表并记录 `VOICE INPUT source_catalog refresh trigger=menu_open count=... target_configured=... target_available=...`。
 5. 选择一个有效目标，再用真实遥控器按住语音键说话并松开。
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
-   - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失；Fn、左 Command、右 Command、左 Option、右 Option 实际切换后都会等待同一个 300 ms 有界提交窗口再恢复，日志出现对应 `mode` 的 `voice_key_release`。
+   - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失；Fn、左 Command、右 Command、左 Option、右 Option 实际切换且开启恢复时都会等待 1.5 s 有界提交窗口再恢复，日志出现对应 `mode` 的 `voice_key_release`；关闭恢复选项时不等待该窗口。
 6. 单独按 Mac 自带键盘 Fn 或物理 Fn（不开始语音会话），再松开。
    - 预期：当前输入法不切换，日志只记录 `VOICE INPUT function_key edge=down/up`，不出现 `source_prepare` 或 `source_restore`。
 7. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
-   - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 300 ms 有界提交窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
+   - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 1.5 s 有界提交窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
    - 日志顺序：`VOICE INPUT source_prepare phase=requested`（含 `target_present/target_enabled/target_select_capable/target_keyboard` 与 `error_domain/error_code`）→ `source_prepare phase=completed result=selected` →（实际切换时）`source_ready_settle mode=automatic` → `source_ready trigger=software_fn_hold source_switched=true` → `VOICE KEY fn_submit mode=fn edge=down ... event_type=... event_flags=...` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `voice_key_release phase=scheduled mode=fn` → `voice_key_release phase=settled mode=fn` → `source_restore`；不得在 `source_prepare` 前出现 `fn_submit edge=down`，`fn_observe synthetic=true` 不得触发 `VOICE INPUT function_key edge=down/up`，也不得在 `voice_key_release phase=settled` 前恢复输入源。
    - 同时记录 `ATVV AUDIO diagnostic ... software_down_to_first_pcm_ms`、`source_prepare elapsed_ms` 和 `source_ready_settle settle_ms`，确认软件 Fn 与首 PCM 延迟满足首字延迟要求。
 8. 关闭恢复选项后重复一次。
@@ -199,6 +199,7 @@
 - 本机公开 Accessibility 探针：Typeless 的可见「设置…」菜单可被按下并出现独立设置窗口；Vokie 的可见应用菜单没有 Settings/Preferences。
 - 2026-12-18 复核修复：自动切换会话以代际令牌隔离旧提交窗口定时器和迟到的音频排空回调；各硬件停止路径在音频排空和软件 Fn 释放后保留 300 ms 有界提交窗口；恢复等待期间的新会话重新准备目标并保留原输入源；快速松键取消激活后的幽灵会话；配置和模式控件在尾部排空与提交窗口期间保持锁定并自动恢复；完整备份恢复同步工具与模式并执行 Fn 点按门控。界面侧补充缺少辅助功能权限时的 Fn 点按说明与授权入口、工具打开失败提示、应用退出后的反馈清理和最小窗口宽度下的状态卡布局约束。
 - 2026-12-18 现场反馈修复：提交窗口从 Fn 扩展到左右 Command/Option 软件语音键，统一记录 `voice_key_release`；设置页监听系统已启用输入源变化通知并在展开目标列表时重新读取，记录 `source_catalog refresh`；输入源准备/恢复日志补充目标属性与系统错误码，语音键日志补充实际事件类型与修饰位。公开构建、合并主线后 1930 项完整测试与静态检查通过；真实设备与现场日志复测待完成。
-- 2026-12-18 截图与证据：最新生产运行截图以本 PR 附件为准；`Screenshots/` 下的历史离屏基线只证明当时构建的静态布局，不覆盖本次提交窗口和恢复状态机修复。
+- 2026-12-18 截图与证据：最新生产运行截图以对应 PR 附件为准；`Screenshots/` 下的历史离屏基线只证明当时构建的静态布局，不覆盖提交窗口和恢复状态机修复。
+- 2026-12-18 本机 Build 614 复测修复：300 ms 提交窗口不足以等待目标工具提交组合文字（恢复原来源后仍显示下划线组合文字，继续输入时文字消失）；提交窗口调整为 1.5 s（目标工具实测提交耗时约 0.9 s 内），关闭恢复选项时不再进入该窗口。自动化覆盖窗口策略与接线；真机复测待现场确认。
 - 2026-12-18 本机反馈调整：语音输入工具第三列不再显示重复的手动配置卡；工具卡左侧选择指示缩小为 14pt；Vokie/Typeless 状态卡不再重复显示工具名称，运行后徽标由「已安装」改为「已打开」且打开按钮变为非警告态。已复核生产 `SettingsScreenshotRenderer` 的 voiceInput 分区：1067×760（2134×1520 PNG），覆盖语音输入工具中文浅色/深色与英文浅色、未连接遥控器阻断态、Vokie 运行态「已打开」和 Typeless 未运行态「已安装/未打开」；实际运行截图见对应 PR 附件，索引见 [`Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json`](../Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json)。
 - 真实遥控器、翻译与询问触发、按住文字上屏和权限拒绝恢复：待现场验收。
