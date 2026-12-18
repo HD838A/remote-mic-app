@@ -1248,9 +1248,11 @@ struct SettingsPageRegressionTests {
             of: "private func blockedStateCard",
             range: instructionsStart.upperBound..<voiceSource.endIndex
         ))
-        #expect(voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound].contains(
-            "toolAvailabilityCard"
+        let instructionsSource = voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound]
+        #expect(instructionsSource.contains(
+            "if installationState(for: settings.voiceInputTool) != .manual"
         ))
+        #expect(instructionsSource.contains("toolAvailabilityCard"))
         let cardStart = try #require(voiceSource.range(of: "private var toolAvailabilityCard"))
         let cardEnd = try #require(voiceSource.range(
             of: "private func toolPrimaryButton",

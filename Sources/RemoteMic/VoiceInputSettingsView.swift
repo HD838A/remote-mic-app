@@ -1399,7 +1399,9 @@ struct VoiceInputSettingsView: View {
                 title: "voice_input.column.instructions.title",
                 detail: LocalizedStringKey(stepsHint)
             )
-            toolAvailabilityCard
+            if installationState(for: settings.voiceInputTool) != .manual {
+                toolAvailabilityCard
+            }
             if installationState(for: settings.voiceInputTool) != .notInstalled {
                 if voicePlan.blocked {
                     blockedStateCard(
