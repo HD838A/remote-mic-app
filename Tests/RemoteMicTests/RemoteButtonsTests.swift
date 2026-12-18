@@ -1441,6 +1441,80 @@ struct RemoteButtonsTests {
         #expect(legacy.cgEventFlags == .maskCommand)
     }
 
+    @Test func extendedNavigationShortcutsIgnoreSystemFunctionMarkerWhenRecordedLoadedOrSent() throws {
+        let suiteName = "navigation-shortcut-pseudo-fn-\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { TestUserDefaults.cleanupForTesting(suiteName) }
+        let localization = LocalizationStore(
+            settings: AppSettings(defaults: defaults),
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        localization.select(.english)
+        let cases: [(UInt16, String)] = [
+            (114, "Help"),
+            (115, "Home"),
+            (116, "Page Up"),
+            (117, "⌦"),
+            (119, "End"),
+            (121, "Page Down"),
+        ]
+
+        for (keyCode, keyLabel) in cases {
+            let bareEvent = try #require(CGEvent(
+                keyboardEventSource: CGEventSource(stateID: .hidSystemState),
+                virtualKey: keyCode,
+                keyDown: true
+            ))
+            bareEvent.flags = [.maskSecondaryFn]
+            let recordedBare = CustomKeyboardShortcut(event: try #require(NSEvent(cgEvent: bareEvent)))
+            #expect(recordedBare.keyCode == keyCode)
+            #expect(recordedBare.modifierFlags.isEmpty)
+            #expect(recordedBare.cgEventFlags.isEmpty)
+            #expect(!recordedBare.visualDisplayName(using: localization).hasPrefix("fn "))
+
+            let commandEvent = try #require(CGEvent(
+                keyboardEventSource: CGEventSource(stateID: .hidSystemState),
+                virtualKey: keyCode,
+                keyDown: true
+            ))
+            commandEvent.flags = [.maskCommand, .maskSecondaryFn]
+            let recordedCommand = CustomKeyboardShortcut(event: try #require(NSEvent(cgEvent: commandEvent)))
+            #expect(recordedCommand.modifierFlags == .command)
+            #expect(recordedCommand.cgEventFlags == .maskCommand)
+
+            let legacyJSON = """
+            {"keyCode":\(keyCode),"modifierFlagsRawValue":\(NSEvent.ModifierFlags.function.rawValue),"keyLabel":"\(keyLabel)"}
+            """
+            let legacy = try JSONDecoder().decode(
+                CustomKeyboardShortcut.self,
+                from: Data(legacyJSON.utf8)
+            )
+            #expect(legacy.modifierFlags.isEmpty)
+            #expect(legacy.cgEventFlags.isEmpty)
+            #expect(!legacy.visualDisplayName(using: localization).hasPrefix("fn "))
+
+            var postedEvents: [(CGEventType, CGKeyCode, CGEventFlags)] = []
+            #expect(KeyboardInjector.send(
+                .customShortcut,
+                shortcut: legacy,
+                accessibilityTrusted: { true },
+                keyPoster: { _, _ in Issue.record("Expected shared shortcut transaction") },
+                shortcutEventPoster: { event in
+                    postedEvents.append((
+                        event.type,
+                        CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                        event.flags
+                    ))
+                    return true
+                },
+                shortcutHardwareFlags: { [] }
+            ))
+            #expect(postedEvents.count == 2)
+            #expect(postedEvents.allSatisfy { $0.1 == keyCode })
+            #expect(postedEvents.allSatisfy { !$0.2.contains(.maskSecondaryFn) })
+        }
+    }
+
     @Test func shortcutPresetsAndStandardKeyboardExposeReservedAndUnpressableChoices() throws {
         let spotlight = KeyboardShortcutPreset.spotlight.shortcut
         #expect(spotlight.keyCode == 49)
