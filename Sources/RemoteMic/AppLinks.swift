@@ -18,6 +18,9 @@ enum AppLinks {
     static let androidDownloadPage = URL(
         string: "https://sayall.app/android"
     )!
+    static let androidGooglePlay = URL(
+        string: "https://play.google.com/store/apps/details?id=app.sayall.android"
+    )!
     static let feedback = URL(
         string: "https://my.sayall.app/api/guest-entry?source=mac"
     )!

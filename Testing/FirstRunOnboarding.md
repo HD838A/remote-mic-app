@@ -4,13 +4,13 @@
 
 ## Android App 下载二维码（2026-12-18）
 
-适用分支为 `feat/android-download-qr-20261218`，起点 `origin/main` 为 `f8b45c3a7d25c2a1bc6d3225a7c52cdf32c063cf`。影响分类：局部 UI、文案和辅助功能变化。首次使用向导手机 App 页的下载态并排显示 App Store 下载二维码和 Android 下载二维码；Android 下载二维码由 `https://sayall.app/android` 运行时生成，该下载页尚未上线，二维码只用于下载 Android App，不能连接这台 Mac。现有 Android 下载按钮、复制链接、连接二维码、会员门禁、权限、音频、持久化和 Onboarding 步骤不变；设置页、个人中心分享卡、微信小程序连接码、支付和社区二维码不变。
+适用分支为 `feat/android-download-qr-20261218`，起点 `origin/main` 为 `f8b45c3a7d25c2a1bc6d3225a7c52cdf32c063cf`。影响分类：局部 UI、文案和辅助功能变化。首次使用向导手机 App 页的下载态并排显示 App Store 下载二维码和 Android 下载二维码；Android 下载二维码由 `https://sayall.app/android` 运行时生成，该下载页尚未上线，二维码只用于下载 Android App，不能连接这台 Mac。设置页移动端行改为“打开 App Store”、复制、“打开 Google Play”、复制四个按钮且不再提供复制下拉菜单。向导 Android 下载按钮、连接二维码、会员门禁、权限、音频、持久化和 Onboarding 步骤不变；个人中心分享卡、微信小程序连接码、支付和社区二维码不变。
 
 ### 验证步骤
 
 1. 在 `1020 × 772` 生成向导手机 App 页下载态的完整九页，覆盖中文、英文、浅色和深色（`CONTROL_SOURCE=apple_companion`）。预期：下载态并排显示“App Store 下载二维码”和“Android 下载二维码”，各自带中性徽标、标题、仅用于下载的说明；两张二维码均为 `176 × 176`、白底黑码、静区完整。等待连接态不显示下载二维码，只显示“手机 App 连接二维码”，由现有自动化回归和带私有邀请的构建检查确认。
 2. 检查二维码载荷。预期：Android 下载二维码只编码 `https://sayall.app/android`，App Store 下载二维码只打开 iOS App Store；说明均写明不能连接这台 Mac。自动化校验 `AppLinks.androidDownloadPage` 与 `AndroidDownloadQRCode.payload()`。
-3. 检查 Android 下载按钮、复制链接和能力说明。预期：按钮仍打开 `https://www.pgyer.com/sayall-android`，复制 Android 下载链接保持该地址；能力说明仍为“Android App 当前支持按键与触控，暂不支持语音输入”。
+3. 检查向导 Android 下载按钮与能力说明。预期：向导按钮仍打开 `https://www.pgyer.com/sayall-android`；能力说明仍为“Android App 当前支持按键与触控，暂不支持语音输入”。设置页的“打开 Google Play”按钮及其复制按钮使用 Google Play 链接，见 [AndroidAppConnection.md](AndroidAppConnection.md)。
 4. 在 `03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等复用手机 App 右栏的页面检查下载态布局。预期：双二维码、标题、说明、App Store 官方徽章、Android 下载按钮、能力说明和侧状态卡完整显示，无截断、重叠、内部滚动或小于 12pt 的中文；英文布局不截断。
 5. 使用 VoiceOver 逐个检查两张下载二维码和 Android 下载按钮。预期：读出“App Store 下载二维码”“Android 下载二维码”及仅用于下载、不能连接这台 Mac 的提示；徽标不重复朗读，App Store 官方徽章标签保留。
 6. 使用真实手机相机或扫码工具核对 Android 下载二维码。页面上线前记录 `https://sayall.app/android` 的实际可访问性，不把尚未上线本身判定为失败；上线后复验 Android 下载二维码只打开该下载页，不触发连接。同时回归 App Store 下载二维码、手机 App 连接二维码、会员门禁和 Onboarding 原步骤。
@@ -24,9 +24,9 @@
 
 ### 本轮结果
 
-- 自动化：`swift test --disable-keychain` 通过 1935 项测试 / 135 个 suite；`QRCodeStyleTests` 5 项通过，包含对生成二维码的实际解码校验，解码结果为 `https://sayall.app/android`。
-- 构建与静态检查：公开模式 `SAYALL_PRIVATE_PLATFORM_MODE=public` 的 release App 构建通过（ad-hoc 本地证据，不是发布候选）；`verify-repository-governance.sh`、`verify-localizations.sh`、`plutil -lint` 和 `git diff --check` 通过。
-- 截图：使用上述构建的生产离屏入口在 `1020 × 772` 生成并检查 36 张 PNG（`2040 × 1600`）：下载态完整九页 × 中文/英文 × 浅色/深色。`04-remote`、`03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等页面中双下载二维码、徽标、标题、说明、App Store 官方徽章、Android 下载按钮、能力说明和侧状态卡均完整显示，无裁切、重叠、内部滚动或小于 12pt 的中文；英文标题按列宽换为两行。截图保存在仓库外本地证据目录，待展示方案确认后上传 PR 附件并补 `manifest.json`。
+- 自动化：四按钮改动后定向回归 `SettingsPageRegressionTests`、`OnboardingFlowTests`、`LocalizationTests`、`QRCodeStyleTests` 共 261 项 / 5 个 suite 通过；`QRCodeStyleTests` 5 项包含对生成二维码的实际解码校验，解码结果为 `https://sayall.app/android`。此前二维码实现完整测试通过 1935 项 / 135 个 suite；四按钮改动后完整测试与本地 App 并行运行时出现发布夹具、权限探针和虚拟音频时序超时，待静默重跑确认。
+- 构建与静态检查：公开模式 release App 构建通过；私有平台 `2.24.0` 集成构建通过（local channel、ad-hoc 本地测试，不是发布候选）；`verify-repository-governance.sh`、`verify-localizations.sh`、`plutil -lint` 和 `git diff --check` 通过。
+- 截图：生产离屏入口生成并检查 40 张 PNG。向导下载态 36 张（`2040 × 1600`）：完整九页 × 中文/英文 × 浅色/深色，`04-remote`、`03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等页面双下载二维码、徽标、标题、说明、App Store 官方徽章、Android 下载按钮、能力说明和侧状态卡完整显示，无裁切、重叠、内部滚动或小于 12pt 的中文；英文标题按列宽换为两行。设置页连接 4 张（`2134 × 1520`，中文/英文 × 浅色/深色）显示“打开 App Store”、复制按钮、“打开 Google Play”、复制按钮四个按钮，无复制下拉菜单、截断或重叠。截图保存在仓库外本地证据目录，待确认后上传 PR 附件并补 `manifest.json`。
 - 未覆盖边界：`https://sayall.app/android` 尚未上线，真实相机扫码跳转、Android 真机安装、VoiceOver 实听和带私有邀请的等待态构建截图尚未执行；本轮不宣称真机或正式页面验收完成。
 
 ## 二维码中性身份样式（2026-12-18）
@@ -100,22 +100,22 @@
 - 尚未完成真实 RC003、受支持虚拟音频设备与第三方“语音输入工具”的系统输入法切换、音频首尾完整和文字上屏验收；本改动仍为候选，需在签名候选包上按验证步骤 9 执行。
 ## Android App 共享连接入口（2026-12-11）
 
-适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/mobile-app-android-entry-20261211`。影响分类为局部 UI 与能力文案变化：设置页把 iOS 手机行合并为“无线麦 SayAll App”，增加 Android 下载和双平台复制菜单；首次使用向导的手机 App 页增加 Android 下载入口与当前能力说明。步骤顺序、会员门禁、动态邀请格式、iOS/Watch 语音门禁和普通按键门禁不变。
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/mobile-app-android-entry-20261211`。影响分类为局部 UI 与能力文案变化：设置页把 iOS 手机行合并为“无线麦 SayAll App”，增加 Android 入口和双平台复制操作；首次使用向导的手机 App 页增加 Android 下载入口与当前能力说明。步骤顺序、会员门禁、动态邀请格式、iOS/Watch 语音门禁和普通按键门禁不变。
 
 ### 验证步骤
 
-1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，覆盖中文/英文、浅色/深色。预期：移动端仍为三行；第一行显示“无线麦 SayAll App”和 `iOS / Android` 标识；操作依次为“打开 App Store”“下载 Android App”“复制链接”菜单。不得新增独立 Android 连接行。
-2. 检查英文 `Download Android App`、平台标识、帮助文案和复制菜单。预期：按钮完整显示，不截断、不重叠，不挤压右侧状态和连接按钮；中文最终字号不小于 12pt。
-3. 分别打开两个下载入口并粘贴复制菜单的两项结果。预期：iOS 使用对应语言的 App Store 正式链接；Android 使用 `https://www.pgyer.com/sayall-android`。
+1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，覆盖中文/英文、浅色/深色。预期：移动端仍为三行；第一行显示“无线麦 SayAll App”和 `iOS / Android` 标识；操作依次为“打开 App Store”、复制按钮、“打开 Google Play”、复制按钮，不出现复制下拉菜单。不得新增独立 Android 连接行。
+2. 检查英文 `Open App Store` / `Open Google Play`、平台标识和帮助文案。预期：四个按钮完整显示，不截断、不重叠，不挤压右侧状态和连接按钮；中文最终字号不小于 12pt。
+3. 分别打开两个商店入口并点击各自的复制按钮。预期：iOS 使用对应语言的 App Store 正式链接；设置页 Android 使用 `https://play.google.com/store/apps/details?id=app.sayall.android`，两个复制按钮分别复制对应商店链接。
 4. 使用生产离屏入口在 `1020 × 772` 分别生成下载降级态和等待连接态，覆盖中文/英文、浅色/深色。等待连接态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 注入一次性测试邀请。预期：下载降级态保留 App Store 静态二维码和徽章；等待连接态只显示唯一动态连接二维码；两种状态都必须保留 Android 下载按钮，能力说明写明“按键与触控，暂不支持语音输入”。
 5. 检查会员门禁和动态二维码分支。预期：会员门禁先于二维码；用户开启手机连接后，iOS 与 Android 使用同一个 `PhoneRemoteInvitationQRCode.image(for:)` 动态邀请，不生成 Android 专用二维码；扫码说明同时提到 iOS 和 Android。
 6. 覆盖下载降级、等待、已连接、会员阻断和连接恢复状态。预期：下载入口、二维码和状态卡均不使用内部测试术语；静态 App Store 二维码不被描述为连接二维码。
 7. 使用真实 Android 真机执行 [AndroidAppConnection.md](AndroidAppConnection.md)：蒲公英安装、会员门禁、电脑页或扫码、首次批准、按键、触控、取消等待、断网重连和升级回归。
 8. 回归 iOS/Apple Watch 的自动发现、扫码、语音、文字上屏和完成门禁；Android 只能证明按键与触控，不能代替语音证据。
 
-失败判定：仍显示独立 Android 连接行；Android 下载入口或复制项缺失；英文按钮被截断；Android 被写成支持语音；向导出现第二个 Android 专用配对码；Android 证据可通过语音测试或完成页；或 iOS/Watch 原语音、二维码和会员门禁回退，均不通过。
+失败判定：仍显示独立 Android 连接行；仍显示复制下拉菜单；任一链接或复制按钮缺失、复制到错误链接；英文按钮被截断；Android 被写成支持语音；向导出现第二个 Android 专用配对码；Android 证据可通过语音测试或完成页；或 iOS/Watch 原语音、二维码和会员门禁回退，均不通过。
 
-验证范围：自动化覆盖正式 URL、设置页合并行、两个下载入口、复制菜单、唯一动态二维码路径、平台中立文案和 Android 能力说明。生产截图只证明静态布局与文案；真实 Android 安装、会员、扫码、批准、按键、触控、断网恢复和升级仍须真机验收。
+验证范围：自动化覆盖正式 URL、设置页合并行与四个按钮、向导双下载二维码、唯一动态二维码路径、平台中立文案和 Android 能力说明。生产截图只证明静态布局与文案；真实 Android 安装、会员、扫码、批准、按键、触控、断网恢复和升级仍须真机验收。
 
 本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态）；设置页第一行、两个下载按钮、复制菜单、动态二维码和 Android 下载入口均完整显示。完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，只证明静态布局；真实 Android 安装、会员权益、动态码扫码和共享连接现场验收仍待完成。
 
@@ -871,7 +871,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 | 输入工具 | 右栏步骤 1/2/3/4、Vokie 官网 | 每个工具均显示匹配步骤；Vokie 打开官方页面，浅色/深色使用对应截图 | 步骤路由、资源解析、URL 门禁 | 需逐项点击 | 第三方设置需真机 |
 | 权限 | 蓝牙、输入监控、辅助功能三整行 | 打开正确系统设置；授权后回到本页刷新 | 权限门禁 | 需点击 | TCC 状态需真机 |
 | 连接 | 打开蓝牙连接、重新连接、重新检测按键 | 打开对应入口或重新启动当前来源；实体遥控器、手机 App/Watch、网页版分别显示对应恢复说明，不因点击直接通过 | 恢复去重、来源映射 | 需点击 | 遥控器需真机 |
-| 手机 App | 打开 App Store、下载 Android App、复制两个平台链接、连接后扫码 | 打开正式下载入口；连接状态仍由真实会话决定；Android 只完成按键与触控 | URL/连接门禁 | 需点击 | iPhone/Android/Watch 需真机 |
+| 手机 App | 打开 App Store、复制、打开 Google Play、复制、连接后扫码 | 打开对应商店页面或复制链接；连接状态仍由真实会话决定；Android 只完成按键与触控 | URL/连接门禁 | 需点击 | iPhone/Android/Watch 需真机 |
 | 网页 | 重新生成二维码 | 生成新二维码并保持当前页面 | WSS 状态机 | 需点击 | 手机浏览器需真机 |
 | 音频 | 每个 MiRemoteV 2ch/BlackHole 2ch 行 | 选中设备并刷新输出状态 | 支持设备过滤 | 需逐项点击 | 音频设备需真机 |
 | 音频 | 重新检查、安装指南 | 刷新设备列表或打开公开指南 | 恢复动作 | 需点击 | 驱动状态需真机 |

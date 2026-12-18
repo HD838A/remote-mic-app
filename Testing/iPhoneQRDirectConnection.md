@@ -17,13 +17,13 @@
 
 1. 在 Mac 设置中选择中文，打开“连接与语音”。
 2. 确认第一行标题为“无线麦 SayAll App”，并有 `iOS / Android` 平台标识。
-3. 点击“打开 App Store”，确认进入 iOS 正式版页面；回到 Mac，点击“下载 Android App”，确认进入蒲公英正式页面。
-4. 打开“复制链接”菜单，分别复制 iOS 和 Android 链接，确认 iOS 指向 App ID `6797208067`，Android 指向 `https://www.pgyer.com/sayall-android`。
-5. 切换英文，确认名称为 `SayAll App`，两个下载入口和复制菜单均完整显示且使用对应正式链接。
-6. 在首次使用向导选择手机 App，确认下载态并排显示“App Store 下载二维码”和“Android 下载二维码”，各自带中性徽标和仅用于下载的说明；App Store 下载二维码只用于下载 iOS App，Android 下载二维码编码 `https://sayall.app/android`，现有 Android 下载按钮与复制链接仍使用蒲公英。用户开启连接后，iOS 与 Android 共用同一个动态手机 App 连接二维码，连接态显示“手机 App 连接二维码”徽标。二维码均保持白底黑码与静区。
+3. 点击“打开 App Store”，确认进入 iOS 正式版页面；回到 Mac，点击“打开 Google Play”，确认进入 `app.sayall.android` 的 Google Play 页面。
+4. 依次点击紧随两个链接按钮的复制按钮，粘贴到只读文本编辑器核对：iOS 指向 App ID `6797208067`，Android 指向 `https://play.google.com/store/apps/details?id=app.sayall.android`。确认没有复制下拉菜单。
+5. 切换英文，确认名称为 `SayAll App`，四个按钮（Open App Store、复制、Open Google Play、复制）完整显示且使用对应正式链接。
+6. 在首次使用向导选择手机 App，确认下载态并排显示“App Store 下载二维码”和“Android 下载二维码”，各自带中性徽标和仅用于下载的说明；App Store 下载二维码只用于下载 iOS App，Android 下载二维码编码 `https://sayall.app/android`；向导 Android 下载按钮仍使用蒲公英页面。用户开启连接后，iOS 与 Android 共用同一个动态手机 App 连接二维码，连接态显示“手机 App 连接二维码”徽标。二维码均保持白底黑码与静区。
 
-预期：iOS 使用 App Store 正式版，Android 下载按钮和复制链接使用既有蒲公英正式页面，Android 下载二维码只编码 `https://sayall.app/android`；中英文都不显示 TestFlight。两种静态下载二维码与手机 App 连接二维码用途清楚分离。
-失败判定：打开公测页面、语言对应错误、复制链接错误、仍显示独立 Android 连接行、Android 链接指向非正式渠道、Android 下载二维码地址错误、下载二维码缺少平台标识或与连接二维码混淆，或原有附近连接流程变化，均不通过。
+预期：设置页 iOS 使用 App Store 正式版，Android 入口打开 Google Play 应用页面，两个复制按钮分别复制对应商店链接；向导 Android 下载按钮使用既有蒲公英正式页面，Android 下载二维码只编码 `https://sayall.app/android`；中英文都不显示 TestFlight。两种静态下载二维码与手机 App 连接二维码用途清楚分离。
+失败判定：打开公测页面、语言对应错误、复制链接错误、仍显示复制下拉菜单、仍显示独立 Android 连接行、Android 链接指向非正式渠道、Android 下载二维码地址错误、下载二维码缺少平台标识或与连接二维码混淆，或原有附近连接流程变化，均不通过。
 本轮只改分发与共享连接入口，不改变附近连接、授权、按键或语音协议。
 
 ## 用例一：按需生成和失效

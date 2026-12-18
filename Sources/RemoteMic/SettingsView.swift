@@ -857,7 +857,7 @@ struct SettingsView: View {
     @State private var isClearTrustedPhonesConfirmationPresented = false
     @State private var isWebRemoteSessionPresented = false
     @State private var isCommunityHelpPresented = false
-    @State private var isMobileAppLinkCopied = false
+    @State private var copiedMobileAppLink: URL?
     @State private var isMappingPermissionAlertPresented = false
     @State private var isWaitingForMappingPermissions = false
     @State private var expandedShareSection: SettingsSection?
@@ -1718,7 +1718,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    // 下载与复制操作放在状态/连接按钮下方，避免最小窗口下挤压“复制链接”菜单。
+                    // 下载与复制操作放在状态/连接按钮下方，避免最小窗口下挤压状态或连接按钮。
                     HStack(spacing: 8) {
                         Link(destination: AppLinks.iOSAppStore(for: localization.locale)) {
                             Label("connection.phone.app_store_open", systemImage: "arrow.up.right.square")
@@ -1726,36 +1726,21 @@ struct SettingsView: View {
                         }
                         .compatibilityButtonStyle(.standard)
 
-                        Link(destination: AppLinks.androidDownload) {
-                            Label("connection.phone.android_download", systemImage: "arrow.down.circle")
+                        copyMobileAppLinkButton(
+                            AppLinks.iOSAppStore(for: localization.locale),
+                            accessibilityKey: "connection.phone.copy_ios_link"
+                        )
+
+                        Link(destination: AppLinks.androidGooglePlay) {
+                            Label("connection.phone.android_download", systemImage: "arrow.up.right.square")
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                         .compatibilityButtonStyle(.standard)
 
-                        Menu {
-                            Button {
-                                copyMobileAppLink(
-                                    AppLinks.iOSAppStore(for: localization.locale)
-                                )
-                            } label: {
-                                Label("connection.phone.copy_ios_link", systemImage: "doc.on.doc")
-                            }
-                            Button {
-                                copyMobileAppLink(AppLinks.androidDownload)
-                            } label: {
-                                Label("connection.phone.copy_android_link", systemImage: "doc.on.doc")
-                            }
-                        } label: {
-                            Label(
-                                localization.text(
-                                    isMobileAppLinkCopied
-                                        ? "common.status.copied"
-                                        : "common.action.copy_link"
-                                ),
-                                systemImage: isMobileAppLinkCopied ? "checkmark" : "doc.on.doc"
-                            )
-                        }
-                        .compatibilityButtonStyle(.standard)
+                        copyMobileAppLinkButton(
+                            AppLinks.androidGooglePlay,
+                            accessibilityKey: "connection.phone.copy_android_link"
+                        )
                     }
                     .padding(.leading, 46)
 
@@ -8770,9 +8755,23 @@ struct SettingsView: View {
     private func copyMobileAppLink(_ url: URL) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        isMobileAppLinkCopied = pasteboard.writeObjects([
+        copiedMobileAppLink = pasteboard.writeObjects([
             url.absoluteString as NSString
-        ])
+        ]) ? url : nil
+    }
+
+    private func copyMobileAppLinkButton(
+        _ url: URL,
+        accessibilityKey: String
+    ) -> some View {
+        Button {
+            copyMobileAppLink(url)
+        } label: {
+            Image(systemName: copiedMobileAppLink == url ? "checkmark" : "doc.on.doc")
+        }
+        .compatibilityButtonStyle(.standard)
+        .help(localization.text(accessibilityKey))
+        .accessibilityLabel(Text(verbatim: localization.text(accessibilityKey)))
     }
 
     private func openWebRemoteSession() {

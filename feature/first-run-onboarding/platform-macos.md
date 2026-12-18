@@ -124,8 +124,8 @@
 
 ## 正式移动端入口
 
-- 设置页第一行显示“无线麦 SayAll App”，平台标识为 `iOS / Android`；同时提供打开 App Store、下载 Android App 和包含两个平台链接的复制菜单。iOS 安装入口使用 App Store 正式版，Android 使用既有蒲公英正式页面。
-- 首次使用向导的手机 App 页在下载态并排展示 App Store 下载二维码和 Android 下载二维码，并保留官方 App Store 徽章与 Android App 下载入口。App Store 二维码只用于下载 iOS App；Android 下载二维码由 `https://sayall.app/android` 在运行时生成，只用于下载 Android App，不能代替连接二维码。Android 下载按钮和复制链接继续使用既有蒲公英正式页面。
+- 设置页第一行显示“无线麦 SayAll App”，平台标识为 `iOS / Android`；操作依次为“打开 App Store”、复制按钮、“打开 Google Play”、复制按钮，复制按钮紧跟对应链接按钮并分别复制对应商店链接，不提供复制下拉菜单。iOS 安装入口使用 App Store 正式版，Android 设置页入口使用 Google Play 应用页面（`app.sayall.android`）。
+- 首次使用向导的手机 App 页在下载态并排展示 App Store 下载二维码和 Android 下载二维码，并保留官方 App Store 徽章与 Android App 下载入口。App Store 二维码只用于下载 iOS App；Android 下载二维码由 `https://sayall.app/android` 在运行时生成，只用于下载 Android App，不能代替连接二维码。向导 Android 下载按钮继续使用既有蒲公英正式页面；设置页四个按钮及复制按钮使用 App Store 与 Google Play 链接。
 - 用户开启手机连接后，iOS 与 Android 共用当前监听周期的动态连接二维码。不新增 Android 专用二维码或第二套配对流程；Android 找不到 Mac 时可从“电脑”页选择或扫描该二维码。
 - Android 当前只支持按键与触控，不支持语音。页面、会员门禁和向导文案必须明确这一边界，不能用 Android 连接或按键证据满足语音测试、完成门禁或 iOS / Apple Watch 语音验收。
 - 云端连接入口显示“无线麦 SayAll 微信小程序”。设置弹窗和向导共用动态小程序码，取码失败只能重试。

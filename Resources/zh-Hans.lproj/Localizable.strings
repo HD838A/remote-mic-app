@@ -568,7 +568,7 @@
 "connection.web.help" = "微信扫码一次即可连接，支持点按说话和按住说话。";
 "connection.web.help_short" = "微信扫码即可连接，手机和 Mac 可使用不同网络。";
 "connection.phone.app_store_open" = "打开 App Store";
-"connection.phone.android_download" = "下载 Android App";
+"connection.phone.android_download" = "打开 Google Play";
 "connection.phone.copy_ios_link" = "复制 iOS 下载链接";
 "connection.phone.copy_android_link" = "复制 Android 下载链接";
 "connection.web.sheet_help" = "微信扫码后自动连接，无需输入验证码。";

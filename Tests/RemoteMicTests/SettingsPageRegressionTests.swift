@@ -1805,7 +1805,7 @@ struct SettingsPageRegressionTests {
         }
 
         #expect(source.contains("AppLinks.iOSAppStore(for: localization.locale)"))
-        #expect(source.contains("AppLinks.androidDownload"))
+        #expect(source.contains("AppLinks.androidGooglePlay"))
         let phoneEntry = try #require(source.range(of: "connection.phone.app_title"))
         let watchEntry = try #require(source.range(of: "connection.watch.title"))
         let webEntry = try #require(source.range(
@@ -1817,8 +1817,23 @@ struct SettingsPageRegressionTests {
         let mobileEntrySource = source[phoneEntry.lowerBound..<webEntry.lowerBound]
         #expect(mobileEntrySource.contains("connection.phone.platforms_badge"))
         #expect(mobileEntrySource.contains("connection.phone.android_download"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_ios_link"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_android_link"))
+        #expect(mobileEntrySource.contains("copyMobileAppLinkButton("))
+        #expect(!mobileEntrySource.contains("Menu {"))
+        #expect(source.contains("connection.phone.copy_ios_link"))
+        #expect(source.contains("connection.phone.copy_android_link"))
+        let storeLink = try #require(mobileEntrySource.range(
+            of: "Link(destination: AppLinks.iOSAppStore(for: localization.locale))"
+        ))
+        let iosCopy = try #require(mobileEntrySource.range(
+            of: "accessibilityKey: \"connection.phone.copy_ios_link\""
+        ))
+        let playLink = try #require(mobileEntrySource.range(of: "Link(destination: AppLinks.androidGooglePlay)"))
+        let androidCopy = try #require(mobileEntrySource.range(
+            of: "accessibilityKey: \"connection.phone.copy_android_link\""
+        ))
+        #expect(storeLink.lowerBound < iosCopy.lowerBound)
+        #expect(iosCopy.lowerBound < playLink.lowerBound)
+        #expect(playLink.lowerBound < androidCopy.lowerBound)
         #expect(!mobileEntrySource.contains("connection.phone.android_title"))
         #expect(mobileEntrySource.contains("connection.phone.cancel_waiting"))
         #expect(mobileEntrySource.contains("connection.phone.connected"))

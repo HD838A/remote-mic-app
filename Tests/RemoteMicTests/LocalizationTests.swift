@@ -191,6 +191,8 @@ struct LocalizationTests {
             "https://www.pgyer.com/sayall-android")
         #expect(AppLinks.androidDownloadPage.absoluteString ==
             "https://sayall.app/android")
+        #expect(AppLinks.androidGooglePlay.absoluteString ==
+            "https://play.google.com/store/apps/details?id=app.sayall.android")
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {

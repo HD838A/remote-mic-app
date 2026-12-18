@@ -568,7 +568,7 @@
 "connection.web.help" = "Scan once with WeChat to connect. Tap or hold to talk.";
 "connection.web.help_short" = "Scan with WeChat to connect, even on different networks.";
 "connection.phone.app_store_open" = "Open App Store";
-"connection.phone.android_download" = "Download Android App";
+"connection.phone.android_download" = "Open Google Play";
 "connection.phone.copy_ios_link" = "Copy iOS Download Link";
 "connection.phone.copy_android_link" = "Copy Android Download Link";
 "connection.web.sheet_help" = "Scan with WeChat to connect automatically. No verification code required.";

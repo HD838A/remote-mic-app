@@ -160,7 +160,7 @@
 
 - [ ] 验证 Android App 共享连接入口
   - Mac 设置页和首次使用向导已加入 Android 正式下载入口，并保留 iOS / Android 共用的动态连接二维码。Android 当前支持按键与触控，不支持语音，不能单独通过 Onboarding 语音门禁。
-  - 2026-12-18 向导下载态新增经由 `https://sayall.app/android` 生成的 Android 下载二维码，与 App Store 下载二维码并排展示；该下载页尚未上线，现有 Android 下载按钮与复制链接仍保留蒲公英页面。真实扫码、页面正式上线和 VoiceOver 现场验收待完成。
+  - 2026-12-18 向导下载态新增经由 `https://sayall.app/android` 生成的 Android 下载二维码，与 App Store 下载二维码并排展示；该下载页尚未上线。设置页移动端行改为“打开 App Store”、复制、“打开 Google Play”、复制四个按钮，设置页复制按钮分别复制 App Store 与 Google Play 链接；向导 Android 下载按钮仍保留蒲公英页面。真实扫码、页面正式上线和 VoiceOver 现场验收待完成。
   - 待真实 Android 设备完成蒲公英安装、会员门禁、扫码或电脑页连接、首次批准、按键、触控、取消等待、断网重连、旧码失效和升级回归；同时回归 iOS、Apple Watch 与小程序的下载和语音路径。
 
 - [ ] 为 Apple Watch 提供独立的 Mac 连接入口 <!-- workshop:status=待验收;priority=P2 -->
