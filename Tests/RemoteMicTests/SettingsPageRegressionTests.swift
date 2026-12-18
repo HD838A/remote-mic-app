@@ -125,7 +125,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(".id(\"mapping-hold-editor\")"))
         // Learning must state the three steps instead of leaving the count implicit.
         #expect(source.contains("button_mapping.learning.progress"))
-        #expect(source.contains("Text(\"\\(number)/\\(total) · \\(localization.text(titleKey))\")"))
+        #expect(source.contains("localization.text(\"button_mapping.learning.step_of\")"))
+        #expect(!source.contains("\\(number)/\\(total)"))
         // Internal range/step maths stays out of the user-facing panel.
         #expect(!source.contains("button_mapping.learning.adjusted"))
         // The panel no longer floods itself with the system accent colour.
@@ -1243,14 +1244,24 @@ struct SettingsPageRegressionTests {
         #expect(!voiceSource[triggerStart.lowerBound..<triggerEnd.lowerBound].contains(
             "toolAvailabilityCard"
         ))
+        let toolButtonStart = try #require(voiceSource.range(of: "private func toolButton"))
+        let toolButtonEnd = try #require(voiceSource.range(
+            of: "private func showsWebsiteLink",
+            range: toolButtonStart.upperBound..<voiceSource.endIndex
+        ))
+        let toolButtonSource = voiceSource[toolButtonStart.lowerBound..<toolButtonEnd.lowerBound]
+        #expect(toolButtonSource.contains(".frame(width: 14, height: 14)"))
+        #expect(toolButtonSource.contains("lineWidth: selected ? 4 : 1.5"))
         let instructionsStart = try #require(voiceSource.range(of: "private var instructionsColumn"))
         let instructionsEnd = try #require(voiceSource.range(
             of: "private func blockedStateCard",
             range: instructionsStart.upperBound..<voiceSource.endIndex
         ))
-        #expect(voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound].contains(
-            "toolAvailabilityCard"
+        let instructionsSource = voiceSource[instructionsStart.lowerBound..<instructionsEnd.lowerBound]
+        #expect(instructionsSource.contains(
+            "if installationState(for: settings.voiceInputTool) != .manual"
         ))
+        #expect(instructionsSource.contains("toolAvailabilityCard"))
         let cardStart = try #require(voiceSource.range(of: "private var toolAvailabilityCard"))
         let cardEnd = try #require(voiceSource.range(
             of: "private func toolPrimaryButton",
@@ -1260,6 +1271,10 @@ struct SettingsPageRegressionTests {
         #expect(!cardSource.contains("voice_input.settings.open_app_settings"))
         #expect(!cardSource.contains("voice_input.tool.action.open_app"))
         #expect(cardSource.contains("voice_input.settings.open_app"))
+        #expect(cardSource.contains("voice_input.tool.status.opened"))
+        #expect(cardSource.contains("voice_input.tool.status.installed"))
+        #expect(!cardSource.contains("toolStateTitle"))
+        #expect(!cardSource.contains("voice_input.tool.activate.opened"))
         #expect(!cardSource.contains("openToolSettings"))
         #expect(!cardSource.contains("secondaryActionButton"))
 
@@ -1350,6 +1365,8 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("waitForSoftwareVoiceKeyReleaseBeforeRestore"))
         #expect(bridgeSource.contains("VOICE INPUT voice_key_release"))
         #expect(bridgeSource.contains("voice_key_release phase=scheduled"))
+        #expect(bridgeSource.contains("softwareVoiceKeyReleaseSettleMilliseconds = 1_500"))
+        #expect(bridgeSource.contains("restoresPrevious: settings.restorePreviousInputSourceEnabled"))
         #expect(bridgeSource.contains("event_type=\\(eventType)"))
         #expect(bridgeSource.contains("waitForSoftwareFnSourceReady"))
         #expect(bridgeSource.contains("VOICE INPUT source_ready_settle"))
@@ -1790,7 +1807,6 @@ struct SettingsPageRegressionTests {
             "model.setAutomaticInputSourceSwitchEnabled",
             "model.togglePhoneRemoteConnection()",
             "model.toggleWatchRemoteConnection()",
-            "copyMobileAppLink(",
             "requestWebRemoteSession()",
             "settings.clearTrustedPhoneIdentities()",
             "setMappingAction(action, for: button, trigger: trigger)",
@@ -1804,8 +1820,7 @@ struct SettingsPageRegressionTests {
             #expect(source.contains(requiredAction), Comment(rawValue: requiredAction))
         }
 
-        #expect(source.contains("AppLinks.iOSAppStore(for: localization.locale)"))
-        #expect(source.contains("AppLinks.androidDownload"))
+        #expect(source.contains("Link(destination: AppLinks.mobileDownloadPage)"))
         let phoneEntry = try #require(source.range(of: "connection.phone.app_title"))
         let watchEntry = try #require(source.range(of: "connection.watch.title"))
         let webEntry = try #require(source.range(
@@ -1815,10 +1830,22 @@ struct SettingsPageRegressionTests {
         #expect(phoneEntry.lowerBound < watchEntry.lowerBound)
         #expect(watchEntry.lowerBound < webEntry.lowerBound)
         let mobileEntrySource = source[phoneEntry.lowerBound..<webEntry.lowerBound]
-        #expect(mobileEntrySource.contains("connection.phone.platforms_badge"))
-        #expect(mobileEntrySource.contains("connection.phone.android_download"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_ios_link"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_android_link"))
+        #expect(mobileEntrySource.contains("connection.phone.download_page"))
+        #expect(!mobileEntrySource.contains("connection.phone.platforms_badge"))
+        #expect(!mobileEntrySource.contains("connection.phone.app_store_open"))
+        #expect(!mobileEntrySource.contains("connection.phone.android_download"))
+        #expect(!mobileEntrySource.contains("copyMobileAppLink"))
+        #expect(!mobileEntrySource.contains("Menu {"))
+        #expect(!source.contains("copiedMobileAppLink"))
+        #expect(!source.contains("copyMobileAppLink"))
+        #expect(!source.contains("connection.phone.copy_ios_link"))
+        #expect(!source.contains("connection.phone.copy_android_link"))
+        let downloadPageLink = try #require(mobileEntrySource.range(
+            of: "Link(destination: AppLinks.mobileDownloadPage)"
+        ))
+        #expect(mobileEntrySource[downloadPageLink.lowerBound...].contains(
+            "connection.phone.download_page"
+        ))
         #expect(!mobileEntrySource.contains("connection.phone.android_title"))
         #expect(mobileEntrySource.contains("connection.phone.cancel_waiting"))
         #expect(mobileEntrySource.contains("connection.phone.connected"))

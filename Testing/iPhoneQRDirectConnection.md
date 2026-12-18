@@ -4,7 +4,7 @@
 
 - Mac：`codex/iphone-qr-direct`，依赖同名 `SayAllMacRemote` 候选提交。
 - iOS：配套二维码直连候选分支；旧版 iOS 和 Watch 必须继续兼容。
-- Android：从 <https://www.pgyer.com/sayall-android> 安装的当前测试构建；仅验证按键与触控，不验证语音。完整 Android 旅程见 [AndroidAppConnection.md](AndroidAppConnection.md)。
+- Android：从 <https://www.pgyer.com/sayall-android> 安装的当前测试构建；验证按键、触控与语音输入。完整 Android 旅程见 [AndroidAppConnection.md](AndroidAppConnection.md)。
 
 ## 测试前准备
 
@@ -16,14 +16,13 @@
 ## 正式入口检查
 
 1. 在 Mac 设置中选择中文，打开“连接与语音”。
-2. 确认第一行标题为“无线麦 SayAll App”，并有 `iOS / Android` 平台标识。
-3. 点击“打开 App Store”，确认进入 iOS 正式版页面；回到 Mac，点击“下载 Android App”，确认进入蒲公英正式页面。
-4. 打开“复制链接”菜单，分别复制 iOS 和 Android 链接，确认 iOS 指向 App ID `6797208067`，Android 指向 `https://www.pgyer.com/sayall-android`。
-5. 切换英文，确认名称为 `SayAll App`，两个下载入口和复制菜单均完整显示且使用对应正式链接。
-6. 在首次使用向导选择手机 App，确认 App Store 下载二维码只用于下载 iOS App，Android 有独立下载入口；用户开启连接后，iOS 与 Android 共用同一个动态手机 App 连接二维码。下载态显示“App Store 下载二维码”徽标，连接态显示“手机 App 连接二维码”徽标，各自带简短用途说明，二维码保持白底黑码。
+2. 确认第一行标题为“无线麦 SayAll App”，并显示可点击的“下载 iOS 或 Android App”胶囊入口。
+3. 点击“下载 iOS 或 Android App”，确认打开 `https://sayall.app/mobile/`；确认行内不显示“打开 App Store”“打开 Google Play”或复制按钮。
+4. 切换英文，确认名称为 `SayAll App`，入口显示 `Download iOS or Android App`，点击仍打开 `https://sayall.app/mobile/`。
+5. 在首次使用向导选择手机 App，确认下载态显示一张统一的“iOS 和 Android 下载二维码”，编码 `https://sayall.app/mobile/`，带中性徽标，不显示重复的仅下载说明或旧 Android 能力限制文案；下方提供“打开 SayAll iOS 和 Android 下载页”按钮并打开同一页面。用户开启连接后，iOS 与 Android 共用同一个动态手机 App 连接二维码，连接态显示“手机 App 连接二维码”徽标。二维码均保持白底黑码与静区。
 
-预期：iOS 使用 App Store 正式版，Android 使用既有蒲公英正式页面；中英文都不显示 TestFlight。静态 App Store 下载二维码与手机 App 连接二维码用途清楚分离。
-失败判定：打开公测页面、语言对应错误、复制链接错误、仍显示独立 Android 连接行、Android 链接指向非正式渠道，或原有附近连接流程变化，均不通过。
+预期：设置页“下载 iOS 或 Android App”入口和向导下载二维码/按钮都指向 `https://sayall.app/mobile/`；中英文都不显示 TestFlight、App Store/Google Play 或复制按钮，中文文案不含 `/` 斜杠或“不支持语音输入”。下载二维码与手机 App 连接二维码用途清楚分离。
+失败判定：打开页面错误、语言对应错误、仍显示四个按钮或复制下拉菜单、仍显示独立 Android 连接行、下载二维码地址错误、下载二维码缺少平台标识或与连接二维码混淆，中文出现 `/` 斜杠或“不支持语音输入”，或原有附近连接流程变化，均不通过。
 本轮只改分发与共享连接入口，不改变附近连接、授权、按键或语音协议。
 
 ## 用例一：按需生成和失效
@@ -42,7 +41,7 @@
 1. 在 iOS 或 Android 的电脑页点“扫描二维码”，扫描当前 Mac 的手机 App 连接二维码。
 2. 确认手机先尝试二维码中的局域网端点，不等待 Bonjour 结果。
 3. 首次安装核对双方两位确认码并在 Mac 允许。
-4. 发送方向、确定和自定义双击按键；iOS 另发送一段语音。Android 只验证按键与触控，不发送语音。
+4. 发送方向、确定和自定义双击按键；iOS 和 Android 分别发送一段语音，验证语音输入。
 
 预期：两种手机都使用同一个邀请格式进入现有安全握手与授权流程；按键和长期信任不变，iOS 语音协议不变。诊断日志只记录 `direct`、候选序号、成功或失败，不记录 IP、端口、监听 ID、邀请 ID、令牌或二维码原文。
 

@@ -9063,7 +9063,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// before the session tap sees it, so tap observation is not a reliable
     /// delivery signal. Keep the target input source active for a bounded
     /// commit window after posting the release, then allow restore.
-    private static let softwareVoiceKeyReleaseSettleMilliseconds = 300
+    ///
+    /// Build 614 field logs restored the previous source 338–382 ms after a
+    /// software Fn release while the target still showed marked text; typing
+    /// then cleared that uncommitted text. Prior target measurements took up to
+    /// about 0.9 s from release to commit, so keep a 1.5 s safety margin.
+    private static let softwareVoiceKeyReleaseSettleMilliseconds = 1_500
 
     private struct SoftwareVoiceKeyRelease {
         let generation: UInt64
@@ -9085,7 +9090,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
               SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
                   mode: mode,
                   softwareFnHoldRequested: softwareFnHoldRequested,
-                  switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource
+                  switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource,
+                  restoresPrevious: settings.restorePreviousInputSourceEnabled
               ) else { return }
         softwareVoiceKeyRelease = SoftwareVoiceKeyRelease(
             generation: voiceInputSessionGeneration,
