@@ -23,6 +23,14 @@
 - 自动化覆盖共享组件、三类视图接线、中英文文案、辅助功能标签和截图夹具。
 - 离屏截图只证明静态布局、文案和外观；真实手机扫码、系统相机跳转、App Store 打开、官网跳转、VoiceOver 实际朗读和动态邀请连接必须在真实设备上验收。
 - 本轮不改二维码 payload、连接逻辑或日志链路，因此不新增运行日志；失败时只记录 App 版本、语言、外观、窗口尺寸、页面和可见现象，不记录二维码原文、邀请 ID、令牌或 IP。
+
+### 本轮结果（2026-12-18）
+
+- 自动化：合并最新 `origin/main` 后执行 `swift test --disable-keychain`，1930 项测试 / 135 个 suite 通过；定向测试 `QRCodeStyleTests`、`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests`、`AppSharingTests` 共 264 项 / 6 个 suite 通过。覆盖共享中性组件、三类视图接线、中英文明确文案、禁用含糊简称、VoiceOver 标签/提示和设置页等待连接截图夹具。
+- 构建与静态检查：私有平台 `2.24.0` 集成构建通过（ad-hoc 本地证据，不是发布候选）；`verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh`、`plutil -lint` 与 `git diff --check` 通过。
+- 截图：在提交 `9c9492c77a7a4ef89e003e655eb1e3a3f42c01c3` 使用生产离屏入口生成并逐张检查 88 张 PNG。设置页 16 张：连接等待二维码 4 张（`1067 × 760`）、官网分享展开 4 张与折叠 4 张（`1067 × 760`）、官网分享 `800 × 650` 离屏压力 4 张；向导 72 张：下载态与等待连接态各 36 张（中英文、浅色/深色、九页完整流程）。设置页连接/分享与向导手机 App 右栏的徽标、标题、说明、官网链接、复制按钮、状态卡和页脚完整显示，无截断、重叠或小于 12pt 的中文；二维码保持黑码白底与静区。索引见 [`Screenshots/2026-12-18-qr-code-identity/manifest.json`](../Screenshots/2026-12-18-qr-code-identity/manifest.json)。`800 × 650` 仅用于离屏 harness 窄宽压力检查，不代表生产最小窗口验收。
+- 真实设备与未覆盖边界：真实手机相机扫码、系统相机跳转、App Store 打开、官网跳转、VoiceOver 实际朗读和动态邀请连接尚未在真实设备上验收；本改动保持候选，需按上述验证步骤 4 与 6 在现场补充。
+
 ## 语音输入工具选择与自动切换输入法（2026-12-18）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-voice-input-tool-20261218`。影响分类为流程、能力门禁、持久化与共享布局变化：语音工具页改为紧凑纵向卡片，顺序为“语音输入工具”、Vokie、已安装的 Typeless；首次进入默认选中“语音输入工具”。选择“语音输入工具”时只支持按住/松开，并显示当前系统输入法及复用正式设置/运行时的自动切换输入法卡片；自动切换配置无效时同时阻止工具选择页和语音测试页继续。
