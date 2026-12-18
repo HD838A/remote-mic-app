@@ -801,6 +801,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var screenshotCardStatusDisplayOverrides: [UUID: RemoteDeviceCardStatusDisplay] = [:]
     private var screenshotSiriActivationNeeded: Bool?
     private var screenshotSiriComponentInstalled: Bool?
+    private var screenshotForcesPhoneRemoteConnectionWaiting = false
     private var lastLoggedSiriRemoteComponentState: String?
     @Published private(set) var remoteSystemDeviceNames: [UUID: String] = [:]
     @Published private(set) var audioDevices: [AudioDeviceInfo] = []
@@ -3033,6 +3034,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     func disablePhoneRemoteConnection() {
+        // 截图夹具只展示等待态，不启动真实监听；会员适配器的异步回调不能把它清掉。
+        guard !screenshotForcesPhoneRemoteConnectionWaiting else { return }
         // 取消要放在 guard 前面：门禁态下 `isPhoneRemoteConnectionEnabled` 是 false，
         // 被 guard 挡住就漏掉了一次性监听，它会在用户已经离开这条路径后还挂着。
         cancelPhoneRemoteMembershipRetry()
@@ -10212,6 +10215,23 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func configureSettingsScreenshotDefaults() {
         guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] != nil else { return }
         screenshotSiriComponentInstalled = true
+    }
+
+    /// 设置页连接等待态截图夹具：只写入展示状态，不启动监听或生成真实邀请码。
+    func configurePhoneRemoteConnectionForSettingsScreenshot() {
+        guard ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_DIR"] != nil else { return }
+        screenshotForcesPhoneRemoteConnectionWaiting = true
+        isPhoneRemoteConnectionEnabled = true
+        isPhoneRemoteConnected = false
+        phoneRemoteState = .idle
+        phoneRemoteInvitation = PhoneRemoteInvitation(
+            listenerID: "screenshot-listener",
+            invitationID: "screenshot-invitation",
+            token: "screenshot-token",
+            hosts: ["192.0.2.10"],
+            port: 5050,
+            expiresAt: Date(timeIntervalSince1970: 4_102_444_800)
+        )
     }
 
     func isRemoteConnected(_ profileID: UUID) -> Bool {

@@ -2,6 +2,35 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 二维码中性身份样式（2026-12-18）
+
+适用分支为 `feat/qr-code-styles-20261218`，起点 `origin/main` 为 `ec848c9dd40d88e82d927caa03df80197497b983`，已同步最新 `origin/main` `bd0fd0305fafd94fcde3947111bc4e2221a7834c`。影响分类：局部 UI、文案和辅助功能变化。设置页连接卡、向导手机 App 页和个人中心分享卡统一使用中性胶囊徽标、图标和简短说明；不改二维码内容、邀请格式、连接协议、会员门禁、权限、音频、持久化或 Onboarding 步骤。微信小程序连接码、支付二维码和社区二维码保持不变。
+
+### 验证步骤
+
+1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，展开手机 App 等待态，覆盖中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=connection` 生成生产视图截图。预期：二维码上方或文字列顶部显示中性胶囊徽标“手机 App 连接二维码”，标题为“用无线麦 SayAll App 连接这台 Mac”，说明写明仅用于连接这台 Mac、找不到时再扫描手机 App 连接二维码，短时有效并自动更新；`132 × 132` 二维码保持白底黑码和完整静区；没有截断、重叠或小于 12pt 的中文。
+2. 在 `1020 × 772` 生成向导手机 App 页的下载态和等待态，覆盖中文、英文、浅色和深色。等待态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting`。预期：下载态显示“App Store 下载二维码”徽标、“扫码下载 iOS App”和“此二维码仅用于下载 iOS App，不能连接这台 Mac”；等待态显示“手机 App 连接二维码”徽标、“用无线麦 SayAll App 扫码连接”、仅用于连接的说明和短时更新说明；两个状态仍使用 `220 × 220` 二维码，并保留 Android 下载按钮与能力说明。
+3. 在个人中心展开“分享无线麦 SayAll App”并检查中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=statistics` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_EXPAND_SHARE=1` 生成截图。预期：收起按钮为“显示官网分享二维码”；展开卡片显示“官网分享二维码”徽标、标题“扫码打开官网，或复制链接”和“此二维码仅用于打开官网，不能连接这台 Mac”；`144 × 144` 二维码、完整官网链接、`utm_source=mac_share` 和复制按钮保持原有行为；`1067 × 760` 真实最小窗口和 `800 × 650` 压力截图都完整可读。
+4. 使用 VoiceOver 和键盘导航逐个检查三类二维码。预期：二维码读出“手机 App 连接二维码”“App Store 下载二维码”“官网分享二维码”，并分别读出仅用于连接、下载或打开官网的提示；徽标不重复朗读，标题、说明和复制按钮仍可访问。
+5. 对三种样式分别检查二维码本体。预期：二维码始终为黑码白底，静区未被徽标、边框或颜色覆盖；不使用整体颜色或用户主题色区分用途。App Store 徽章和 Android 下载按钮保持原样。
+6. 使用真实手机相机或扫码工具核对三类二维码去向：手机 App 连接二维码进入当前动态邀请并可由 iOS / Android App 连接；App Store 下载二维码只打开对应语言的 App Store 页面；官网分享二维码只打开对应语言的官网链接并带 `utm_source=mac_share`。同时回归动态二维码刷新、取消等待、重新开启、iOS / Android 共用邀请、会员门禁和 Onboarding 原步骤。
+7. 确认微信小程序连接码、会员支付二维码、抖音和小红书社区二维码没有因本次修改改变样式或行为。
+
+失败判定：仍出现“下载码”“连接码”“官网分享码”“此码”等含糊简称；三类二维码没有独立图标与文字徽标，或通过整体颜色/主题色区分；二维码内容、链接、静区或白底被改动；徽标、说明或辅助功能标签缺失、重复朗读或被截断；中文小于 12pt；两类二维码仍能混淆用途；或连接、会员、向导门禁和既有二维码路径回退，均不通过。
+
+### 自动化与真实环境边界
+
+- 自动化覆盖共享组件、三类视图接线、中英文文案、辅助功能标签和截图夹具。
+- 离屏截图只证明静态布局、文案和外观；真实手机扫码、系统相机跳转、App Store 打开、官网跳转、VoiceOver 实际朗读和动态邀请连接必须在真实设备上验收。
+- 本轮不改二维码 payload、连接逻辑或日志链路，因此不新增运行日志；失败时只记录 App 版本、语言、外观、窗口尺寸、页面和可见现象，不记录二维码原文、邀请 ID、令牌或 IP。
+
+### 本轮结果（2026-12-18）
+
+- 自动化：合并最新 `origin/main` 后执行 `swift test --disable-keychain`，1930 项测试 / 135 个 suite 通过；定向测试 `QRCodeStyleTests`、`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests`、`AppSharingTests` 共 264 项 / 6 个 suite 通过。覆盖共享中性组件、三类视图接线、中英文明确文案、禁用含糊简称、VoiceOver 标签/提示和设置页等待连接截图夹具。
+- 构建与静态检查：私有平台 `2.24.0` 集成构建通过（ad-hoc 本地证据，不是发布候选）；`verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh`、`plutil -lint` 与 `git diff --check` 通过。
+- 截图：在提交 `9c9492c77a7a4ef89e003e655eb1e3a3f42c01c3` 使用生产离屏入口生成并逐张检查 88 张 PNG。设置页 16 张：连接等待二维码 4 张（`1067 × 760`）、官网分享展开 4 张与折叠 4 张（`1067 × 760`）、官网分享 `800 × 650` 离屏压力 4 张；向导 72 张：下载态与等待连接态各 36 张（中英文、浅色/深色、九页完整流程）。设置页连接/分享与向导手机 App 右栏的徽标、标题、说明、官网链接、复制按钮、状态卡和页脚完整显示，无截断、重叠或小于 12pt 的中文；二维码保持黑码白底与静区。索引见 [`Screenshots/2026-12-18-qr-code-identity/manifest.json`](../Screenshots/2026-12-18-qr-code-identity/manifest.json)。`800 × 650` 仅用于离屏 harness 窄宽压力检查，不代表生产最小窗口验收。
+- 真实设备与未覆盖边界：真实手机相机扫码、系统相机跳转、App Store 打开、官网跳转、VoiceOver 实际朗读和动态邀请连接尚未在真实设备上验收；本改动保持候选，需按上述验证步骤 4 与 6 在现场补充。
+
 ## 语音输入工具选择与自动切换输入法（2026-12-18）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-voice-input-tool-20261218`。影响分类为流程、能力门禁、持久化与共享布局变化：语音工具页改为紧凑纵向卡片，顺序为“语音输入工具”、Vokie、已安装的 Typeless；首次进入默认选中“语音输入工具”。选择“语音输入工具”时只支持按住/松开，并显示当前系统输入法及复用正式设置/运行时的自动切换输入法卡片；自动切换配置无效时同时阻止工具选择页和语音测试页继续。
@@ -42,7 +71,6 @@
 ### 真实设备验收结果
 
 - 尚未完成真实 RC003、受支持虚拟音频设备与第三方“语音输入工具”的系统输入法切换、音频首尾完整和文字上屏验收；本改动仍为候选，需在签名候选包上按验证步骤 9 执行。
-
 ## Android App 共享连接入口（2026-12-11）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/mobile-app-android-entry-20261211`。影响分类为局部 UI 与能力文案变化：设置页把 iOS 手机行合并为“无线麦 SayAll App”，增加 Android 下载和双平台复制菜单；首次使用向导的手机 App 页增加 Android 下载入口与当前能力说明。步骤顺序、会员门禁、动态邀请格式、iOS/Watch 语音门禁和普通按键门禁不变。
