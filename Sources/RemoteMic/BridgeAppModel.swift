@@ -1273,9 +1273,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceKeyLatch = VoiceFunctionKeyLatch()
     private var voiceKeyReleaseGeneration: UInt64 = 0
     private var voiceInputSessionGeneration: UInt64 = 0
-    private var softwareFnHoldRelease: (generation: UInt64, at: TimeInterval)?
-    private var softwareFnCommitWindowGeneration: UInt64?
-    private var softwareFnCommitWindowWorkItem: DispatchWorkItem?
+    private var softwareVoiceKeyRelease: SoftwareVoiceKeyRelease?
+    private var softwareVoiceKeyCommitWindowGeneration: UInt64?
+    private var softwareVoiceKeyCommitWindowWorkItem: DispatchWorkItem?
     private var heldVoiceKeyMode: VoiceKeyMode?
     private var pendingVoiceKeyMode: VoiceKeyMode?
     private var heldSoftwareVoiceKeyDiagnostic: ATVVAudioDiagnostics?
@@ -5906,11 +5906,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     var isVoiceTriggerShortcutEditingBlocked: Bool {
         isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping ||
             preferredInputSourceMonitor.hasPendingInputSourceWork ||
-            softwareFnCommitWindowPending
+            softwareVoiceKeyCommitWindowPending
     }
 
-    private var softwareFnCommitWindowPending: Bool {
-        softwareFnCommitWindowGeneration == voiceInputSessionGeneration
+    private var softwareVoiceKeyCommitWindowPending: Bool {
+        softwareVoiceKeyCommitWindowGeneration == voiceInputSessionGeneration
     }
 
     /// Auto-switch with the generic hold-to-talk tool uses software Fn hold so
@@ -8411,7 +8411,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let released = releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
         appleRemoteVoiceStopping = false
         siriRemoteFeature.setVoiceTouchSuppressed(false)
-        _ = scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+        _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
             generation: voiceInputSessionGeneration,
             reason: "apple_remote_voice_stop"
         )
@@ -9056,71 +9056,84 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
 
-    /// The target input method may consume the software Fn release before the
-    /// session tap sees it, so tap observation is not a reliable delivery
-    /// signal. Keep the target input source active for a bounded commit window
-    /// after posting the release, then allow input-source restore.
-    private static let softwareFnReleaseSettleMilliseconds = 300
+    /// The target input method may consume the software voice key release
+    /// before the session tap sees it, so tap observation is not a reliable
+    /// delivery signal. Keep the target input source active for a bounded
+    /// commit window after posting the release, then allow restore.
+    private static let softwareVoiceKeyReleaseSettleMilliseconds = 300
+
+    private struct SoftwareVoiceKeyRelease {
+        let generation: UInt64
+        let at: TimeInterval
+        let mode: VoiceKeyMode
+    }
 
     private func beginVoiceInputSessionGeneration() {
         voiceInputSessionGeneration &+= 1
-        softwareFnCommitWindowWorkItem?.cancel()
-        softwareFnCommitWindowWorkItem = nil
-        softwareFnCommitWindowGeneration = nil
-        softwareFnHoldRelease = nil
+        softwareVoiceKeyCommitWindowWorkItem?.cancel()
+        softwareVoiceKeyCommitWindowWorkItem = nil
+        softwareVoiceKeyCommitWindowGeneration = nil
+        softwareVoiceKeyRelease = nil
     }
 
-    private func recordSoftwareFnHoldReleaseIfNeeded(mode: VoiceKeyMode) {
-        guard mode == .function,
-              softwareFnHoldRequested,
-              preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource else { return }
-        softwareFnHoldRelease = (
+    private func recordSoftwareVoiceKeyReleaseIfNeeded(mode: VoiceKeyMode) {
+        guard settings.voiceInputTool == .other,
+              settings.automaticInputSourceSwitchEnabled,
+              SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                  mode: mode,
+                  softwareFnHoldRequested: softwareFnHoldRequested,
+                  switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource
+              ) else { return }
+        softwareVoiceKeyRelease = SoftwareVoiceKeyRelease(
             generation: voiceInputSessionGeneration,
-            at: ProcessInfo.processInfo.systemUptime
+            at: ProcessInfo.processInfo.systemUptime,
+            mode: mode
         )
     }
 
-    /// Opens the bounded commit window after a software Fn release, then lets
-    /// the input source restore proceed. The generation token prevents a timer
-    /// from an older session from finishing a newer session's audio drain.
+    /// Opens the bounded commit window after a software voice key release, then
+    /// lets the input source restore proceed. The generation token prevents a
+    /// timer from an older session from finishing a newer session's audio drain.
     @discardableResult
-    private func scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+    private func scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
         generation: UInt64,
         reason: String,
         completion: (() -> Void)? = nil
     ) -> Bool {
-        guard let release = softwareFnHoldRelease,
+        guard let release = softwareVoiceKeyRelease,
               release.generation == generation,
               generation == voiceInputSessionGeneration
         else { return false }
-        softwareFnHoldRelease = nil
-        let settleMilliseconds = Self.softwareFnReleaseSettleMilliseconds
+        softwareVoiceKeyRelease = nil
+        let settleMilliseconds = Self.softwareVoiceKeyReleaseSettleMilliseconds
         let settleSeconds = Double(settleMilliseconds) / 1_000
         let remaining = release.at + settleSeconds - ProcessInfo.processInfo.systemUptime
         let delayMilliseconds = max(0, Int((remaining * 1_000).rounded(.up)))
         AppLogger.shared.write(
-            "VOICE INPUT fn_hold_release phase=scheduled settle_ms=\(settleMilliseconds) " +
-                "delay_ms=\(delayMilliseconds) reason=\(reason)"
+            "VOICE INPUT voice_key_release phase=scheduled mode=\(release.mode.rawValue) " +
+                "settle_ms=\(settleMilliseconds) delay_ms=\(delayMilliseconds) reason=\(reason)"
         )
-        softwareFnCommitWindowGeneration = generation
+        softwareVoiceKeyCommitWindowGeneration = generation
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             guard self.voiceInputSessionGeneration == generation else {
                 AppLogger.shared.write(
-                    "VOICE INPUT fn_hold_release phase=aborted reason=session_superseded"
+                    "VOICE INPUT voice_key_release phase=aborted mode=\(release.mode.rawValue) " +
+                        "reason=session_superseded"
                 )
                 return
             }
-            if self.softwareFnCommitWindowGeneration == generation {
-                self.softwareFnCommitWindowGeneration = nil
+            if self.softwareVoiceKeyCommitWindowGeneration == generation {
+                self.softwareVoiceKeyCommitWindowGeneration = nil
             }
-            self.softwareFnCommitWindowWorkItem = nil
+            self.softwareVoiceKeyCommitWindowWorkItem = nil
             let elapsed = max(
                 0,
                 Int((ProcessInfo.processInfo.systemUptime - release.at) * 1_000)
             )
             AppLogger.shared.write(
-                "VOICE INPUT fn_hold_release phase=settled elapsed_ms=\(elapsed) reason=\(reason)"
+                "VOICE INPUT voice_key_release phase=settled mode=\(release.mode.rawValue) " +
+                    "elapsed_ms=\(elapsed) reason=\(reason)"
             )
             if let completion {
                 completion()
@@ -9129,8 +9142,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.objectWillChange.send()
             }
         }
-        softwareFnCommitWindowWorkItem?.cancel()
-        softwareFnCommitWindowWorkItem = work
+        softwareVoiceKeyCommitWindowWorkItem?.cancel()
+        softwareVoiceKeyCommitWindowWorkItem = work
         DispatchQueue.main.asyncAfter(
             deadline: .now() + .milliseconds(delayMilliseconds),
             execute: work
@@ -9138,14 +9151,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         return true
     }
 
-    private func waitForSoftwareFnReleaseBeforeRestore(
+    private func waitForSoftwareVoiceKeyReleaseBeforeRestore(
         generation: UInt64,
         reason: String,
         release: () -> Void,
         completion: @escaping () -> Void
     ) {
         release()
-        guard scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+        guard scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
             generation: generation,
             reason: reason,
             completion: completion
@@ -9261,8 +9274,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                   self.activeBluetoothVoiceDeviceIdentifier == nil,
                   !self.bluetoothVoiceActive
             else { return }
-            let releasedSoftwareFnHold = self.softwareFnHoldRequested &&
-                self.heldVoiceKeyMode == .function
             let releaseVoice: () -> Void = {
                 self.releaseVoiceKeyIfNeeded(
                     owner: .bluetooth,
@@ -9292,17 +9303,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     self.replayQueuedBluetoothVoice(bridge)
                 }
             }
-            if releasedSoftwareFnHold {
-                self.waitForSoftwareFnReleaseBeforeRestore(
-                    generation: restoreGeneration,
-                    reason: "bluetooth_voice_stop",
-                    release: releaseVoice,
-                    completion: finishRestore
-                )
-            } else {
-                releaseVoice()
-                finishRestore()
-            }
+            self.waitForSoftwareVoiceKeyReleaseBeforeRestore(
+                generation: restoreGeneration,
+                reason: "bluetooth_voice_stop",
+                release: releaseVoice,
+                completion: finishRestore
+            )
         }
         let delivery = voiceAudioDeliveryDiagnosticSnapshot()
         let publicVoiceResult: (phase: String, result: String, reason: String) =
@@ -11391,7 +11397,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         case .stopped:
             cancelMobileVoiceNoAudioRecoveryTimer()
-            _ = scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+            _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
                 generation: voiceInputSessionGeneration,
                 reason: "mobile_voice_stop"
             )
@@ -11424,7 +11430,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         case let .restart(restartSource):
             cancelMobileVoiceNoAudioRecoveryTimer()
-            _ = scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+            _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
                 generation: voiceInputSessionGeneration,
                 reason: "mobile_voice_stop"
             )
@@ -12273,7 +12279,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         chromecastFeature.notifyHostVoiceSessionEnded()
         preferredInputSourceMonitor.endVoiceSession()
         if audioOutput.pendingVoiceBufferCountForDiagnostics == 0,
-           !softwareFnCommitWindowPending {
+           !softwareVoiceKeyCommitWindowPending {
             preferredInputSourceMonitor.finishAfterAudioDrain(reason: "voice_session_end")
             objectWillChange.send()
         }
@@ -12360,9 +12366,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     mode: mode.rawValue,
                     result: "source_prepare_failed"
                 )
+                let failureReason = preferredInputSourceMonitor.lastPreparationFailureReason
+                    ?? "unknown"
                 AppLogger.shared.write(
                     "VOICE INPUT source_prepare_failed mode=\(mode.rawValue) " +
-                        "blocked=\(canBlockTrigger)"
+                        "blocked=\(canBlockTrigger) reason=\(failureReason)"
                 )
                 if canBlockTrigger {
                     failureSink?(.sourcePrepare)
@@ -12389,6 +12397,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         : (mode.usesHardwareMapping ? "hardware_mapping" : "software_modifier")
                 AppLogger.shared.write(
                     "VOICE INPUT source_ready mode=\(mode.rawValue) trigger=\(triggerPath) " +
+                        "source_switched=\(preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource) " +
                         "fn_neutralized=\(voiceFunctionMapper.isVoiceKeyNeutralized)"
                 )
             }
@@ -12460,7 +12469,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")
         if !streaming, !shouldHold {
-            recordSoftwareFnHoldReleaseIfNeeded(mode: mode)
+            recordSoftwareVoiceKeyReleaseIfNeeded(mode: mode)
         }
         if softwareFnHold {
             AppLogger.shared.write(
@@ -12484,9 +12493,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 ? "voice_button.status.\(mode.rawValue)_pressed"
                 : "voice_button.status.\(mode.rawValue)_released"
         )
+        let eventType = KeyboardInjector.keyStateEventTypeName(
+            for: mode.keyCode,
+            isDown: shouldHold
+        )
         AppLogger.shared.write(
             "VOICE KEY mode=\(mode.rawValue) edge=\(shouldHold ? "down" : "up") " +
-                "result=event_submitted target_response=unknown"
+                "result=event_submitted event_type=\(eventType) " +
+                "event_flags=\(ShortcutEventSequence.diagnosticFlags(shouldHold ? mode.eventFlags : [])) " +
+                "target_response=unknown"
         )
         return true
     }
@@ -12567,7 +12582,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         keyDiagnostic?.softwareKey(edge: "up", mode: heldVoiceKeyMode.rawValue, result: "event_submitted")
         heldSoftwareVoiceKeyDiagnostic = nil
-        recordSoftwareFnHoldReleaseIfNeeded(mode: heldVoiceKeyMode)
+        recordSoftwareVoiceKeyReleaseIfNeeded(mode: heldVoiceKeyMode)
 
         voiceKeyLatch.reset()
         self.heldVoiceKeyMode = nil
@@ -12578,9 +12593,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         voiceShortcutStatus = LocalizedMessage(
             "voice_button.status.\(heldVoiceKeyMode.rawValue)_released"
         )
+        let eventType = KeyboardInjector.keyStateEventTypeName(
+            for: heldVoiceKeyMode.keyCode,
+            isDown: false
+        )
         AppLogger.shared.write(
             "VOICE KEY mode=\(heldVoiceKeyMode.rawValue) edge=up " +
-                "result=event_submitted target_response=unknown" +
+                "result=event_submitted event_type=\(eventType) event_flags=0 target_response=unknown" +
                 (forcedAfterPermissionChange ? " forced_after_permission_change=true" : "")
         )
         return true
@@ -13079,7 +13098,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         guard chromecastVoiceStopping, chromecastVoiceStopOperation == operation else { return }
         let released = finishChromecastFunctionKeyDrive()
         chromecastVoiceStopping = false
-        _ = scheduleInputSourceRestoreAfterSoftwareFnReleaseIfNeeded(
+        _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
             generation: voiceInputSessionGeneration,
             reason: "chromecast_voice_stop"
         )

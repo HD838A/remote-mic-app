@@ -14,6 +14,11 @@ struct AutomaticInputSourceTarget: Equatable {
 
 /// 通过公开 Text Input Source Services 枚举和选择输入源。
 enum SystemInputSourceCatalog {
+    /// Posted by the system when keyboard input sources are enabled or disabled.
+    static let enabledInputSourcesDidChangeNotification = Notification.Name(
+        kTISNotifyEnabledKeyboardInputSourcesChanged as String
+    )
+
     static func selectableKeyboardSources() -> [SystemInputSource] {
         let sources = TISCreateInputSourceList(nil, false).takeRetainedValue() as NSArray
         var seen = Set<String>()
