@@ -437,9 +437,6 @@
 "voice_input.column.tool.title" = "Choose a voice tool";
 "voice_input.column.tool.detail" = "Choose the voice tool you use";
 "voice_input.column.trigger.title" = "Choose a trigger";
-"voice_input.column.trigger.typeless_detail" = "Choose a Typeless voice mode";
-"voice_input.column.trigger.custom_detail" = "Start and finish use the same shortcut";
-"voice_input.column.trigger.hold_detail" = "Uses the tool's own hold-to-talk behavior";
 "voice_input.column.instructions.title" = "Follow these steps";
 "voice_input.column.instructions.detail" = "One-time setup and everyday use are separate";
 "voice_input.website" = "Website";

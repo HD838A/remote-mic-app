@@ -4459,7 +4459,12 @@ final class AppSettings: ObservableObject {
             fnTapModeEnabled: importedFnTapModeEnabled,
             voiceTriggerShortcut: importedVoiceTriggerShortcut,
             voiceInputTool: importedVoiceInputTool,
-            voiceInputMode: importedVoiceInputMode
+            voiceInputMode: importedVoiceInputMode,
+            automaticInputSourceSwitchEnabled: configuration.automaticInputSourceSwitchEnabled ?? false,
+            automaticInputSourceTargetID: Self.validatedInputSourceID(
+                configuration.automaticInputSourceTargetID
+            ),
+            restorePreviousInputSourceEnabled: configuration.restorePreviousInputSourceEnabled ?? true
         )
 
         let importedBindings = Dictionary(

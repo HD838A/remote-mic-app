@@ -113,21 +113,24 @@
 5. 选择一个有效目标，再用真实遥控器按住语音键说话并松开。
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
    - 预期：恢复不是松键立即发生；第一段和最后一段文字都不丢失。
-6. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
+6. 单独按 Mac 自带键盘 Fn 或物理 Fn（不开始语音会话），再松开。
+   - 预期：当前输入法不切换，日志只记录 `VOICE INPUT function_key edge=down/up`，不出现 `source_prepare` 或 `source_restore`。
+7. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
    - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 300 ms 有界提交窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
    - 日志顺序：`VOICE INPUT source_prepare phase=requested` → `source_prepare phase=completed result=selected` →（实际切换时）`source_ready_settle mode=automatic` → `source_ready trigger=software_fn_hold` → `VOICE KEY fn_submit mode=fn edge=down` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `fn_hold_release phase=scheduled` → `fn_hold_release phase=settled` → `source_restore`；不得在 `source_prepare` 前出现 `fn_submit edge=down`，`fn_observe synthetic=true` 不得触发 `VOICE INPUT function_key edge=down/up`，也不得在 `fn_hold_release phase=settled` 前恢复输入法。
-6. 关闭恢复选项后重复一次。
+   - 同时记录 `ATVV AUDIO diagnostic ... software_down_to_first_pcm_ms`、`source_prepare elapsed_ms` 和 `source_ready_settle settle_ms`，确认软件 Fn 与首 PCM 延迟满足首字延迟要求。
+8. 关闭恢复选项后重复一次。
    - 预期：结束后保持目标输入法。
-7. 在会话开始前改选另一个输入法，再开始语音。
+9. 在会话开始前改选另一个输入法，再开始语音。
    - 预期：切换到卡片选择的目标，不保留上一次目标。
-8. 在语音会话中由用户主动切换到第三个输入法，再结束。
-   - 预期：结束时不覆盖用户当前输入法。
-9. 选择目标后在系统输入法中停用或移除它。
-   - 预期：卡片显示橙色「所选输入法当前不可用，请重新选择」；不静默假装切换成功；软件触发路径不发送语音键。
-10. 使用 Fn、左 Command、右 Command、左 Option、右 Option 分别重复一次。
-   - 预期：五种键都能开始和结束；模块不出现自定义触发录入。
+10. 在语音会话中由用户主动切换到第三个输入法，再结束。
+    - 预期：结束时不覆盖用户当前输入法。
+11. 选择目标后在系统输入法中停用或移除它。
+    - 预期：卡片显示橙色「所选输入法当前不可用，请重新选择」；不静默假装切换成功；软件触发路径不发送语音键。
+12. 使用 Fn、左 Command、右 Command、左 Option、右 Option 分别重复一次。
+    - 预期：五种键都在确认目标输入法选中后才发送软件语音键并正常结束；模块不出现自定义触发录入。
 
-失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话却永久保留目标输入法、出现自定义触发录入。
+失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、出现自定义触发录入。
 
 ## 工具操作与设置入口
 
@@ -156,9 +159,9 @@
 
 ## 配置导入导出与日志
 
-1. 导出完整配置，确认包含语音工具和 Typeless 模式；旧配置中的触发字段仍可兼容读取。
+1. 导出完整配置与普通配置，确认包含语音工具、Typeless 模式和自动切换开关/目标/恢复选项；旧配置中的触发字段仍可兼容读取。
 2. 在另一份隔离设置中导入。
-   - 预期：工具、模式和触发恢复；旧配置中的 `doubao`、`weixin`、`chatterfly` 归一为语音输入工具；普通配置导入中的无效工具或模式字段被丢弃并报告，不破坏其他绑定。完整备份遇到未知枚举时在写入前整体失败。
+   - 预期：工具、模式、触发和自动切换三项设置恢复；旧配置中的 `doubao`、`weixin`、`chatterfly` 归一为语音输入工具；普通配置导入中的无效工具或模式字段被丢弃并报告，不破坏其他绑定。完整备份遇到未知枚举时在写入前整体失败。
 3. 语音会话进行中尝试导入或修改语音设置。
    - 预期：被拒绝或等待会话结束；开始和结束不混用两套触发。
 4. 检查日志。
@@ -187,6 +190,7 @@
 - 2026-12-17 自动切换修复：语音输入工具 + Fn + 自动切换时中和物理语音键，确认目标输入法后由软件按下/释放 Fn；补充 source_prepare 耗时、source_ready 触发路径、fn_hold 和映射回退日志。
 - 2026-12-17 自动切换收尾修复：软件 Fn 释放后等待 session tap 观察到释放并保留 200 ms 目标输入法处理窗口，再恢复原输入法，修复豆包输入法文字停在未提交下划线状态。
 - 2026-12-18 自动切换启动与恢复修复：全局 Fn 观察忽略合成 Fn 边沿，避免 `.functionKey` 所有者残留阻塞恢复；实际切换输入源后增加 120 ms 有界就绪窗口再发送软件 Fn；新增 `source_ready_settle` 日志。Code review 后将释放收尾简化为排空并释放 Fn 后的 300 ms 有界提交窗口，不再依赖 session tap 观察合成 Fn 释放，保留既有映射复核逻辑。
+- 2026-12-18 复核修复：普通配置导入保留自动切换开关、目标和恢复选项；单独按物理 Fn 不再提前切换输入源，显式语音会话在 Fn 仍按住时补齐物理所有者；软件 Fn 就绪窗口在松键中止时显式完成排空恢复；Typeless 翻译启动改为有效的 Fn+左 Shift 修饰键序列，自定义按住触发释放不再携带已释放修饰键。
 - 2026-12-16 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760，2134×1520 PNG；覆盖中文浅色关闭/开启/目标不可用、中文深色关闭/开启、英文浅色开启。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/auto-switch-evidence/`，索引见 [`Screenshots/auto-input-switch-20261216/manifest.json`](../Screenshots/auto-input-switch-20261216/manifest.json)。截图只证明静态布局和夹具状态。
 - 2026-12-16 Chromecast 截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，Chromecast 已连接夹具，1067×760（2134×1520 PNG），显示第二列「按一次说话 / 按住说话」。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/`，索引见 [`Screenshots/voice-input-chromecast-20261216/manifest.json`](../Screenshots/voice-input-chromecast-20261216/manifest.json)。截图只证明静态布局和夹具状态，不替代 Chromecast 真机验收。
 - 2026-12-16 测试输入框截图：生产 `SettingsScreenshotRenderer` 的 voiceInput 分区，1067×760（2134×1520 PNG），显示页头下方测试输入框和占位提示。存在仓库外 `~/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/`，索引见 [`Screenshots/voice-test-input-20261216/manifest.json`](../Screenshots/voice-test-input-20261216/manifest.json)。

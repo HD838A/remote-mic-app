@@ -74,7 +74,48 @@ struct VoiceTriggerShortcutSettingsTests {
             logger: { _ in }
         ))
         #expect(events.map { $0.0 } == [35, 55])
-        #expect(events.allSatisfy { $0.1.contains(.maskCommand) })
+        #expect(events[0].1.contains(.maskCommand))
+        #expect(!events[1].1.contains(.maskCommand))
+    }
+
+    @Test func holdModifierChordReleasesWithUpdatedFlags() {
+        let shortcut = CustomKeyboardShortcut(
+            keyCode: 56,
+            modifierFlags: [.function, .shift],
+            keyLabel: "Shift"
+        )
+        var events: [(CGKeyCode, CGEventFlags)] = []
+        let poster: (CGEvent) -> Bool = { event in
+            events.append((
+                CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                event.flags
+            ))
+            return true
+        }
+
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            shortcut,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map { $0.0 } == [63, 56])
+        #expect(events[0].1 == [.maskSecondaryFn])
+        #expect(events[1].1.contains(.maskSecondaryFn))
+        #expect(events[1].1.contains(.maskShift))
+
+        events.removeAll()
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            shortcut,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map { $0.0 } == [56, 63])
+        #expect(events[0].1 == [.maskSecondaryFn])
+        #expect(events[1].1.isEmpty)
     }
 
     @Test func modifierChordIsValidAndDisplaysWithoutADuplicatePrimaryKey() throws {

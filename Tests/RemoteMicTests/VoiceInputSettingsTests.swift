@@ -101,6 +101,40 @@ struct VoiceInputSettingsTests {
         #expect(dictation.stopsWithFunctionKey)
     }
 
+    @Test func typelessTranslateStartEmitsFnAndShiftModifierChord() {
+        let shortcut = CustomKeyboardShortcut.typelessTranslateStart
+        #expect(shortcut.isModifierChord)
+        #expect(shortcut.cgEventFlags == [.maskSecondaryFn, .maskShift])
+
+        var events: [(CGKeyCode, CGEventFlags, CGEventType)] = []
+        let submitted = ShortcutEventSequence.send(
+            keyCode: CGKeyCode(shortcut.keyCode),
+            modifiers: shortcut.cgEventFlags,
+            hardwareFlags: { [] },
+            modifierState: ShortcutHardwareModifierState(),
+            eventPoster: { event in
+                events.append((
+                    CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                    event.flags,
+                    event.type
+                ))
+                return true
+            },
+            logger: { _ in },
+            emitPrimaryKey: !shortcut.isModifierChord,
+            functionFirst: shortcut.modifierFlags.contains(.function)
+        )
+
+        #expect(submitted)
+        #expect(events.map { $0.0 } == [63, 56, 56, 63])
+        #expect(events.allSatisfy { $0.2 == .flagsChanged })
+        #expect(events[0].1.contains(.maskSecondaryFn))
+        #expect(events[1].1.contains(.maskSecondaryFn))
+        #expect(events[1].1.contains(.maskShift))
+        #expect(events[2].1 == [.maskSecondaryFn])
+        #expect(events[3].1.isEmpty)
+    }
+
     @Test func customFnChordStartsWithChordAndFinishesWithFn() {
         let chord = CustomKeyboardShortcut(
             keyCode: 1,
@@ -258,6 +292,23 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!reloaded.restorePreviousInputSourceEnabled)
     }
 
+    @Test func portableExportImportPreservesAutomaticInputSourceSettings() throws {
+        let (source, sourceDefaults, sourceSuite) = try isolatedSettings("portable-export")
+        defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
+        source.automaticInputSourceSwitchEnabled = true
+        source.automaticInputSourceTargetID = "com.apple.keylayout.ABC"
+        source.restorePreviousInputSourceEnabled = false
+        let data = try source.exportedConfigurationData()
+
+        let (destination, destinationDefaults, destinationSuite) = try isolatedSettings("portable-import")
+        defer { destinationDefaults.removePersistentDomain(forName: destinationSuite) }
+        try destination.importConfiguration(from: data)
+
+        #expect(destination.automaticInputSourceSwitchEnabled)
+        #expect(destination.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        #expect(!destination.restorePreviousInputSourceEnabled)
+    }
+
     @Test func explicitSessionReportsFreshInputSourceSwitchOnlyWhenSwitched() {
         var current = "com.apple.keylayout.ABC"
         let target = "com.apple.keylayout.US"
@@ -293,7 +344,7 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!monitor.lastExplicitSessionSwitchedInputSource)
     }
 
-    @Test func functionKeyDownPreparesAutomaticTargetAndRestoresAfterDrain() {
+    @Test func bareFunctionKeyDownDoesNotSwitchUntilExplicitVoiceSession() {
         var current = "com.apple.keylayout.ABC"
         var preparedTarget: String?
         var restoredTarget: String?
@@ -322,11 +373,12 @@ struct AutomaticInputSourceSettingsTests {
         )
 
         monitor.handleFunctionKeyPressed(true)
+        #expect(preparedTarget == nil)
+        #expect(current == "com.apple.keylayout.ABC")
+
+        #expect(monitor.beginVoiceSession())
         #expect(preparedTarget == "com.apple.keylayout.US")
         #expect(current == "com.apple.keylayout.US")
-        // The voice stream start attaches the explicit session owner; without
-        // it a bare Fn press restores immediately on release.
-        #expect(monitor.beginVoiceSession())
 
         monitor.handleFunctionKeyPressed(false)
         #expect(restoredTarget == nil)
@@ -337,6 +389,42 @@ struct AutomaticInputSourceSettingsTests {
         #expect(restoredTarget == "com.apple.keylayout.ABC")
         #expect(current == "com.apple.keylayout.ABC")
         #expect(logs.contains { $0.contains("mode=automatic") })
+    }
+
+    @Test func voiceSessionWithHeldFunctionKeyWaitsForFunctionKeyRelease() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(monitor.beginVoiceSession())
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test_drain")
+        #expect(restoreCount == 0)
+
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
     }
 
     @Test func restoreDisabledKeepsTargetAfterDrain() {
@@ -421,7 +509,7 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!monitor.beginVoiceSession())
     }
 
-    @Test func functionKeyWithoutVoiceSessionRestoresImmediately() {
+    @Test func functionKeyWithoutVoiceSessionDoesNotSwitchInputSource() {
         var current = "com.apple.keylayout.ABC"
         var restoreCount = 0
         let monitor = PreferredInputSourceMonitor(
@@ -447,9 +535,9 @@ struct AutomaticInputSourceSettingsTests {
         )
 
         monitor.handleFunctionKeyPressed(true)
-        #expect(current == "com.apple.keylayout.US")
+        #expect(current == "com.apple.keylayout.ABC")
         monitor.handleFunctionKeyPressed(false)
-        #expect(restoreCount == 1)
+        #expect(restoreCount == 0)
         #expect(current == "com.apple.keylayout.ABC")
     }
 
@@ -565,6 +653,42 @@ struct AutomaticInputSourceSettingsTests {
         #expect(current == "com.apple.keylayout.ABC")
         #expect(logs.contains { $0.contains("result=activation_timeout") })
         #expect(logs.contains { $0.contains("source_restore") && $0.contains("result=selected") })
+    }
+
+    @Test func activationFailureWhileFunctionKeyHeldRestoresWhenFunctionKeyReleased() {
+        var current = "com.apple.keylayout.ABC"
+        var restoreCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoreCount += 1
+                current = id
+                return .selected
+            },
+            waitForInputSourceActivation: { _, _, _ in false },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: "com.apple.keylayout.US",
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        monitor.handleFunctionKeyPressed(true)
+        #expect(!monitor.beginVoiceSession())
+        #expect(restoreCount == 0)
+        #expect(current == "com.apple.keylayout.US")
+
+        monitor.handleFunctionKeyPressed(false)
+        #expect(restoreCount == 1)
+        #expect(current == "com.apple.keylayout.ABC")
     }
 
     @Test func restoreUnconfirmedAndFailedResultsAreLogged() {

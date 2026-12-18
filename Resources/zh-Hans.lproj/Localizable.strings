@@ -437,9 +437,6 @@
 "voice_input.column.tool.title" = "选择语音工具";
 "voice_input.column.tool.detail" = "选择要用的语音工具";
 "voice_input.column.trigger.title" = "选择触发方式";
-"voice_input.column.trigger.typeless_detail" = "选择 Typeless 的语音模式";
-"voice_input.column.trigger.custom_detail" = "开始和结束使用同一个快捷键";
-"voice_input.column.trigger.hold_detail" = "使用工具自己的按住说话";
 "voice_input.column.instructions.title" = "照着做";
 "voice_input.column.instructions.detail" = "一次性设置与每次使用分开";
 "voice_input.website" = "官网";

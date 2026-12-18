@@ -195,7 +195,7 @@ extension CustomKeyboardShortcut {
     /// Typeless 翻译：Fn + Left Shift 启动，结束时仍发送普通 Fn。
     static let typelessTranslateStart = CustomKeyboardShortcut(
         keyCode: 56,
-        modifierFlags: [.function],
+        modifierFlags: [.function, .shift],
         keyLabel: "Shift"
     )
 

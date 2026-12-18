@@ -12254,6 +12254,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                                 "reason=voice_key_released"
                         )
                         preferredInputSourceMonitor.endVoiceSession()
+                        preferredInputSourceMonitor.finishAfterAudioDrain(reason: "source_ready_aborted")
                         return false
                     }
                 }

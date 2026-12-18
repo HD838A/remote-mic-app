@@ -155,6 +155,11 @@ final class PreferredInputSourceMonitor {
         if managedInputSourceSession != nil || automaticTarget() != nil {
             logger("VOICE INPUT function_key edge=down mode=automatic")
         }
+        // A physical Fn edge can arrive before the voice stream starts, but Fn
+        // alone is not a voice session. Only attach the physical owner when an
+        // automatic input-source session already exists; explicit voice start
+        // attaches it too when Fn is still held.
+        guard managedInputSourceSession != nil else { return }
         beginVoiceSession(reason: "function_key_down", owner: .functionKey)
     }
 
@@ -181,6 +186,19 @@ final class PreferredInputSourceMonitor {
             owner: .explicitVoice,
             restoreNow: false
         )
+    }
+
+    /// A session created while a physical Fn edge is still held must also carry
+    /// the physical owner, so restore waits for Fn release even if the explicit
+    /// voice session ends first.
+    private func insertOwner(
+        _ owner: ManagedInputSourceSession.Owner,
+        into session: inout ManagedInputSourceSession
+    ) {
+        session.owners.insert(owner)
+        if functionKeyIsPressed {
+            session.owners.insert(.functionKey)
+        }
     }
 
     @discardableResult
@@ -217,7 +235,7 @@ final class PreferredInputSourceMonitor {
                         logger("VOICE INPUT session_rejected reason=source_changed")
                         return false
                     }
-                    session.owners.insert(owner)
+                    insertOwner(owner, into: &session)
                     session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                     session.restorePending = false
                     session.drainCompleted = false
@@ -225,7 +243,7 @@ final class PreferredInputSourceMonitor {
                     return true
                 }
                 if currentInputSourceID() == targetInputSourceID {
-                    session.owners.insert(owner)
+                    insertOwner(owner, into: &session)
                     session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                     session.restorePending = false
                     session.drainCompleted = false
@@ -236,7 +254,7 @@ final class PreferredInputSourceMonitor {
                     logger("VOICE INPUT session_rejected reason=source_changed")
                     return false
                 }
-                session.owners.insert(owner)
+                insertOwner(owner, into: &session)
                 session.activationPending = true
                 session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                 session.restorePending = false
@@ -267,12 +285,16 @@ final class PreferredInputSourceMonitor {
                 "elapsed_ms=\(prepareElapsed)"
         )
         guard result == .selected else { return false }
+        var owners: Set<ManagedInputSourceSession.Owner> = [owner]
+        if functionKeyIsPressed {
+            owners.insert(.functionKey)
+        }
         managedInputSourceSession = ManagedInputSourceSession(
             previousInputSourceID: previousInputSourceID,
             targetInputSourceID: targetInputSourceID,
-            owners: [owner],
+            owners: owners,
             activationPending: true,
-            voiceSessionStarted: owner == .explicitVoice,
+            voiceSessionStarted: false,
             restoresPrevious: automatic.restoresPrevious,
             restorePending: false,
             drainCompleted: false
@@ -346,6 +368,7 @@ final class PreferredInputSourceMonitor {
               session.targetInputSourceID == targetInputSourceID
         else { return false }
         session.activationPending = false
+        session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
         managedInputSourceSession = session
         return true
     }

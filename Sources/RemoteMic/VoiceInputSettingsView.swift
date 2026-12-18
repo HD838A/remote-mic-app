@@ -1217,17 +1217,6 @@ struct VoiceInputSettingsView: View {
         localization.text(tool.titleKey)
     }
 
-    private var triggerColumnDetail: LocalizedStringKey {
-        switch settings.voiceInputTool {
-        case .typeless:
-            "voice_input.column.trigger.typeless_detail"
-        case .other:
-            "voice_input.column.trigger.custom_detail"
-        default:
-            "voice_input.column.trigger.hold_detail"
-        }
-    }
-
     private var typelessModeCards: some View {
         VStack(spacing: 7) {
             ForEach([VoiceInputMode.dictation, .translate, .ask]) { mode in

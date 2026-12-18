@@ -27,19 +27,30 @@
 ## 修复
 
 - 全局 Fn 观察忽略带 `syntheticEventMarker` 的事件，只把真实物理 Fn 记入输入法会话所有者；软件 Fn 会话仅由 `.explicitVoice` 所有者管理恢复。
-- 显式语音会话发生实际输入源切换时，确认目标选中后等待 120 ms 有界就绪窗口（`VOICE INPUT source_ready_settle`），再发送软件 Fn 按下；目标已是当前输入法时不等待。等待使用 `voiceKeyReleaseGeneration` 复核：期间只要发生松键状态更新就记录 `source_ready_settle result=aborted reason=voice_key_released`，结束输入法会话且不发送软件 Fn 按下。
+- 显式语音会话发生实际输入源切换时，确认目标选中后等待 120 ms 有界就绪窗口（`VOICE INPUT source_ready_settle`），再发送软件 Fn 按下；目标已是当前输入法时不等待。等待使用 `voiceKeyReleaseGeneration` 复核：期间只要发生松键状态更新就记录 `source_ready_settle result=aborted reason=voice_key_released`，结束输入法会话、显式完成排空恢复（`finishAfterAudioDrain(reason: "source_ready_aborted")`）且不发送软件 Fn 按下。
 - 软件 Fn 释放收尾改为音频排空并提交释放后保留 300 ms 有界提交窗口（`fn_hold_release phase=scheduled` → `phase=settled`），再恢复原输入法。Code review 发现目标输入法会优先消费合成 Fn 释放，session tap 经常观察不到；原等待观察器的实现会在每次会话留下未消费的 waiter，并产生 550 ms 不稳定延迟，因此改为不依赖事件观察的有界窗口。
 - Code review 撤销了“映射已中和时跳过 `applyHIDSettings`”的改动：保留每次软件 Fn hold 会话开始前的既有映射复核与事件 tap 初始化，避免弱化其他语音键路径的映射健康保证。
+
+## 2026-12-18 Code review 复核
+
+- 单独按物理 Fn（含 Mac 自带键盘）且没有语音会话时不再切换输入源；显式语音会话启动时若 Fn 仍按住，会把 `.functionKey` 物理所有者补入会话，避免会话先结束、Fn 后松开时提前恢复，并确保激活失败时松 Fn 后立即恢复。
+- 普通配置导入补齐 `automaticInputSourceSwitchEnabled`、`automaticInputSourceTargetID`、`restorePreviousInputSourceEnabled`，避免导出再导入时清空自动切换设置。
+- Typeless 翻译启动从仅 Fn + keyCode 56 改为 `Fn + Shift` 纯修饰键组合，实际发出 Fn、Shift 的 `flagsChanged` 按下/释放，不发送无效主键事件。
+- 自定义语音触发按住释放时先移除对应修饰键标志再发送 `flagsChanged`，避免释放事件仍声明修饰键处于按下状态。
+- 移除语音输入页未使用的 `triggerColumnDetail` 及对应三条未引用文案键。
 
 ## 自动化验证
 
 - `PreferredInputSourceMonitorTests.globalMonitorIgnoresSyntheticVoiceKeyEdges`：验证全局 Fn 观察过滤合成事件并放行物理事件。
 - `VoiceInputSettingsTests.explicitSessionReportsFreshInputSourceSwitchOnlyWhenSwitched`：验证仅实际切换时标记新切换会话。
-- `SettingsPageRegressionTests`：静态检查 `waitForSoftwareFnSourceReady`、`VOICE INPUT source_ready_settle`、`lastExplicitSessionSwitchedInputSource`、`voiceKeyReleaseGeneration` 与 `fn_hold_release phase=scheduled`。
-- 定向测试 `PreferredInputSourceMonitorTests|VoiceInputSettingsTests|SettingsPageRegressionTests|KeyboardEventSuppressorTests|ATVVAudioDiagnosticsTests|VoiceMappingHealthPolicyTests|VoiceFnTapSessionControllerTests|ChromecastIntegrationTests`：248 tests / 9 suites passed。
-- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1903 tests / 133 suites passed。
+- `AutomaticInputSourceSettingsTests`：验证普通配置导出/导入保留自动切换开关、目标和恢复选项；单独按 Fn 不切换输入源；Fn 按住时启动的语音会话等待 Fn 释放再恢复；激活失败时松 Fn 后恢复。
+- `VoiceInputSettingsTests.typelessTranslateStartEmitsFnAndShiftModifierChord`：验证 Typeless 翻译启动实际发出 Fn、左 Shift 的 `flagsChanged` 序列。
+- `VoiceTriggerShortcutSettingsTests`：验证自定义按住触发释放事件不再携带已释放修饰键。
+- `SettingsPageRegressionTests`：静态检查 `waitForSoftwareFnSourceReady`、`VOICE INPUT source_ready_settle`、`lastExplicitSessionSwitchedInputSource`、`voiceKeyReleaseGeneration`、`source_ready_aborted` 排空恢复与 `fn_hold_release phase=scheduled`。
+- 定向测试 `AutomaticInputSourceSettingsTests|VoiceInputSettingsTests|VoiceTriggerShortcutSettingsTests|PreferredInputSourceMonitorTests|SettingsPageRegressionTests|ShortcutLifecycleTests|VoiceFnTapSessionControllerTests`：191 tests / 7 suites passed。
+- 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`（合并 `origin/main` `851506b9` 后）：1909 tests / 133 suites passed。
 - 自测 `50 passed / 0 failed`；本地化与仓库治理检查通过。
-- 本地公开模式测试包构建通过（Build 609，`APP VERIFY PASS`）。
+- 2026-12-18 Code review 前本地公开模式测试包 Build 609 已通过构建；本次复核改动后的构建与真机结果见 PR 描述。
 
 ## 真实验证边界
 

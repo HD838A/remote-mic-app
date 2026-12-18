@@ -641,8 +641,8 @@ enum KeyboardInjector {
                 _ = post(CGKeyCode(shortcut.keyCode), down: false, flags: flags, modifier: false)
             }
             for (_, flag, keyCode) in modifiers.reversed() {
-                _ = post(keyCode, down: false, flags: flags, modifier: true)
                 flags.remove(flag)
+                _ = post(keyCode, down: false, flags: flags, modifier: true)
             }
         }
 

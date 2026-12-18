@@ -1355,6 +1355,7 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("lastExplicitSessionSwitchedInputSource"))
         #expect(bridgeSource.contains("voiceKeyReleaseGeneration"))
         #expect(bridgeSource.contains("source_ready_settle result=aborted"))
+        #expect(bridgeSource.contains("finishAfterAudioDrain(reason: \"source_ready_aborted\")"))
     }
 
     /// 语音键卡片只负责导航到独立的语音输入页，不再在按键页插入第二份编辑面板。
