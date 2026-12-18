@@ -27,8 +27,8 @@ struct LocalizationTests {
                 .contains("MiRemoteV 2ch") == true)
             let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
             #expect(recommendation == (language == "en"
-                ? "We recommend a keyboard with voice typing"
-                : "推荐使用支持语音输入功能的输入法"))
+                ? "Hold to send; uses the current voice key"
+                : "按住发送；沿用当前语音键"))
             let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
             for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
                 #expect(shortcut.contains(term))
@@ -267,7 +267,7 @@ struct LocalizationTests {
         #expect(english["onboarding.remote.button_waiting_detail"] == "Press the center OK button or an arrow button. Do not press the microphone/voice button")
         #expect(english["onboarding.remote.voice_button_mistake.title"] == "That was the voice button")
         #expect(english["onboarding.remote.voice_button_mistake.detail"] == "This step checks button controls. Press the center OK button or an arrow button instead")
-        #expect(english["onboarding.voice_tool.other.title"] == "Other Voice App")
+        #expect(english["onboarding.voice_tool.other.title"] == "Voice Input Tool")
         #expect(english["onboarding.controls.siri.detail"]?.contains("Apple Remote") == true)
         #expect(english["onboarding.controls.siri.detail"]?.contains("Siri Remote") == false)
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("苹果遥控器") == true)
