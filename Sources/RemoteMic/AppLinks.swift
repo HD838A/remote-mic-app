@@ -18,6 +18,9 @@ enum AppLinks {
     static let feedback = URL(
         string: "https://my.sayall.app/api/guest-entry?source=mac"
     )!
+    static let typelessWebsite = URL(
+        string: "https://www.typeless.com/?via=sayall"
+    )!
     static let vokieWebsite = URL(string: "https://vokie.com/?utm_source=sayall.app")!
 
     static func iOSAppStore(for locale: Locale) -> URL {

@@ -23,6 +23,7 @@ struct SettingsSection: RawRepresentable, Hashable, CaseIterable, Identifiable {
     static let buttonProfiles = SettingsSection(rawValue: "buttonProfiles")
     static let membership = SettingsSection(rawValue: "membership")
     static let mapping = SettingsSection(rawValue: "mapping")
+    static let voiceInput = SettingsSection(rawValue: "voiceInput")
     /// 「聚焦与翻页」：输入框聚焦与翻页滚动按 App 单独配置，和按键页的按键绑定互不影响。
     static let applications = SettingsSection(rawValue: "applications")
     static let statistics = SettingsSection(rawValue: "statistics")
@@ -30,7 +31,7 @@ struct SettingsSection: RawRepresentable, Hashable, CaseIterable, Identifiable {
     static let commonPhrases = SettingsSection(rawValue: "commonPhrases")
     static let permissions = SettingsSection(rawValue: "permissions")
     static let about = SettingsSection(rawValue: "about")
-    static let allCases: [SettingsSection] = [.connection, .privateFeature, .macros, .buttonProfiles, .membership, .mapping, .applications, .statistics, .transcripts, .commonPhrases, .permissions, .about]
+    static let allCases: [SettingsSection] = [.connection, .privateFeature, .macros, .buttonProfiles, .membership, .mapping, .voiceInput, .applications, .statistics, .transcripts, .commonPhrases, .permissions, .about]
     static func supplemental(_ id: String) -> SettingsSection { SettingsSection(rawValue: "supplemental:" + id) }
     var supplementalID: String? { rawValue.hasPrefix("supplemental:") ? String(rawValue.dropFirst(13)) : nil }
     var id: String { rawValue }
@@ -43,6 +44,7 @@ struct SettingsSection: RawRepresentable, Hashable, CaseIterable, Identifiable {
         case .buttonProfiles: return ""
         case .membership: return ""
         case .mapping: return "settings.section.buttons"
+        case .voiceInput: return "settings.section.voice_input"
         case .applications: return "settings.section.applications"
         case .statistics: return "settings.section.statistics"
         case .commonPhrases: return "common_phrases.title"
@@ -65,6 +67,7 @@ struct SettingsSection: RawRepresentable, Hashable, CaseIterable, Identifiable {
         case .buttonProfiles: return "rectangle.3.group"
         case .membership: return "crown.fill"
         case .mapping: return "keyboard"
+        case .voiceInput: return "waveform"
         case .applications: return "square.grid.2x2"
         case .statistics: return "person.crop.circle"
         case .commonPhrases: return "text.quote"
@@ -201,6 +204,7 @@ enum SettingsPageBehavior {
 
     static let sidebarSectionOrder: [SettingsSection] = [
         .mapping,
+        .voiceInput,
         .applications,
         .macros,
         .buttonProfiles,
@@ -227,7 +231,25 @@ enum SettingsPageBehavior {
         .transcripts,
         .about,
         .statistics,
+        .voiceInput,
     ]
+
+    /// 返回页签对应的单字符快捷键；第 10 项使用 `0`，避免给已有页签改号。
+    static func shortcutKey(for index: Int) -> String? {
+        guard sidebarShortcutOrder.indices.contains(index) else { return nil }
+        return index < 9 ? String(index + 1) : "0"
+    }
+
+    /// 把用户按下的数字键映射成 `sidebarShortcutOrder` 的 1-based 下标。
+    static func shortcutIndex(forDigit digit: String) -> Int? {
+        if digit == "0" {
+            return sidebarShortcutOrder.indices.contains(9) ? 10 : nil
+        }
+        guard let number = Int(digit), (1...9).contains(number),
+              number <= sidebarShortcutOrder.count
+        else { return nil }
+        return number
+    }
 
     static func sidebarSections(
         privateFeatureVisible: Bool,
@@ -746,10 +768,6 @@ private struct StatisticsColumnsLayout: Layout {
 }
 
 struct SettingsView: View {
-    /// Chromecast「语音键模式」选择器的最大宽度：只统一控件高度与样式，
-    /// 宽度按两个选项的实际内容收敛，不跟随上方五个触发键选项铺得过宽。
-    private static let chromecastVoiceModePickerMaxWidth: CGFloat = 320
-
     @ObservedObject var model: BridgeAppModel
     @ObservedObject var settings: AppSettings
     @ObservedObject private var privateFeature: PrivateFeatureIntegration
@@ -760,10 +778,6 @@ struct SettingsView: View {
     @State private var mappingProfileCreation: ButtonMappingProfileCreation?
     @State private var savingMappingProfileError: String?
     @State private var mappingMacroSearch = ""
-    @State private var mappingVoiceSettingsRequest = 0
-    /// 语音键不属于可映射的普通按键：它的设置面板只在用户点击画布上的语音键之后出现，
-    /// 并且与普通按键的编辑器互斥，页面上任何时刻只留一份正在编辑的设置。
-    @State private var isMappingVoiceSettingsPresented = false
 
     @ObservedObject private var macroFeature: MacroFeatureIntegration
     @ObservedObject private var buttonProfileImportRequests: ButtonProfileImportRequestStore
@@ -873,7 +887,6 @@ struct SettingsView: View {
         initialShortcutPickerShowsKeyboard: Bool = false,
         initialMappingActionFilter: String? = nil,
         initialMappingScrollsToGestureTiming: Bool = false,
-        initialMappingVoiceSettingsPresented: Bool = false,
         initialConfigurationDropTargeted: Bool = false,
         supplementalSettings: SupplementalSettingsIntegration? = nil,
         sidebarAccountDisplayName: String? = nil,
@@ -946,7 +959,6 @@ struct SettingsView: View {
         )
         _mappingPageStateDeviceID = State(initialValue: model.settings.selectedRemoteProfileID)
         _mappingHoldEditingButton = State(initialValue: initialMappingHoldEditingButton)
-        _isMappingVoiceSettingsPresented = State(initialValue: initialMappingVoiceSettingsPresented)
         _isConfigurationDropTargeted = State(initialValue: initialConfigurationDropTargeted)
     }
 
@@ -1278,7 +1290,7 @@ struct SettingsView: View {
     private func sidebarButton(_ section: SettingsSection) -> some View {
         let isSelected = (selectedSection == .commonPhrases ? .mapping : selectedSection) == section
         let showsBadge = showsSidebarBadge(for: section)
-        let showsSupplementalBadge = showsSupplementalBadge(for: section)
+        let selectedTint = Color.accentColor
         return Button {
             selectSidebarSection(section)
         } label: {
@@ -1289,19 +1301,27 @@ struct SettingsView: View {
             )
             .background {
                 RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color.accentColor.opacity(0.10) : Color.clear)
+                    .fill(isSelected ? selectedTint.opacity(0.10) : Color.clear)
             }
             .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
         .compatibilityFocusEffectDisabled()
-        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+        .foregroundStyle(isSelected ? selectedTint : Color.secondary)
         .padding(.horizontal, 6)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
             showsBadge
-                ? Text(showsSupplementalBadge ? "settings.supplemental_badge.accessibility_value" : "settings.update_badge.accessibility_value")
+                ? Text(badgeAccessibilityText(for: section))
                 : Text("")
+        )
+    }
+
+    private func badgeAccessibilityText(for section: SettingsSection) -> String {
+        return localization.text(
+            showsSupplementalBadge(for: section)
+                ? "settings.supplemental_badge.accessibility_value"
+                : "settings.update_badge.accessibility_value"
         )
     }
 
@@ -1367,7 +1387,6 @@ struct SettingsView: View {
                             mappingPageStateDeviceID = settings.selectedRemoteProfileID
                             mappingEditingTarget = nil
                             mappingHoldEditingButton = nil
-                            isMappingVoiceSettingsPresented = false
                             shortcutCaptureTarget = nil
                             applicationShortcutCaptureProfileID = nil
                             mappingActionFilter = mappingFilterForConfiguredAction(
@@ -1444,6 +1463,8 @@ struct SettingsView: View {
             } else {
                 aboutPage
             }
+        case .voiceInput:
+            VoiceInputSettingsView(model: model, settings: settings)
         case .mapping:
             if settings.selectedRemoteProfile?.model.isAppleSiriRemote == true {
                 #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
@@ -1633,46 +1654,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    #if SAYALL_CHROMECAST_ENABLED
-    /// 语音键模式选择器。只有 Chromecast 遥控器支持「按一次说话」，
-    /// 因此挂在语音键设置面板内，跟随语音键的设置一起出现。
-    private var chromecastVoiceModeControl: some View {
-        // 选项只列设备**自报**支持的模式：自报不支持「按一次说话」时，这个选项根本不出现。
-        let capabilities = model.selectedRemoteVoiceCapabilities
-        let offeredModes = ChromecastVoiceMode.allCases.filter { mode in
-            mode != .toggle || capabilities.supportsToggleVoiceRecording
-        }
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("chromecast.mode.title")
-                .font(.system(size: 13, weight: .medium))
-
-            Picker("", selection: Binding(
-                get: { model.effectiveChromecastVoiceMode },
-                set: { newValue in
-                    settings.chromecastVoiceMode = newValue
-                    model.applyChromecastSettings()
-                }
-            )) {
-                ForEach(offeredModes) { mode in
-                    Text(localization.text(mode.localizationKey)).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            // 与「语音触发键」统一控件高度和样式；宽度按两个选项收敛，保留左右内边距。
-            .frame(maxWidth: Self.chromecastVoiceModePickerMaxWidth, alignment: .leading)
-            .disabled(!settings.chromecastEnabled)
-
-            Text(LocalizedStringKey(model.effectiveChromecastVoiceMode.detailLocalizationKey))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    #endif
 
     private var connectionMembershipRequiredView: some View {
         membershipFeature.membershipRequiredView {
@@ -2336,7 +2317,6 @@ struct SettingsView: View {
                     trigger: .singleClick
                 )
                 mappingHoldEditingButton = nil
-                isMappingVoiceSettingsPresented = false
                 shortcutCaptureTarget = nil
                 applicationShortcutCaptureProfileID = nil
                 mappingEditingTarget = ShortcutEditingTarget(
@@ -2365,7 +2345,7 @@ struct SettingsView: View {
             reservedControlIDs: profileScopeReservedSiriControlIDs,
             onEdit: editSiriRemoteControl,
             onEditHold: editSiriRemoteHold,
-            onVoiceSettings: presentMappingVoiceSettings
+            onVoiceSettings: openVoiceInputSettings
         )
     }
     #else
@@ -2382,7 +2362,7 @@ struct SettingsView: View {
             reservedControlIDs: profileScopeReservedSiriControlIDs,
             onEdit: editSiriRemoteControl,
             onEditHold: editSiriRemoteHold,
-            onVoiceSettings: presentMappingVoiceSettings
+            onVoiceSettings: openVoiceInputSettings
         )
     }
     #endif
@@ -2604,7 +2584,7 @@ struct SettingsView: View {
                     allowSystemReservedKeys: settings.chromecastAllowSystemReservedKeys,
                     exceptions: settings.chromecastSystemReservedExceptions
                 ).union(profileScopeReservedChromecastControlIDs),
-                onVoiceSettings: presentMappingVoiceSettings
+                onVoiceSettings: openVoiceInputSettings
             )
         }
     }
@@ -2668,7 +2648,6 @@ struct SettingsView: View {
         mappingPageStateDeviceID = settings.selectedRemoteProfileID
         mappingEditingTarget = nil
         mappingHoldEditingButton = nil
-        isMappingVoiceSettingsPresented = false
         shortcutCaptureTarget = nil
         applicationShortcutCaptureProfileID = nil
         mappingActionFilter = .all
@@ -2687,18 +2666,8 @@ struct SettingsView: View {
         editingMappingProfileID = nil
     }
 
-    private func presentMappingVoiceSettings() {
-        mappingPageStateDeviceID = settings.selectedRemoteProfileID
-        mappingEditingTarget = nil
-        mappingHoldEditingButton = nil
-        shortcutCaptureTarget = nil
-        applicationShortcutCaptureProfileID = nil
-        guard !isMappingVoiceSettingsPresented else {
-            isMappingVoiceSettingsPresented = false
-            return
-        }
-        isMappingVoiceSettingsPresented = true
-        mappingVoiceSettingsRequest &+= 1
+    private func openVoiceInputSettings() {
+        selectedSection = .voiceInput
     }
 
     private func mappingDisplayConfiguration(for button: RemoteButton, trigger: ButtonTrigger) -> MappingDisplayValue<MappingBindingDisplay> {
@@ -3367,7 +3336,10 @@ struct SettingsView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            mappingHeaderToggle
+            HStack(spacing: 12) {
+                mappingHeaderToggle
+                mappingRestoreDefaultsButton
+            }
         }
     }
 
@@ -3411,7 +3383,7 @@ struct SettingsView: View {
                     mappingHoldEditingButton = button
                     requestMappingEditorScroll(focusHold: true)
                 },
-                onVoiceSettings: presentMappingVoiceSettings,
+                onVoiceSettings: openVoiceInputSettings,
                 reservedButtons: profileScopeReservedButtons
             )
             // 按下实体遥控器时只让对应卡片显示按下态（橙色），不移动选中项：
@@ -3502,14 +3474,6 @@ struct SettingsView: View {
                                     .id("mapping-hold-editor")
                             }
 
-                            // 语音键的设置只在点击语音键之后出现，而且是页面上唯一的编辑面板：
-                            // 选普通按键会收起它，点它会收起普通按键的编辑器。
-                            if mappingInteractionBelongsToSelectedRemote,
-                               isMappingVoiceSettingsPresented {
-                                mappingVoiceSettingsPanel()
-                                    .id("mapping-voice-settings")
-                            }
-
                             // 「按键速度」已移进动作分类胶囊，只在「全部」或选中它时出现，
                             // 不再常驻页面底部。
                             Color.clear.frame(height: 1).id("mapping-page-bottom")
@@ -3549,13 +3513,10 @@ struct SettingsView: View {
                     // 只恢复属于当前遥控器的编辑区。跨型号切换时旧状态可能还没被父层清理，
                     // 设备标识会先把它挡在布局和滚动之外，避免“先到顶部再滚下去”。
                     guard mappingInteractionBelongsToSelectedRemote else { return }
-                    let wantsVoice = isMappingVoiceSettingsPresented
                     let wantsAction = mappingEditingTarget != nil
                     let wantsHold = mappingHoldEditingButton != nil
-                    guard wantsVoice || wantsAction || wantsHold else { return }
-                    let anchor = wantsVoice
-                        ? "mapping-voice-settings"
-                        : (wantsAction ? "mapping-action-filter" : "mapping-hold-editor")
+                    guard wantsAction || wantsHold else { return }
+                    let anchor = wantsAction ? "mapping-action-filter" : "mapping-hold-editor"
                     DispatchQueue.main.async {
                         proxy.scrollTo(anchor, anchor: .top)
                     }
@@ -3563,7 +3524,6 @@ struct SettingsView: View {
                 .onChange(of: mappingEditingTarget?.id) { targetID in
                     mappingActionSave = .init()
                     guard targetID != nil, mappingInteractionBelongsToSelectedRemote else { return }
-                    isMappingVoiceSettingsPresented = false
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
                             // 滚到胶囊而不是面板：面板顶部对齐会让上面的胶囊被顶出视口。
@@ -3574,7 +3534,6 @@ struct SettingsView: View {
                 .onChange(of: mappingHoldEditingButton?.rawValue) { buttonID in
                     clearMappingHoldFeedbackForChangedButton()
                     guard buttonID != nil, mappingInteractionBelongsToSelectedRemote else { return }
-                    isMappingVoiceSettingsPresented = false
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
                             proxy.scrollTo("mapping-hold-editor", anchor: .top)
@@ -3602,15 +3561,6 @@ struct SettingsView: View {
                     DispatchQueue.main.async {
                         withAnimation(.easeInOut(duration: 0.25)) {
                             proxy.scrollTo("mapping-hold-tab", anchor: .top)
-                        }
-                    }
-                }
-                .onChange(of: mappingVoiceSettingsRequest) { _ in
-                    guard mappingInteractionBelongsToSelectedRemote else { return }
-                    // 面板是这一刻才插进视图树的，锚点要等下一轮布局完成才可滚动。
-                    DispatchQueue.main.async {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            proxy.scrollTo("mapping-voice-settings", anchor: .top)
                         }
                     }
                 }
@@ -3729,6 +3679,24 @@ struct SettingsView: View {
         .font(.system(size: 13, weight: .medium))
         .toggleStyle(.switch)
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var mappingRestoreDefaultsButton: some View {
+        Button("common.action.restore_defaults") {
+            if let profile = editingMappingProfileID {
+                for button in RemoteButton.allCases {
+                    for trigger in ButtonTrigger.allCases {
+                        macroFeature.setProfileBinding(nil, profile: profile, button: button, trigger: trigger)
+                    }
+                }
+            } else {
+                settings.resetBindings()
+            }
+            selectedRemoteButton = .ok
+        }
+        .compatibilityButtonStyle(.standard)
+        .controlSize(.small)
+        .disabled(isMappingProfilePreviewOnly)
     }
 
     @ViewBuilder
@@ -3984,37 +3952,6 @@ struct SettingsView: View {
         }
     }
 
-    /// 语音键设置面板：用户点击画布上的语音键之后才出现，内容只包含这一块。
-    /// 语音键没有普通按键的单击/双击/长按动作，所以这里放的是触发方式、兼容开关和恢复默认。
-    private func mappingVoiceSettingsPanel() -> some View {
-        let usesChromecastVoiceMode = settings.selectedRemoteProfile?.model.isChromecastRemote == true
-        return GlassPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                // 左上角标明这是哪颗键的设置；字号与分类胶囊一致。
-                Text(localization.text("button_mapping.action_filter.voice_key"))
-                    .font(.system(size: 13, weight: .semibold))
-                Divider()
-                mappingVoiceKeyModeControl
-                #if SAYALL_CHROMECAST_ENABLED
-                // 「按一次说话」只有 Chromecast 遥控器支持；模式决定这颗语音键的行为，
-                // 因此和语音触发键一起留在语音键设置面板内，不再常驻页面底部。
-                if usesChromecastVoiceMode {
-                    Divider()
-                    chromecastVoiceModeControl
-                }
-                #endif
-                // 手机 / 微信小程序语音与只能按住收音的遥控器共用这个全局开关。
-                // 即使当前选中的是 Chromecast，也必须保留入口；Chromecast 档案下另附说明。
-                Divider()
-                mappingVoiceFnTapControl(showsChromecastNote: usesChromecastVoiceMode)
-                HStack {
-                    Spacer(minLength: 0)
-                    mappingRestoreDefaultsButton
-                }
-            }
-        }
-    }
-
     /// 触摸面设置从语音键面板移到独立的「触摸」分类。
     private var mappingTouchSettingsPanel: some View {
         GlassPanel {
@@ -4109,94 +4046,6 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var mappingVoiceKeyModeControl: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(localization.text("connection.voice_key_mode.title"))
-                .font(.system(size: 12, weight: .medium))
-            Picker("connection.voice_key_mode.title", selection: Binding(
-                get: { settings.voiceKeyMode },
-                set: { model.setVoiceKeyMode($0) }
-            )) {
-                ForEach(VoiceKeyMode.allCases) { mode in
-                    Text(localization.text(mode.localizationKey)).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .tint(Color.accentColor)
-            // 只占内容宽度并左对齐，不把整行铺满。
-            .fixedSize(horizontal: true, vertical: false)
-            Text(localization.text("connection.voice_key_mode.help"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-            inputMethodHint
-                .padding(.top, 4)
-            if settings.voiceKeyMode != .function {
-                // 非 Fn 触发键要求目标工具配成同一个键，而 SayAll 读不到对方的设置。
-                // 这段原来只是一行灰色小字，容易被当成说明跳过；改成有标题和动作的
-                // 内联提示，标题直接报出当前键名，避免“配成同一个”这种看不出配哪个键的说法。
-                NoticeInline(
-                    tier: .warning,
-                    title: LocalizedMessage(
-                        "connection.voice_key_mode.mismatch.title",
-                        arguments: [localization.text(settings.voiceKeyMode.localizationKey)]
-                    ).text(using: localization),
-                    text: localization.text("connection.voice_key_mode.unverified_detail"),
-                    action: NoticeAction(
-                        title: localization.text("connection.voice_key_mode.mismatch.action")
-                    ) {
-                        model.setVoiceKeyMode(.function)
-                    }
-                )
-                .padding(.top, 4)
-            }
-        }
-        .help(localization.text("connection.voice_key_mode.help"))
-    }
-
-    private func mappingVoiceFnTapControl(showsChromecastNote: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Toggle("connection.voice_fn_tap.enabled", isOn: Binding(
-                get: { settings.voiceFnTapModeEnabled },
-                set: { model.setVoiceFnTapModeEnabled($0) }
-            ))
-            .font(.system(size: 12, weight: .medium))
-            .toggleStyle(.switch)
-            Text("connection.voice_fn_tap.hint_short")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            if showsChromecastNote {
-                Text("connection.voice_fn_tap.chromecast_note")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
-            }
-        }
-        .help(localization.text("connection.voice_fn_tap.hint"))
-        .opacity(settings.voiceKeyMode == .function ? 1 : 0.55)
-        .disabled(settings.voiceKeyMode != .function)
-    }
-
-    private var mappingRestoreDefaultsButton: some View {
-        Button("common.action.restore_defaults") {
-            if let profile = editingMappingProfileID {
-                for button in RemoteButton.allCases {
-                    for trigger in ButtonTrigger.allCases {
-                        macroFeature.setProfileBinding(nil, profile: profile, button: button, trigger: trigger)
-                    }
-                }
-            } else { settings.resetBindings() }
-            selectedRemoteButton = .ok
-        }
-        .compatibilityButtonStyle(.standard)
-        // 方案只读预览时「恢复默认」也是写入：和编辑器一起禁用。
-        .disabled(isMappingProfilePreviewOnly)
     }
 
     @ViewBuilder
@@ -9039,12 +8888,27 @@ private struct WindowDragArea: NSViewRepresentable {
     func updateNSView(_ nsView: WindowDragNSView, context: Context) {}
 }
 
-private struct ShortcutCaptureView: NSViewRepresentable {
+struct ShortcutCaptureView: NSViewRepresentable {
+    let allowsModifierChord: Bool
     let onCapture: (CustomKeyboardShortcut) -> Void
     let onFailure: (ShortcutCaptureStartFailure) -> Void
 
+    init(
+        allowsModifierChord: Bool = false,
+        onCapture: @escaping (CustomKeyboardShortcut) -> Void,
+        onFailure: @escaping (ShortcutCaptureStartFailure) -> Void
+    ) {
+        self.allowsModifierChord = allowsModifierChord
+        self.onCapture = onCapture
+        self.onFailure = onFailure
+    }
+
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCapture: onCapture, onFailure: onFailure)
+        Coordinator(
+            allowsModifierChord: allowsModifierChord,
+            onCapture: onCapture,
+            onFailure: onFailure
+        )
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -9063,14 +8927,17 @@ private struct ShortcutCaptureView: NSViewRepresentable {
     }
 
     final class Coordinator {
+        let allowsModifierChord: Bool
         var onCapture: (CustomKeyboardShortcut) -> Void
         var onFailure: (ShortcutCaptureStartFailure) -> Void
         private var monitor: ShortcutCaptureMonitor?
 
         init(
+            allowsModifierChord: Bool,
             onCapture: @escaping (CustomKeyboardShortcut) -> Void,
             onFailure: @escaping (ShortcutCaptureStartFailure) -> Void
         ) {
+            self.allowsModifierChord = allowsModifierChord
             self.onCapture = onCapture
             self.onFailure = onFailure
         }
@@ -9078,7 +8945,10 @@ private struct ShortcutCaptureView: NSViewRepresentable {
         func startMonitoring() {
             guard monitor == nil else { return }
             let capture = onCapture
-            let monitor = ShortcutCaptureMonitor(onCapture: capture)
+            let monitor = ShortcutCaptureMonitor(
+                onCapture: capture,
+                allowsModifierChord: allowsModifierChord
+            )
             self.monitor = monitor
             if case let .failure(failure) = monitor.start() {
                 self.monitor = nil

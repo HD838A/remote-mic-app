@@ -50,6 +50,21 @@ struct ATVVAudioDiagnosticsTests {
         #expect(clock.lines.filter { $0.contains("phase=trigger_context") }.count == 1)
     }
 
+    @Test func softwareFnHoldIsReportedAsItsOwnTriggerPath() throws {
+        let clock = Clock()
+        let diagnostic = clock.make()
+        diagnostic.start(frameSamples: 240, origin: "remote_initiated")
+        diagnostic.voiceKeyContext(
+            mode: .function, fnTapEnabled: false, mappingOperationID: 6,
+            mappingApplied: true, readbackMatched: true, matchingServices: 1,
+            eventTapRunning: true, softwareFnHoldEnabled: true
+        )
+        diagnostic.stop(reason: "session_reset")
+        clock.advance(0.4)
+        let final = try #require(clock.finals.first)
+        #expect(final.contains("voice_key_mode=fn voice_fn_tap=false trigger_path=software_fn_hold"))
+    }
+
     @Test func missingFnObservationRemainsUnobserved() throws {
         let clock = Clock()
         let diagnostic = clock.make()

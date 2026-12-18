@@ -571,8 +571,8 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 keyEquivalent: ""
             )
             item.representedObject = section.rawValue
-            if let shortcut {
-                item.keyEquivalent = String(shortcut + 1)
+            if let shortcut, let key = SettingsPageBehavior.shortcutKey(for: shortcut) {
+                item.keyEquivalent = key
                 item.keyEquivalentModifierMask = .command
             }
             item.target = self
@@ -876,8 +876,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
     private func requestSettingsSection(from event: NSEvent) {
         guard let digit = event.charactersIgnoringModifiers?.first,
-              let index = Int(String(digit)),
-              index <= SettingsPageBehavior.sidebarShortcutOrder.count
+              let index = SettingsPageBehavior.shortcutIndex(forDigit: String(digit))
         else { return }
         let section = SettingsPageBehavior.sidebarShortcutOrder[index - 1]
         requestSettingsSection(rawValue: section.rawValue)

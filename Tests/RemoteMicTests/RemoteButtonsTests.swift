@@ -5062,6 +5062,7 @@ struct RemoteButtonsTests {
         let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuite))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         let source = AppSettings(defaults: sourceDefaults)
+        source.voiceInputTool = .typeless
         source.voiceFnTapModeEnabled = true
         let exported = try source.exportedConfigurationData()
         let object = try #require(
@@ -5073,6 +5074,7 @@ struct RemoteButtonsTests {
         let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuite))
         defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
         let target = AppSettings(defaults: targetDefaults)
+        target.voiceInputTool = .typeless
         try target.importConfiguration(from: exported)
         #expect(target.voiceFnTapModeEnabled)
 

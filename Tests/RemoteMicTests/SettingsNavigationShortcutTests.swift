@@ -8,13 +8,14 @@ struct SettingsNavigationShortcutTests {
 
     // MARK: - 固定身份映射
 
-    @Test func shortcutOrderHasExactlyNineEntries() {
-        #expect(SettingsPageBehavior.sidebarShortcutOrder.count == 9)
+    @Test func shortcutOrderHasExactlyTenEntries() {
+        #expect(SettingsPageBehavior.sidebarShortcutOrder.count == 10)
     }
 
     @Test func shortcutOrderUsesFixedIdentities() {
         // 固定身份而非「当前可见顺序」：会员开通 / 私有功能启停会增删侧边栏行，
-        // 位置映射会让同一个 ⌘N 静默指向别的页面。
+        // 位置映射会让同一个 ⌘N 静默指向别的页面。新增语音输入页追加为第 10 项，
+        // 已有页签的 ⌘1–⌘9 不改号。
         #expect(SettingsPageBehavior.sidebarShortcutOrder == [
             .mapping,
             .applications,
@@ -25,7 +26,16 @@ struct SettingsNavigationShortcutTests {
             .transcripts,
             .about,
             .statistics,
+            .voiceInput,
         ])
+    }
+
+    @Test func tenthPageUsesCommandZero() {
+        #expect(SettingsPageBehavior.shortcutKey(for: 0) == "1")
+        #expect(SettingsPageBehavior.shortcutKey(for: 9) == "0")
+        #expect(SettingsPageBehavior.shortcutIndex(forDigit: "0") == 10)
+        #expect(SettingsPageBehavior.shortcutIndex(forDigit: "9") == 9)
+        #expect(SettingsPageBehavior.shortcutIndex(forDigit: "a") == nil)
     }
 
     @Test func shortcutTargetsAreRealSidebarEntries() {

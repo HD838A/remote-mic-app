@@ -42,6 +42,16 @@ final class VoiceFnTapSessionController {
 
     typealias Scheduler = (TimeInterval, @escaping () -> Void) -> VoiceFnTapScheduledTask
     typealias FunctionKeySetter = (Bool) -> Bool
+    /// `nil` means no custom shortcut is active; the controller falls back to
+    /// the existing Fn tap. A non-nil value reports whether the custom tap was
+    /// submitted.
+    typealias CustomTrigger = () -> Bool?
+    /// Starts or finishes a held custom trigger. The key stays down until the
+    /// remote voice key is released.
+    typealias CustomTriggerHold = (Bool) -> Bool
+    /// Reports whether the submitted custom trigger contains Fn. Typeless
+    /// translation and Ask modes start with an Fn chord but finish with Fn.
+    typealias CustomTriggerStopMode = () -> Bool
     typealias AudioEnqueuer = ([Int16]) -> Void
     typealias AudioDrainer = (UInt64, @escaping () -> Void) -> Void
     typealias DestinationReadiness = (
@@ -51,6 +61,15 @@ final class VoiceFnTapSessionController {
     private struct PendingVoice {
         var samples: [Int16] = []
         var ended = false
+    }
+
+    /// Pins one trigger family for the whole session. Switching from custom to
+    /// Fn between start and stop would toggle the target with the wrong key.
+    private enum SessionTrigger {
+        case undecided
+        case fn
+        case custom
+        case customHold
     }
 
     /// Upper bound on `.draining`. Must stay above any caller's pending audio duration so a
@@ -64,9 +83,16 @@ final class VoiceFnTapSessionController {
     private let destinationReadiness: DestinationReadiness
     private let onDestinationWaitCancelled: (() -> Void)?
     private let setFunctionKeyPressed: FunctionKeySetter
+    private let performCustomTrigger: CustomTrigger?
+    private let performCustomTriggerHold: CustomTriggerHold?
+    private let customTriggerUsesHold: (() -> Bool)?
+    private let customTriggerStopsWithFunctionKey: CustomTriggerStopMode?
     private let enqueueAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
     private let onFailure: (VoiceFnTapFailure) -> Void
+    /// Called when the session returns to idle and `requiresCleanupBeforeMapping`
+    /// may have changed, so observers can refresh disabled controls.
+    private let onSessionIdle: (() -> Void)?
     private let logger: (String) -> Void
     private let uptime: () -> TimeInterval
 
@@ -79,6 +105,9 @@ final class VoiceFnTapSessionController {
     private var pendingVoice: PendingVoice?
     private var scheduledTasks: [VoiceFnTapScheduledTask] = []
     private var functionKeyIsPressed = false
+    private var sessionTrigger: SessionTrigger = .undecided
+    private var customStopUsesFunctionKey = false
+    private var customTriggerIsSettling = false
     private var idleCompletions: [() -> Void] = []
     private var suppressAudioUntilRemoteStop = false
     private var drainOperationID: UInt64?
@@ -97,9 +126,14 @@ final class VoiceFnTapSessionController {
         drainTimeout: TimeInterval = 2,
         onDestinationWaitCancelled: (() -> Void)? = nil,
         setFunctionKeyPressed: @escaping FunctionKeySetter,
+        performCustomTrigger: CustomTrigger? = nil,
+        performCustomTriggerHold: CustomTriggerHold? = nil,
+        customTriggerUsesHold: (() -> Bool)? = nil,
+        customTriggerStopsWithFunctionKey: CustomTriggerStopMode? = nil,
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
         onFailure: @escaping (VoiceFnTapFailure) -> Void,
+        onSessionIdle: (() -> Void)? = nil,
         logger: @escaping (String) -> Void = { _ in },
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
@@ -111,9 +145,14 @@ final class VoiceFnTapSessionController {
         self.drainTimeout = drainTimeout
         self.onDestinationWaitCancelled = onDestinationWaitCancelled
         self.setFunctionKeyPressed = setFunctionKeyPressed
+        self.performCustomTrigger = performCustomTrigger
+        self.performCustomTriggerHold = performCustomTriggerHold
+        self.customTriggerUsesHold = customTriggerUsesHold
+        self.customTriggerStopsWithFunctionKey = customTriggerStopsWithFunctionKey
         self.enqueueAudio = enqueueAudio
         self.drainAudio = drainAudio
         self.onFailure = onFailure
+        self.onSessionIdle = onSessionIdle
         self.logger = logger
         self.uptime = uptime
     }
@@ -225,11 +264,11 @@ final class VoiceFnTapSessionController {
             // Posting another tap here would toggle the target back on.
             needsStopTap = false
         case .starting:
-            needsStopTap = completedInFlightTap
+            needsStopTap = completedInFlightTap || customTriggerIsSettling
         case .idle:
             needsStopTap = false
         }
-        if needsStopTap, !postImmediateFunctionKeyTap() {
+        if needsStopTap, !postImmediateTriggerTap() {
             onFailure(.stopTapFailed)
         }
         logDrainTerminalIfNeeded(result: "cancelled", reason: "shutdown")
@@ -374,9 +413,103 @@ final class VoiceFnTapSessionController {
         completion: @escaping (Bool) -> Void
     ) {
         guard generation == sessionGeneration else { return }
+        if sessionTrigger == .customHold {
+            guard let performCustomTriggerHold,
+                  performCustomTriggerHold(false)
+            else {
+                logger(
+                    "VOICE CUSTOM TRIGGER operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=release_failed target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            sessionTrigger = .undecided
+            completion(true)
+            return
+        }
+        if sessionTrigger == .undecided,
+           customTriggerUsesHold?() == true,
+           let performCustomTriggerHold {
+            guard performCustomTriggerHold(true) else {
+                logger(
+                    "VOICE CUSTOM TRIGGER operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=press_failed target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            sessionTrigger = .customHold
+            completeCustomTriggerSubmission(generation: sessionGeneration, completion: completion)
+            return
+        }
+        if sessionTrigger == .custom {
+            guard !customStopUsesFunctionKey else {
+                performFunctionKeyPair(
+                    generation: sessionGeneration,
+                    marksSessionAsFn: false,
+                    completion: completion
+                )
+                return
+            }
+            guard let performCustomTrigger, let submitted = performCustomTrigger() else {
+                logger(
+                    "VOICE FN TAP trigger=custom operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=trigger_unavailable " +
+                        "target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            guard submitted else {
+                logger(
+                    "VOICE FN TAP trigger=custom operation_id=\(sessionGeneration) " +
+                        "phase=completed result=failed reason=submit_failed " +
+                        "target_response=unknown"
+                )
+                completion(false)
+                return
+            }
+            completeCustomTriggerSubmission(generation: sessionGeneration, completion: completion)
+            return
+        }
+        if sessionTrigger == .undecided, let performCustomTrigger {
+            let stopsWithFunctionKey = customTriggerStopsWithFunctionKey?() ?? false
+            if let submitted = performCustomTrigger() {
+                guard submitted else {
+                    logger(
+                        "VOICE FN TAP trigger=custom operation_id=\(sessionGeneration) " +
+                            "phase=completed result=failed reason=submit_failed " +
+                            "target_response=unknown"
+                    )
+                    completion(false)
+                    return
+                }
+                sessionTrigger = .custom
+                customStopUsesFunctionKey = stopsWithFunctionKey
+                completeCustomTriggerSubmission(generation: sessionGeneration, completion: completion)
+                return
+            }
+        }
+        performFunctionKeyPair(
+            generation: sessionGeneration,
+            marksSessionAsFn: true,
+            completion: completion
+        )
+    }
+
+    private func performFunctionKeyPair(
+        generation sessionGeneration: UInt64,
+        marksSessionAsFn: Bool,
+        completion: @escaping (Bool) -> Void
+    ) {
+        guard generation == sessionGeneration else { return }
         guard setFunctionKeyPressed(true) else {
             completion(false)
             return
+        }
+        if marksSessionAsFn {
+            sessionTrigger = .fn
         }
         functionKeyIsPressed = true
         let task = schedule(tapDuration) { [weak self] in
@@ -384,6 +517,26 @@ final class VoiceFnTapSessionController {
             let success = self.setFunctionKeyPressed(false)
             self.functionKeyIsPressed = !success
             completion(success)
+        }
+        scheduledTasks.append(task)
+    }
+
+    private func completeCustomTriggerSubmission(
+        generation sessionGeneration: UInt64,
+        completion: @escaping (Bool) -> Void
+    ) {
+        customTriggerIsSettling = true
+        logger(
+            "VOICE FN TAP trigger=custom operation_id=\(sessionGeneration) " +
+                "phase=completed result=submitted target_response=unknown"
+        )
+        // The custom shortcut is one complete down/up transaction. Keep the
+        // same settle delay as the Fn tap so the target app can open before
+        // the first buffered audio is released.
+        let task = schedule(tapDuration) { [weak self] in
+            guard let self, self.generation == sessionGeneration else { return }
+            self.customTriggerIsSettling = false
+            completion(true)
         }
         scheduledTasks.append(task)
     }
@@ -405,7 +558,8 @@ final class VoiceFnTapSessionController {
             generation &+= 1
             cancelScheduledTasks()
             let completedStartTap = releaseFunctionKeyIfNeeded()
-            if completedStartTap, !postImmediateFunctionKeyTap() {
+            let needsClosingTap = completedStartTap || customTriggerIsSettling
+            if needsClosingTap, !postImmediateTriggerTap() {
                 onFailure(.stopTapFailed)
             }
             resetSessionState()
@@ -442,11 +596,17 @@ final class VoiceFnTapSessionController {
     }
 
     private func resetSessionState() {
+        if sessionTrigger == .customHold {
+            _ = performCustomTriggerHold?(false)
+        }
         phase = .idle
         preRoll.removeAll(keepingCapacity: false)
         remoteEnded = false
         drainOperationID = nil
         drainStartedAtUptime = nil
+        sessionTrigger = .undecided
+        customStopUsesFunctionKey = false
+        customTriggerIsSettling = false
         cancelScheduledTasks()
         releaseFunctionKeyIfNeeded()
     }
@@ -468,6 +628,27 @@ final class VoiceFnTapSessionController {
         let down = setFunctionKeyPressed(true)
         let up = setFunctionKeyPressed(false)
         return down && up
+    }
+
+    /// Closes a target that this session opened. A non-Fn custom trigger is a
+    /// complete shortcut transaction and is re-sent; an Fn-containing custom
+    /// trigger finishes with the main Fn shortcut. Never mix the two inside one
+    /// session.
+    private func postImmediateTriggerTap() -> Bool {
+        switch sessionTrigger {
+        case .customHold:
+            let released = performCustomTriggerHold?(false) ?? true
+            if released { sessionTrigger = .undecided }
+            return released
+        case .custom:
+            return customStopUsesFunctionKey
+                ? postImmediateFunctionKeyTap()
+                : performCustomTrigger?() == true
+        case .fn:
+            return postImmediateFunctionKeyTap()
+        case .undecided:
+            return true
+        }
     }
 
     private func logDrainTerminalIfNeeded(result: String, reason: String) {
@@ -500,6 +681,7 @@ final class VoiceFnTapSessionController {
 
     private func runIdleCompletions() {
         guard phase == .idle, !suppressAudioUntilRemoteStop else { return }
+        onSessionIdle?()
         let completions = idleCompletions
         idleCompletions.removeAll()
         completions.forEach { $0() }

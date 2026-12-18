@@ -114,4 +114,6 @@ struct CompleteConfigurationPreferences: Codable {
     /// 旧备份没有该字段；导入时按空允许列表处理，保持默认拒绝。
     var localTranscriptAllowedBundleIdentifiers: [String]?
     var voiceTool: OnboardingVoiceTool?
+    var voiceInputTool: String?
+    var voiceInputMode: String?
 }

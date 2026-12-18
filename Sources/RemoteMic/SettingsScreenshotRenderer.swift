@@ -34,6 +34,7 @@ enum SettingsScreenshotRenderer {
 
     private static let sections: [SettingsSection] = [
         .mapping,
+        .voiceInput,
         .applications,
         .commonPhrases,
         .macros,
@@ -90,9 +91,6 @@ enum SettingsScreenshotRenderer {
         let showsGestureTiming = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_GESTURE_TIMING"
         ] == "1"
-        let opensVoiceSettings = ProcessInfo.processInfo.environment[
-            "REMOTE_MIC_SETTINGS_SCREENSHOT_OPEN_VOICE_SETTINGS"
-        ] == "1"
         let showsStandardKeyboard = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_SHORTCUT_MODE"
         ] == "keyboard"
@@ -104,6 +102,9 @@ enum SettingsScreenshotRenderer {
         ] == "1"
         let usesChromecast = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_CHROMECAST"
+        ] == "1"
+        let usesChromecastVoiceInput = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST"
         ] == "1"
         let showsRemoteCards = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CARDS"
@@ -273,6 +274,10 @@ enum SettingsScreenshotRenderer {
 #else
         _ = usesChromecast
 #endif
+        if usesChromecastVoiceInput {
+            let profileID = settings.registerChromecastRemote()
+            settings.selectRemoteProfile(profileID)
+        }
         if opensShortcutEditor {
             settings.customMappingEnabled = true
             settings.setAction(.customShortcut, for: .ok, trigger: .singleClick)
@@ -286,6 +291,55 @@ enum SettingsScreenshotRenderer {
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE"
         ], let voiceKeyMode = VoiceKeyMode(rawValue: voiceKeyModeValue) {
             settings.voiceKeyMode = voiceKeyMode
+        }
+        if let voiceToolValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL"
+        ], let voiceTool = VoiceInputTool(rawValue: voiceToolValue) {
+            settings.voiceInputTool = voiceTool
+            if let preferredMode = voiceTool.preferredVoiceKeyMode {
+                settings.voiceKeyMode = preferredMode
+                settings.voiceFnTapModeEnabled = false
+            } else if voiceTool.requiresFunctionTap {
+                settings.voiceKeyMode = .function
+                settings.voiceFnTapModeEnabled = true
+            }
+        }
+        if let voiceInputModeValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_INPUT_MODE"
+        ], let voiceInputMode = VoiceInputMode(rawValue: voiceInputModeValue) {
+            settings.voiceInputMode = voiceInputMode
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE"
+        ] {
+            settings.automaticInputSourceSwitchEnabled = value != "off"
+            let requestedTarget = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
+            ]
+            settings.automaticInputSourceTargetID = requestedTarget
+                ?? SystemInputSourceCatalog.selectableKeyboardSources().first?.id
+            if let restore = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE"
+            ] {
+                settings.restorePreviousInputSourceEnabled = restore != "off"
+            }
+        }
+        if let voiceTriggerValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TRIGGER_SHORTCUT"
+        ] {
+            settings.voiceKeyMode = .function
+            settings.voiceFnTapModeEnabled = true
+            settings.voiceTriggerShortcut = voiceTriggerValue == "chord"
+                ? CustomKeyboardShortcut(
+                    keyCode: 63,
+                    modifierFlags: [.function, .shift],
+                    keyLabel: "Fn"
+                )
+                : CustomKeyboardShortcut(
+                    keyCode: 1,
+                    modifierFlags: [.function, .shift],
+                    keyLabel: "S"
+                )
         }
         seedStatisticsForScreenshot(settings)
         let historyDirectory = outputDirectory.appendingPathComponent(UUID().uuidString)
@@ -344,12 +398,34 @@ enum SettingsScreenshotRenderer {
             recordingAssetStore: recordingStore
         )
         model.configureSettingsScreenshotDefaults()
+        if usesChromecastVoiceInput, let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
+        }
         if let rawModel = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
         ], let remoteModel = XiaomiRemoteModel(rawValue: rawModel) {
             let profileID = settings.registerHIDRemote(fingerprint: "settings-screenshot-selected-remote")
             settings.updateRemoteProfileModel(profileID, model: remoteModel)
             model.selectRemoteProfile(profileID)
+        }
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
+        ] != nil,
+           ProcessInfo.processInfo.environment[
+               "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED"
+           ] == "1",
+           let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
         }
         if ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_MOVE"
@@ -542,7 +618,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName
@@ -593,7 +668,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName,

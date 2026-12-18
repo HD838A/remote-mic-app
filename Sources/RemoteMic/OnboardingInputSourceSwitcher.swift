@@ -1,5 +1,14 @@
 import AppKit
+import Carbon
 import Foundation
+
+enum OnboardingInputSourceSwitchResult: String, Equatable {
+    case notApplicable
+    case selected
+    case notSelected = "not_selected"
+    case unavailable
+    case failed
+}
 
 enum OnboardingSystemFunctionKeyUsage: Equatable {
     case available
@@ -88,5 +97,52 @@ enum OnboardingInputSourceSwitcher {
         }
 
         return profile.installationProbe == .none ? .unknown : .available
+    }
+
+    static func prepareForVoiceSession(
+        targetID: String
+    ) -> OnboardingInputSourceSwitchResult {
+        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
+            return .unavailable
+        }
+        return TISSelectInputSource(source) == noErr ? .selected : .failed
+    }
+
+    static func currentInputSourceID() -> String? {
+        let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        return stringProperty(kTISPropertyInputSourceID, from: current)
+    }
+
+    static func selectEnabledInputSource(
+        withID targetID: String
+    ) -> OnboardingInputSourceSwitchResult {
+        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
+            return .unavailable
+        }
+        return TISSelectInputSource(source) == noErr ? .selected : .failed
+    }
+
+    private static func inputSource(
+        withID targetID: String,
+        includeAllInstalled: Bool
+    ) -> TISInputSource? {
+        let sources = TISCreateInputSourceList(nil, includeAllInstalled).takeRetainedValue() as NSArray
+        for sourceObject in sources {
+            let source = sourceObject as! TISInputSource
+            if stringProperty(kTISPropertyInputSourceID, from: source) == targetID {
+                return source
+            }
+        }
+        return nil
+    }
+
+    private static func stringProperty(
+        _ key: CFString,
+        from source: TISInputSource
+    ) -> String? {
+        guard let pointer = TISGetInputSourceProperty(source, key) else { return nil }
+        return Unmanaged<CFTypeRef>
+            .fromOpaque(pointer)
+            .takeUnretainedValue() as? String
     }
 }
