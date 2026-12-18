@@ -6,7 +6,7 @@
 - 平台：macOS 14 及以上；真实 Android 手机。
 - 现行能力：Android App 支持按键与触控，不支持语音。
 - 连接方式：Android 与 iOS 共用 Mac 当前监听周期的动态连接二维码，不新增 Android 专用配对码；Android 也可以在“电脑”页选择这台 Mac。
-- 正式下载入口：<https://www.pgyer.com/sayall-android>。
+- 正式下载入口：<https://www.pgyer.com/sayall-android>。向导 Android 下载二维码编码 <https://sayall.app/android>；该下载页尚未上线，二维码只用于下载 Android App，按钮和复制链接继续使用蒲公英页面。
 
 本手册只验证 Mac 端入口、共享连接协议和 Android 真机用户旅程。Android App 内部页面由 Android 仓库维护；不得读取或依赖其私有文件、数据库或未公开协议。
 
@@ -70,11 +70,11 @@
 1. 在 Android 连接后检查 Mac 连接页和首次使用向导。预期：只说明按键与触控，不出现 Android 语音已可用、按住说话或语音测试通过等暗示。
 2. 只使用 Android 完成首次使用向导。预期：不能通过真实语音和文字上屏门禁；页面应明确说明 Android 当前不支持语音。
 3. 使用 iOS App 或 Apple Watch 完成同一语音门禁。预期：原语音开始、首字、尾音、停止、文字上屏和完成门禁不变。
-4. 检查向导下载态。预期：App Store 下载二维码带“App Store 下载二维码”徽标且只用于下载 iOS App；Android 有独立下载按钮；用户开启连接后显示“手机 App 连接二维码”徽标和 iOS / Android 共用动态二维码。
+4. 检查向导下载态。预期：并排显示“App Store 下载二维码”和“Android 下载二维码”两张白底黑码二维码，各自带中性徽标、标题、仅用于下载的说明和独立 VoiceOver 标签；Android 下载二维码编码 `https://sayall.app/android`，App Store 下载二维码只用于下载 iOS App；保留 App Store 官方徽章、Android 下载按钮和能力说明。用户开启连接后显示“手机 App 连接二维码”徽标和 iOS / Android 共用动态二维码，不显示下载二维码。
 
 预期：下载入口不等于语音能力。Android 可以证明按键与触控，但不能作为语音测试、完成页或 iOS / Apple Watch 语音回归的证据。
 
-失败判定：Android 页面或 Mac 文案宣称语音可用、Android 可以绕过语音门禁、App Store 下载二维码被当成手机 App 连接二维码，均不通过。
+失败判定：Android 页面或 Mac 文案宣称语音可用、Android 可以绕过语音门禁、App Store 或 Android 下载二维码缺少平台标识、Android 下载二维码未编码 `https://sayall.app/android`、任一静态下载二维码被当成手机 App 连接二维码，均不通过。
 
 ## 稳定功能回归
 
@@ -92,7 +92,7 @@
 
 ## 自动化与真实验收边界
 
-- 自动化可以覆盖：正式 URL 常量、连接页三行结构、两个下载入口、复制菜单、平台标识、动态二维码唯一路径、Android 能力文案和向导下载入口。
+- 自动化可以覆盖：正式 URL 常量、Android 下载二维码 URL 与 payload、连接页三行结构、两个下载入口、复制菜单、平台标识、动态二维码唯一路径、Android 能力文案、向导双下载二维码布局和下载入口。
 - 单元测试不能证明：蒲公英页面实际提供的 APK 内容、Android 相机/本地网络权限、二维码解析、配对批准、按键、触控、后台或升级行为。
 - 离屏截图不能证明：真实窗口点击、真实扫码、真实 Mac/Android 会话、断网恢复或 iOS/Watch 语音回归。
 

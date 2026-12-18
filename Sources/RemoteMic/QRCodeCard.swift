@@ -1,18 +1,22 @@
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-/// Shared visual identity for the three QR codes shown by the Mac app.
+/// Shared visual identity for the QR codes shown by the Mac app.
 /// The QR image itself stays black on white; the neutral badge and frame
 /// carry the purpose without depending on the user's accent color.
 enum QRCodeCardKind {
     case phoneConnection
     case appStoreDownload
+    case androidDownload
     case websiteShare
 
     var badgeTitleKey: LocalizedStringKey {
         switch self {
         case .phoneConnection: "connection.phone.qr_badge"
         case .appStoreDownload: "onboarding.iphone_remote.appstore_badge"
+        case .androidDownload: "onboarding.iphone_remote.android_qr_badge"
         case .websiteShare: "share.qr_badge"
         }
     }
@@ -21,6 +25,7 @@ enum QRCodeCardKind {
         switch self {
         case .phoneConnection: "link"
         case .appStoreDownload: "arrow.down.circle"
+        case .androidDownload: "arrow.down.app"
         case .websiteShare: "globe"
         }
     }
@@ -29,6 +34,7 @@ enum QRCodeCardKind {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility"
         case .appStoreDownload: "onboarding.iphone_remote.appstore_qr_accessibility"
+        case .androidDownload: "onboarding.iphone_remote.android_qr_accessibility"
         case .websiteShare: "share.qr.accessibility_label"
         }
     }
@@ -37,8 +43,33 @@ enum QRCodeCardKind {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility_hint"
         case .appStoreDownload: "onboarding.iphone_remote.appstore_qr_accessibility_hint"
+        case .androidDownload: "onboarding.iphone_remote.android_qr_accessibility_hint"
         case .websiteShare: "share.qr.accessibility_hint"
         }
+    }
+}
+
+enum AndroidDownloadQRCode {
+    static func payload(for url: URL = AppLinks.androidDownloadPage) -> Data {
+        Data(url.absoluteString.utf8)
+    }
+
+    static func image(
+        for url: URL = AppLinks.androidDownloadPage,
+        scale: CGFloat = 8
+    ) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = payload(for: url)
+        filter.correctionLevel = "M"
+
+        guard let outputImage = filter.outputImage else { return nil }
+        let transformedImage = outputImage.transformed(
+            by: CGAffineTransform(scaleX: scale, y: scale)
+        )
+        let representation = NSCIImageRep(ciImage: transformedImage)
+        let image = NSImage(size: representation.size)
+        image.addRepresentation(representation)
+        return image
     }
 }
 

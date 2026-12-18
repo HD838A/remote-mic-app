@@ -2,6 +2,33 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## Android App 下载二维码（2026-12-18）
+
+适用分支为 `feat/android-download-qr-20261218`，起点 `origin/main` 为 `f8b45c3a7d25c2a1bc6d3225a7c52cdf32c063cf`。影响分类：局部 UI、文案和辅助功能变化。首次使用向导手机 App 页的下载态并排显示 App Store 下载二维码和 Android 下载二维码；Android 下载二维码由 `https://sayall.app/android` 运行时生成，该下载页尚未上线，二维码只用于下载 Android App，不能连接这台 Mac。现有 Android 下载按钮、复制链接、连接二维码、会员门禁、权限、音频、持久化和 Onboarding 步骤不变；设置页、个人中心分享卡、微信小程序连接码、支付和社区二维码不变。
+
+### 验证步骤
+
+1. 在 `1020 × 772` 生成向导手机 App 页下载态的完整九页，覆盖中文、英文、浅色和深色（`CONTROL_SOURCE=apple_companion`）。预期：下载态并排显示“App Store 下载二维码”和“Android 下载二维码”，各自带中性徽标、标题、仅用于下载的说明；两张二维码均为 `176 × 176`、白底黑码、静区完整。等待连接态不显示下载二维码，只显示“手机 App 连接二维码”，由现有自动化回归和带私有邀请的构建检查确认。
+2. 检查二维码载荷。预期：Android 下载二维码只编码 `https://sayall.app/android`，App Store 下载二维码只打开 iOS App Store；说明均写明不能连接这台 Mac。自动化校验 `AppLinks.androidDownloadPage` 与 `AndroidDownloadQRCode.payload()`。
+3. 检查 Android 下载按钮、复制链接和能力说明。预期：按钮仍打开 `https://www.pgyer.com/sayall-android`，复制 Android 下载链接保持该地址；能力说明仍为“Android App 当前支持按键与触控，暂不支持语音输入”。
+4. 在 `03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等复用手机 App 右栏的页面检查下载态布局。预期：双二维码、标题、说明、App Store 官方徽章、Android 下载按钮、能力说明和侧状态卡完整显示，无截断、重叠、内部滚动或小于 12pt 的中文；英文布局不截断。
+5. 使用 VoiceOver 逐个检查两张下载二维码和 Android 下载按钮。预期：读出“App Store 下载二维码”“Android 下载二维码”及仅用于下载、不能连接这台 Mac 的提示；徽标不重复朗读，App Store 官方徽章标签保留。
+6. 使用真实手机相机或扫码工具核对 Android 下载二维码。页面上线前记录 `https://sayall.app/android` 的实际可访问性，不把尚未上线本身判定为失败；上线后复验 Android 下载二维码只打开该下载页，不触发连接。同时回归 App Store 下载二维码、手机 App 连接二维码、会员门禁和 Onboarding 原步骤。
+
+失败判定：下载态缺少 Android 下载二维码、编码地址不是 `https://sayall.app/android`、二维码缺少平台标识或与连接二维码混淆、徽标/说明/VoiceOver 缺失或重复、布局截断或重叠、中文小于 12pt、Android 被写成支持语音，或 Android 下载按钮/复制链接改变、连接与会员门禁回退，均不通过。
+
+### 自动化与真实环境边界
+
+- 自动化覆盖 URL 常量、Android 下载二维码 payload 与图像生成、共享中性组件、双下载二维码接线、双语文案、VoiceOver 标签、截图夹具和 Onboarding 回归。
+- 离屏截图只证明静态布局和文案；`https://sayall.app/android` 页面可用性、真实扫码跳转、Android 真机安装、VoiceOver 实际朗读、连接和动态邀请必须在真实环境中验收。
+
+### 本轮结果
+
+- 自动化：`swift test --disable-keychain` 通过 1935 项测试 / 135 个 suite；`QRCodeStyleTests` 5 项通过，包含对生成二维码的实际解码校验，解码结果为 `https://sayall.app/android`。
+- 构建与静态检查：公开模式 `SAYALL_PRIVATE_PLATFORM_MODE=public` 的 release App 构建通过（ad-hoc 本地证据，不是发布候选）；`verify-repository-governance.sh`、`verify-localizations.sh`、`plutil -lint` 和 `git diff --check` 通过。
+- 截图：使用上述构建的生产离屏入口在 `1020 × 772` 生成并检查 36 张 PNG（`2040 × 1600`）：下载态完整九页 × 中文/英文 × 浅色/深色。`04-remote`、`03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等页面中双下载二维码、徽标、标题、说明、App Store 官方徽章、Android 下载按钮、能力说明和侧状态卡均完整显示，无裁切、重叠、内部滚动或小于 12pt 的中文；英文标题按列宽换为两行。截图保存在仓库外本地证据目录，待展示方案确认后上传 PR 附件并补 `manifest.json`。
+- 未覆盖边界：`https://sayall.app/android` 尚未上线，真实相机扫码跳转、Android 真机安装、VoiceOver 实听和带私有邀请的等待态构建截图尚未执行；本轮不宣称真机或正式页面验收完成。
+
 ## 二维码中性身份样式（2026-12-18）
 
 适用分支为 `feat/qr-code-styles-20261218`，起点 `origin/main` 为 `ec848c9dd40d88e82d927caa03df80197497b983`，已同步最新 `origin/main` `bd0fd0305fafd94fcde3947111bc4e2221a7834c`。影响分类：局部 UI、文案和辅助功能变化。设置页连接卡、向导手机 App 页和个人中心分享卡统一使用中性胶囊徽标、图标和简短说明；不改二维码内容、邀请格式、连接协议、会员门禁、权限、音频、持久化或 Onboarding 步骤。微信小程序连接码、支付二维码和社区二维码保持不变。
@@ -9,14 +36,14 @@
 ### 验证步骤
 
 1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，展开手机 App 等待态，覆盖中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=connection` 生成生产视图截图。预期：二维码上方或文字列顶部显示中性胶囊徽标“手机 App 连接二维码”，标题为“用无线麦 SayAll App 连接这台 Mac”，说明写明仅用于连接这台 Mac、找不到时再扫描手机 App 连接二维码，短时有效并自动更新；`132 × 132` 二维码保持白底黑码和完整静区；没有截断、重叠或小于 12pt 的中文。
-2. 在 `1020 × 772` 生成向导手机 App 页的下载态和等待态，覆盖中文、英文、浅色和深色。等待态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting`。预期：下载态显示“App Store 下载二维码”徽标、“扫码下载 iOS App”和“此二维码仅用于下载 iOS App，不能连接这台 Mac”；等待态显示“手机 App 连接二维码”徽标、“用无线麦 SayAll App 扫码连接”、仅用于连接的说明和短时更新说明；两个状态仍使用 `220 × 220` 二维码，并保留 Android 下载按钮与能力说明。
+2. 在 `1020 × 772` 生成向导手机 App 页的下载态和等待态，覆盖中文、英文、浅色和深色。等待态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting`。预期：下载态并排显示“App Store 下载二维码”和“Android 下载二维码”两张 `176 × 176` 二维码及各自说明（Android 下载二维码编码 `https://sayall.app/android`）；等待态显示“手机 App 连接二维码”徽标、“用无线麦 SayAll App 扫码连接”、仅用于连接的说明和短时更新说明，二维码为 `220 × 220`；两个状态都保留 Android 下载按钮与能力说明。
 3. 在个人中心展开“分享无线麦 SayAll App”并检查中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=statistics` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_EXPAND_SHARE=1` 生成截图。预期：收起按钮为“显示官网分享二维码”；展开卡片显示“官网分享二维码”徽标、标题“扫码打开官网，或复制链接”和“此二维码仅用于打开官网，不能连接这台 Mac”；`144 × 144` 二维码、完整官网链接、`utm_source=mac_share` 和复制按钮保持原有行为；`1067 × 760` 真实最小窗口和 `800 × 650` 压力截图都完整可读。
-4. 使用 VoiceOver 和键盘导航逐个检查三类二维码。预期：二维码读出“手机 App 连接二维码”“App Store 下载二维码”“官网分享二维码”，并分别读出仅用于连接、下载或打开官网的提示；徽标不重复朗读，标题、说明和复制按钮仍可访问。
-5. 对三种样式分别检查二维码本体。预期：二维码始终为黑码白底，静区未被徽标、边框或颜色覆盖；不使用整体颜色或用户主题色区分用途。App Store 徽章和 Android 下载按钮保持原样。
-6. 使用真实手机相机或扫码工具核对三类二维码去向：手机 App 连接二维码进入当前动态邀请并可由 iOS / Android App 连接；App Store 下载二维码只打开对应语言的 App Store 页面；官网分享二维码只打开对应语言的官网链接并带 `utm_source=mac_share`。同时回归动态二维码刷新、取消等待、重新开启、iOS / Android 共用邀请、会员门禁和 Onboarding 原步骤。
+4. 使用 VoiceOver 和键盘导航逐个检查四类二维码。预期：二维码读出“手机 App 连接二维码”“App Store 下载二维码”“Android 下载二维码”“官网分享二维码”，并分别读出仅用于连接、下载、打开官网的提示；徽标不重复朗读，标题、说明和复制按钮仍可访问。
+5. 对四种样式分别检查二维码本体。预期：二维码始终为黑码白底，静区未被徽标、边框或颜色覆盖；不使用整体颜色或用户主题色区分用途。App Store 徽章和 Android 下载按钮保持原样。
+6. 使用真实手机相机或扫码工具核对四类二维码去向：手机 App 连接二维码进入当前动态邀请并可由 iOS / Android App 连接；App Store 下载二维码只打开对应语言的 App Store 页面；Android 下载二维码只编码 `https://sayall.app/android`（页面正式上线前记录可访问性，上线后复验下载页，不触发连接）；官网分享二维码只打开对应语言的官网链接并带 `utm_source=mac_share`。同时回归动态二维码刷新、取消等待、重新开启、iOS / Android 共用邀请、会员门禁和 Onboarding 原步骤。
 7. 确认微信小程序连接码、会员支付二维码、抖音和小红书社区二维码没有因本次修改改变样式或行为。
 
-失败判定：仍出现“下载码”“连接码”“官网分享码”“此码”等含糊简称；三类二维码没有独立图标与文字徽标，或通过整体颜色/主题色区分；二维码内容、链接、静区或白底被改动；徽标、说明或辅助功能标签缺失、重复朗读或被截断；中文小于 12pt；两类二维码仍能混淆用途；或连接、会员、向导门禁和既有二维码路径回退，均不通过。
+失败判定：仍出现“下载码”“连接码”“官网分享码”“此码”等含糊简称；四类二维码没有独立图标与文字徽标，或通过整体颜色/主题色区分；二维码内容、链接、静区或白底被改动；徽标、说明或辅助功能标签缺失、重复朗读或被截断；中文小于 12pt；下载二维码与连接二维码仍能混淆用途；或连接、会员、向导门禁和既有二维码路径回退，均不通过。
 
 ### 自动化与真实环境边界
 

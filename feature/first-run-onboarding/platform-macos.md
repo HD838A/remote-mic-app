@@ -105,7 +105,7 @@
 - 浅色和深色必须保持整个窗口视觉体系一致。
 - 主设置“连接”页只保留主要音频设备、增益、状态和刷新操作，不显示BlackHole 获取入口或测试音按钮。
 - 用户可见文案必须遵守 [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) 的“用户可见文案必须使用产品语言”不变量；平台实现不得把研发、测试或内部验收状态引入页面。
-- 手机 App 页的 App Store 下载二维码和手机 App 连接二维码使用中性胶囊徽标、独立图标和简短说明，不使用整体颜色或用户主题色区分；二维码保持黑码白底和静区，并带独立 VoiceOver 标签与提示。
+- 手机 App 页的 App Store 下载二维码、Android 下载二维码和手机 App 连接二维码使用中性胶囊徽标、独立图标（App Store 下载 `arrow.down.circle`、Android 下载 `arrow.down.app`、连接 `link`）和简短说明，不使用整体颜色或用户主题色区分；二维码保持黑码白底和静区，并带独立 VoiceOver 标签与提示。
 - macOS 页面或流程变化必须按 [`design-qa.md`](../../design-qa.md) 和 [`Testing/FirstRunOnboarding.md`](../../Testing/FirstRunOnboarding.md) 完成检查。
 - 连接页右栏不与左栏重复连接和按键检查。小米遥控器等待连接时，右栏真机图上的 Home 与 Menu 两颗键同步呼吸；苹果遥控器等待连接时，返回与音量加两颗键同步呼吸，提示同时长按进入配对。开启“减弱动态效果”时保留静态高亮，不播放动画。
 - 连接页文案末尾不加句号。小米蓝牙遥控器 2 Pro 的唤醒步骤提示底部白灯；小米蓝牙遥控器 2 没有白灯，保留唤醒步骤但只显示“长按 TV 键约 2 秒”，随后仍是 Home + Menu 配对步骤。型号未知时同样使用不带白灯的短唤醒文案。
@@ -125,7 +125,7 @@
 ## 正式移动端入口
 
 - 设置页第一行显示“无线麦 SayAll App”，平台标识为 `iOS / Android`；同时提供打开 App Store、下载 Android App 和包含两个平台链接的复制菜单。iOS 安装入口使用 App Store 正式版，Android 使用既有蒲公英正式页面。
-- 首次使用向导的手机 App 页保留 App Store 下载二维码和徽章，并增加 Android App 下载入口。静态 App Store 二维码只用于下载 iOS App，不能代替连接二维码。
+- 首次使用向导的手机 App 页在下载态并排展示 App Store 下载二维码和 Android 下载二维码，并保留官方 App Store 徽章与 Android App 下载入口。App Store 二维码只用于下载 iOS App；Android 下载二维码由 `https://sayall.app/android` 在运行时生成，只用于下载 Android App，不能代替连接二维码。Android 下载按钮和复制链接继续使用既有蒲公英正式页面。
 - 用户开启手机连接后，iOS 与 Android 共用当前监听周期的动态连接二维码。不新增 Android 专用二维码或第二套配对流程；Android 找不到 Mac 时可从“电脑”页选择或扫描该二维码。
 - Android 当前只支持按键与触控，不支持语音。页面、会员门禁和向导文案必须明确这一边界，不能用 Android 连接或按键证据满足语音测试、完成门禁或 iOS / Apple Watch 语音验收。
 - 云端连接入口显示“无线麦 SayAll 微信小程序”。设置弹窗和向导共用动态小程序码，取码失败只能重试。

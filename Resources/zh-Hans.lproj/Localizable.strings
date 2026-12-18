@@ -1151,6 +1151,11 @@
 "onboarding.iphone_remote.appstore_qr_note" = "此二维码仅用于下载 iOS App，不能连接这台 Mac";
 "onboarding.iphone_remote.appstore_qr_accessibility" = "App Store 下载二维码";
 "onboarding.iphone_remote.appstore_qr_accessibility_hint" = "此二维码仅用于下载 iOS App，不能连接这台 Mac";
+"onboarding.iphone_remote.android_qr_badge" = "Android 下载二维码";
+"onboarding.iphone_remote.android_qr" = "扫码下载 Android App";
+"onboarding.iphone_remote.android_qr_note" = "此二维码仅用于下载 Android App，不能连接这台 Mac";
+"onboarding.iphone_remote.android_qr_accessibility" = "Android 下载二维码";
+"onboarding.iphone_remote.android_qr_accessibility_hint" = "此二维码仅用于下载 Android App，不能连接这台 Mac";
 "onboarding.iphone_remote.android_download" = "下载 Android App";
 "onboarding.iphone_remote.android_capability" = "Android App 当前支持按键与触控，暂不支持语音输入";
 "onboarding.iphone_remote.connection_detail" = "保持无线麦 SayAll App 在前台，首次连接需要在 Mac 上允许";

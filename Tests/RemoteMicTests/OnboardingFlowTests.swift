@@ -2920,6 +2920,8 @@ struct OnboardingFlowTests {
         )
         #expect(invitationBranch.contains("PhoneRemoteInvitationQRCode.image"))
         #expect(invitationBranch.contains("androidDownloadEntry()"))
+        #expect(!invitationBranch.contains("AndroidDownloadQRCode"))
+        #expect(!invitationBranch.contains("kind: .androidDownload"))
 
         let downloadStart = try #require(source.range(of: "private func mobileAppDownloadEntry"))
         let downloadEnd = try #require(source.range(
@@ -2927,14 +2929,15 @@ struct OnboardingFlowTests {
             range: downloadStart.upperBound..<source.endIndex
         ))
         let downloadBody = String(source[downloadStart.lowerBound..<downloadEnd.lowerBound])
-        let qrStart = try #require(downloadBody.range(of: "if let storeQRCode = appStoreDownloadQRCode"))
-        let qrLabel = try #require(downloadBody.range(of: "\"onboarding.iphone_remote.appstore_qr\""))
-        let qrFallback = try #require(downloadBody.range(
-            of: "} else {",
-            range: qrStart.upperBound..<downloadBody.endIndex
-        ))
-        #expect(qrStart.lowerBound < qrLabel.lowerBound)
-        #expect(qrLabel.lowerBound < qrFallback.lowerBound)
+        #expect(downloadBody.contains("HStack(alignment: .top, spacing: 8)"))
+        #expect(downloadBody.contains("appStoreDownloadColumn(storeQRCode)"))
+        #expect(downloadBody.contains("androidDownloadColumn"))
+        #expect(downloadBody.contains("QRCodeBadge(kind: .appStoreDownload)"))
+        #expect(downloadBody.contains("QRCodeBadge(kind: .androidDownload)"))
+        #expect(downloadBody.contains("AndroidDownloadQRCode.image()"))
+        #expect(downloadBody.contains("\"onboarding.iphone_remote.appstore_qr\""))
+        #expect(downloadBody.contains("\"onboarding.iphone_remote.android_qr\""))
+        #expect(downloadBody.contains("onboarding.iphone_remote.android_qr_note"))
         #expect(downloadBody.contains("androidDownloadEntry()"))
 
         let rendererSource = try String(
@@ -2950,6 +2953,7 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
         #expect(!invitationSource.contains("AppLinks.androidDownload"))
+        #expect(!invitationSource.contains("AndroidDownloadQRCode"))
 
         let zh = try String(
             contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
@@ -2967,6 +2971,15 @@ struct OnboardingFlowTests {
         #expect(zh.contains(
             "\"onboarding.iphone_remote.scan_refresh\" = \"手机 App 连接二维码短时有效，自动更新\";"
         ))
+        #expect(zh.contains(
+            "\"onboarding.iphone_remote.android_qr_badge\" = \"Android 下载二维码\";"
+        ))
+        #expect(zh.contains(
+            "\"onboarding.iphone_remote.android_qr\" = \"扫码下载 Android App\";"
+        ))
+        #expect(zh.contains(
+            "\"onboarding.iphone_remote.android_qr_note\" = \"此二维码仅用于下载 Android App，不能连接这台 Mac\";"
+        ))
         let en = try String(
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
             encoding: .utf8
@@ -2982,6 +2995,15 @@ struct OnboardingFlowTests {
         ))
         #expect(en.contains(
             "\"onboarding.iphone_remote.scan_refresh\" = \"The app connection QR code expires quickly and refreshes automatically\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.iphone_remote.android_qr_badge\" = \"Android download QR code\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.iphone_remote.android_qr\" = \"Scan to download the Android app\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.iphone_remote.android_qr_note\" = \"Only for downloading the Android app; cannot connect to this Mac\";"
         ))
     }
 

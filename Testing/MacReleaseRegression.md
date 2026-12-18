@@ -126,7 +126,7 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | MOBILE-01 | iPhone 二维码按需生成/失效、Bonjour/P2P 自动兜底、等待取消、Watch 零行为变化和 Web 邀请隔离正确；移动端连接后第一次按键/语音成功。 | `Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/NearbyMobileWaitingCancellation.md` 用例一–八；`Testing/CloudPhoneRemote.md` 语音与稳定回归 | `NearbyRemoteLifecycleTests`、`MobileVoiceLifecycleTests`、`WatchBluetoothVoiceJourneyTests`；真实 iPhone/Watch/Web 和局域网必须人工 |
-| MOBILE-02 | 设置页和向导可打开正式 iOS 与 Android 下载入口；App Store 下载二维码与手机 App 连接二维码使用中性徽标、独立图标、短说明和独立 VoiceOver 标签，不被整体颜色区分；Android 会员门禁、共享二维码、首次批准、按键、触控、取消等待、断网重连和升级正常；Android 不宣称或完成语音；iOS/Watch 语音及二维码失效不回退。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/FirstRunOnboarding.md` 二维码中性身份样式 | `QRCodeStyleTests`、`LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员、局域网和手机扫码必须人工 |
+| MOBILE-02 | 设置页和向导可打开正式 iOS 与 Android 下载入口；向导下载态并排显示 App Store 下载二维码和由 `https://sayall.app/android` 生成的 Android 下载二维码，两者与手机 App 连接二维码使用中性徽标、独立图标、短说明和独立 VoiceOver 标签，不被整体颜色区分；Android 会员门禁、共享二维码、首次批准、按键、触控、取消等待、断网重连和升级正常；Android 不宣称或完成语音；iOS/Watch 语音及二维码失效不回退。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/FirstRunOnboarding.md` Android App 下载二维码、二维码中性身份样式 | `QRCodeStyleTests`、`LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员、局域网和手机扫码必须人工 |
 
 ## G. 分享与反馈
 

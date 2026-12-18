@@ -3431,27 +3431,41 @@ struct OnboardingView: View {
         phoneRemoteInvitationOverride ?? model.phoneRemoteInvitation
     }
 
-    /// 官方 App Store 下载二维码、徽章和 Android 下载入口。
-    /// iOS 与 Android 共用同一个连接和动态二维码；这里的静态 App Store 码只用于下载。
+    /// 官方 App Store 与 Android 下载二维码、徽章和 Android 下载入口。
+    /// iOS 与 Android 共用同一个连接和动态二维码；两张静态下载码都只用于下载。
     @ViewBuilder
     private func mobileAppDownloadEntry() -> some View {
         if let storeQRCode = appStoreDownloadQRCode {
-            VStack(spacing: 4) {
-                QRCodeBadge(kind: .appStoreDownload)
-                QRCodeImageFrame(
-                    image: storeQRCode,
-                    size: 220,
-                    padding: 8,
-                    cornerRadius: 16,
-                    kind: .appStoreDownload
-                )
+            HStack(alignment: .top, spacing: 8) {
+                appStoreDownloadColumn(storeQRCode)
+                androidDownloadColumn
             }
+        } else {
+            Image(systemName: "iphone.gen3")
+                .font(.system(size: 100, weight: .light))
+                .foregroundStyle(Color.accentColor)
+        }
+        androidDownloadEntry()
+    }
+
+    private func appStoreDownloadColumn(_ storeQRCode: NSImage) -> some View {
+        VStack(spacing: 4) {
+            QRCodeBadge(kind: .appStoreDownload)
+            QRCodeImageFrame(
+                image: storeQRCode,
+                size: 176,
+                padding: 8,
+                cornerRadius: 16,
+                kind: .appStoreDownload
+            )
             if let storeBadge = appStoreBadgeImage {
                 Image(nsImage: storeBadge)
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 52)
+                    .frame(height: 40)
                     .accessibilityLabel(Text(verbatim: "App Store"))
+            } else {
+                Color.clear.frame(height: 40)
             }
             Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr"))
                 .font(.system(size: 15, weight: .semibold))
@@ -3461,12 +3475,32 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-        } else {
-            Image(systemName: "iphone.gen3")
-                .font(.system(size: 150, weight: .light))
-                .foregroundStyle(Color.accentColor)
         }
-        androidDownloadEntry()
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private var androidDownloadColumn: some View {
+        VStack(spacing: 4) {
+            QRCodeBadge(kind: .androidDownload)
+            QRCodeImageFrame(
+                image: AndroidDownloadQRCode.image(),
+                size: 176,
+                padding: 8,
+                cornerRadius: 16,
+                kind: .androidDownload
+            )
+            // 与 App Store 官方徽章占位对齐，令两张下载二维码的标题和说明处于同一基线。
+            Color.clear.frame(height: 40)
+            Text(verbatim: localization.text("onboarding.iphone_remote.android_qr"))
+                .font(.system(size: 15, weight: .semibold))
+                .multilineTextAlignment(.center)
+            Text(verbatim: localization.text("onboarding.iphone_remote.android_qr_note"))
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     private func androidDownloadEntry() -> some View {

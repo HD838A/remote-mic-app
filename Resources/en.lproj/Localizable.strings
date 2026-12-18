@@ -1152,6 +1152,11 @@
 "onboarding.iphone_remote.appstore_qr_note" = "Only for downloading the iOS app; cannot connect to this Mac";
 "onboarding.iphone_remote.appstore_qr_accessibility" = "App Store download QR code";
 "onboarding.iphone_remote.appstore_qr_accessibility_hint" = "Only for downloading the iOS app; cannot connect to this Mac";
+"onboarding.iphone_remote.android_qr_badge" = "Android download QR code";
+"onboarding.iphone_remote.android_qr" = "Scan to download the Android app";
+"onboarding.iphone_remote.android_qr_note" = "Only for downloading the Android app; cannot connect to this Mac";
+"onboarding.iphone_remote.android_qr_accessibility" = "Android download QR code";
+"onboarding.iphone_remote.android_qr_accessibility_hint" = "Only for downloading the Android app; cannot connect to this Mac";
 "onboarding.iphone_remote.android_download" = "Download Android App";
 "onboarding.iphone_remote.android_capability" = "The Android app currently supports buttons and touchpad control. Voice input is not yet supported";
 "onboarding.iphone_remote.connection_detail" = "Keep the SayAll app in the foreground. The first connection must be approved on your Mac";
