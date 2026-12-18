@@ -698,10 +698,10 @@ struct VoiceInputSettingsView: View {
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 Circle()
-                    .stroke(selected ? designAccent : Color.secondary.opacity(0.5), lineWidth: selected ? 5 : 1.5)
-                    .frame(width: 16, height: 16)
+                    .stroke(selected ? designAccent : Color.secondary.opacity(0.5), lineWidth: selected ? 4 : 1.5)
+                    .frame(width: 14, height: 14)
                     .background(Circle().fill(Color(nsColor: .controlBackgroundColor)))
-                    .padding(.top, 2)
+                    .padding(.top, 3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(LocalizedStringKey(tool.titleKey))
                         .font(.system(size: 13.5, weight: .semibold))
@@ -1125,7 +1125,14 @@ struct VoiceInputSettingsView: View {
         case .installed:
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .center, spacing: 8) {
-                    statusChip(localization.text("voice_input.tool.status.installed"), tone: .ok)
+                    statusChip(
+                        localization.text(
+                            runningTools.contains(tool)
+                                ? "voice_input.tool.status.opened"
+                                : "voice_input.tool.status.installed"
+                        ),
+                        tone: .ok
+                    )
                     Spacer(minLength: 6)
                     if tool.isApplication {
                         toolPrimaryButton(
@@ -1139,10 +1146,6 @@ struct VoiceInputSettingsView: View {
                         }
                     }
                 }
-                Text(toolStateTitle(for: tool, toolName: toolName))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
                 Text(statusDetailText(for: tool, toolName: toolName))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -1257,14 +1260,6 @@ struct VoiceInputSettingsView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(background, in: Capsule())
-    }
-
-    private func toolStateTitle(for tool: VoiceInputTool, toolName: String) -> String {
-        if let feedback = toolActionFeedback, feedback.tool == tool,
-           feedback.outcome == .applicationOpened {
-            return String(format: localization.text("voice_input.tool.activate.opened"), toolName)
-        }
-        return toolName
     }
 
     private func statusDetailText(for tool: VoiceInputTool, toolName: String) -> String {
@@ -1399,7 +1394,9 @@ struct VoiceInputSettingsView: View {
                 title: "voice_input.column.instructions.title",
                 detail: LocalizedStringKey(stepsHint)
             )
-            toolAvailabilityCard
+            if installationState(for: settings.voiceInputTool) != .manual {
+                toolAvailabilityCard
+            }
             if installationState(for: settings.voiceInputTool) != .notInstalled {
                 if voicePlan.blocked {
                     blockedStateCard(
