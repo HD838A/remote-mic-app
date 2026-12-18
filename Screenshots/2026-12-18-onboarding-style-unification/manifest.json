@@ -4,7 +4,7 @@
   "purpose": "Onboarding visual-system unification and narrower automatic input-source card under Voice Input Tool",
   "branch": "feat/onboarding-style-unification-20261218",
   "pr": "https://github.com/HD838A/remote-mic-app/pull/1400",
-  "source_commit": "440ae8d5e69dcbdfb471ace3badb6062b6bb044b",
+  "source_commit": "6ac029c5484dd933c617d3c8c6b004a7772a13d8",
   "app_version": "2.0.21",
   "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
   "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
@@ -20,7 +20,7 @@
     "Full-flow sets cover all nine current pages for zh-Hans/en and light/dark. Voice-tool states use the screenshot-only input-source fixture with six synthetic IDs; they do not read or change the user system input sources.",
     "Voice-test warning screenshots show the invalid auto-switch warning that blocks Continue; valid auto-switch screenshots show the auto-switch confirmation copy. The volume-card title is localized explicitly so the forced-language screenshot does not fall back to the raw key.",
     "Offscreen screenshots prove static layout, style tokens and copy only. They do not prove real window mouse/Esc interaction, VoiceOver, real system input-source switching, TCC permissions, Bluetooth remote pairing, virtual audio delivery, or third-party text insertion.",
-    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions and SHA-256 values; external_url values link to the two native GitHub PR attachment comments (batches 1/2 and 2/2)."
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions and SHA-256 values; external_url values link to the two current native GitHub PR attachment comments (Round 2 batches 1/2 and 2/2)."
   ],
   "images": [
     {
@@ -35,7 +35,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-expanded",
       "fixture_state": "auto-expanded",
-      "external_url": "https://github.com/user-attachments/assets/527986b6-e324-4e8c-85f0-40589ccebc06"
+      "external_url": "https://github.com/user-attachments/assets/a8e091b1-e5f5-4f46-8ca6-3ca4cfc993da"
     },
     {
       "file": "onboarding-en-dark-auto-expanded-unavailable/06-voice-tool.png",
@@ -49,7 +49,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-expanded-unavailable",
       "fixture_state": "auto-expanded-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/b7bfe0f5-e312-47d0-8d51-1ab07e6a917e"
+      "external_url": "https://github.com/user-attachments/assets/4dad6223-f7b7-4342-a810-b7b7a1962802"
     },
     {
       "file": "onboarding-en-dark-auto-missing/06-voice-tool.png",
@@ -63,7 +63,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-missing",
       "fixture_state": "auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/fe38763c-58c2-47db-ae0a-156b88afefea"
+      "external_url": "https://github.com/user-attachments/assets/8ddf559f-63b2-4ba5-ac8e-88aa05e73981"
     },
     {
       "file": "onboarding-en-dark-auto-missing/07-voice-test.png",
@@ -77,7 +77,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-missing",
       "fixture_state": "auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/e37457e7-40cf-498a-ac74-00ec0c825d1b"
+      "external_url": "https://github.com/user-attachments/assets/c87d3cab-33bc-4e1a-a5f2-804bc1f65095"
     },
     {
       "file": "onboarding-en-dark-auto-on/06-voice-tool.png",
@@ -91,7 +91,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-on",
       "fixture_state": "auto-on",
-      "external_url": "https://github.com/user-attachments/assets/97f7f5a1-6416-47df-84bb-e8b054a98c3e"
+      "external_url": "https://github.com/user-attachments/assets/c7d8b6e1-3d59-4306-959e-2174f4a75ddf"
     },
     {
       "file": "onboarding-en-dark-auto-on/07-voice-test.png",
@@ -105,7 +105,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-on",
       "fixture_state": "auto-on",
-      "external_url": "https://github.com/user-attachments/assets/6e98fe6e-472e-4179-ae84-bdca359c5fb6"
+      "external_url": "https://github.com/user-attachments/assets/c58334c3-f949-4adb-a4c0-be09eff14e90"
     },
     {
       "file": "onboarding-en-dark-auto-unavailable/06-voice-tool.png",
@@ -119,7 +119,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-unavailable",
       "fixture_state": "auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/ffcf506a-c8c0-4e50-8ca2-858b3e7c81d4"
+      "external_url": "https://github.com/user-attachments/assets/3dcdda4d-1204-4c6d-aceb-e5f919968219"
     },
     {
       "file": "onboarding-en-dark-auto-unavailable/07-voice-test.png",
@@ -133,7 +133,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-auto-unavailable",
       "fixture_state": "auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/433e5113-6c86-49aa-98bc-03ef40df9a5d"
+      "external_url": "https://github.com/user-attachments/assets/e3694750-07e3-49b3-a8f6-6af99697925d"
     },
     {
       "file": "onboarding-en-dark-full-flow/01-welcome.png",
@@ -147,7 +147,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/7fc589f0-0366-415d-911f-4303ac6a3ce6"
+      "external_url": "https://github.com/user-attachments/assets/912f58fb-ae20-4d67-b5b8-9d08a794395c"
     },
     {
       "file": "onboarding-en-dark-full-flow/02-control-source.png",
@@ -161,7 +161,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/7561e09c-c44e-41fa-bcc1-e326a02f040a"
+      "external_url": "https://github.com/user-attachments/assets/bdde85dc-0f9f-4209-bb8c-b87bc3f8ec1e"
     },
     {
       "file": "onboarding-en-dark-full-flow/03-permissions.png",
@@ -175,7 +175,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/e01833e4-5424-4a4e-9102-051fa4a9cfa3"
+      "external_url": "https://github.com/user-attachments/assets/e0f3608d-67b6-4c02-b43c-07a56884db7b"
     },
     {
       "file": "onboarding-en-dark-full-flow/04-remote.png",
@@ -189,7 +189,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/15e85bd8-0a7f-4fa0-82d6-df087678f19f"
+      "external_url": "https://github.com/user-attachments/assets/5bfa5a62-71db-4223-840a-a6069b3a9f45"
     },
     {
       "file": "onboarding-en-dark-full-flow/05-audio.png",
@@ -203,7 +203,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/a01caf84-290b-4ce5-9a33-02d0219e8ca7"
+      "external_url": "https://github.com/user-attachments/assets/21b66c52-1fa7-4563-86ab-6a50c1d2a61f"
     },
     {
       "file": "onboarding-en-dark-full-flow/06-voice-tool.png",
@@ -217,7 +217,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/88236527-fdbd-44bb-8c45-b846017d03f2"
+      "external_url": "https://github.com/user-attachments/assets/e39ad245-1a12-4f9a-a214-3a02bbfd2630"
     },
     {
       "file": "onboarding-en-dark-full-flow/07-voice-test.png",
@@ -231,7 +231,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/cf96479a-ca93-4ff8-89cb-3a74064d56fe"
+      "external_url": "https://github.com/user-attachments/assets/6da5ee88-fc75-4b45-a1ae-57c0bc4947c7"
     },
     {
       "file": "onboarding-en-dark-full-flow/08-controls.png",
@@ -245,7 +245,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/a609b60b-e7e6-4ba4-98b2-85390a7c0c16"
+      "external_url": "https://github.com/user-attachments/assets/f799a077-e5ec-475f-9c4d-d3299e38d9e7"
     },
     {
       "file": "onboarding-en-dark-full-flow/09-complete.png",
@@ -259,7 +259,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/50d8228b-0fa6-4317-832a-3a2fe240659a"
+      "external_url": "https://github.com/user-attachments/assets/e0aabbbf-feb8-4d1c-aa05-db77c71d7708"
     },
     {
       "file": "onboarding-en-dark-vokie-selected/06-voice-tool.png",
@@ -273,7 +273,7 @@
       "appearance": "dark",
       "capture_scope": "production-onboarding-vokie-selected",
       "fixture_state": "vokie-selected",
-      "external_url": "https://github.com/user-attachments/assets/4ee21f7b-da70-40d6-8f58-074017b7857a"
+      "external_url": "https://github.com/user-attachments/assets/06db88c6-9a67-47df-a5b0-403b33373f58"
     },
     {
       "file": "onboarding-en-light-auto-expanded/06-voice-tool.png",
@@ -287,7 +287,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-expanded",
       "fixture_state": "auto-expanded",
-      "external_url": "https://github.com/user-attachments/assets/2c8d5240-2a05-4a8e-bead-a642434405ee"
+      "external_url": "https://github.com/user-attachments/assets/fe372a4a-0033-4ef1-93fe-437579c6e1b8"
     },
     {
       "file": "onboarding-en-light-auto-expanded-unavailable/06-voice-tool.png",
@@ -301,7 +301,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-expanded-unavailable",
       "fixture_state": "auto-expanded-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/d5e30e4a-3ca0-4147-be03-8b25161bc7cf"
+      "external_url": "https://github.com/user-attachments/assets/93e3b1f9-06a4-4fb2-81aa-e2c2bfd304bf"
     },
     {
       "file": "onboarding-en-light-auto-missing/06-voice-tool.png",
@@ -315,7 +315,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-missing",
       "fixture_state": "auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/d9c34bb0-affc-47b4-8397-7bc7c8887463"
+      "external_url": "https://github.com/user-attachments/assets/f7c1cd1d-fc94-421c-8c7a-c91a08ea6193"
     },
     {
       "file": "onboarding-en-light-auto-missing/07-voice-test.png",
@@ -329,7 +329,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-missing",
       "fixture_state": "auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/d566cf64-2966-460a-986f-c263f6393312"
+      "external_url": "https://github.com/user-attachments/assets/ef188989-d19a-4ab0-bc58-9834429c63fb"
     },
     {
       "file": "onboarding-en-light-auto-on/06-voice-tool.png",
@@ -343,7 +343,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-on",
       "fixture_state": "auto-on",
-      "external_url": "https://github.com/user-attachments/assets/be8af367-d036-4f25-a251-5b8fb02dce6d"
+      "external_url": "https://github.com/user-attachments/assets/a52142de-9270-43dc-ab6f-03e9c2b21e0f"
     },
     {
       "file": "onboarding-en-light-auto-on/07-voice-test.png",
@@ -357,7 +357,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-on",
       "fixture_state": "auto-on",
-      "external_url": "https://github.com/user-attachments/assets/eb2b246a-4368-4b1e-8a2f-7f4881ade8b8"
+      "external_url": "https://github.com/user-attachments/assets/63367d88-eda4-4095-bf1b-6cd801205b39"
     },
     {
       "file": "onboarding-en-light-auto-unavailable/06-voice-tool.png",
@@ -371,7 +371,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-unavailable",
       "fixture_state": "auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/2cf8bf33-a406-48d2-aeac-4026dcb60b10"
+      "external_url": "https://github.com/user-attachments/assets/66400898-11c4-4748-a021-aae08ce9d167"
     },
     {
       "file": "onboarding-en-light-auto-unavailable/07-voice-test.png",
@@ -385,7 +385,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-auto-unavailable",
       "fixture_state": "auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/cdddb9e2-2012-4b0e-83c0-630ed4678cd9"
+      "external_url": "https://github.com/user-attachments/assets/99d0306b-6660-4806-97ed-9a9553b43668"
     },
     {
       "file": "onboarding-en-light-full-flow/01-welcome.png",
@@ -399,7 +399,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/9b65ccfc-74a4-4537-9da0-a1f96c1cd44e"
+      "external_url": "https://github.com/user-attachments/assets/696b9cc2-9b4c-4d69-9729-ea6209476f0a"
     },
     {
       "file": "onboarding-en-light-full-flow/02-control-source.png",
@@ -413,7 +413,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/51c0dcb1-c0e3-47c9-8fd0-a32237aa42c2"
+      "external_url": "https://github.com/user-attachments/assets/18a9e5e3-b0f4-40b4-95db-b0e5caf3419b"
     },
     {
       "file": "onboarding-en-light-full-flow/03-permissions.png",
@@ -427,7 +427,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/db7ebe68-4c44-4838-b1b6-758a22227b5a"
+      "external_url": "https://github.com/user-attachments/assets/2723b0c5-6530-4ec9-b86e-a009eca2ec5f"
     },
     {
       "file": "onboarding-en-light-full-flow/04-remote.png",
@@ -441,7 +441,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/b8e977bc-3a5c-4e89-9470-49d11c9148cf"
+      "external_url": "https://github.com/user-attachments/assets/2edb2953-09e6-4c1f-a30b-40c8120a93e1"
     },
     {
       "file": "onboarding-en-light-full-flow/05-audio.png",
@@ -455,7 +455,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/5fd6164c-832d-4b89-aa5a-ec210b8ef09e"
+      "external_url": "https://github.com/user-attachments/assets/9652367f-2456-46f4-9c24-0e210ace0d43"
     },
     {
       "file": "onboarding-en-light-full-flow/06-voice-tool.png",
@@ -469,7 +469,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/066ce5d7-7b04-43a4-8838-a2d6e891bf02"
+      "external_url": "https://github.com/user-attachments/assets/b349b50d-78b1-4bea-a9f4-250ce4937a7f"
     },
     {
       "file": "onboarding-en-light-full-flow/07-voice-test.png",
@@ -483,7 +483,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/a3bab9b0-0622-4758-9ed8-ee7148448cbc"
+      "external_url": "https://github.com/user-attachments/assets/f2c1ec50-8e66-4d94-91d8-576158f9a1b8"
     },
     {
       "file": "onboarding-en-light-full-flow/08-controls.png",
@@ -497,7 +497,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/82c2dbb9-ac87-4d62-826b-cad614e6a447"
+      "external_url": "https://github.com/user-attachments/assets/3baea338-58da-4e0f-bf69-9f5253ade2fc"
     },
     {
       "file": "onboarding-en-light-full-flow/09-complete.png",
@@ -511,7 +511,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-full-flow",
       "fixture_state": "full-flow",
-      "external_url": "https://github.com/user-attachments/assets/9fc90afa-7dbc-4d2b-a41d-3c6a876c5959"
+      "external_url": "https://github.com/user-attachments/assets/3ef93416-aaed-4b68-b4dc-3f9c9ea42116"
     },
     {
       "file": "onboarding-en-light-vokie-selected/06-voice-tool.png",
@@ -525,7 +525,7 @@
       "appearance": "light",
       "capture_scope": "production-onboarding-vokie-selected",
       "fixture_state": "vokie-selected",
-      "external_url": "https://github.com/user-attachments/assets/27f5025c-4202-4da7-809f-2d50b3a725cf"
+      "external_url": "https://github.com/user-attachments/assets/141fd67f-df03-40c4-90fa-e2864bd9786a"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-expanded/06-voice-tool.png",
@@ -539,7 +539,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-expanded",
       "fixture_state": "dark-auto-expanded",
-      "external_url": "https://github.com/user-attachments/assets/d1a056f1-1e93-4a57-9289-24a5b6a29b65"
+      "external_url": "https://github.com/user-attachments/assets/56adf486-2b66-4932-bb30-7d48697683e3"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-expanded-unavailable/06-voice-tool.png",
@@ -553,7 +553,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-expanded-unavailable",
       "fixture_state": "dark-auto-expanded-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/6abe89cc-0b1e-42f2-965b-7fc6033e2375"
+      "external_url": "https://github.com/user-attachments/assets/31816b8c-a384-4917-93f5-1a572a9fd6c8"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-missing/06-voice-tool.png",
@@ -567,7 +567,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-missing",
       "fixture_state": "dark-auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/380f69d6-edbc-4414-bd79-80533ce268a9"
+      "external_url": "https://github.com/user-attachments/assets/bc84b2da-d33e-4e69-ab60-ba9c70c87c11"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-missing/07-voice-test.png",
@@ -581,7 +581,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-missing",
       "fixture_state": "dark-auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/53235375-81cb-4afb-89e0-eaec4ac1648f"
+      "external_url": "https://github.com/user-attachments/assets/8a7fddcb-a923-4e18-b694-75ca6e825c1d"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-on/06-voice-tool.png",
@@ -595,7 +595,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-on",
       "fixture_state": "dark-auto-on",
-      "external_url": "https://github.com/user-attachments/assets/26ea1ce0-c0c2-4c00-b7eb-4fe9474b998f"
+      "external_url": "https://github.com/user-attachments/assets/2c87c28d-64b8-4f13-99de-719103d025c4"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-on/07-voice-test.png",
@@ -609,7 +609,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-on",
       "fixture_state": "dark-auto-on",
-      "external_url": "https://github.com/user-attachments/assets/fa676127-96b5-459d-a004-cfcea09fbbef"
+      "external_url": "https://github.com/user-attachments/assets/7186637b-f81a-4bfd-bdc9-0a0c27ab69d6"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-unavailable/06-voice-tool.png",
@@ -623,7 +623,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-unavailable",
       "fixture_state": "dark-auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/c217b698-96dd-4575-90a2-aae82a7dc889"
+      "external_url": "https://github.com/user-attachments/assets/79308fcb-26d0-4268-af72-20dca12dfcfe"
     },
     {
       "file": "onboarding-zh-Hans-dark-auto-unavailable/07-voice-test.png",
@@ -637,7 +637,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-auto-unavailable",
       "fixture_state": "dark-auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/b79482f1-e2b8-4530-acc6-744f903975dd"
+      "external_url": "https://github.com/user-attachments/assets/dc73ed49-adb4-4d1a-bc83-d5b1cecbee91"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/01-welcome.png",
@@ -651,7 +651,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/d79c965e-8195-4d19-a3d8-fd30a734a4e3"
+      "external_url": "https://github.com/user-attachments/assets/a6fa52e9-8960-4665-a816-d5e3961d3457"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/02-control-source.png",
@@ -665,7 +665,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/e77e9ca8-22fc-4722-8c48-eb54d6fac7b7"
+      "external_url": "https://github.com/user-attachments/assets/61acbebc-0c58-4ed6-92bb-c8661095227e"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/03-permissions.png",
@@ -679,7 +679,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/5e79855c-fda8-4b85-8103-3fcf6a5eca55"
+      "external_url": "https://github.com/user-attachments/assets/f945d0c6-f1a3-4021-9d73-63e23def666b"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/04-remote.png",
@@ -693,7 +693,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/6f226b1a-1bb0-438d-89fa-e985be10b01b"
+      "external_url": "https://github.com/user-attachments/assets/c35e0f87-601c-45c8-b718-501b9786d679"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/05-audio.png",
@@ -707,7 +707,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/da86e61d-30b0-4697-9a3f-d76fa37bcc36"
+      "external_url": "https://github.com/user-attachments/assets/9c02e17c-5b75-42c1-88a9-61a18d6519ed"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/06-voice-tool.png",
@@ -721,7 +721,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/0fb68a8a-4e90-422f-b7bd-1acbd6ad6a71"
+      "external_url": "https://github.com/user-attachments/assets/d893025c-697d-4553-836c-1fdfb8d59884"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/07-voice-test.png",
@@ -735,7 +735,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/1599f8b9-00f8-448d-ab8f-a2d6a9eab396"
+      "external_url": "https://github.com/user-attachments/assets/5491468f-3ef5-422e-abf2-d66022394303"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/08-controls.png",
@@ -749,7 +749,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/40a7402a-4882-41f6-ac97-e51787d5b028"
+      "external_url": "https://github.com/user-attachments/assets/41a2f40e-12dd-4d14-958f-0936b1971f0d"
     },
     {
       "file": "onboarding-zh-Hans-dark-full-flow/09-complete.png",
@@ -763,7 +763,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-full-flow",
       "fixture_state": "dark-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/c051347c-fd29-40d2-afbd-2013129fe287"
+      "external_url": "https://github.com/user-attachments/assets/08942f88-9d15-4f87-b0a0-251b6b4389cd"
     },
     {
       "file": "onboarding-zh-Hans-dark-vokie-selected/06-voice-tool.png",
@@ -777,7 +777,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-dark-vokie-selected",
       "fixture_state": "dark-vokie-selected",
-      "external_url": "https://github.com/user-attachments/assets/b14f885d-b442-48da-ae76-803dc91fbb09"
+      "external_url": "https://github.com/user-attachments/assets/f9adda33-ae0d-4d89-85cc-f909c9514555"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-expanded/06-voice-tool.png",
@@ -791,7 +791,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-expanded",
       "fixture_state": "light-auto-expanded",
-      "external_url": "https://github.com/user-attachments/assets/0db09eff-ff25-4659-a14f-9b3ac4def400"
+      "external_url": "https://github.com/user-attachments/assets/0e4de50b-fbc8-4c21-a158-9c8c696fd1de"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-expanded-unavailable/06-voice-tool.png",
@@ -805,7 +805,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-expanded-unavailable",
       "fixture_state": "light-auto-expanded-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/0522c8d0-c15d-4ad0-a02b-0d9a078f8190"
+      "external_url": "https://github.com/user-attachments/assets/9c6f5c26-2503-4239-80c3-d1c4c6dc60ec"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-missing/06-voice-tool.png",
@@ -819,7 +819,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-missing",
       "fixture_state": "light-auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/77d1d861-0867-46e1-a879-11ef1baf217a"
+      "external_url": "https://github.com/user-attachments/assets/6f68d269-3b9a-4fa8-bd62-bbf63a1f6b2c"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-missing/07-voice-test.png",
@@ -833,7 +833,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-missing",
       "fixture_state": "light-auto-missing",
-      "external_url": "https://github.com/user-attachments/assets/c3ff95a4-88e6-4805-beeb-bece1a097eaf"
+      "external_url": "https://github.com/user-attachments/assets/8b53036f-4997-4226-92f7-d1d38d2bce33"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-on/06-voice-tool.png",
@@ -847,7 +847,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-on",
       "fixture_state": "light-auto-on",
-      "external_url": "https://github.com/user-attachments/assets/71450bc6-dd7f-45e5-9590-8f8f88cc055b"
+      "external_url": "https://github.com/user-attachments/assets/ae3dc04e-66fa-4006-b1f5-f3b3c2e24c29"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-on/07-voice-test.png",
@@ -861,7 +861,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-on",
       "fixture_state": "light-auto-on",
-      "external_url": "https://github.com/user-attachments/assets/3940f714-8411-4a17-8bca-f91455379678"
+      "external_url": "https://github.com/user-attachments/assets/4702e868-6b2d-4ea2-95d9-6a708e00f18f"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-unavailable/06-voice-tool.png",
@@ -875,7 +875,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-unavailable",
       "fixture_state": "light-auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/d987828e-337e-4310-a618-8f820a2526f3"
+      "external_url": "https://github.com/user-attachments/assets/59a7b974-743e-4dc4-aa64-1ae4b7605234"
     },
     {
       "file": "onboarding-zh-Hans-light-auto-unavailable/07-voice-test.png",
@@ -889,7 +889,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-auto-unavailable",
       "fixture_state": "light-auto-unavailable",
-      "external_url": "https://github.com/user-attachments/assets/5b742337-eb28-4022-89bf-2bc66d32f3d6"
+      "external_url": "https://github.com/user-attachments/assets/b9e3de42-7b85-417b-a8a9-53c9fe9806ef"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/01-welcome.png",
@@ -903,7 +903,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/6767d2f8-2883-40a7-beec-422b0d9fb054"
+      "external_url": "https://github.com/user-attachments/assets/0ee54f39-231e-4194-b2de-87653256f8bf"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/02-control-source.png",
@@ -917,7 +917,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/207ac82a-169d-44db-9a1d-3ccaf64e4518"
+      "external_url": "https://github.com/user-attachments/assets/a77b5b90-0915-4541-980d-599193b5f864"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/03-permissions.png",
@@ -931,7 +931,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/1423de8c-c1db-4de3-813e-b38d9e2f3866"
+      "external_url": "https://github.com/user-attachments/assets/45620e29-d8a4-4556-9b1d-87ebe68045d9"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/04-remote.png",
@@ -945,7 +945,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/2605bf97-f9dc-46eb-80f0-47e4ab563b93"
+      "external_url": "https://github.com/user-attachments/assets/4e5e0b52-114c-4152-b8d5-49a1699b133f"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/05-audio.png",
@@ -959,7 +959,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/904b9e6b-2ad3-4ca4-8cb6-c10c9476178f"
+      "external_url": "https://github.com/user-attachments/assets/5c82826d-4140-47d1-a5e4-3d395490ad76"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/06-voice-tool.png",
@@ -973,7 +973,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/cc81eaac-143a-4855-b657-850158948368"
+      "external_url": "https://github.com/user-attachments/assets/18f59930-bb8c-4f48-a269-087c78f7b649"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/07-voice-test.png",
@@ -987,7 +987,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/b253e591-5d7f-4b70-8ed7-bd094f424f39"
+      "external_url": "https://github.com/user-attachments/assets/63f4264f-6ede-482f-90a0-af5ecc502016"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/08-controls.png",
@@ -1001,7 +1001,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/6706c22b-3c1c-4c0c-bc77-5dccc08ea8e8"
+      "external_url": "https://github.com/user-attachments/assets/aee2654d-8856-4568-861e-16047da3775c"
     },
     {
       "file": "onboarding-zh-Hans-light-full-flow/09-complete.png",
@@ -1015,7 +1015,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-full-flow",
       "fixture_state": "light-full-flow",
-      "external_url": "https://github.com/user-attachments/assets/6749a7dc-e530-4b92-8c33-83f45a4a074b"
+      "external_url": "https://github.com/user-attachments/assets/6b67def3-3aa1-4e98-bd80-5745b9a657dc"
     },
     {
       "file": "onboarding-zh-Hans-light-vokie-selected/06-voice-tool.png",
@@ -1029,7 +1029,7 @@
       "appearance": "Hans",
       "capture_scope": "production-onboarding-light-vokie-selected",
       "fixture_state": "light-vokie-selected",
-      "external_url": "https://github.com/user-attachments/assets/c69e4264-668b-475e-abdc-9cffd0830127"
+      "external_url": "https://github.com/user-attachments/assets/e409e5a9-4447-4892-a964-61b981835b5c"
     }
   ]
 }
