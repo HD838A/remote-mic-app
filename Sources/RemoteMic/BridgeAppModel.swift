@@ -6078,6 +6078,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 _ = registerBluetoothBridgeIfNeeded(bridge)
                 refreshBluetoothPresentation()
             }
+            // 所有权规则（现场：2026-12-15 夜间 wake 风暴）：健康链路在场时，
+            // 唤醒恢复与发现回投不得先拆后建；只有用户显式手动重连可以。
+            guard BluetoothLinkRestartPolicy.shouldRestart(
+                isReady: bridge.isVoiceLinkReady,
+                manual: manual
+            ) else {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=skipped reason=link_ready " +
+                        "trigger=\(recoveryTrigger?.rawValue ?? "auto")"
+                )
+                return
+            }
             if let recoveryTrigger {
                 bridge.start(trigger: recoveryTrigger)
             } else if manual {
@@ -6173,14 +6185,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             delegate: self,
             excludedIdentifiers: { [weak self] in
                 guard let self else { return [] }
-                return Set(self.bluetoothBridges.compactMap { $0.value.isConnectionBusy ? $0.key : nil })
+                // `BluetoothDiscoveryAdmissionPolicy`：有目标桥实例的标识符归目标桥所有，
+                // 无论 ready 还是空闲退避；discovery 接管只会让第二个 central 参与竞争。
+                return Set(self.bluetoothBridges.keys)
             },
             knownIdentifiers: { [weak self] in
                 guard let self else { return [] }
                 return Set(self.settings.remoteDeviceProfiles.filter { !$0.model.usesPrivateAdapter }.compactMap(\.bluetoothIdentifier))
             },
             discoveredCandidate: { [weak self] identifier in
-                self?.connectBluetoothIdentifier(identifier, manual: false)
+                guard let self else { return }
+                guard BluetoothDiscoveryAdmissionPolicy.mayAdopt(
+                    identifier: identifier,
+                    ownedIdentifiers: Set(self.bluetoothBridges.keys)
+                ) else { return }
+                self.connectBluetoothIdentifier(identifier, manual: false)
             },
             reconcileCandidateIdentifier: { [weak self] identifier in
                 self?.reconcileStaleRemoteIdentity(for: identifier, allowLink: false) != nil
