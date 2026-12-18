@@ -348,6 +348,7 @@ jobs:
       - name: Sign, notarize, staple, and verify both variants
         timeout-minutes: 30
         env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           GH_TOKEN: ${{ secrets.SAYALL_PRIVATE_RELEASE_READ_TOKEN }}
           REMOTE_WEB_RELAY_URL: ${{ secrets.REMOTE_WEB_RELAY_URL }}
           EARLY_ACCESS_SERVICE_URL: ${{ secrets.EARLY_ACCESS_SERVICE_URL }}

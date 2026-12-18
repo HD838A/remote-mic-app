@@ -658,6 +658,7 @@ for script in \
   prepare-preview-release.sh stage-macos-preview.sh prepare-public-release-assets.sh \
   verify-public-release-source.sh \
   verify-preview-cdn-availability.sh \
+  verify-release-readiness.sh \
   verify-staged-release-assets.sh recover-preview-stage.sh publish-staged-preview.sh \
   publish-preview-release.sh promote-preview-release.sh prepare-staged-preview-ui-test.sh \
   verify-release-metadata.sh verify-preview-ui-assets.sh \
@@ -672,6 +673,7 @@ for script in \
   prepare-preview-release.sh stage-macos-preview.sh prepare-public-release-assets.sh \
   verify-public-release-source.sh \
   verify-preview-cdn-availability.sh \
+  verify-release-readiness.sh \
   recover-preview-stage.sh publish-staged-preview.sh publish-preview-release.sh \
   promote-preview-release.sh prepare-staged-preview-ui-test.sh \
   verify-release-metadata.sh verify-preview-ui-assets.sh \
@@ -702,13 +704,24 @@ assert source.count("--skip releaseControlPlaneFixtureHasExecutableRegressionCov
 assert "Run release metadata checks" in source
 assert "release_metadata_only" in source
 PYTHON
+python3 - "$package_workflow" <<'PYTHON'
+from pathlib import Path
+import sys
+source = Path(sys.argv[1]).read_text()
+sign_step = source.split("- name: Sign, notarize, staple, and verify both variants", 1)[1]
+sign_step = sign_step.split("- name: Prepare canonical public asset bundle", 1)[0]
+assert "EXPECTED_COMMIT: ${{ inputs.expected_commit }}" in sign_step
+PYTHON
 
 private_ci_workflow="$ROOT/.github/workflows/mac-private-ci.yml"
 notarize_release="$ROOT/scripts/notarize-release.sh"
 opus_build="$ROOT/scripts/build-apple-remote-opus.sh"
 
-/usr/bin/grep -Fq 'RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-600}"' \
+/usr/bin/grep -Fq 'RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-750}"' \
   "$notarize_release"
+/usr/bin/grep -Fq 'RELEASE_CACHE_SOURCE_KEY' "$notarize_release"
+/usr/bin/grep -Fq 'merge-base --is-ancestor origin/main HEAD' "$notarize_release"
+/usr/bin/grep -Fq '/private/tmp/remote-mic-swiftpm/$RELEASE_CACHE_SOURCE_KEY' "$notarize_release"
 
 /usr/bin/grep -Fq -- 'verify-release-asset-source.sh' "$ROOT/scripts/package-macos-release-in-actions.sh" || {
   print -u2 "CI packaging must read the source commit back from every artifact"
@@ -770,7 +783,7 @@ ai_requirement="$(/usr/bin/grep '^export REQUIRE_SAYALL_AI_PACKAGE=' "$notarize_
 /usr/bin/grep -Fq '/.private-release/' "$package_workflow"
 /usr/bin/grep -Fq 'test "$TRIGGER_REF_NAME" = main' "$package_workflow"
 /usr/bin/grep -Fq 'verify-public-release-source.sh' "$package_workflow"
-/usr/bin/grep -Fq 'RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-600}"' "$notarize_release"
+/usr/bin/grep -Fq 'RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-750}"' "$notarize_release"
 /usr/bin/grep -Fq 'RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-900}"' "$notarize_release"
 /usr/bin/grep -Fq 'export RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS' "$notarize_release"
 for release_dependency in \
@@ -916,6 +929,35 @@ attestation_source="$ROOT/scripts/record-preview-ui-attestation.sh"
 ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq -- 'source_branch=$source_branch' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'verify-release-readiness.sh' "$ROOT/scripts/stage-macos-preview.sh"
+readiness_source="$ROOT/scripts/verify-release-readiness.sh"
+/usr/bin/grep -Fq 'mac-update-feed-preflight.yml' "$readiness_source"
+/usr/bin/grep -Fq 'actions/runners' "$readiness_source"
+/usr/bin/grep -Fq 'sayall-private-ci' "$readiness_source"
+/usr/bin/grep -Fq 'releases/latest' "$readiness_source"
+/usr/bin/grep -Fq 'baseline.zip' "$readiness_source"
+/usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$readiness_source"
+/usr/bin/grep -Fq 'check_runner' "$readiness_source"
+/usr/bin/grep -Fq 'check_feed_preflight' "$readiness_source"
+/usr/bin/grep -Fq 'check_stable_and_baseline' "$readiness_source"
+/usr/bin/grep -Fq 'gh_read' "$readiness_source"
+if "$readiness_source" preview v9.9.9 999 main invalid >/dev/null 2>&1; then
+  print -u2 "readiness gate accepted an invalid source commit"
+  exit 1
+fi
+fake_readiness_bin="$WORK_DIR/fake-readiness-bin"
+/bin/mkdir -p "$fake_readiness_bin"
+print -r -- '#!/bin/zsh
+exit 0' > "$fake_readiness_bin/gh"
+/bin/chmod 755 "$fake_readiness_bin/gh"
+if PATH="$fake_readiness_bin:$PATH" GH_BIN="$fake_readiness_bin/gh" \
+    REPOSITORY_ROOT="$ROOT" GITHUB_REPOSITORY=HD838A/remote-mic-app \
+    "$readiness_source" preview v9.9.9 999 main "$(/usr/bin/git -C "$ROOT" rev-parse HEAD)" \
+    > "$WORK_DIR/readiness-offline.log" 2>&1; then
+  print -u2 "readiness gate accepted an offline private runner"
+  exit 1
+fi
+/usr/bin/grep -Fq 'no online sayall-private-ci runner' "$WORK_DIR/readiness-offline.log"
 /usr/bin/grep -Fq -- '--ref main' "$ROOT/scripts/publish-staged-preview.sh"
 /usr/bin/grep -Fq 'origin/main' "$ROOT/scripts/promote-preview-release.sh"
 /usr/bin/grep -Fq 'provenance_schema' "$ROOT/scripts/promote-preview-release.sh"
@@ -925,6 +967,7 @@ ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq '.schemaVersion == 4' "$ROOT/scripts/promote-preview-release.sh"
 /usr/bin/grep -Fq '.head_branch == "main"' "$recovery_source"
 /usr/bin/grep -Fq '.head_branch == "main"' "$ui_prep_source"
+/usr/bin/grep -Fq 'PREVIEW_UI_BASELINE_ZIP' "$ui_prep_source"
 /usr/bin/grep -Fq 'hotfix/vX.Y.Z' "$ROOT/scripts/verify-public-release-source.sh"
 /usr/bin/grep -Fq 'SOURCE_BASE_COMMIT' "$ROOT/scripts/verify-public-release-source.sh"
 /usr/bin/grep -Fq 'record-preview-ui-attestation.sh" verify' "$publication_source"
@@ -934,7 +977,7 @@ ui_prep_source="$ROOT/scripts/prepare-staged-preview-ui-test.sh"
 /usr/bin/grep -Fq '.stagedAt | fromdateiso8601' "$recovery_source"
 /usr/bin/grep -Fq '.stagedAt == $stage[0].stagedAt' "$attestation_source"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/prepare-preview-release.sh"
-/usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$ROOT/scripts/verify-release-readiness.sh"
 /usr/bin/grep -Fq 'verify-installer-privacy-policy.py' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq 'verify-preview-cdn-availability.sh' "$publication_source"
 /usr/bin/grep -Fq 'refusing to overwrite Release Notes' "$publication_source"

@@ -10,6 +10,7 @@ RUN_ID="${1:-}"
 OUTPUT_DIR="${2:-}"
 FEED_PORT="${PREVIEW_UI_FEED_PORT:-8765}"
 BASELINE_TAG="${PREVIEW_UI_BASELINE_TAG:-}"
+BASELINE_ZIP_SOURCE="${PREVIEW_UI_BASELINE_ZIP:-}"
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   echo "Preview UI preparation is restricted to HD838A/remote-mic-app" >&2
@@ -161,15 +162,34 @@ jq -n -e --arg baseline "$baseline_version" --arg candidate "$version" \
 baseline_asset_name="$(printf '%s\n' "$baseline_release" | jq -r --arg version "$baseline_version" '[.assets[] | select((.name | test("^(SayAll|Remote-Mic)-" + $version + "(-[0-9]+)?\\.zip$")))] | if length == 1 then .[0].name else empty end')"
 baseline_asset_id="$(printf '%s\n' "$baseline_release" | jq -r --arg name "$baseline_asset_name" '[.assets[] | select(.name == $name)] | if length == 1 then .[0].id else empty end')"
 baseline_asset_digest="$(printf '%s\n' "$baseline_release" | jq -r --arg name "$baseline_asset_name" '[.assets[] | select(.name == $name)] | if length == 1 then .[0].digest else empty end')"
+baseline_asset_size="$(printf '%s\n' "$baseline_release" | jq -r --arg name "$baseline_asset_name" '[.assets[] | select(.name == $name)] | if length == 1 then .[0].size else empty end')"
 baseline_asset_url="$(printf '%s\n' "$baseline_release" | jq -r --arg name "$baseline_asset_name" '[.assets[] | select(.name == $name)] | if length == 1 then .[0].browser_download_url else empty end')"
 expected_baseline_asset_url="https://github.com/$REPOSITORY/releases/download/$BASELINE_TAG/$baseline_asset_name"
 [[ -n "$baseline_asset_name" &&
    "$baseline_asset_id" =~ ^[1-9][0-9]*$ &&
    "$baseline_asset_digest" =~ ^sha256:[0-9a-f]{64}$ &&
+   "$baseline_asset_size" =~ ^[1-9][0-9]*$ &&
    "$baseline_asset_url" == "$expected_baseline_asset_url" ]] || exit 1
 baseline_zip="$OUTPUT_DIR/baseline/$baseline_asset_name"
-curl --fail --silent --show-error --location "$baseline_asset_url" --output "$baseline_zip"
-[[ "sha256:$(shasum -a 256 "$baseline_zip" | awk '{print $1}')" == "$baseline_asset_digest" ]] || exit 1
+if [[ -n "$BASELINE_ZIP_SOURCE" ]]; then
+  # A coordinator can download the stable baseline while protected staging is
+  # still running, then pass the same bytes here without downloading again.
+  [[ -r "$BASELINE_ZIP_SOURCE" ]] || {
+    echo "PREVIEW_UI_BASELINE_ZIP is not readable: $BASELINE_ZIP_SOURCE" >&2
+    exit 1
+  }
+  ditto --norsrc --noqtn --noacl "$BASELINE_ZIP_SOURCE" "$baseline_zip"
+else
+  curl --fail --silent --show-error --location "$baseline_asset_url" --output "$baseline_zip"
+fi
+[[ "$(/usr/bin/stat -f '%z' "$baseline_zip")" == "$baseline_asset_size" ]] || {
+  echo "baseline ZIP size does not match the stable GitHub asset" >&2
+  exit 1
+}
+[[ "sha256:$(shasum -a 256 "$baseline_zip" | awk '{print $1}')" == "$baseline_asset_digest" ]] || {
+  echo "baseline ZIP digest does not match the stable GitHub asset" >&2
+  exit 1
+}
 ditto -x -k "$baseline_zip" "$OUTPUT_DIR/baseline"
 baseline_app="$(find "$OUTPUT_DIR/baseline" -maxdepth 1 -name '*.app' -type d -print -quit)"
 [[ -n "$baseline_app" ]] || exit 1

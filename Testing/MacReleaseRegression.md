@@ -19,7 +19,8 @@
 | Onboarding 画布 | `1020 × 772` | `Sources/RemoteMic/OnboardingScreenshotRenderer.swift` |
 | 公开 Preview payload | 10 项 payload 加 `candidate-provenance.json`，不发布 DMG | `config/release-assets.json`；`Testing/MacReleaseAssetMatrix.md` |
 | manifest / provenance schema | manifest `2`；新 publication 生成 provenance `6` | `config/release-assets.json`；`scripts/publish-preview-release.sh` |
-| staging 超时 | supervisor `1200` 秒；单架构 lane `1140` 秒；App 组装 `900` 秒；Swift 编译 `600` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
+| staging 超时 | supervisor `1200` 秒；单架构 lane `1140` 秒；App 组装 `900` 秒；Swift 编译 `750` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
+| staging 前 readiness | 先确认私有 `sayall-private-ci` runner 在线；feed preflight 并行检查 `cf auth whoami`、OAuth 配置、`assets.sayall.app`、GitHub API 与 R2 只读访问；stable latest 与基线 ZIP 可下载；10 个 CDN 路径为 404 | `scripts/verify-release-readiness.sh`；`mac-update-feed-preflight.yml` |
 | 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 7 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
 | 当前依赖清单 | 以 `config/release-dependencies.json` 为准，不在本表固定 Tag | `config/release-dependencies.json` |
 | 公开资产下载 | ZIP、Install/Uninstall PKG、appcast、中英文说明、provenance；无 DMG、无 `.sha256` 资产 | `Testing/MacReleaseAssetMatrix.md`；`config/release-assets.json` |
@@ -137,11 +138,12 @@
 ## 自动化执行顺序
 
 1. 确认精确源码 SHA，并取得该 SHA 的成功 macOS CI。发布脚本必须用 `scripts/verify-release-ready-main-ci.sh <SHA> main`（Hotfix 使用对应分支）核对；不得只看最新 Run。
-2. 按发布模式执行受保护 staging：`scripts/stage-macos-preview.sh preview`。自动化负责双架构签名、公证、staple、资产和内容检查；REL-03 至 REL-05 的失败在进入公开身份前阻断。
-3. 执行 REL-06 真实 Sparkle UI 验收并生成 attestation。未完成时不得进入 publication。
-4. 执行 publication 和 REL-07、REL-09；然后按用户指定执行 Stable promotion 和 REL-08。
-5. 安装、升级、卸载、许可页、真实硬件、第三方工具和真实窗口用例按上表人工执行。自动化结果、截图、代理实测和真机结果分别记录，不能互相替代。
-6. 发布成功后按 `RELEASING.md` 在根目录 `updates.json` 增加对应 `mac` 条目；这是发布后记录，不阻断 Preview/Stable，但必须写入发布记录模板。
+2. staging 脚本先运行 `scripts/verify-release-readiness.sh` readiness gate：私有 runner 在线、feed preflight 的 `cf auth whoami`/OAuth 配置/R2/CDN/GitHub 只读检查、stable latest 与 baseline ZIP 下载、10 个 CDN 路径 404 必须全部通过；任一失败不得 dispatch staging。
+3. 按发布模式执行受保护 staging：`scripts/stage-macos-preview.sh preview`。自动化负责双架构签名、公证、staple、资产和内容检查；REL-03 至 REL-05 的失败在进入公开身份前阻断。
+4. 执行 REL-06 真实 Sparkle UI 验收并生成 attestation。未完成时不得进入 publication。
+5. 执行 publication 和 REL-07、REL-09；然后按用户指定执行 Stable promotion 和 REL-08。
+6. 安装、升级、卸载、许可页、真实硬件、第三方工具和真实窗口用例按上表人工执行。自动化结果、截图、代理实测和真机结果分别记录，不能互相替代。
+7. 发布成功后按 `RELEASING.md` 在根目录 `updates.json` 增加对应 `mac` 条目；这是发布后记录，不阻断 Preview/Stable，但必须写入发布记录模板。
 
 ## 用例所有权与去重规则
 
