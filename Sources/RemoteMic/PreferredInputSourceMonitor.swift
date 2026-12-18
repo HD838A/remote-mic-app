@@ -5,14 +5,14 @@ import AppKit
 /// never performed for third-party tools and never happens while auto switch is off.
 final class PreferredInputSourceMonitor {
     typealias CurrentInputSourceIDProvider = () -> String?
-    typealias InputSourceRestorer = (String) -> OnboardingInputSourceSwitchResult
+    typealias InputSourceRestorer = (String) -> InputSourceSwitchOutcome
     typealias InputSourceActivationWaiter = (
         String,
         CurrentInputSourceIDProvider,
         () -> Bool
     ) -> Bool
     typealias AutomaticTargetProvider = () -> AutomaticInputSourceTarget?
-    typealias AutomaticInputSourcePreparer = (String) -> OnboardingInputSourceSwitchResult
+    typealias AutomaticInputSourcePreparer = (String) -> InputSourceSwitchOutcome
     typealias MonitorInstaller = (@escaping (Bool) -> Void) -> Any?
     typealias MonitorRemover = (Any) -> Void
     typealias Logger = (String) -> Void
@@ -36,6 +36,12 @@ final class PreferredInputSourceMonitor {
     /// True only when the latest explicit `beginVoiceSession()` call switched
     /// the system input source from another source to the target.
     private(set) var lastExplicitSessionSwitchedInputSource = false
+    /// Privacy-safe diagnostics for the latest preparation attempt. Callers
+    /// use this to report whether the target was unavailable or rejected.
+    private(set) var lastPreparationOutcome: InputSourceSwitchOutcome?
+    /// Stable reason for the latest failed preparation, covering rejection,
+    /// unavailable/failed selection and activation timeout.
+    private(set) var lastPreparationFailureReason: String?
     private static let activationTimeout: TimeInterval = 0.5
     private static let activationPollInterval: TimeInterval = 0.02
 
@@ -203,6 +209,8 @@ final class PreferredInputSourceMonitor {
             }
         }
         lastExplicitSessionSwitchedInputSource = false
+        lastPreparationOutcome = nil
+        lastPreparationFailureReason = nil
         explicitVoiceSessionActivationPending = true
         defer { explicitVoiceSessionActivationPending = false }
         return beginVoiceSession(
@@ -254,6 +262,7 @@ final class PreferredInputSourceMonitor {
         if var session = managedInputSourceSession {
             if session.targetInputSourceID != targetInputSourceID {
                 guard session.restorePending, session.owners.isEmpty else {
+                    lastPreparationFailureReason = "target_changed"
                     logger("VOICE INPUT session_rejected reason=target_changed")
                     return false
                 }
@@ -268,6 +277,7 @@ final class PreferredInputSourceMonitor {
                     guard currentSourceID == session.targetInputSourceID ||
                           currentSourceID == session.previousInputSourceID
                     else {
+                        lastPreparationFailureReason = "source_changed"
                         logger("VOICE INPUT session_rejected reason=source_changed")
                         return false
                     }
@@ -294,6 +304,7 @@ final class PreferredInputSourceMonitor {
                     return true
                 } else {
                     guard owner == .explicitVoice else {
+                        lastPreparationFailureReason = "source_changed"
                         logger("VOICE INPUT session_rejected reason=source_changed")
                         return false
                     }
@@ -315,20 +326,26 @@ final class PreferredInputSourceMonitor {
 
         let previousInputSourceID = currentInputSourceID()
         if previousInputSourceID == targetInputSourceID {
+            lastPreparationOutcome = .selected
             logger(
                 "VOICE INPUT source_prepare mode=automatic result=selected managed=false"
             )
             return true
         }
 
-        let result = prepareAutomaticInputSource(targetInputSourceID)
+        let outcome = prepareAutomaticInputSource(targetInputSourceID)
+        lastPreparationOutcome = outcome
+        let result = outcome.result
         let prepareElapsed = elapsedMilliseconds(since: startedAt)
         logger(
             "VOICE INPUT source_prepare phase=requested mode=automatic result=\(result.rawValue) " +
                 "managed=\(result == .selected && previousInputSourceID != nil) " +
-                "elapsed_ms=\(prepareElapsed)"
+                "elapsed_ms=\(prepareElapsed) \(outcome.diagnosticFields)"
         )
-        guard result == .selected else { return false }
+        guard result == .selected else {
+            lastPreparationFailureReason = result.rawValue
+            return false
+        }
         var owners: Set<ManagedInputSourceSession.Owner> = [owner]
         if functionKeyIsPressed {
             owners.insert(.functionKey)
@@ -393,6 +410,7 @@ final class PreferredInputSourceMonitor {
             let activationResult = activationShouldContinue()
                 ? "activation_timeout"
                 : "activation_cancelled"
+            lastPreparationFailureReason = activationResult
             logger(
                 "VOICE INPUT source_prepare mode=\(logMode) result=\(activationResult)"
             )
@@ -472,10 +490,12 @@ final class PreferredInputSourceMonitor {
             )
             return
         }
-        let result = restoreInputSource(previousInputSourceID)
+        let outcome = restoreInputSource(previousInputSourceID)
+        let result = outcome.result
         guard result == .selected else {
             logger(
-                "VOICE INPUT source_restore mode=\(logMode) result=\(result.rawValue) reason=\(reason)"
+                "VOICE INPUT source_restore mode=\(logMode) result=\(result.rawValue) " +
+                    "reason=\(reason) \(outcome.diagnosticFields)"
             )
             return
         }

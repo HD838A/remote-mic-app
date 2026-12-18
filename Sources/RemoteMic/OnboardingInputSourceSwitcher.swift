@@ -10,6 +10,73 @@ enum OnboardingInputSourceSwitchResult: String, Equatable {
     case failed
 }
 
+/// Outcome plus privacy-safe diagnostics for a system input-source operation.
+/// It intentionally carries no source ID or localized name for logging.
+struct InputSourceSwitchOutcome: Equatable {
+    let result: OnboardingInputSourceSwitchResult
+    let targetPresent: Bool
+    let targetEnabled: Bool?
+    let targetSelectCapable: Bool?
+    let targetKeyboardInputSource: Bool?
+    let osStatus: Int32?
+
+    static let selected = InputSourceSwitchOutcome(
+        result: .selected,
+        targetPresent: true,
+        targetEnabled: true,
+        targetSelectCapable: true,
+        targetKeyboardInputSource: true,
+        osStatus: noErr
+    )
+    static let failed = InputSourceSwitchOutcome(
+        result: .failed,
+        targetPresent: true,
+        targetEnabled: nil,
+        targetSelectCapable: nil,
+        targetKeyboardInputSource: nil,
+        osStatus: nil
+    )
+    static let unavailable = InputSourceSwitchOutcome(
+        result: .unavailable,
+        targetPresent: false,
+        targetEnabled: nil,
+        targetSelectCapable: nil,
+        targetKeyboardInputSource: nil,
+        osStatus: nil
+    )
+    static let notApplicable = InputSourceSwitchOutcome(
+        result: .notApplicable,
+        targetPresent: false,
+        targetEnabled: nil,
+        targetSelectCapable: nil,
+        targetKeyboardInputSource: nil,
+        osStatus: nil
+    )
+    static let notSelected = InputSourceSwitchOutcome(
+        result: .notSelected,
+        targetPresent: true,
+        targetEnabled: nil,
+        targetSelectCapable: nil,
+        targetKeyboardInputSource: nil,
+        osStatus: nil
+    )
+
+    var diagnosticFields: String {
+        let enabled = targetEnabled.map { $0 ? "true" : "false" } ?? "unknown"
+        let selectable = targetSelectCapable.map { $0 ? "true" : "false" } ?? "unknown"
+        let keyboard = targetKeyboardInputSource.map { $0 ? "true" : "false" } ?? "unknown"
+        let errorFields: String
+        if let osStatus, osStatus != noErr {
+            errorFields = AppLogger.errorFields(domain: "os_status", code: Int(osStatus))
+        } else {
+            errorFields = "error_domain=none error_code=0"
+        }
+        return "target_present=\(targetPresent ? "true" : "false") " +
+            "target_enabled=\(enabled) target_select_capable=\(selectable) " +
+            "target_keyboard=\(keyboard) \(errorFields)"
+    }
+}
+
 enum OnboardingSystemFunctionKeyUsage: Equatable {
     case available
     case assigned
@@ -101,11 +168,8 @@ enum OnboardingInputSourceSwitcher {
 
     static func prepareForVoiceSession(
         targetID: String
-    ) -> OnboardingInputSourceSwitchResult {
-        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
-            return .unavailable
-        }
-        return TISSelectInputSource(source) == noErr ? .selected : .failed
+    ) -> InputSourceSwitchOutcome {
+        selectInputSource(targetID: targetID)
     }
 
     static func currentInputSourceID() -> String? {
@@ -115,11 +179,48 @@ enum OnboardingInputSourceSwitcher {
 
     static func selectEnabledInputSource(
         withID targetID: String
-    ) -> OnboardingInputSourceSwitchResult {
-        guard let source = inputSource(withID: targetID, includeAllInstalled: false) else {
-            return .unavailable
+    ) -> InputSourceSwitchOutcome {
+        selectInputSource(targetID: targetID)
+    }
+
+    private static func selectInputSource(
+        targetID: String
+    ) -> InputSourceSwitchOutcome {
+        if let source = inputSource(withID: targetID, includeAllInstalled: false) {
+            let properties = properties(of: source)
+            let status = TISSelectInputSource(source)
+            return InputSourceSwitchOutcome(
+                result: status == noErr ? .selected : .failed,
+                targetPresent: true,
+                targetEnabled: properties.enabled,
+                targetSelectCapable: properties.selectable,
+                targetKeyboardInputSource: properties.keyboard,
+                osStatus: status
+            )
         }
-        return TISSelectInputSource(source) == noErr ? .selected : .failed
+        if let source = inputSource(withID: targetID, includeAllInstalled: true) {
+            let properties = properties(of: source)
+            return InputSourceSwitchOutcome(
+                result: .unavailable,
+                targetPresent: true,
+                targetEnabled: properties.enabled,
+                targetSelectCapable: properties.selectable,
+                targetKeyboardInputSource: properties.keyboard,
+                osStatus: nil
+            )
+        }
+        return .unavailable
+    }
+
+    private static func properties(
+        of source: TISInputSource
+    ) -> (enabled: Bool?, selectable: Bool?, keyboard: Bool) {
+        (
+            enabled: boolProperty(kTISPropertyInputSourceIsEnabled, from: source),
+            selectable: boolProperty(kTISPropertyInputSourceIsSelectCapable, from: source),
+            keyboard: stringProperty(kTISPropertyInputSourceCategory, from: source)
+                == (kTISCategoryKeyboardInputSource as String)
+        )
     }
 
     private static func inputSource(
@@ -144,5 +245,15 @@ enum OnboardingInputSourceSwitcher {
         return Unmanaged<CFTypeRef>
             .fromOpaque(pointer)
             .takeUnretainedValue() as? String
+    }
+
+    private static func boolProperty(
+        _ key: CFString,
+        from source: TISInputSource
+    ) -> Bool? {
+        guard let pointer = TISGetInputSourceProperty(source, key) else { return nil }
+        return (Unmanaged<CFTypeRef>
+            .fromOpaque(pointer)
+            .takeUnretainedValue() as? NSNumber)?.boolValue
     }
 }

@@ -542,10 +542,15 @@ enum KeyboardInjector {
             flags
         )
         if mode == .function {
+            let eventType = Self.keyStateEventTypeName(
+                for: mode.keyCode,
+                isDown: isPressed
+            )
             logger(
                 "VOICE KEY fn_submit mode=fn edge=\(edge) " +
                     "result=\(submitted ? "submitted" : "failed") source=software " +
-                    "synthetic=true event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
+                    "synthetic=true event_type=\(eventType) " +
+                    "event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
                     "target_response=unknown"
             )
         }
@@ -2825,6 +2830,20 @@ enum KeyboardInjector {
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+    }
+
+    /// Reports the event type that the same CoreGraphics construction would
+    /// produce on this macOS version, without posting a second event.
+    static func keyStateEventTypeName(for code: CGKeyCode, isDown: Bool) -> String {
+        guard let source = CGEventSource(stateID: .hidSystemState),
+              let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+        else { return "unknown" }
+        switch event.type {
+        case .flagsChanged: return "flags_changed"
+        case .keyDown: return "key_down"
+        case .keyUp: return "key_up"
+        default: return "other"
+        }
     }
 
     static func postKeyState(

@@ -91,7 +91,7 @@ struct VoiceInputSettingsView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
         .onAppear {
-            refreshSystemState()
+            refreshSystemState(trigger: "appear")
             normalizeLegacyVoiceInputModeIfNeeded()
             if !didEnsureFnTapMode {
                 didEnsureFnTapMode = true
@@ -107,9 +107,14 @@ struct VoiceInputSettingsView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshSystemState()
+            refreshSystemState(trigger: "foreground")
             normalizeLegacyVoiceInputModeIfNeeded()
             ensureFnTapModeIfAccessibilityGranted()
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(
+            for: SystemInputSourceCatalog.enabledInputSourcesDidChangeNotification
+        ).receive(on: RunLoop.main)) { _ in
+            refreshInputSources(trigger: "enabled_sources_changed")
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(
             for: NSWorkspace.didLaunchApplicationNotification
@@ -131,7 +136,7 @@ struct VoiceInputSettingsView: View {
             normalizeLegacyVoiceInputModeIfNeeded()
         }
         .onChange(of: settings.automaticInputSourceSwitchEnabled) { _ in
-            availableInputSources = SystemInputSourceCatalog.selectableKeyboardSources()
+            refreshInputSources(trigger: "auto_switch_toggle")
             if !settings.automaticInputSourceSwitchEnabled {
                 isInputSourceListExpanded = false
             }
@@ -184,7 +189,7 @@ struct VoiceInputSettingsView: View {
         model.setVoiceInputTool(settings.voiceInputTool)
     }
 
-    private func refreshSystemState() {
+    private func refreshSystemState(trigger: String) {
         var updated: [VoiceInputTool: VoiceInputToolInstallationState] = [:]
         for tool in VoiceInputTool.allCases {
             updated[tool] = VoiceInputToolActionService.availability(for: tool)
@@ -192,11 +197,27 @@ struct VoiceInputSettingsView: View {
         installation = updated
         refreshRunningTools()
         accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
-        availableInputSources = SystemInputSourceCatalog.selectableKeyboardSources()
+        refreshInputSources(trigger: trigger)
 
         if !settings.voiceInputTool.isVisibleInSettingsPage {
             model.setVoiceInputTool(.other)
         }
+    }
+
+    private func refreshInputSources(trigger: String) {
+        let sources = SystemInputSourceCatalog.selectableKeyboardSources()
+        availableInputSources = sources
+        let targetAvailable: String
+        if let targetID = settings.automaticInputSourceTargetID {
+            targetAvailable = sources.contains { $0.id == targetID } ? "true" : "false"
+        } else {
+            targetAvailable = "none"
+        }
+        AppLogger.shared.write(
+            "VOICE INPUT source_catalog refresh trigger=\(trigger) count=\(sources.count) " +
+                "target_configured=\(settings.automaticInputSourceTargetID != nil) " +
+                "target_available=\(targetAvailable)"
+        )
     }
 
     private var selectedRemoteProfile: RemoteDeviceProfile? {
@@ -847,6 +868,9 @@ struct VoiceInputSettingsView: View {
                 if settings.automaticInputSourceSwitchEnabled {
                     VStack(alignment: .leading, spacing: 4) {
                         Button {
+                            if !isInputSourceListExpanded {
+                                refreshInputSources(trigger: "menu_open")
+                            }
                             isInputSourceListExpanded.toggle()
                         } label: {
                             HStack(spacing: 6) {
@@ -1253,7 +1277,7 @@ struct VoiceInputSettingsView: View {
     private func activateTool(_ tool: VoiceInputTool) {
         VoiceInputToolActionService.activate(tool: tool) { outcome in
             toolActionFeedback = VoiceToolActionFeedback(tool: tool, outcome: outcome)
-            refreshSystemState()
+            refreshSystemState(trigger: "tool_activation")
             if outcome == .applicationOpened {
                 runningTools.insert(tool)
             }

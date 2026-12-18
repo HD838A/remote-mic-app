@@ -136,9 +136,35 @@ struct VoiceKeyModeTests {
         #expect(logs[0].contains("VOICE KEY fn_submit mode=fn edge=down"))
         #expect(logs[0].contains("result=submitted"))
         #expect(logs[0].contains("source=software synthetic=true"))
+        #expect(logs[0].contains("event_type="))
         #expect(logs[0].contains("event_flags=8388608"))
         #expect(logs[1].contains("VOICE KEY fn_submit mode=fn edge=up"))
         #expect(logs[1].contains("event_flags=0"))
+    }
+
+    @Test func softwareVoiceKeyCommitWindowCoversFnHoldAndEveryModifierMode() {
+        #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: true,
+            switchedInputSource: true
+        ))
+        #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: false,
+            switchedInputSource: true
+        ))
+        for mode in [VoiceKeyMode.leftCommand, .rightCommand, .leftOption, .rightOption] {
+            #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: true
+            ))
+            #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: false
+            ))
+        }
     }
 
     @Test func functionVoiceKeyRejectionNamesThePermissionBoundary() {

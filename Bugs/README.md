@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [自动切换目标输入源时的恢复窗口与诊断日志](./2026-12-18-auto-switch-restore-window-and-diagnostics.md)
 - [苹果遥控器语音从 Mac 扬声器回放，现有日志无法定位实际输出方](./2026-12-18-apple-remote-voice-speaker-echo-diagnostics.md)
 - [自动切换输入法到豆包后语音启动失败且未恢复原输入法](./2026-12-18-auto-switch-doubao-start-and-restore.md)
 - [自动切换输入法到豆包后语音偶尔不唤起](./2026-12-17-auto-switch-doubao-fn-race.md)
