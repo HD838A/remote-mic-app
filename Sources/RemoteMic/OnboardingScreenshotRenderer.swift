@@ -156,6 +156,35 @@ enum OnboardingScreenshotRenderer {
         let allVoiceToolsUnavailable = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_ALL_VOICE_TOOLS_UNAVAILABLE"
         ] == "1"
+        let screenshotInputSourceNames: [(id: String, zh: String, en: String)] = [
+            ("com.example.input.baidu", "百度拼音", "Baidu Pinyin"),
+            ("com.example.input.doubao", "豆包输入法", "Doubao Input"),
+            ("com.example.input.sogou", "搜狗拼音", "Sogou Pinyin"),
+            ("com.apple.keylayout.ABC", "ABC", "ABC"),
+        ]
+        let inputSourceUsesEnglish: Bool = {
+            if case .english = screenshotLanguage { return true }
+            return false
+        }()
+        let screenshotInputSources = screenshotInputSourceNames.map {
+            SystemInputSource(
+                id: $0.id,
+                name: inputSourceUsesEnglish ? $0.en : $0.zh
+            )
+        }
+        let defaultCurrentInputSourceID = "com.example.input.doubao"
+        let requestedCurrentInputSourceID = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_CURRENT_INPUT_SOURCE_ID"
+        ] ?? defaultCurrentInputSourceID
+        let requestedAutoInputSourceMode = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE"
+        ]
+        let requestedAutoInputSourceID = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
+        ]
+        let expandedAutoInputSourceList = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_LIST"
+        ] == "expanded"
         let remoteInputDiagnostic = switch ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_INPUT"
         ] {
@@ -185,6 +214,29 @@ enum OnboardingScreenshotRenderer {
         }
         settings.setOnboardingVoiceTool(requestedVoiceTool ?? .other)
         settings.setOnboardingControlSource(controlSource)
+        switch requestedAutoInputSourceMode {
+        case "on":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+                ?? requestedCurrentInputSourceID
+        case "missing":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = nil
+        case "unavailable":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+                ?? "com.example.input.unavailable"
+        case "off":
+            settings.automaticInputSourceSwitchEnabled = false
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+        default:
+            break
+        }
+        if let restoreSetting = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_RESTORE"
+        ] {
+            settings.restorePreviousInputSourceEnabled = restoreSetting != "off"
+        }
         if let rawGesture = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_PREFERRED_GESTURE"
         ], let gesture = VoiceGestureMode(rawValue: rawGesture) {
@@ -290,7 +342,13 @@ enum OnboardingScreenshotRenderer {
                 phoneRemoteStateOverride: phoneRemoteStateOverride,
                 initialPhoneAppInstalled: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_APP_INSTALLED"
-                ].map { $0 == "1" } ?? false
+                ].map { $0 == "1" } ?? false,
+                inputSourceSnapshotOverride: OnboardingInputSourceSnapshot(
+                    currentSourceID: requestedCurrentInputSourceID,
+                    selectableSources: screenshotInputSources
+                ),
+                initialInputSourceListExpanded: expandedAutoInputSourceList
+                    && settings.automaticInputSourceSwitchEnabled
             )
                 .environmentObject(localization)
                 .frame(width: 1020, height: 772)

@@ -84,6 +84,11 @@ struct OnboardingRerunSnapshot: Codable, Equatable {
     let outputVolumePercent: Double
     let customMappingEnabled: Bool
     let returnDestination: OnboardingReturnDestination
+    /// 重跑中修改过的正式语音工具与自动切换输入法配置；旧快照缺失时按原向导工具和默认值恢复。
+    let voiceInputTool: VoiceInputTool?
+    let automaticInputSourceSwitchEnabled: Bool?
+    let automaticInputSourceTargetID: String?
+    let restorePreviousInputSourceEnabled: Bool?
 }
 
 enum OnboardingPhase: String, CaseIterable {
@@ -303,11 +308,9 @@ struct VoiceToolAdapterProfile: Equatable {
         case .other:
             return Self(
                 tool: tool,
-                supportedModes: [.hold, .toggle],
-                // The third-party tool remains unobserved; Fn is only the
-                // temporary Onboarding trigger and still requires the user's
-                // real voice-text confirmation before it can be committed.
-                defaultShortcutByMode: [.hold: .function, .toggle: .function],
+                supportedModes: [.hold],
+                // 语音输入工具使用当前语音键的按住/松开语义，不提供手势切换。
+                defaultShortcutByMode: [.hold: .function],
                 recommendedMode: .hold,
                 installationProbe: .none,
                 evidenceState: .unknown
@@ -963,15 +966,19 @@ enum OnboardingVoiceToolAvailability: String, Equatable, Hashable {
     case unknown
 }
 
+struct OnboardingInputSourceSnapshot: Equatable {
+    let currentSourceID: String?
+    let selectableSources: [SystemInputSource]
+}
+
 enum OnboardingVoiceToolVisibilityPolicy {
     static func visibleTools(
         availability: [OnboardingVoiceTool: OnboardingVoiceToolAvailability]
     ) -> [OnboardingVoiceTool] {
-        var tools: [OnboardingVoiceTool] = [.vokie]
+        var tools: [OnboardingVoiceTool] = [.other, .vokie]
         if availability[.typeless] == .available {
             tools.append(.typeless)
         }
-        tools.append(.other)
         return tools
     }
 }
@@ -1126,11 +1133,13 @@ enum OnboardingVoiceTestCompletionPolicy {
         requiresInputMethodAcknowledgment: Bool,
         inputMethodAcknowledged: Bool,
         verifiedTranscriptionAppeared: Bool,
-        selectedVoiceToolRuntimeReady: Bool
+        selectedVoiceToolRuntimeReady: Bool,
+        automaticInputSourceReady: Bool = true
     ) -> Bool {
         policyAllowsContinue &&
             configurationConfirmed &&
             (!requiresInputMethodAcknowledgment || inputMethodAcknowledged) &&
+            automaticInputSourceReady &&
             verifiedTranscriptionAppeared &&
             selectedVoiceToolRuntimeReady
     }
