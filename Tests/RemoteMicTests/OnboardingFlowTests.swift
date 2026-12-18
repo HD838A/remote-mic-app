@@ -1999,8 +1999,11 @@ struct OnboardingFlowTests {
         ))
         let autoSource = viewSource[autoStart.lowerBound..<autoEnd.lowerBound]
         #expect(!autoSource.contains("Divider()"))
-        #expect(autoSource.contains(".frame(width: OnboardingStyle.autoSwitchWidth, alignment: .leading)"))
+        #expect(autoSource.contains(".frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)"))
         #expect(viewSource.contains("OnboardingStyle.inputSourceListMaxVisibleRows"))
+        #expect(viewSource.contains("OnboardingStyle.voiceToolColumnWidth"))
+        #expect(viewSource.contains("NSEvent.addLocalMonitorForEvents"))
+        #expect(viewSource.contains("inputSourceDropdownWindowFrame.contains(location)"))
         #expect(viewSource.contains("voiceToolCard(for: tool)\n                        if showsAutoSwitch {\n                            automaticInputSourceCard"))
         #expect(viewSource.contains("let physicalColumns = [GridItem(.flexible())]"))
         #expect(viewSource.contains("columns: physicalColumns"))

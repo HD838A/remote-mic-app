@@ -46,7 +46,7 @@ private enum OnboardingStyle {
     static let iconBadgeSize: CGFloat = 32
     static let iconBadgeCornerRadius: CGFloat = 9
     static let iconBadgeBackgroundOpacity: CGFloat = 0.10
-    static let autoSwitchWidth: CGFloat = 384
+    static let voiceToolColumnWidth: CGFloat = 300
     static let inputSourceListMaxVisibleRows = 6
 }
 
@@ -69,6 +69,60 @@ private struct OnboardingIconBadge: View {
                 color.opacity(OnboardingStyle.iconBadgeBackgroundOpacity),
                 in: RoundedRectangle(cornerRadius: cornerRadius)
             )
+    }
+}
+
+/// 报告 SwiftUI 视图在窗口坐标系中的矩形，供输入法浮层的外部点击判断使用。
+private struct OnboardingWindowRectReader: NSViewRepresentable {
+    let onChange: (CGRect) -> Void
+
+    func makeNSView(context: Context) -> RectReportingView {
+        let view = RectReportingView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ nsView: RectReportingView, context: Context) {
+        nsView.onChange = onChange
+        nsView.report()
+    }
+
+    final class RectReportingView: NSView {
+        var onChange: ((CGRect) -> Void)?
+        private var lastReportedRect: CGRect = .null
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+
+        override func layout() {
+            super.layout()
+            report()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            report()
+        }
+
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            report()
+        }
+
+        func report() {
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                let rect = self.convert(self.bounds, to: nil)
+                guard !rect.isEmpty, rect != self.lastReportedRect else { return }
+                self.lastReportedRect = rect
+                self.onChange?(rect)
+            }
+        }
     }
 }
 
@@ -184,6 +238,9 @@ struct OnboardingView: View {
     @State private var availableInputSources: [SystemInputSource] = []
     @State private var currentInputSourceID: String?
     @State private var isInputSourceListExpanded = false
+    @State private var inputSourceDropdownWindowFrame: CGRect = .null
+    @State private var inputSourceTargetWindowFrame: CGRect = .null
+    @State private var inputSourceOutsideClickMonitor: Any?
     /// 右栏引导图的放大查看状态，存资源名而不是 `NSImage`：外观切换后按当前
     /// `colorScheme` 重新取图，避免大图停留在旧外观的位图上。
     @State private var zoomedGuideImageResourceName: String?
@@ -324,6 +381,22 @@ struct OnboardingView: View {
                 if isInputSourceListExpanded {
                     isInputSourceListExpanded = false
                 }
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+            ) { _ in
+                if isInputSourceListExpanded {
+                    isInputSourceListExpanded = false
+                }
+            }
+            .onAppear {
+                syncInputSourceOutsideClickMonitor()
+            }
+            .onDisappear {
+                removeInputSourceOutsideClickMonitor()
+            }
+            .onChange(of: isInputSourceListExpanded) { _ in
+                syncInputSourceOutsideClickMonitor()
             }
             .sheet(isPresented: $isMembershipPresented) {
                 VStack(alignment: .trailing, spacing: 12) {
@@ -664,15 +737,6 @@ struct OnboardingView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .scrollIndicators(.hidden)
-            .background {
-                if isInputSourceListExpanded {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            isInputSourceListExpanded = false
-                        }
-                }
-            }
 
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -799,7 +863,7 @@ struct OnboardingView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(OnboardingStyle.cardPadding)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)
                 .background(
                     Color.orange.opacity(0.07),
                     in: RoundedRectangle(cornerRadius: OnboardingStyle.cardCornerRadius)
@@ -822,9 +886,11 @@ struct OnboardingView: View {
                     .zIndex(showsAutoSwitch ? 1 : 0)
                 }
             }
+            .frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)
 
             if selectableGestureModes.count > 1 {
                 gestureModeChoice
+                    .frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)
             }
         }
     }
@@ -1506,6 +1572,13 @@ struct OnboardingView: View {
                     .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
                     .accessibilityValue(automaticInputSourceTargetDisplayText)
                     .accessibilityAddTraits(isInputSourceListExpanded ? .isSelected : [])
+                    .background(
+                        OnboardingWindowRectReader { frame in
+                            if inputSourceTargetWindowFrame != frame {
+                                inputSourceTargetWindowFrame = frame
+                            }
+                        }
+                    )
                 } else {
                     HStack(spacing: 5) {
                         Text(verbatim: localization.text("voice_input.auto_switch.disabled_target"))
@@ -1521,6 +1594,13 @@ struct OnboardingView: View {
             .overlay(alignment: .topLeading) {
                 if enabled && isInputSourceListExpanded {
                     inputSourceDropdownList
+                        .background(
+                            OnboardingWindowRectReader { frame in
+                                if inputSourceDropdownWindowFrame != frame {
+                                    inputSourceDropdownWindowFrame = frame
+                                }
+                            }
+                        )
                         .padding(.top, 32)
                 }
             }
@@ -1563,7 +1643,7 @@ struct OnboardingView: View {
             }
         }
         .padding(OnboardingStyle.cardPadding)
-        .frame(width: OnboardingStyle.autoSwitchWidth, alignment: .leading)
+        .frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)
         .background(
             Color.primary.opacity(0.035),
             in: RoundedRectangle(cornerRadius: OnboardingStyle.cardCornerRadius)
@@ -1709,6 +1789,33 @@ struct OnboardingView: View {
             return localization.text("onboarding.voice_tool.input_source.unknown")
         }
         return source.name
+    }
+
+    private func syncInputSourceOutsideClickMonitor() {
+        if isInputSourceListExpanded {
+            guard inputSourceOutsideClickMonitor == nil else { return }
+            inputSourceOutsideClickMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown]
+            ) { event in
+                guard isInputSourceListExpanded else { return event }
+                let location = event.locationInWindow
+                if inputSourceDropdownWindowFrame.contains(location)
+                    || inputSourceTargetWindowFrame.contains(location) {
+                    return event
+                }
+                isInputSourceListExpanded = false
+                return event
+            }
+        } else {
+            removeInputSourceOutsideClickMonitor()
+        }
+    }
+
+    private func removeInputSourceOutsideClickMonitor() {
+        if let monitor = inputSourceOutsideClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            inputSourceOutsideClickMonitor = nil
+        }
     }
 
     private func refreshInputSourceState() {
