@@ -125,7 +125,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(".id(\"mapping-hold-editor\")"))
         // Learning must state the three steps instead of leaving the count implicit.
         #expect(source.contains("button_mapping.learning.progress"))
-        #expect(source.contains("Text(\"\\(number)/\\(total) · \\(localization.text(titleKey))\")"))
+        #expect(source.contains("localization.text(\"button_mapping.learning.step_of\")"))
+        #expect(!source.contains("\\(number)/\\(total)"))
         // Internal range/step maths stays out of the user-facing panel.
         #expect(!source.contains("button_mapping.learning.adjusted"))
         // The panel no longer floods itself with the system accent colour.
@@ -1806,7 +1807,6 @@ struct SettingsPageRegressionTests {
             "model.setAutomaticInputSourceSwitchEnabled",
             "model.togglePhoneRemoteConnection()",
             "model.toggleWatchRemoteConnection()",
-            "copyMobileAppLink(",
             "requestWebRemoteSession()",
             "settings.clearTrustedPhoneIdentities()",
             "setMappingAction(action, for: button, trigger: trigger)",
@@ -1820,8 +1820,7 @@ struct SettingsPageRegressionTests {
             #expect(source.contains(requiredAction), Comment(rawValue: requiredAction))
         }
 
-        #expect(source.contains("AppLinks.iOSAppStore(for: localization.locale)"))
-        #expect(source.contains("AppLinks.androidDownload"))
+        #expect(source.contains("Link(destination: AppLinks.mobileDownloadPage)"))
         let phoneEntry = try #require(source.range(of: "connection.phone.app_title"))
         let watchEntry = try #require(source.range(of: "connection.watch.title"))
         let webEntry = try #require(source.range(
@@ -1831,10 +1830,22 @@ struct SettingsPageRegressionTests {
         #expect(phoneEntry.lowerBound < watchEntry.lowerBound)
         #expect(watchEntry.lowerBound < webEntry.lowerBound)
         let mobileEntrySource = source[phoneEntry.lowerBound..<webEntry.lowerBound]
-        #expect(mobileEntrySource.contains("connection.phone.platforms_badge"))
-        #expect(mobileEntrySource.contains("connection.phone.android_download"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_ios_link"))
-        #expect(mobileEntrySource.contains("connection.phone.copy_android_link"))
+        #expect(mobileEntrySource.contains("connection.phone.download_page"))
+        #expect(!mobileEntrySource.contains("connection.phone.platforms_badge"))
+        #expect(!mobileEntrySource.contains("connection.phone.app_store_open"))
+        #expect(!mobileEntrySource.contains("connection.phone.android_download"))
+        #expect(!mobileEntrySource.contains("copyMobileAppLink"))
+        #expect(!mobileEntrySource.contains("Menu {"))
+        #expect(!source.contains("copiedMobileAppLink"))
+        #expect(!source.contains("copyMobileAppLink"))
+        #expect(!source.contains("connection.phone.copy_ios_link"))
+        #expect(!source.contains("connection.phone.copy_android_link"))
+        let downloadPageLink = try #require(mobileEntrySource.range(
+            of: "Link(destination: AppLinks.mobileDownloadPage)"
+        ))
+        #expect(mobileEntrySource[downloadPageLink.lowerBound...].contains(
+            "connection.phone.download_page"
+        ))
         #expect(!mobileEntrySource.contains("connection.phone.android_title"))
         #expect(mobileEntrySource.contains("connection.phone.cancel_waiting"))
         #expect(mobileEntrySource.contains("connection.phone.connected"))
