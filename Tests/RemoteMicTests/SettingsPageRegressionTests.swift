@@ -1243,6 +1243,14 @@ struct SettingsPageRegressionTests {
         #expect(!voiceSource[triggerStart.lowerBound..<triggerEnd.lowerBound].contains(
             "toolAvailabilityCard"
         ))
+        let toolButtonStart = try #require(voiceSource.range(of: "private func toolButton"))
+        let toolButtonEnd = try #require(voiceSource.range(
+            of: "private func showsWebsiteLink",
+            range: toolButtonStart.upperBound..<voiceSource.endIndex
+        ))
+        let toolButtonSource = voiceSource[toolButtonStart.lowerBound..<toolButtonEnd.lowerBound]
+        #expect(toolButtonSource.contains(".frame(width: 14, height: 14)"))
+        #expect(toolButtonSource.contains("lineWidth: selected ? 4 : 1.5"))
         let instructionsStart = try #require(voiceSource.range(of: "private var instructionsColumn"))
         let instructionsEnd = try #require(voiceSource.range(
             of: "private func blockedStateCard",
@@ -1262,6 +1270,10 @@ struct SettingsPageRegressionTests {
         #expect(!cardSource.contains("voice_input.settings.open_app_settings"))
         #expect(!cardSource.contains("voice_input.tool.action.open_app"))
         #expect(cardSource.contains("voice_input.settings.open_app"))
+        #expect(cardSource.contains("voice_input.tool.status.opened"))
+        #expect(cardSource.contains("voice_input.tool.status.installed"))
+        #expect(!cardSource.contains("toolStateTitle"))
+        #expect(!cardSource.contains("voice_input.tool.activate.opened"))
         #expect(!cardSource.contains("openToolSettings"))
         #expect(!cardSource.contains("secondaryActionButton"))
 
