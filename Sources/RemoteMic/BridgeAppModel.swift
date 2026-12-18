@@ -6015,6 +6015,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         AppLogger.shared.write("VOICE INPUT auto_restore enabled=\(enabled)")
     }
 
+    /// 重跑向导关闭并恢复进入前配置后，旧的自动切换失败提示不再对应当前设置。
+    func resetAutomaticInputSourceSwitchFeedback() {
+        automaticInputSourceSwitchFailed = false
+    }
+
     private func applyVoiceInputToolRuntime(_ tool: VoiceInputTool) {
         if tool.requiresFunctionTap, settings.voiceKeyMode == .function {
             settings.voiceFnTapModeEnabled = true

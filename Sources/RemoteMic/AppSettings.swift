@@ -1712,11 +1712,11 @@ final class AppSettings: ObservableObject {
             }()
         let persistedOnboardingVoiceTool = defaults.string(forKey: Keys.onboardingVoiceTool)
         if persistedOnboardingVoiceTool == "chatterfly" {
-            defaults.set(OnboardingVoiceTool.unselected.rawValue, forKey: Keys.onboardingVoiceTool)
-            AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=unselected")
+            defaults.set(OnboardingVoiceTool.other.rawValue, forKey: Keys.onboardingVoiceTool)
+            AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=other")
         }
         onboardingVoiceTool = persistedOnboardingVoiceTool
-            .map { OnboardingVoiceTool(rawValue: $0) ?? ($0 == "chatterfly" ? .unselected : .other) }
+            .map { OnboardingVoiceTool(rawValue: $0) ?? .other }
             ?? .unselected
         onboardingVoiceBindingPreference = defaults.string(
             forKey: Keys.onboardingVoiceBindingPreference
@@ -2145,6 +2145,14 @@ final class AppSettings: ObservableObject {
         stagedVoiceToolBinding = nil
     }
 
+    /// 首次进入向导或重跑时，默认选中「语音输入工具」；已有 Vokie/Typeless 正式选择保持不变。
+    func prepareOnboardingVoiceToolSelectionIfNeeded() {
+        guard onboardingVoiceTool == .unselected else { return }
+        let resolved = voiceInputTool.settingsPageResolution.onboardingTool ?? .other
+        setOnboardingVoiceTool(resolved)
+        AppLogger.shared.write("ONBOARDING VOICE_TOOL defaulted=\(resolved.rawValue)")
+    }
+
     func setOnboardingVoiceBindingPreference(_ preference: OnboardingVoiceBindingPreference) {
         guard onboardingVoiceBindingPreference != preference else { return }
         discardOnboardingVoiceTrial()
@@ -2345,7 +2353,11 @@ final class AppSettings: ObservableObject {
                 selectedAudioDeviceUID: selectedAudioDeviceUID,
                 outputVolumePercent: outputVolumePercent,
                 customMappingEnabled: customMappingEnabled,
-                returnDestination: returnDestination
+                returnDestination: returnDestination,
+                voiceInputTool: voiceInputTool,
+                automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+                automaticInputSourceTargetID: automaticInputSourceTargetID,
+                restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled
             )
         }
         lastOnboardingExitDestination = nil
@@ -2392,6 +2404,14 @@ final class AppSettings: ObservableObject {
         selectedAudioDeviceUID = snapshot.selectedAudioDeviceUID
         outputVolumePercent = snapshot.outputVolumePercent
         customMappingEnabled = snapshot.customMappingEnabled
+        if let voiceInputTool = snapshot.voiceInputTool {
+            self.voiceInputTool = voiceInputTool
+        } else {
+            voiceInputTool = .initial(for: snapshot.voiceTool)
+        }
+        automaticInputSourceSwitchEnabled = snapshot.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = snapshot.automaticInputSourceTargetID
+        restorePreviousInputSourceEnabled = snapshot.restorePreviousInputSourceEnabled ?? true
         lastOnboardingExitDestination = snapshot.returnDestination
         onboardingCompletedVersion = snapshot.completedVersion
         onboardingStep = snapshot.step

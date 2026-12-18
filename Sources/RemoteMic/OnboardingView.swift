@@ -115,6 +115,7 @@ struct OnboardingView: View {
     /// 离屏渲染用它呈现等待连接时的动态二维码；生产路径保持 `nil`。
     private let phoneRemoteInvitationOverride: PhoneRemoteInvitation?
     private let phoneRemoteStateOverride: PhoneRemoteSessionState?
+    private let inputSourceSnapshotOverride: OnboardingInputSourceSnapshot?
 
     // 构造视图时不查询 TCC；后台快照返回前保持权限门禁关闭。
     @State private var bluetoothAuthorization = CBManagerAuthorization.notDetermined
@@ -140,6 +141,9 @@ struct OnboardingView: View {
     @State private var voiceKeyMigrationSource: VoiceKeyMode?
     @State private var selectedInputMethodGuideStep: Int?
     @State private var completedInputMethodGuideSteps = Set<Int>()
+    @State private var availableInputSources: [SystemInputSource] = []
+    @State private var currentInputSourceID: String?
+    @State private var isInputSourceListExpanded = false
     /// 右栏引导图的放大查看状态，存资源名而不是 `NSImage`：外观切换后按当前
     /// `colorScheme` 重新取图，避免大图停留在旧外观的位图上。
     @State private var zoomedGuideImageResourceName: String?
@@ -193,7 +197,9 @@ struct OnboardingView: View {
         permissionRefreshInForegroundOverride: Bool? = nil,
         phoneRemoteInvitationOverride: PhoneRemoteInvitation? = nil,
         phoneRemoteStateOverride: PhoneRemoteSessionState? = nil,
-        initialPhoneAppInstalled: Bool = false
+        initialPhoneAppInstalled: Bool = false,
+        inputSourceSnapshotOverride: OnboardingInputSourceSnapshot? = nil,
+        initialInputSourceListExpanded: Bool = false
     ) {
         self.model = model
         membershipFeature = model.membershipFeature
@@ -209,12 +215,14 @@ struct OnboardingView: View {
         self.siriRemoteComponentInstalledOverride = siriRemoteComponentInstalledOverride
         self.phoneRemoteInvitationOverride = phoneRemoteInvitationOverride
         self.phoneRemoteStateOverride = phoneRemoteStateOverride
+        self.inputSourceSnapshotOverride = inputSourceSnapshotOverride
         _voiceToolAvailability = State(
             initialValue: voiceToolAvailabilityOverride ?? Self.detectVoiceToolAvailability()
         )
         _selectedInputMethodGuideStep = State(initialValue: initialInputMethodGuideStep)
         _zoomedGuideImageResourceName = State(initialValue: initialGuideImageZoomResource)
         _didConfirmPhoneAppInstalled = State(initialValue: initialPhoneAppInstalled)
+        _isInputSourceListExpanded = State(initialValue: initialInputSourceListExpanded)
         _voiceKeyMigrationSource = State(
             initialValue: model.settings.pendingOnboardingVoiceKeyMigration
         )
@@ -319,9 +327,11 @@ struct OnboardingView: View {
                 refreshSecureInputState()
                 if settings.onboardingStep == .voiceTool {
                     refreshSystemFunctionKeyUsage()
+                    refreshInputSourceState()
                 }
                 if settings.onboardingStep == .voiceTest {
                     refreshSelectedVoiceToolRuntimeState()
+                    refreshInputSourceState()
                 }
             }
     }
@@ -334,7 +344,9 @@ struct OnboardingView: View {
             case .voiceTool:
                 refreshVoiceToolAvailability()
                 refreshSystemFunctionKeyUsage()
+                refreshInputSourceState()
             case .voiceTest:
+                refreshInputSourceState()
                 requestTranscriptFocus()
             case .remoteAvailability:
                 routeConnectedPhysicalRemoteIfNeeded()
@@ -445,6 +457,17 @@ struct OnboardingView: View {
             resetExternalToolGlobalVoiceConfirmation(reason: "voice_tool_changed")
             resetExternalToolMicrophoneConfirmation(reason: "voice_tool_changed")
             refreshSelectedVoiceToolRuntimeState()
+            if settings.onboardingVoiceTool == .other {
+                refreshInputSourceState()
+            } else {
+                isInputSourceListExpanded = false
+            }
+        }
+        .onChange(of: settings.automaticInputSourceSwitchEnabled) { enabled in
+            refreshInputSourceState()
+            if !enabled {
+                isInputSourceListExpanded = false
+            }
         }
         .onChange(of: resolvedVoiceGestureMode) { _ in
             resetExternalToolVoiceKeyConfirmation(reason: "voice_gesture_changed")
@@ -602,7 +625,7 @@ struct OnboardingView: View {
                     // 内置 AI 配置提示词尚未在外部 AI 工具中可靠完成任务，先隐藏入口。
                     // 无屏配置命令和提示词文案保留，待提示词验收通过后再恢复。
                     if settings.onboardingStep == .voiceTool && !canContinue {
-                        Text(verbatim: localization.text("onboarding.voice_tool.guide.continue_hint"))
+                        Text(verbatim: voiceToolContinueHint)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -694,7 +717,7 @@ struct OnboardingView: View {
     }
 
     private var voiceToolContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 7) {
             onboardingTitle("onboarding.voice_tool.title")
             Text(verbatim: localization.text("onboarding.voice_tool.detail"))
                 .font(.system(size: 14))
@@ -720,35 +743,14 @@ struct OnboardingView: View {
                 }
             }
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8, alignment: .top),
-                    GridItem(.flexible(), alignment: .top),
-                ],
-                spacing: 8
-            ) {
+            VStack(spacing: 5) {
                 ForEach(visibleVoiceTools) { tool in
                     voiceToolCard(for: tool)
                 }
             }
 
             if settings.onboardingVoiceTool == .other {
-                HStack(alignment: .center, spacing: 10) {
-                    Image(systemName: "mic.badge.xmark")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                    Text(verbatim: localization.text("onboarding.voice_tool.other.setup_detail"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.accentColor.opacity(0.18), lineWidth: 1)
-                }
+                automaticInputSourceCard
             }
 
             if selectableGestureModes.count > 1 {
@@ -1296,21 +1298,21 @@ struct OnboardingView: View {
             onboardingActionButton(id: "voice-tool.\(tool.rawValue)") {
                 selectVoiceTool(tool)
             } label: {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .center, spacing: 11) {
                     Image(systemName: voiceToolIcon(tool))
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 32, height: 32)
                         .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(localization.text(tool.titleKey))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(localization.text(tool.detailKey))
-                            .font(.system(size: tool == .other ? 13 : 12, weight: tool == .other ? .semibold : .regular))
-                            .foregroundStyle(tool == .other ? Color.primary : Color.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         if voiceToolAvailability[tool] == .notInstalled {
@@ -1322,25 +1324,25 @@ struct OnboardingView: View {
                     }
                     Spacer(minLength: 0)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 17))
+                        .font(.system(size: 18))
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, tool == .vokie ? 4 : 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if tool == .vokie {
                 onboardingLink(id: "voice-tool.vokie.website", destination: AppLinks.vokieWebsite) {
                     Text(verbatim: localization.text("onboarding.voice_tool.vokie.website"))
                 }
                 .font(.system(size: 12, weight: .semibold))
-                .padding(.leading, 44)
-                .frame(height: 14, alignment: .leading)
+                .padding(.leading, 43)
+                .padding(.bottom, 3)
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: 120, alignment: .top)
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.09)
@@ -1356,6 +1358,311 @@ struct OnboardingView: View {
                     lineWidth: isSelected ? 2 : 1
                 )
         }
+    }
+
+    private var automaticInputSourceCard: some View {
+        let blocked = model.isVoiceTriggerShortcutEditingBlocked
+        let enabled = settings.automaticInputSourceSwitchEnabled
+        let warningText = automaticInputSourceWarningText
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(verbatim: localization.text("voice_input.auto_switch.title"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 4)
+                onboardingActionButton(id: "voice-tool.auto-switch", action: toggleOnboardingAutomaticInputSourceSwitch) {
+                    Capsule()
+                        .fill(enabled ? Color.accentColor : Color.secondary.opacity(0.25))
+                        .frame(width: 34, height: 20)
+                        .overlay(alignment: enabled ? .trailing : .leading) {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 16, height: 16)
+                                .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
+                                .padding(2)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localization.text("voice_input.auto_switch.title"))
+                .accessibilityValue(automaticInputSourceAccessibilityStatus)
+                .disabled(blocked)
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                Text(verbatim: localization.text("onboarding.voice_tool.input_source.current"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.8))
+                        .frame(width: 5, height: 5)
+                    Text(verbatim: currentInputSourceDisplayName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                Text(verbatim: localization.text("voice_input.auto_switch.target"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if enabled {
+                    onboardingActionButton(id: "voice-tool.auto-target") {
+                        isInputSourceListExpanded.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(verbatim: automaticInputSourceTargetDisplayText)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(automaticInputSourceTargetUnavailable ? Color.orange : Color.primary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(isInputSourceListExpanded ? 180 : 0))
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 22)
+                        .background(
+                            Color(nsColor: .textBackgroundColor),
+                            in: RoundedRectangle(cornerRadius: 7)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(
+                                    automaticInputSourceTargetUnavailable
+                                        ? Color.orange.opacity(0.55)
+                                        : Color(nsColor: .separatorColor),
+                                    lineWidth: 1
+                                )
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(blocked)
+                    .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
+                    .accessibilityValue(automaticInputSourceTargetDisplayText)
+                    .accessibilityAddTraits(isInputSourceListExpanded ? .isSelected : [])
+                } else {
+                    HStack(spacing: 5) {
+                        Text(verbatim: localization.text("voice_input.auto_switch.disabled_target"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+
+            if enabled && isInputSourceListExpanded {
+                inputSourceDropdownList
+            }
+
+            if let warningText {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .medium))
+                    Text(verbatim: warningText)
+                        .font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Color.orange)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.orange.opacity(0.28), lineWidth: 1)
+                }
+            }
+
+            if enabled {
+                onboardingToggle(
+                    id: "voice-tool.auto-restore",
+                    isOn: Binding(
+                        get: { settings.restorePreviousInputSourceEnabled },
+                        set: { model.setRestorePreviousInputSourceEnabled($0) }
+                    )
+                ) {
+                    Text(verbatim: localization.text("voice_input.auto_switch.restore"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .disabled(blocked)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .opacity(blocked ? 0.55 : 1)
+        .disabled(blocked)
+    }
+
+    private var inputSourceDropdownList: some View {
+        VStack(spacing: 0) {
+            if availableInputSources.isEmpty {
+                Text(verbatim: localization.text("voice_input.auto_switch.empty"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(Array(availableInputSources.enumerated()), id: \.element.id) { index, source in
+                    let selected = source.id == settings.automaticInputSourceTargetID
+                    onboardingActionButton(id: "voice-tool.auto-source.\(index)") {
+                        selectAutomaticInputSource(source)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(verbatim: source.name)
+                                .font(.system(size: 12))
+                            Spacer(minLength: 24)
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 22)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            selected ? Color.accentColor.opacity(0.10) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 5)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+
+                    if index < availableInputSources.count - 1 {
+                        Divider()
+                    }
+                }
+            }
+        }
+        .padding(2)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+    }
+
+    private var automaticInputSourceTargetAvailable: Bool {
+        guard let id = settings.automaticInputSourceTargetID else { return false }
+        return availableInputSources.contains { $0.id == id }
+    }
+
+    private var automaticInputSourceTargetUnavailable: Bool {
+        settings.automaticInputSourceTargetID != nil && !automaticInputSourceTargetAvailable
+    }
+
+    private var automaticInputSourceWarningText: String? {
+        guard settings.onboardingVoiceTool == .other,
+              settings.automaticInputSourceSwitchEnabled else { return nil }
+        if settings.automaticInputSourceTargetID == nil {
+            return localization.text("voice_input.auto_switch.no_target")
+        }
+        if !automaticInputSourceTargetAvailable {
+            return localization.text("voice_input.auto_switch.unavailable_hint")
+        }
+        if model.automaticInputSourceSwitchFailed {
+            return localization.text("voice_input.auto_switch.failed_hint")
+        }
+        return nil
+    }
+
+    private var automaticInputSourceConfigurationValid: Bool {
+        automaticInputSourceWarningText == nil
+    }
+
+    private var voiceToolContinueHint: String {
+        if settings.onboardingStep == .voiceTool,
+           settings.onboardingVoiceTool == .other,
+           !automaticInputSourceConfigurationValid {
+            return localization.text("onboarding.voice_tool.guide.input_source_hint")
+        }
+        return localization.text("onboarding.voice_tool.guide.continue_hint")
+    }
+
+    private var automaticInputSourceAccessibilityStatus: String {
+        if let warningText = automaticInputSourceWarningText {
+            return warningText
+        }
+        return localization.text(
+            settings.automaticInputSourceSwitchEnabled
+                ? "voice_input.auto_switch.ready"
+                : "voice_input.auto_switch.off_hint"
+        )
+    }
+
+    private var automaticInputSourceTargetDisplayText: String {
+        guard let id = settings.automaticInputSourceTargetID else {
+            return localization.text("voice_input.auto_switch.placeholder")
+        }
+        return availableInputSources.first(where: { $0.id == id })?.name
+            ?? localization.text("voice_input.auto_switch.unavailable")
+    }
+
+    private var currentInputSourceDisplayName: String {
+        guard let id = currentInputSourceID,
+              let source = availableInputSources.first(where: { $0.id == id })
+        else {
+            return localization.text("onboarding.voice_tool.input_source.unknown")
+        }
+        return source.name
+    }
+
+    private func refreshInputSourceState() {
+        let snapshot: OnboardingInputSourceSnapshot
+        if let inputSourceSnapshotOverride {
+            snapshot = inputSourceSnapshotOverride
+        } else {
+            snapshot = OnboardingInputSourceSnapshot(
+                currentSourceID: OnboardingInputSourceSwitcher.currentInputSourceID(),
+                selectableSources: SystemInputSourceCatalog.selectableKeyboardSources()
+            )
+        }
+        if availableInputSources != snapshot.selectableSources {
+            availableInputSources = snapshot.selectableSources
+        }
+        if currentInputSourceID != snapshot.currentSourceID {
+            currentInputSourceID = snapshot.currentSourceID
+        }
+    }
+
+    private func toggleOnboardingAutomaticInputSourceSwitch() {
+        guard !model.isVoiceTriggerShortcutEditingBlocked else { return }
+        if settings.automaticInputSourceSwitchEnabled {
+            model.setAutomaticInputSourceSwitchEnabled(false)
+            isInputSourceListExpanded = false
+            return
+        }
+
+        refreshInputSourceState()
+        model.setAutomaticInputSourceSwitchEnabled(true)
+        if settings.automaticInputSourceTargetID == nil,
+           let currentID = currentInputSourceID,
+           availableInputSources.contains(where: { $0.id == currentID }) {
+            model.setAutomaticInputSourceTargetID(currentID)
+        }
+    }
+
+    private func selectAutomaticInputSource(_ source: SystemInputSource) {
+        model.resetAutomaticInputSourceSwitchFeedback()
+        model.setAutomaticInputSourceTargetID(source.id)
+        isInputSourceListExpanded = false
     }
 
     private func inputMethodGuide(for tool: OnboardingVoiceTool) -> some View {
@@ -2372,10 +2679,17 @@ struct OnboardingView: View {
                     .foregroundStyle(Color.orange)
             }
 
-            Text(verbatim: localization.text("onboarding.voice_test.configuration.detail"))
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            if let automaticInputSourceWarningText {
+                Label(automaticInputSourceWarningText, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(verbatim: localization.text("onboarding.voice_test.configuration.detail"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let runtimeStatus = selectedVoiceToolRuntimeStatusText {
                 HStack(alignment: .top, spacing: 8) {
@@ -2457,7 +2771,7 @@ struct OnboardingView: View {
 
                 if settings.onboardingVoiceTool == .other {
                     onboardingToggle(id: "voice-test.confirm.input-method", isOn: $inputMethodSwitchAcknowledged) {
-                        Text(verbatim: localization.text("onboarding.voice_test.configuration.input_method_checkbox"))
+                        Text(verbatim: localization.text(inputMethodConfirmationTextKey))
                             .font(.system(size: 12, weight: .medium))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -3575,7 +3889,8 @@ struct OnboardingView: View {
                 requiresInputMethodAcknowledgment: settings.onboardingVoiceTool == .other,
                 inputMethodAcknowledged: inputMethodSwitchAcknowledged,
                 verifiedTranscriptionAppeared: verifiedTranscriptionAppeared,
-                selectedVoiceToolRuntimeReady: selectedVoiceToolRuntimeReady
+                selectedVoiceToolRuntimeReady: selectedVoiceToolRuntimeReady,
+                automaticInputSourceReady: automaticInputSourceConfigurationValid
             )
         }
         if settings.onboardingStep == .complete {
@@ -3595,7 +3910,8 @@ struct OnboardingView: View {
             (settings.onboardingStep != .voiceTool ||
                 (voiceToolSelectionIsValid &&
                     proposedPairingPlan != nil &&
-                    inputMethodGuideStepsCompleted))
+                    inputMethodGuideStepsCompleted &&
+                    automaticInputSourceConfigurationValid))
     }
 
     private var inputMethodGuideStepsCompleted: Bool {
@@ -3944,6 +4260,14 @@ struct OnboardingView: View {
         ).text(using: localization)
     }
 
+    private var inputMethodConfirmationTextKey: String {
+        if settings.automaticInputSourceSwitchEnabled,
+           automaticInputSourceConfigurationValid {
+            return "onboarding.voice_test.configuration.input_method_auto_switch_checkbox"
+        }
+        return "onboarding.voice_test.configuration.input_method_checkbox"
+    }
+
     /// 只能按住的控制来源与按一次工具之间需要 Fn 点按换算时，提醒用户工具侧仍选“按一下”。
     /// 移动来源本身支持按一次手势，不显示“遥控器只能按住”的提示。
     private var bridgedGestureHintVisible: Bool {
@@ -4264,7 +4588,16 @@ struct OnboardingView: View {
     }
 
     private func selectVoiceTool(_ tool: OnboardingVoiceTool) {
-        settings.setOnboardingVoiceTool(tool)
+        guard !model.isVoiceTriggerShortcutEditingBlocked else { return }
+        if settings.onboardingVoiceTool != tool {
+            settings.setOnboardingVoiceTool(tool)
+            model.resetAutomaticInputSourceSwitchFeedback()
+        }
+        if tool == .other {
+            refreshInputSourceState()
+        } else {
+            isInputSourceListExpanded = false
+        }
         AppLogger.shared.write(
             "ONBOARDING VOICE_TOOL selected=\(tool.rawValue) binding_policy=function_key"
         )
@@ -4598,8 +4931,13 @@ struct OnboardingView: View {
             if settings.onboardingVoiceBindingPreference != .documentedDefault {
                 settings.setOnboardingVoiceBindingPreference(.documentedDefault)
             }
+            settings.prepareOnboardingVoiceToolSelectionIfNeeded()
             refreshVoiceToolAvailability()
             refreshSystemFunctionKeyUsage()
+            refreshInputSourceState()
+            if settings.onboardingVoiceTool != .other {
+                isInputSourceListExpanded = false
+            }
         case .remoteAvailability:
             if settings.onboardingControlSource == .siriRemote,
                settings.onboardingAppleRemoteGeneration == nil {
@@ -4625,6 +4963,7 @@ struct OnboardingView: View {
             }
         case .voiceTest:
             refreshSelectedVoiceToolRuntimeState()
+            refreshInputSourceState()
             ensureSelectedVoiceToolRunning()
             // 退出 App 或强制结束后，试用快照会被还原并清掉 staged Binding；
             // 回到语音测试页时必须重新暂存，否则真实测试通过后没有 Binding 可提交。
@@ -5515,6 +5854,7 @@ struct OnboardingView: View {
                 model.endOnboardingAudioPreparation(reason: "onboarding_closed_audio_restore")
                 model.applyAudioSettings(reason: "onboarding_closed_audio_restore")
             }
+            model.resetAutomaticInputSourceSwitchFeedback()
             model.applyHIDSettings()
             applyRestoredChromecastSettingsIfNeeded()
         }

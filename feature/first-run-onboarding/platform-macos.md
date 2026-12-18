@@ -9,7 +9,7 @@
 | 主控制来源 | 小米蓝牙遥控器 2 Pro（RC003）、小米蓝牙遥控器 2（RC001）；私有 Package 存在时增加苹果遥控器第 6 / 7 代与 Chromecast 语音遥控器 |
 | 替代控制来源 | 仅 `SAYALL_MAC_REMOTE_ENABLED` 构建显示 SayAll 手机 App（iOS 全功能；Android 按键与触控）、Apple Watch App 与手机网页版 |
 | 必要权限 | 蓝牙、输入监控、辅助功能；具体分支仍以生产能力要求为准 |
-| 语音工具 | Vokie、Typeless、其他支持语音输入的工具 |
+| 语音工具 | 语音输入工具、Vokie、Typeless |
 | Onboarding 语音键 | 本次 staged 配置统一固定为 Fn；真实语音文字通过后才提交 |
 | 音频路线 | SayAll 输出到受支持的虚拟音频设备，第三方工具把同一设备选择为麦克风 |
 | 输入目标 | 原生 AppKit 文本编辑器必须成为当前 key window 的 first responder |
@@ -38,18 +38,22 @@
 
 ### 输入法与语音键
 
-- 依次显示 Vokie、已安装的 Typeless 和其他语音工具。
+- 依次显示“语音输入工具”、Vokie 和已安装的 Typeless。首次进入默认选中“语音输入工具”；重跑保留已有 Vokie 或 Typeless 选择，旧版或无法识别的值回退到“语音输入工具”。
+- “语音输入工具”只支持按住/松开，不显示手势按钮，也不生成按一次配对计划。
 - 控制设备卡片中的设备名称必须保持单行；空间不足时优先调整卡片内部布局，不得把型号名称拆成两行。
 - Onboarding 不展示配置来源、快捷键学习或 Command/Option 选择，所有工具的本次 staged 语音键固定为 Fn。
-- Vokie 使用对应主题的引导图。其他工具使用文字说明。
+- 选择“语音输入工具”时显示当前系统输入法、自动切换输入法卡片和“语音输入结束后恢复原输入法”选项；Vokie 和 Typeless 不显示该卡片。自动切换默认关闭，开启且缺少目标时用当前可选输入法预填。
+- 自动切换必须调用现有 `BridgeAppModel` 设置入口、`SystemInputSourceCatalog`、`OnboardingInputSourceSwitcher` 和既有自动切换运行时，不新增向导专用切换规则。
+- 自动切换缺少目标、目标当前不可用或运行时确认失败时，工具选择页和语音测试页显示同一警告并阻止继续。
+- Vokie 使用对应主题的引导图。“语音输入工具”和 Typeless 使用文字说明。
 
 - Vokie 卡片使用“智能整理，不占用输入法，实时显示文字”的简短介绍，并提供 `https://vokie.com` 官方入口。
-- 英文卡片名称使用 Vokie、Typeless 和 Other Voice App。
-- 选择工具或主动重跑 Onboarding 不得立即改写正式 `VoiceKeyMode`、Fn 点按或 Chromecast 模式。
+- 英文卡片名称使用 Voice Input Tool、Vokie 和 Typeless；未知或旧版保存值按 Voice Input Tool 处理。
+- 选择工具或主动重跑 Onboarding 不得立即改写正式 `VoiceKeyMode`、Fn 点按或 Chromecast 模式；关闭重跑时恢复进入前的正式语音工具和自动切换设置。
 - 配对计划只创建 staged Binding；真实文字测试通过后才提交 verified Binding，失败、返回或退出时恢复原配置。
 - 语音测试页顶部操作提示按控制来源实际手势显示：小米遥控器、苹果遥控器固定为按住；iPhone、Apple Watch、Web 与 Chromecast 跟随所选手势。只能按住来源配合按一次工具时，第一条勾选继续确认工具侧“按一下开始，再按一下结束”，并保留 Fn 点按换算小字说明。
 
-- Typeless、Vokie 和其他独立工具不执行系统输入源切换。
+- Vokie、Typeless 不执行系统输入源切换。“语音输入工具”遵循现有自动切换输入法设置；向导不另写切换逻辑。
 - 进入 Typeless 或 Vokie 的语音测试页时，必须通过公开 Bundle ID/URL Scheme 尝试后台启动目标 App，但不得抢走 SayAll 输入框焦点；自动拉起失败、状态未知或目标仍未运行时必须阻止完成并显示“重新打开”，运行后仍保留真实语音文字门禁。
 - SayAll 不读取任何第三方工具的私有配置；语音识别键、全局唤起和麦克风只能显示期望值并由用户确认。
 - `sayall://launch` 只负责激活并记录回流日志，不更新引导页状态或提示；received/configured/ready 都不能替代真实语音文字门禁。

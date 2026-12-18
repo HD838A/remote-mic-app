@@ -50,7 +50,7 @@ struct OnboardingVoicePairingPlanTests {
 
         let settings = AppSettings(defaults: defaults)
         let learned = VoiceToolUserBinding(
-            tool: .other,
+            tool: .vokie,
             shortcut: .rightCommand,
             gestureMode: .toggle,
             source: .userLearned,
@@ -58,7 +58,7 @@ struct OnboardingVoicePairingPlanTests {
             verifiedToolVersion: nil,
             verifiedAt: Date(timeIntervalSince1970: 1)
         )
-        settings.setOnboardingVoiceTool(.other)
+        settings.setOnboardingVoiceTool(.vokie)
         settings.setOnboardingControlSource(.chromecastRemote)
 
         let learnedPlan = try #require(OnboardingVoicePairingPlan.resolve(
@@ -84,6 +84,10 @@ struct OnboardingVoicePairingPlanTests {
             #expect(profile.defaultShortcutByMode[.toggle] == .function)
         }
         #expect(VoiceToolAdapterProfile.profile(for: .vokie).defaultShortcutByMode[.hold] == nil)
+        let genericProfile = VoiceToolAdapterProfile.profile(for: .other)
+        #expect(genericProfile.supportedModes == [.hold])
+        #expect(genericProfile.defaultShortcutByMode == [.hold: .function])
+        #expect(genericProfile.recommendedMode == .hold)
     }
 
     @Test func holdOnlyRemoteUsesNativeHoldForGenericToolAndFnConversionForToggleOnlyTools() throws {
@@ -106,22 +110,24 @@ struct OnboardingVoicePairingPlanTests {
         }
     }
 
-    @Test func chromecastUsesNativeToggleWithoutFnTapConversion() throws {
+    @Test func chromecastUsesNativeHoldForGenericToolAndNativeToggleForTypeless() throws {
         let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
             tool: .other,
             controlSource: .chromecastRemote
         ))
-        #expect(genericTool.binding.gestureMode == .toggle)
+        #expect(genericTool.binding.gestureMode == .hold)
         #expect(genericTool.binding.shortcut == .function)
         #expect(!genericTool.fnTapModeEnabled)
-        #expect(genericTool.chromecastVoiceMode == .toggle)
+        #expect(genericTool.chromecastVoiceMode == .hold)
 
         let typeless = try #require(OnboardingVoicePairingPlan.resolve(
             tool: .typeless,
             controlSource: .chromecastRemote
         ))
+        #expect(typeless.binding.gestureMode == .toggle)
         #expect(typeless.binding.shortcut == .function)
         #expect(!typeless.fnTapModeEnabled)
+        #expect(typeless.chromecastVoiceMode == .toggle)
     }
 
     @Test func appleAndWebExposeHoldAndToggle() {
@@ -149,19 +155,20 @@ struct OnboardingVoicePairingPlanTests {
             #expect(holdTool.binding.gestureMode == .hold)
             #expect(!holdTool.fnTapModeEnabled)
 
-            let toggleTool = try #require(OnboardingVoicePairingPlan.resolve(
+            // 语音输入工具只支持按住/松开，即使来源支持按一次也不能生成按一次绑定。
+            let genericTool = try #require(OnboardingVoicePairingPlan.resolve(
                 tool: .other,
                 controlSource: source,
                 preferredGesture: .toggle
             ))
-            #expect(toggleTool.binding.gestureMode == .toggle)
-            #expect(toggleTool.fnTapModeEnabled)
+            #expect(genericTool.binding.gestureMode == .hold)
+            #expect(!genericTool.fnTapModeEnabled)
         }
     }
 
     @Test func learnedBindingWinsAndIncompatibleConversionIsRejected() throws {
         let learned = VoiceToolUserBinding(
-            tool: .other,
+            tool: .vokie,
             shortcut: .rightCommand,
             gestureMode: .toggle,
             source: .userLearned,
@@ -170,16 +177,31 @@ struct OnboardingVoicePairingPlanTests {
             verifiedAt: Date(timeIntervalSince1970: 1)
         )
         let chromecast = try #require(OnboardingVoicePairingPlan.resolve(
-            tool: .other,
+            tool: .vokie,
             controlSource: .chromecastRemote,
             userBinding: learned
         ))
         #expect(chromecast.binding == learned)
 
         #expect(OnboardingVoicePairingPlan.resolve(
-            tool: .other,
+            tool: .vokie,
             controlSource: .xiaomiRemote,
             userBinding: learned
+        ) == nil)
+
+        let legacyToggle = VoiceToolUserBinding(
+            tool: .other,
+            shortcut: .function,
+            gestureMode: .toggle,
+            source: .userLearned,
+            validationState: .verified,
+            verifiedToolVersion: nil,
+            verifiedAt: Date(timeIntervalSince1970: 1)
+        )
+        #expect(OnboardingVoicePairingPlan.resolve(
+            tool: .other,
+            controlSource: .webRemote,
+            userBinding: legacyToggle
         ) == nil)
     }
 
