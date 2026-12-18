@@ -578,7 +578,9 @@ enum KeyboardInjector {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: accessibilityTrusted,
-            shortcutFunctionFirst: shortcut.modifierFlags.contains(.function)
+            shortcutEventPoster: eventPoster,
+            shortcutFunctionFirst: shortcut.modifierFlags.contains(.function),
+            logger: logger
         )
     }
 
@@ -595,17 +597,28 @@ enum KeyboardInjector {
         guard accessibilityTrusted() else { return false }
         guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
 
-        let modifiers: [(NSEvent.ModifierFlags, CGEventFlags, CGKeyCode)] = [
-            (.function, .maskSecondaryFn, 63),
-            (.control, .maskControl, 59),
-            (.option, .maskAlternate, 58),
-            (.shift, .maskShift, 56),
-            (.command, .maskCommand, 55),
-        ].filter { shortcut.modifierFlags.contains($0.0) }
+        let requested = shortcut.cgEventFlags
+        let families: [(flag: CGEventFlags, left: StandaloneKeyboardModifier, right: StandaloneKeyboardModifier?)] = [
+            (.maskSecondaryFn, .function, nil),
+            (.maskControl, .leftControl, .rightControl),
+            (.maskAlternate, .leftOption, .rightOption),
+            (.maskShift, .leftShift, .rightShift),
+            (.maskCommand, .leftCommand, .rightCommand),
+        ]
+        let modifiers: [(flag: CGEventFlags, keyCode: CGKeyCode, deviceBit: CGEventFlags)] =
+            families.compactMap { family in
+                guard requested.contains(family.flag) else { return nil }
+                let modifier: StandaloneKeyboardModifier
+                if let right = family.right, requested.contains(right.deviceFlag) {
+                    modifier = right
+                } else {
+                    modifier = family.left
+                }
+                return (family.flag, CGKeyCode(modifier.keyCode), modifier.deviceFlag)
+            }
 
         var flags: CGEventFlags = []
         var eventIndex = 0
-        var failed = false
 
         func post(_ keyCode: CGKeyCode, down: Bool, flags: CGEventFlags, modifier: Bool) -> Bool {
             eventIndex += 1
@@ -613,44 +626,83 @@ enum KeyboardInjector {
                 keyboardEventSource: source,
                 virtualKey: keyCode,
                 keyDown: down
-            ) else {
-                failed = true
-                return false
-            }
+            ) else { return false }
             if modifier { event.type = .flagsChanged }
             event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-            guard eventPoster(event) else {
-                failed = true
+            return eventPoster(event)
+        }
+
+        func logEdge(failed: Bool) {
+            logger(
+                "VOICE CUSTOM TRIGGER edge=\(isPressed ? "down" : "up") " +
+                    "events=\(eventIndex) result=\(failed ? "failed" : "submitted") " +
+                    "target_response=unknown"
+            )
+        }
+
+        if let standalone = shortcut.standaloneModifier {
+            let standaloneFlags = isPressed
+                ? requested.union(standalone.deviceFlag)
+                : []
+            let submitted = post(
+                CGKeyCode(standalone.keyCode),
+                down: isPressed,
+                flags: standaloneFlags,
+                modifier: true
+            )
+            logEdge(failed: !submitted)
+            return submitted
+        }
+
+        let usesPrimaryKey = !shortcut.isModifierChord
+        if isPressed {
+            var postedModifiers: [(flag: CGEventFlags, keyCode: CGKeyCode, deviceBit: CGEventFlags)] = []
+            for modifier in modifiers {
+                flags.insert(modifier.flag)
+                flags.insert(modifier.deviceBit)
+                guard post(modifier.keyCode, down: true, flags: flags, modifier: true) else {
+                    for posted in postedModifiers.reversed() {
+                        flags.remove(posted.flag)
+                        flags.remove(posted.deviceBit)
+                        _ = post(posted.keyCode, down: false, flags: flags, modifier: true)
+                    }
+                    logEdge(failed: true)
+                    return false
+                }
+                postedModifiers.append(modifier)
+            }
+            if usesPrimaryKey,
+               !post(CGKeyCode(shortcut.keyCode), down: true, flags: flags, modifier: false) {
+                for posted in postedModifiers.reversed() {
+                    flags.remove(posted.flag)
+                    flags.remove(posted.deviceBit)
+                    _ = post(posted.keyCode, down: false, flags: flags, modifier: true)
+                }
+                logEdge(failed: true)
                 return false
             }
+            logEdge(failed: false)
             return true
         }
 
-        if isPressed {
-            for (_, flag, keyCode) in modifiers {
-                flags.insert(flag)
-                _ = post(keyCode, down: true, flags: flags, modifier: true)
-            }
-            if !shortcut.isModifierChord {
-                _ = post(CGKeyCode(shortcut.keyCode), down: true, flags: flags, modifier: false)
-            }
-        } else {
-            for (_, flag, _) in modifiers { flags.insert(flag) }
-            if !shortcut.isModifierChord {
-                _ = post(CGKeyCode(shortcut.keyCode), down: false, flags: flags, modifier: false)
-            }
-            for (_, flag, keyCode) in modifiers.reversed() {
-                flags.remove(flag)
-                _ = post(keyCode, down: false, flags: flags, modifier: true)
+        var failed = false
+        for modifier in modifiers {
+            flags.insert(modifier.flag)
+            flags.insert(modifier.deviceBit)
+        }
+        if usesPrimaryKey,
+           !post(CGKeyCode(shortcut.keyCode), down: false, flags: flags, modifier: false) {
+            failed = true
+        }
+        for modifier in modifiers.reversed() {
+            flags.remove(modifier.flag)
+            flags.remove(modifier.deviceBit)
+            if !post(modifier.keyCode, down: false, flags: flags, modifier: true) {
+                failed = true
             }
         }
-
-        logger(
-            "VOICE CUSTOM TRIGGER edge=\(isPressed ? "down" : "up") " +
-                "events=\(eventIndex) result=\(failed ? "failed" : "submitted") " +
-                "target_response=unknown"
-        )
+        logEdge(failed: failed)
         return !failed
     }
 
@@ -949,6 +1001,7 @@ enum KeyboardInjector {
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
                     eventPoster: shortcutEventPoster,
+                    logger: logger,
                     functionFirst: shortcutFunctionFirst
                 ))
             }

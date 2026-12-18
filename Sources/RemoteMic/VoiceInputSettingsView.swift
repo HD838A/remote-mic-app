@@ -46,8 +46,9 @@ struct VoiceInputSettingsView: View {
     private var designAccent: Color { Color(nsColor: .controlAccentColor) }
     private let designGreen = Color(red: 35 / 255, green: 122 / 255, blue: 53 / 255)
     private let designGreenSoft = Color(red: 233 / 255, green: 248 / 255, blue: 236 / 255)
-    private let designWarn = Color(red: 155 / 255, green: 104 / 255, blue: 18 / 255)
+    private let designWarn = Color(red: 125 / 255, green: 82 / 255, blue: 8 / 255)
     private let designWarnSoft = Color(red: 255 / 255, green: 243 / 255, blue: 220 / 255)
+    private let designDanger = Color(red: 185 / 255, green: 28 / 255, blue: 28 / 255)
 
     private var adaptiveGreen: Color {
         colorScheme == .dark
@@ -59,6 +60,12 @@ struct VoiceInputSettingsView: View {
         colorScheme == .dark
             ? Color(red: 242 / 255, green: 184 / 255, blue: 94 / 255)
             : designWarn
+    }
+
+    private var adaptiveDanger: Color {
+        colorScheme == .dark
+            ? Color(red: 255 / 255, green: 105 / 255, blue: 97 / 255)
+            : designDanger
     }
 
     private var greenSoft: Color {
@@ -112,13 +119,16 @@ struct VoiceInputSettingsView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(
             for: NSWorkspace.didTerminateApplicationNotification
         )) { _ in
-            refreshRunningTools()
+            refreshRunningToolsAfterTermination()
         }
         .onChange(of: settings.voiceInputTool) { _ in
             isInputSourceListExpanded = false
         }
         .onChange(of: settings.voiceKeyMode) { _ in
             accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        }
+        .onChange(of: model.isVoiceTriggerShortcutEditingBlocked) { _ in
+            normalizeLegacyVoiceInputModeIfNeeded()
         }
         .onChange(of: settings.automaticInputSourceSwitchEnabled) { _ in
             availableInputSources = SystemInputSourceCatalog.selectableKeyboardSources()
@@ -142,6 +152,15 @@ struct VoiceInputSettingsView: View {
 
     private func refreshRunningTools() {
         runningTools = Set(VoiceInputTool.allCases.filter { VoiceInputToolActionService.isRunning($0) })
+    }
+
+    private func refreshRunningToolsAfterTermination() {
+        refreshRunningTools()
+        if let feedback = toolActionFeedback,
+           feedback.outcome == .applicationOpened,
+           !runningTools.contains(feedback.tool) {
+            toolActionFeedback = nil
+        }
     }
 
     /// The custom trigger module is no longer shown; old configurations fall back
@@ -425,9 +444,11 @@ struct VoiceInputSettingsView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.trailing, 10)
+                        .padding(.trailing, 6)
                         .help(Text("voice_input.test.clear"))
                         .accessibilityLabel(Text("voice_input.test.clear"))
                     }
@@ -475,11 +496,17 @@ struct VoiceInputSettingsView: View {
                 }
             }
 
-            if settings.voiceKeyMode.requiresAccessibility, !accessibilityGranted {
+            if (settings.voiceKeyMode.requiresAccessibility ||
+                (settings.voiceInputTool.requiresFunctionTap && settings.voiceKeyMode == .function)),
+               !accessibilityGranted {
                 compactNotice(
                     tone: .warning,
                     title: localization.text("voice_input.permission.title"),
-                    detail: localization.text("voice_input.permission.detail"),
+                    detail: localization.text(
+                        settings.voiceInputTool.requiresFunctionTap && settings.voiceKeyMode == .function
+                            ? "voice_input.permission.fn_tap_detail"
+                            : "voice_input.permission.detail"
+                    ),
                     actionTitle: localization.text("voice_input.permission.action")
                 ) {
                     model.requestAccessibilityPermission(source: .settings)
@@ -525,6 +552,7 @@ struct VoiceInputSettingsView: View {
 
     private func voiceKeyModeButton(_ mode: VoiceKeyMode) -> some View {
         let selected = settings.voiceKeyMode == mode
+        let blocked = model.isVoiceTriggerShortcutEditingBlocked
         return Button {
             model.setVoiceKeyMode(mode)
         } label: {
@@ -543,8 +571,10 @@ struct VoiceInputSettingsView: View {
                             lineWidth: 1
                         )
                 }
+                .opacity(blocked ? 0.55 : 1)
         }
         .buttonStyle(.plain)
+        .disabled(blocked)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -693,6 +723,8 @@ struct VoiceInputSettingsView: View {
                     Text("voice_input.website")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(designAccent)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(localization.text("voice_input.website"))
@@ -802,7 +834,7 @@ struct VoiceInputSettingsView: View {
                         ? autoSwitchStatusText
                         : localization.text("voice_input.auto_switch.off_hint")
                 )
-                .disabled(model.isStreaming)
+                .disabled(model.isVoiceTriggerShortcutEditingBlocked)
             }
 
             Divider()
@@ -925,7 +957,8 @@ struct VoiceInputSettingsView: View {
                     lineWidth: 1
                 )
         }
-        .disabled(model.isStreaming)
+        .opacity(model.isVoiceTriggerShortcutEditingBlocked ? 0.55 : 1)
+        .disabled(model.isVoiceTriggerShortcutEditingBlocked)
     }
 
     private var inputSourceDropdownList: some View {
@@ -1069,10 +1102,6 @@ struct VoiceInputSettingsView: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .center, spacing: 8) {
                     statusChip(localization.text("voice_input.tool.status.installed"), tone: .ok)
-                    Text(toolStateTitle(for: tool, toolName: toolName))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 6)
                     if tool.isApplication {
                         toolPrimaryButton(
@@ -1086,10 +1115,28 @@ struct VoiceInputSettingsView: View {
                         }
                     }
                 }
+                Text(toolStateTitle(for: tool, toolName: toolName))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(statusDetailText(for: tool, toolName: toolName))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let feedback = toolActionFeedback, feedback.tool == tool,
+                   feedback.outcome == .failed || feedback.outcome == .unavailable {
+                    Text(String(
+                        format: localization.text(
+                            feedback.outcome == .failed
+                                ? "voice_input.tool.activate.failed"
+                                : "voice_input.tool.activate.unavailable"
+                        ),
+                        toolName
+                    ))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(adaptiveDanger)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 if tool.isApplication && tool.settingsDestination == .applicationOnly {
                     Text(String(
                         format: localization.text("voice_input.settings.app_only_hint"),
@@ -1110,7 +1157,7 @@ struct VoiceInputSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(toolName)
                     .font(.system(size: 12.5, weight: .semibold))
-                Text(String(format: localization.text("voice_input.tool.other.manual_detail"), toolName))
+                Text(localization.text("voice_input.tool.other.manual_detail"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1130,7 +1177,7 @@ struct VoiceInputSettingsView: View {
         isWarning: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let warningColor = Color(nsColor: .systemRed)
+        let warningColor = adaptiveDanger
         return Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
@@ -1161,7 +1208,7 @@ struct VoiceInputSettingsView: View {
     }
 
     private func statusChip(_ text: String, tone: StatusChipTone) -> some View {
-        let dangerColor = Color(nsColor: .systemRed)
+        let dangerColor = adaptiveDanger
         let color: Color
         let background: Color
         switch tone {
@@ -1200,7 +1247,7 @@ struct VoiceInputSettingsView: View {
         if tool.isApplication {
             return String(format: localization.text("voice_input.tool.installed.app_detail"), toolName)
         }
-        return String(format: localization.text("voice_input.tool.other.manual_detail"), toolName)
+        return localization.text("voice_input.tool.other.manual_detail")
     }
 
     private func activateTool(_ tool: VoiceInputTool) {
@@ -1560,7 +1607,7 @@ struct VoiceInputSettingsView: View {
             .controlSize(.small)
             .font(.system(size: 12))
             .frame(maxWidth: 320, alignment: .leading)
-            .disabled(!settings.chromecastEnabled)
+            .disabled(!settings.chromecastEnabled || model.isVoiceTriggerShortcutEditingBlocked)
             Text(LocalizedStringKey(model.effectiveChromecastVoiceMode.detailLocalizationKey))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)

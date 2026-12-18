@@ -1563,11 +1563,13 @@ final class AppSettings: ObservableObject {
         let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
             .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
         let resolvedVoiceInputTool: VoiceInputTool
-        if let persisted = defaults.string(forKey: Keys.voiceInputTool),
-           let tool = VoiceInputTool(rawValue: persisted) {
+        if defaults.object(forKey: Keys.voiceInputTool) == nil {
+            resolvedVoiceInputTool = .initial(for: onboarding)
+        } else if let persisted = defaults.string(forKey: Keys.voiceInputTool),
+                  let tool = VoiceInputTool(rawValue: persisted) {
             resolvedVoiceInputTool = tool.settingsPageResolution
         } else {
-            resolvedVoiceInputTool = .initial(for: onboarding)
+            resolvedVoiceInputTool = .other
         }
         voiceInputTool = resolvedVoiceInputTool
         voiceInputMode = Self.decodeEnumPreference(
@@ -2135,6 +2137,9 @@ final class AppSettings: ObservableObject {
         guard onboardingVoiceTool != voiceTool else { return }
         discardOnboardingVoiceTrial()
         onboardingVoiceTool = voiceTool
+        if voiceTool != .unselected {
+            voiceInputTool = .initial(for: voiceTool)
+        }
         onboardingVoiceBindingPreference = .documentedDefault
         onboardingPreferredGesture = nil
         stagedVoiceToolBinding = nil
@@ -4321,11 +4326,17 @@ final class AppSettings: ObservableObject {
         if let value = c.openMainWindowAtLaunch { openMainWindowAtLaunch = value }
         if let value = c.checksForPreReleaseUpdates { checksForPreReleaseUpdates = value }
         voiceKeyMode = c.voiceKeyMode ?? .function
-        voiceFnTapModeEnabled = c.voiceFnTapModeEnabled ?? false
+        voiceFnTapModeEnabled = (c.voiceFnTapModeEnabled ?? false) && voiceKeyMode == .function
         voiceTriggerShortcut = c.voiceTriggerShortcut.flatMap {
             Self.validatedShortcut($0)
         }.flatMap {
             $0.isValidVoiceTriggerShortcut ? $0 : nil
+        }
+        if let raw = c.voiceInputTool, let tool = VoiceInputTool(rawValue: raw) {
+            voiceInputTool = tool.settingsPageResolution
+        }
+        if let raw = c.voiceInputMode, let mode = VoiceInputMode(rawValue: raw) {
+            voiceInputMode = mode
         }
         applyContinuousRecordingExperimentState(enabled: c.experimentalContinuousRecordingEnabled ?? false,
             backup: c.continuousRecordingPowerBindingBackup)
@@ -4365,6 +4376,9 @@ final class AppSettings: ObservableObject {
         automaticInputSourceSwitchEnabled = c.automaticInputSourceSwitchEnabled ?? false
         automaticInputSourceTargetID = Self.validatedInputSourceID(c.automaticInputSourceTargetID)
         restorePreviousInputSourceEnabled = c.restorePreviousInputSourceEnabled ?? true
+        if !voiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
+        }
         if let supplement, try configurationSupplementSnapshot?() != supplement {
             try configurationSupplementApply?(supplement)
         }
@@ -4403,7 +4417,9 @@ final class AppSettings: ObservableObject {
             mode: mode,
             fnTapModeEnabled: fnTapModeEnabled,
             voiceTriggerShortcut: triggerShortcut,
-            voiceInputTool: configuration.voiceInputTool.flatMap(VoiceInputTool.init(rawValue:)) ?? voiceInputTool,
+            voiceInputTool: configuration.voiceInputTool.flatMap {
+                VoiceInputTool(rawValue: $0)?.settingsPageResolution
+            } ?? voiceInputTool,
             voiceInputMode: configuration.voiceInputMode.flatMap(VoiceInputMode.init(rawValue:)) ?? voiceInputMode,
             automaticInputSourceSwitchEnabled: configuration.automaticInputSourceSwitchEnabled ?? false,
             automaticInputSourceTargetID: Self.validatedInputSourceID(configuration.automaticInputSourceTargetID),

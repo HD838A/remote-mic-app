@@ -432,7 +432,7 @@
 "voice_input.voice_key.title" = "语音触发键";
 "voice_input.voice_key.detail" = "遥控器语音键发送的按键；第三方工具中的语音快捷键需要与这里一致";
 "voice_input.voice_key.fn_required.title" = "当前工具需要 Fn";
-"voice_input.voice_key.fn_required.detail" = "Typeless 和自定义触发依赖 Fn 点按；请先把语音键切到 Fn";
+"voice_input.voice_key.fn_required.detail" = "当前模式依赖 Fn 点按；请先把语音键切到 Fn";
 "voice_input.voice_key.fn_required.action" = "切换到 Fn";
 "voice_input.column.tool.title" = "选择语音工具";
 "voice_input.column.tool.detail" = "选择要用的语音工具";
@@ -505,7 +505,7 @@
 "voice_input.custom.clear" = "清除";
 "voice_input.custom.unset" = "未设置（使用 Fn）";
 "voice_input.custom.recording" = "请按下要发送的快捷键";
-"voice_input.tool.other.manual_detail" = "把语音键设为上方按键，别设成裸字符";
+"voice_input.tool.other.manual_detail" = "请在语音输入工具中设置与上方相同的语音键";
 "voice_input.auto_switch.title" = "自动切换输入法";
 "voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.placeholder" = "选择输入法";
@@ -1798,12 +1798,15 @@
 "voice_input.tool.unavailable.title" = "「%@」未安装";
 "voice_input.tool.unavailable.app_detail" = "安装后才能打开并使用「%@」";
 "voice_input.tool.activate.opened" = "已打开 %@";
+"voice_input.tool.activate.failed" = "未能打开 %@，请稍后重试";
+"voice_input.tool.activate.unavailable" = "找不到 %@，请重新安装";
 "voice_input.settings.open_app" = "打开 %@";
 "voice_input.settings.result.app_only" = "「%@」没有公开的设置入口；已打开应用，请在应用内查找语音快捷键";
 "voice_input.settings.result.permission" = "需要辅助功能权限才能打开应用设置";
 "voice_input.settings.result.failed" = "没能打开设置";
 "voice_input.permission.title" = "需要「设备控制和数据访问」权限";
 "voice_input.permission.detail" = "Command 和 Option 模式需要授权；部分应用会合并左右同侧按键";
+"voice_input.permission.fn_tap_detail" = "Fn 点按需要「辅助功能」权限；授权后会自动开启";
 "voice_input.permission.action" = "打开权限设置";
 "voice_input.mode.dictation.subtitle_key" = "%@ 点按";
 "voice_input.mode.translate.subtitle_key" = "%@ + Left Shift";

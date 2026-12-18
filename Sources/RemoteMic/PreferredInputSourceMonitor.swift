@@ -31,6 +31,8 @@ final class PreferredInputSourceMonitor {
     private var functionKeyIsPressed = false
     private var explicitVoiceSessionActivationPending = false
     private var managedInputSourceSession: ManagedInputSourceSession?
+    private var pendingRestoreConfirmation: PendingRestoreConfirmation?
+    private var restoreConfirmationGeneration: UInt64 = 0
     /// True only when the latest explicit `beginVoiceSession()` call switched
     /// the system input source from another source to the target.
     private(set) var lastExplicitSessionSwitchedInputSource = false
@@ -42,6 +44,18 @@ final class PreferredInputSourceMonitor {
 
     var functionKeyIsPressedForDiagnostics: Bool {
         functionKeyIsPressed
+    }
+
+    /// True while an automatic session still owns restore work. Callers use
+    /// this to keep configuration controls locked through the audio tail and
+    /// the bounded software-Fn commit window.
+    var hasPendingInputSourceWork: Bool {
+        managedInputSourceSession != nil || pendingRestoreConfirmation != nil
+    }
+
+    private struct PendingRestoreConfirmation {
+        let previousInputSourceID: String?
+        let generation: UInt64
     }
 
     private struct ManagedInputSourceSession {
@@ -115,6 +129,8 @@ final class PreferredInputSourceMonitor {
 
     func stop() {
         explicitVoiceSessionActivationPending = false
+        restoreConfirmationGeneration &+= 1
+        pendingRestoreConfirmation = nil
         finishManagedInputSourceSession(
             reason: "monitor_stop",
             owner: nil,
@@ -166,6 +182,26 @@ final class PreferredInputSourceMonitor {
     /// Starts the automatic input-source session for a software-emitted voice key.
     @discardableResult
     func beginVoiceSession() -> Bool {
+        if let pending = pendingRestoreConfirmation {
+            restoreConfirmationGeneration &+= 1
+            pendingRestoreConfirmation = nil
+            if let previousInputSourceID = pending.previousInputSourceID {
+                // The previous session already asked the system to restore. Let
+                // that transition land before capturing the new session's
+                // previous source, otherwise the late restore would overwrite the
+                // new session's target input source.
+                let restored = waitForInputSourceActivation(
+                    previousInputSourceID,
+                    currentInputSourceID,
+                    { true }
+                )
+                logger(
+                    "VOICE INPUT source_restore mode=automatic " +
+                        "result=\(restored ? "selected" : "unconfirmed") " +
+                        "reason=resumed_by_voice_session"
+                )
+            }
+        }
         lastExplicitSessionSwitchedInputSource = false
         explicitVoiceSessionActivationPending = true
         defer { explicitVoiceSessionActivationPending = false }
@@ -242,30 +278,38 @@ final class PreferredInputSourceMonitor {
                     managedInputSourceSession = session
                     return true
                 }
-                if currentInputSourceID() == targetInputSourceID {
+                if session.restorePending, session.owners.isEmpty,
+                   currentInputSourceID() != targetInputSourceID {
+                    // The user chose another source while restore was pending.
+                    // Drop the stale session and start fresh so the target is
+                    // actually prepared instead of waiting for an unrequested switch.
+                    managedInputSourceSession = nil
+                    logger("VOICE INPUT auto_session_end reason=user_source_changed restore=skipped")
+                } else if currentInputSourceID() == targetInputSourceID {
                     insertOwner(owner, into: &session)
                     session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
                     session.restorePending = false
                     session.drainCompleted = false
                     managedInputSourceSession = session
                     return true
+                } else {
+                    guard owner == .explicitVoice else {
+                        logger("VOICE INPUT session_rejected reason=source_changed")
+                        return false
+                    }
+                    insertOwner(owner, into: &session)
+                    session.activationPending = true
+                    session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
+                    session.restorePending = false
+                    session.drainCompleted = false
+                    managedInputSourceSession = session
+                    return completeActivation(
+                        targetInputSourceID: targetInputSourceID,
+                        owner: owner,
+                        activationShouldContinue: activationShouldContinue,
+                        logMode: "automatic"
+                    )
                 }
-                guard owner == .explicitVoice else {
-                    logger("VOICE INPUT session_rejected reason=source_changed")
-                    return false
-                }
-                insertOwner(owner, into: &session)
-                session.activationPending = true
-                session.voiceSessionStarted = session.voiceSessionStarted || owner == .explicitVoice
-                session.restorePending = false
-                session.drainCompleted = false
-                managedInputSourceSession = session
-                return completeActivation(
-                    targetInputSourceID: targetInputSourceID,
-                    owner: owner,
-                    activationShouldContinue: activationShouldContinue,
-                    logMode: "automatic"
-                )
             }
         }
 
@@ -435,14 +479,25 @@ final class PreferredInputSourceMonitor {
             )
             return
         }
+        restoreConfirmationGeneration &+= 1
+        let generation = restoreConfirmationGeneration
+        pendingRestoreConfirmation = PendingRestoreConfirmation(
+            previousInputSourceID: previousInputSourceID,
+            generation: generation
+        )
         let confirmed = waitForInputSourceActivation(
             previousInputSourceID,
             currentInputSourceID,
-            { true }
+            { [weak self] in self?.restoreConfirmationGeneration == generation }
         )
+        let stillActive = pendingRestoreConfirmation?.generation == generation
+        if stillActive {
+            pendingRestoreConfirmation = nil
+        }
         logger(
             "VOICE INPUT source_restore mode=\(logMode) " +
-                "result=\(confirmed ? "selected" : "unconfirmed") reason=\(reason)"
+                "result=\(confirmed ? "selected" : (stillActive ? "unconfirmed" : "superseded")) " +
+                "reason=\(reason)"
         )
     }
 

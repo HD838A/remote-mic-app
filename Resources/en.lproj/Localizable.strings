@@ -432,7 +432,7 @@
 "voice_input.voice_key.title" = "Voice trigger key";
 "voice_input.voice_key.detail" = "The key sent by the remote voice button; Match the voice shortcut in the third-party tool";
 "voice_input.voice_key.fn_required.title" = "This tool needs Fn";
-"voice_input.voice_key.fn_required.detail" = "Typeless and custom triggers rely on Fn tap; Switch the voice key to Fn first";
+"voice_input.voice_key.fn_required.detail" = "This mode requires Fn tap; Switch the voice key to Fn first";
 "voice_input.voice_key.fn_required.action" = "Switch to Fn";
 "voice_input.column.tool.title" = "Choose a voice tool";
 "voice_input.column.tool.detail" = "Choose the voice tool you use";
@@ -505,7 +505,7 @@
 "voice_input.custom.clear" = "Clear";
 "voice_input.custom.unset" = "Not set (uses Fn)";
 "voice_input.custom.recording" = "Press the shortcut to send";
-"voice_input.tool.other.manual_detail" = "Set the voice key to the key above; never bind a bare character";
+"voice_input.tool.other.manual_detail" = "Set the same voice key in your voice input tool as shown above";
 "voice_input.auto_switch.title" = "Switch Input Source Automatically";
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
@@ -1799,12 +1799,15 @@
 "voice_input.tool.unavailable.title" = "%@ is not installed";
 "voice_input.tool.unavailable.app_detail" = "Install %@ before SayAll can open and use it";
 "voice_input.tool.activate.opened" = "Opened %@";
+"voice_input.tool.activate.failed" = "Could not open %@. Try again.";
+"voice_input.tool.activate.unavailable" = "Could not find %@. Reinstall it.";
 "voice_input.settings.open_app" = "Open %@";
 "voice_input.settings.result.app_only" = "%@ has no public Settings entry; The app was opened; find its voice shortcut in the app";
 "voice_input.settings.result.permission" = "Accessibility permission is required to open app settings";
 "voice_input.settings.result.failed" = "Could not open settings";
 "voice_input.permission.title" = "Device Control and Data Access permission is required";
 "voice_input.permission.detail" = "Command and Option modes require permission; Some apps merge the left and right modifier keys";
+"voice_input.permission.fn_tap_detail" = "Fn tap needs Accessibility permission; it turns on after you allow it";
 "voice_input.permission.action" = "Open permission settings";
 "voice_input.mode.dictation.subtitle_key" = "%@ tap";
 "voice_input.mode.translate.subtitle_key" = "%@ + Left Shift";

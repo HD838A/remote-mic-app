@@ -248,4 +248,102 @@ struct VoiceTriggerShortcutSettingsTests {
                 == ["voiceTriggerShortcut"]
         )
     }
+
+    @Test func sendVoiceTriggerForwardsInjectedPosterAndLogger() {
+        let shortcut = CustomKeyboardShortcut(
+            keyCode: 49,
+            modifierFlags: [.function],
+            keyLabel: "Space"
+        )
+        var postedKeyCodes: [CGKeyCode] = []
+        var logs: [String] = []
+        #expect(KeyboardInjector.sendVoiceTrigger(
+            shortcut,
+            accessibilityTrusted: { true },
+            eventPoster: { event in
+                postedKeyCodes.append(
+                    CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+                )
+                return true
+            },
+            logger: { logs.append($0) }
+        ))
+        #expect(postedKeyCodes == [63, 49, 49, 63])
+        #expect(logs.contains { $0.contains("SHORTCUT SEQUENCE") })
+    }
+
+    @Test func holdTriggerUsesStandaloneRightShiftAndRightSideModifierBits() {
+        var events: [(CGKeyCode, CGEventFlags)] = []
+        let poster: (CGEvent) -> Bool = { event in
+            events.append((
+                CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                event.flags
+            ))
+            return true
+        }
+        let rightShift = StandaloneKeyboardModifier.rightShift.shortcut
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            rightShift,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map(\.0) == [60])
+        #expect(events[0].1.contains(.maskShift))
+        #expect(events[0].1.contains(StandaloneKeyboardModifier.rightShift.deviceFlag))
+        events.removeAll()
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            rightShift,
+            isPressed: false,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map(\.0) == [60])
+        #expect(events[0].1.isEmpty)
+
+        let rightOptionChord = CustomKeyboardShortcut(
+            keyCode: 40,
+            modifierFlags: [
+                .option,
+                NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICERALTKEYMASK)),
+            ],
+            keyLabel: "K"
+        )
+        events.removeAll()
+        #expect(KeyboardInjector.setVoiceTriggerPressed(
+            rightOptionChord,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            eventPoster: poster,
+            logger: { _ in }
+        ))
+        #expect(events.map(\.0) == [61, 40])
+        #expect(events[0].1.contains(StandaloneKeyboardModifier.rightOption.deviceFlag))
+        #expect(events[1].1.contains(StandaloneKeyboardModifier.rightOption.deviceFlag))
+    }
+
+    @Test func holdTriggerCleansUpPostedModifierWhenPrimaryKeyFails() {
+        let shortcut = CustomKeyboardShortcut(
+            keyCode: 35,
+            modifierFlags: [.command],
+            keyLabel: "P"
+        )
+        var events: [CGKeyCode] = []
+        let failed = !KeyboardInjector.setVoiceTriggerPressed(
+            shortcut,
+            isPressed: true,
+            accessibilityTrusted: { true },
+            eventPoster: { event in
+                events.append(
+                    CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+                )
+                return events.count != 2
+            },
+            logger: { _ in }
+        )
+        #expect(failed)
+        #expect(events == [55, 35, 55])
+    }
 }

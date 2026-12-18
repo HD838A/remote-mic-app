@@ -1,5 +1,7 @@
 # 语音触发自定义快捷键测试手册
 
+> 历史手册：语音输入页当前不再提供自定义触发录入，现行验证范围见 [`Testing/VoiceInputSettings.md`](VoiceInputSettings.md)。本文保留用于旧配置兼容与会话语义回归参考。
+
 适用分支：包含「语音输入」页的候选构建（本分支同时包含语音触发自定义快捷键）。产品规则以 [功能规范](../feature/voice-trigger-shortcut/PRODUCT_SPEC.md) 为准。
 
 ## 测试前准备
