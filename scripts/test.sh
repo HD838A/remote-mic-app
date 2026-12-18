@@ -26,6 +26,7 @@ xcrun swiftc \
   "$ROOT/Sources/RemoteMic/RemoteDeviceNamePolicy.swift" \
   "$ROOT/Sources/RemoteMic/FirstUseDiagnostics.swift" \
   "$ROOT/Sources/RemoteMic/AppleRemoteComponentInstallation.swift" \
+  "$ROOT/Sources/RemoteMic/InputSourceCatalog.swift" \
   "$ROOT/Sources/RemoteMic/OnboardingFlow.swift" \
   "$ROOT/Sources/RemoteMic/VoiceKeyMode.swift" \
   "$ROOT/Sources/RemoteMic/AppIconController.swift" \
