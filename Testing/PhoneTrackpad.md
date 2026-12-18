@@ -1,12 +1,14 @@
 # iPhone 触控板 Mac 接入测试手册
 
+> Android App 当前也声明支持触控，但其 Mac 端证据必须在真实 Android 设备上按 [AndroidAppConnection.md](AndroidAppConnection.md) 重新采集。本手册的 iPhone 用例、语音并发和 iOS 后台行为不能直接写成 Android 通过。
+
 ## 适用范围
 
 - 首版能力：单指相对移动、左键单击、长按拖动；不包含滚动、右键、空中指向和 BLE。
 - Mac 最低版本：Intel Mac / macOS 13，Apple Silicon Mac / macOS 14（与当前宿主发布通道一致）。
 - 私有平台最低版本：2.22.0；`ready.capabilities` 必须包含 `pointerEventsV1`。
 - 权限：Mac 必须授予辅助功能（新名称：设备控制和数据访问）权限。
-- 本手册只验证 Mac 端协议、注入、权限和生命周期；iPhone 端界面由 iOS 仓库测试。
+- 本手册只验证 Mac 端协议、注入、权限和生命周期；iPhone 端界面由 iOS 仓库测试。Android 的完整入口、按键、触控和恢复旅程见 `AndroidAppConnection.md`。
 
 ## 测试前准备
 

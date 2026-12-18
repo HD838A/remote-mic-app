@@ -1783,7 +1783,7 @@ struct SettingsPageRegressionTests {
             "model.setAutomaticInputSourceSwitchEnabled",
             "model.togglePhoneRemoteConnection()",
             "model.toggleWatchRemoteConnection()",
-            "copyIOSAppStoreLink()",
+            "copyMobileAppLink(",
             "requestWebRemoteSession()",
             "settings.clearTrustedPhoneIdentities()",
             "setMappingAction(action, for: button, trigger: trigger)",
@@ -1798,7 +1798,8 @@ struct SettingsPageRegressionTests {
         }
 
         #expect(source.contains("AppLinks.iOSAppStore(for: localization.locale)"))
-        let phoneEntry = try #require(source.range(of: "connection.phone.ios_title"))
+        #expect(source.contains("AppLinks.androidDownload"))
+        let phoneEntry = try #require(source.range(of: "connection.phone.app_title"))
         let watchEntry = try #require(source.range(of: "connection.watch.title"))
         let webEntry = try #require(source.range(
             of: "connection.web.title",
@@ -1807,6 +1808,11 @@ struct SettingsPageRegressionTests {
         #expect(phoneEntry.lowerBound < watchEntry.lowerBound)
         #expect(watchEntry.lowerBound < webEntry.lowerBound)
         let mobileEntrySource = source[phoneEntry.lowerBound..<webEntry.lowerBound]
+        #expect(mobileEntrySource.contains("connection.phone.platforms_badge"))
+        #expect(mobileEntrySource.contains("connection.phone.android_download"))
+        #expect(mobileEntrySource.contains("connection.phone.copy_ios_link"))
+        #expect(mobileEntrySource.contains("connection.phone.copy_android_link"))
+        #expect(!mobileEntrySource.contains("connection.phone.android_title"))
         #expect(mobileEntrySource.contains("connection.phone.cancel_waiting"))
         #expect(mobileEntrySource.contains("connection.phone.connected"))
         #expect(mobileEntrySource.contains("connection.phone.disconnect"))
