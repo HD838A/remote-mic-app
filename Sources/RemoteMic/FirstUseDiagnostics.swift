@@ -417,7 +417,7 @@ struct FirstUseDiagnosticContext: Equatable {
             if !capabilities.accessibilityGranted { return .accessibilityPermissionDenied }
         case .remote:
             if !capabilities.remoteConnected { return .remoteNotFound }
-            if !capabilities.remoteButtonObserved { return .remoteButtonNotReady }
+            if !controlSource.isVoiceOnlyRemote && !capabilities.remoteButtonObserved { return .remoteButtonNotReady }
         case .audio:
             if !hasSelectedAudioUID { return .audioNoOutputDevice }
             if !capabilities.audioOutputSelected { return .audioSelectedDeviceMissing }

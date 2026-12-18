@@ -1702,10 +1702,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "CHROMECAST CAPABILITIES declared=\(Self.describe(declared))"
             )
-            self.syncChromecastRuntimeState()
+            self.chromecastFeature.setVoiceMode(self.effectiveChromecastVoiceMode)
         }
         chromecastFeature.onVoiceStart = { [weak self] in
-            self?.beginChromecastVoice()
+            guard let self else { return }
+            self.beginChromecastVoice()
+            if !self.chromecastVoiceActive { self.chromecastFeature.notifyHostVoiceSessionEnded() }
         }
         chromecastFeature.onVoiceSustain = { [weak self] in
             // 远端换流不产生第二次用户可见动作，否则语音输入工具侧识别会被立刻关掉。
@@ -12318,6 +12320,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             chromecastVoiceActive = true
             isChromecastVoiceActive = true
             audioOutput.cancelPendingDrain()
+            chromecastFeature.notifyHostVoiceSessionReady()
             if let operationID = activeChromecastVoiceOperationID {
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -12403,6 +12406,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         beginVoiceSessionIfNeeded()
+        if outputReadyAtStart {
+            chromecastFeature.notifyHostVoiceSessionReady()
+        }
         if shouldStartConfiguration {
             AppLogger.shared.write(
                 "SYSTEM AUDIO voice_start_recovery configured=pending " +
@@ -12434,6 +12440,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     }
                     self.receiveChromecastAudio(bufferedAudio)
                 }
+                if self.chromecastVoiceActive {
+                    self.chromecastFeature.notifyHostVoiceSessionReady()
+                }
                 if let stopReason {
                     if !self.chromecastVoiceActive {
                         self.chromecastVoiceActive = true
@@ -12462,6 +12471,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func endChromecastVoice(reason: ChromecastVoiceEndReason) {
+        chromecastFeature.notifyHostVoiceSessionEnded()
         // 会话一旦收尾，静默提示就没有意义了；后续若被「快速再按」续用，
         // beginChromecastVoice 会重新开始计时。
         stopChromecastSilenceMonitoring(closeNotice: true, reason: "session_ended")

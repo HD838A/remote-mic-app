@@ -698,11 +698,12 @@ struct BuildSigningTests {
                 #expect(defines.contains("SAYALL_UNIFIED_BUTTON_CONFIGURATION") == includesArtifacts)
                 for hardwareFlag in [
                     "SAYALL_SIRI_REMOTE_ENABLED",
-                    "SAYALL_CHROMECAST_ENABLED",
                     "SAYALL_MAC_REMOTE_ENABLED",
                 ] {
                     #expect(defines.contains(hardwareFlag) == includesArtifacts)
                 }
+                #expect(defines.contains("SAYALL_CHROMECAST_ENABLED"))
+                #expect(defines.contains("SAYALL_CHROMECAST_PUBLIC_ONLY") == !includesArtifacts)
             }
         }
     }

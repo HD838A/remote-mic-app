@@ -141,6 +141,7 @@
 "chromecast.mapping.voice.title" = "Voice Button";
 "chromecast.mapping.voice.fixed" = "Voice Input Only";
 "chromecast.mapping.voice.detail" = "Use the voice button to dictate through the remote microphone. This button cannot be assigned another action.";
+"chromecast.public.voice_only" = "The public build supports voice input and voice button modes. Ordinary button mapping is not available yet.";
 "chromecast.mapping.photo.missing" = "Chromecast remote image unavailable";
 "chromecast.mapping.system.left" = "Previous track";
 "chromecast.mapping.system.right" = "Next track";

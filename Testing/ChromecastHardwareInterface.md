@@ -5,6 +5,7 @@
 - 日期：2026-09-15。
 - 目标硬件：Chromecast 语音遥控器（ATVV over BLE，广播名含 `Chromecast Remote`）。
 - 当前状态：宿主接线已完成并通过自动化验证（协议、解码、仲裁、会话策略、语音键隔离）。本手册覆盖的**真机连接、语音链路与安装包验收尚未执行**，未通过前不得声明该硬件正式受支持。
+- 公开适配状态（2026-12-15）：SayAll 公开仓库现有 CoreBluetooth ATVV 适配器与连接设置页，不依赖 `SayAllChromecast` 私有 Package。当前机器尚未完成这份公开适配的实体遥控器验收；下文 2026-09 的历史私有包记录不能替代本版本验收。
 - 第一版范围：**只做语音**。不含普通按键边沿、触摸面、电池状态；这些能力在代码里明确缺席，不得伪造。
 - 跨平台基础约束见 [`Testing/HardwareCompatibilityContract.md`](HardwareCompatibilityContract.md)；语音完整性门槛见 [`Testing/HardwareVoiceAudioContract.md`](HardwareVoiceAudioContract.md)。本手册不重新定义通用行为，只增加该硬件的实机步骤。
 - **与 Siri Remote 完全隔离**：两者互不 `import`、不共享全局状态、不共用语音键 owner。用户可能只有其中一个、两个都有，或都没有。

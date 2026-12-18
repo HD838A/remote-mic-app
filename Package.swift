@@ -279,7 +279,11 @@ if buttonProfilesTestAccessEnabled && (buttonProfilesPackagePath ?? "").isEmpty 
 if buttonProfilesTestAccessEnabled && privateArtifactsAvailable {
     fatalError("free button profile test access excludes private membership artifacts")
 }
-let chromecastEnabled = privateChromecastEnabled || !(chromecastPackagePath ?? "").isEmpty
+// The public host includes the CoreBluetooth ATVV voice adapter. A private
+// component, when explicitly supplied, still takes precedence at runtime.
+let chromecastEnabled = true
+let publicChromecastEnabled = (chromecastPackagePath ?? "").isEmpty &&
+    !privateChromecastEnabled && !privateArtifactsAvailable
 let macOSPlatform: SupportedPlatform = ProcessInfo.processInfo.environment["RELEASE_VARIANT"] == "intel"
     ? .macOS(.v13)
     : .macOS(.v14)
@@ -368,6 +372,9 @@ if siriRemoteEnabled {
 }
 if chromecastEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_CHROMECAST_ENABLED"))
+}
+if publicChromecastEnabled {
+    remoteMicSwiftSettings.append(.define("SAYALL_CHROMECAST_PUBLIC_ONLY"))
 }
 if macRemoteEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
@@ -520,6 +527,9 @@ if siriRemoteEnabled {
 }
 if chromecastEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_CHROMECAST_ENABLED"))
+}
+if publicChromecastEnabled {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_CHROMECAST_PUBLIC_ONLY"))
 }
 if macRemoteEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
