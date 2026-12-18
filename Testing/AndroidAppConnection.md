@@ -4,9 +4,9 @@
 
 - 适用版本：包含 `2026-12-11 Android 共享入口` 修改的 Mac 候选分支或已合入版本。
 - 平台：macOS 14 及以上；真实 Android 手机。
-- 现行能力：Android App 支持按键与触控，不支持语音。
+- 现行能力：Android App 支持按键、触控与语音输入。
 - 连接方式：Android 与 iOS 共用 Mac 当前监听周期的动态连接二维码，不新增 Android 专用配对码；Android 也可以在“电脑”页选择这台 Mac。
-- 下载入口：设置页“打开 Google Play”按钮及旁边复制按钮使用 Google Play 应用页面（`https://play.google.com/store/apps/details?id=app.sayall.android`）；向导 Android 下载按钮使用 <https://www.pgyer.com/sayall-android>；向导 Android 下载二维码编码 <https://sayall.app/android>。该下载页尚未上线，二维码只用于下载 Android App，不能用于连接。
+- 下载入口：设置页移动端第一行的“下载 iOS 或 Android App”胶囊入口和向导下载态二维码/按钮都指向统一的 <https://sayall.app/mobile/>；设置页不显示 App Store、Google Play 或复制按钮。该下载页尚未上线，入口和二维码只用于下载 iOS 和 Android App，不能用于连接。
 
 本手册只验证 Mac 端入口、共享连接协议和 Android 真机用户旅程。Android App 内部页面由 Android 仓库维护；不得读取或依赖其私有文件、数据库或未公开协议。
 
@@ -21,18 +21,17 @@
 ## 用例一：设置页入口与布局
 
 1. 在 Mac 打开“连接与语音”，确认移动端仍为三行：无线麦 SayAll App、Apple Watch、无线麦 SayAll 微信小程序。
-2. 检查第一行标题、`iOS / Android` 标识和帮助文案。预期：iOS 会自动发现这台 Mac；Android 在“电脑”页选择，找不到时再扫描手机 App 连接二维码；Android 当前支持按键与触控。
-3. 依次点击“打开 App Store”及其紧随的复制按钮、“打开 Google Play”及其紧随的复制按钮。确认不存在“复制链接”下拉菜单。
-4. 分别点击两个复制按钮，把内容粘贴到只读文本编辑器核对 URL。
-5. 在 `1067 × 760` 生产最小窗口分别检查中文/英文、浅色/深色。
+2. 检查第一行标题、“下载 iOS 或 Android App”入口和帮助文案。预期：iOS 会自动发现这台 Mac；Android 在“电脑”页选择，找不到时再扫描手机 App 连接二维码；Android 支持按键、触控与语音输入，文案不含“不支持语音输入”或旧的仅按键与触控限制；中文文案不含 `/` 斜杠。
+3. 点击“下载 iOS 或 Android App”，确认打开 `https://sayall.app/mobile/`；确认行内不存在“打开 App Store”“打开 Google Play”、复制按钮或“复制链接”下拉菜单。
+4. 在 `1067 × 760` 生产最小窗口分别检查中文/英文、浅色/深色。
 
-预期：打开 App Store 进入正式 iOS 页面；打开 Google Play 进入 `app.sayall.android` 应用页面；两个复制按钮分别得到 iOS App Store 与 Google Play URL。四个按钮顺序正确、完整显示，英文 `Open App Store` / `Open Google Play` 不得截断，平台标识和中文最终字号不小于 12pt，状态与连接按钮不得被挤出或重叠。
+预期：设置页只保留一个可点击的下载页胶囊入口，点击进入 `https://sayall.app/mobile/`；入口完整显示，英文 `Download iOS or Android App` 不得截断，中文最终字号不小于 12pt，状态与连接按钮不得被挤出或重叠。
 
-失败判定：仍显示独立 Android 连接行、仍出现复制下拉菜单、遗漏任一链接或复制按钮、Android 设置页链接缺失或未指向 Google Play、复制按钮复制到错误链接、英文按钮被截断、出现横向溢出或中文小于 12pt，均不通过。
+失败判定：仍显示独立 Android 连接行、仍出现 App Store/Google Play 或复制按钮、入口未打开 `https://sayall.app/mobile/`、英文入口被截断、出现横向溢出或中文小于 12pt，均不通过。
 
 ## 用例二：会员门禁与共享动态二维码
 
-1. 在未登录或无 Plus 状态点击手机连接入口。预期：只显示会员入口，不生成可用的手机 App 连接二维码；两个链接按钮和两个复制按钮仍可操作。
+1. 在未登录或无 Plus 状态点击手机连接入口。预期：只显示会员入口，不生成可用的手机 App 连接二维码；“下载 iOS 或 Android App”入口仍可操作。
 2. 开通或恢复有效 Plus，再次点击“连接”。预期：状态变为“正在等待 App”，设置页在“无线麦 SayAll App”行下方显示当前监听周期的手机 App 连接二维码、中性胶囊徽标“手机 App 连接二维码”和扫码说明；向导中选择手机 App 后右栏显示同一动态二维码和“手机 App 连接二维码”徽标。不出现第二个 Android 专用二维码。
 3. 分别用 iOS 和 Android 扫描同一监听周期内的二维码。每次只让一台手机完成配对；需要新手机时重新生成当前邀请。
 4. 核对手机与 Mac 显示的校验码，在 Mac 批准首次连接。
@@ -40,7 +39,7 @@
 
 预期：iOS 与 Android 使用同一邀请格式和同一配对入口；两位校验码一致；首次批准后设备进入受信任列表。二维码是短时、一次性邀请，不是可重复使用的通用码。
 
-失败判定：Android 需要第二套二维码或固定码、旧码停止后仍可连接、跳过校验码或批准、会员门禁被绕过，或 iOS 与 Android 使用不同下载/连接入口，均不通过。
+失败判定：Android 需要第二套二维码或固定码、旧码停止后仍可连接、跳过校验码或批准、会员门禁被绕过，或 iOS 与 Android 使用不同连接入口，均不通过。
 
 ## 用例三：Android 按键与触控
 
@@ -67,21 +66,21 @@
 
 ## 用例五：能力边界与向导
 
-1. 在 Android 连接后检查 Mac 连接页和首次使用向导。预期：只说明按键与触控，不出现 Android 语音已可用、按住说话或语音测试通过等暗示。
-2. 只使用 Android 完成首次使用向导。预期：不能通过真实语音和文字上屏门禁；页面应明确说明 Android 当前不支持语音。
-3. 使用 iOS App 或 Apple Watch 完成同一语音门禁。预期：原语音开始、首字、尾音、停止、文字上屏和完成门禁不变。
-4. 检查向导下载态。预期：并排显示“App Store 下载二维码”和“Android 下载二维码”两张白底黑码二维码，各自带中性徽标、标题、仅用于下载的说明和独立 VoiceOver 标签；Android 下载二维码编码 `https://sayall.app/android`，App Store 下载二维码只用于下载 iOS App；保留 App Store 官方徽章、Android 下载按钮和能力说明。用户开启连接后显示“手机 App 连接二维码”徽标和 iOS / Android 共用动态二维码，不显示下载二维码。
+1. 在 Android 连接后检查 Mac 连接页和首次使用向导。预期：页面不出现“不支持语音输入”或 Android 仅支持按键与触控的旧说明，Android 与 iOS、小程序一样按支持语音输入呈现。
+2. 使用 Android 完成一次真实语音输入，确认 Mac 收到语音、虚拟麦克风输出和第三方工具文字上屏；按住或按一次模式以当前 Android 构建实际支持为准。
+3. 使用 iOS App、Android App 或 Apple Watch 完成同一语音门禁。预期：原语音开始、首字、尾音、停止、文字上屏和完成门禁不变。
+4. 检查向导下载态。预期：显示一张“iOS 和 Android 下载二维码”白底黑码二维码，编码 `https://sayall.app/mobile/`，带中性徽标和独立 VoiceOver 标签；二维码下方不显示重复的“此二维码仅用于下载…”说明或旧 Android 能力限制文案，只保留“打开 SayAll iOS 和 Android 下载页”按钮并打开同一页面。用户开启连接后显示“手机 App 连接二维码”徽标和 iOS 与 Android 共用动态二维码，不显示下载二维码。
 
-预期：下载入口不等于语音能力。Android 可以证明按键与触控，但不能作为语音测试、完成页或 iOS / Apple Watch 语音回归的证据。
+预期：下载入口、会员门禁和向导文案不写“不支持语音输入”；iOS、Android 和小程序均支持语音输入，但各来源仍需用自身真实连接、音频和文字上屏证据通过对应门禁。
 
-失败判定：Android 页面或 Mac 文案宣称语音可用、Android 可以绕过语音门禁、App Store 或 Android 下载二维码缺少平台标识、Android 下载二维码未编码 `https://sayall.app/android`、任一静态下载二维码被当成手机 App 连接二维码，均不通过。
+失败判定：Mac 文案仍写“不支持语音输入”或 Android 仅支持按键与触控、下载二维码缺少“iOS 和 Android 下载二维码”标识、未编码 `https://sayall.app/mobile/`、仍显示已删除的说明或能力文案、缺少“打开 SayAll iOS 和 Android 下载页”按钮、下载二维码被当成手机 App 连接二维码，或当前来源未能完成真实语音门禁，均不通过。
 
 ## 稳定功能回归
 
-- iOS App Store 中英文链接、Nearby/Bonjour 自动发现、首次批准、按键、语音和 Watch 直连不变。
+- iOS App Store 正式链接常量、Nearby/Bonjour 自动发现、首次批准、按键、语音和 Watch 直连不变。
 - 微信小程序动态码、会员门禁、按键和语音不变。
 - 实体遥控器、音频、按键映射和受信任设备清理不变。
-- 设置页两个复制按钮复制出的 URL 正确；停止等待后旧手机 App 连接二维码失效。
+- 设置页“下载 iOS 或 Android App”入口打开 `https://sayall.app/mobile/`；停止等待后旧手机 App 连接二维码失效。
 
 ## 日志与证据
 
@@ -92,7 +91,7 @@
 
 ## 自动化与真实验收边界
 
-- 自动化可以覆盖：正式 URL 常量（App Store、Google Play、蒲公英和 `https://sayall.app/android`）、Android 下载二维码 payload、连接页三行结构、四个按钮及顺序、复制按钮与链接同源、平台标识、动态二维码唯一路径、Android 能力文案、向导双下载二维码布局和下载入口。
+- 自动化可以覆盖：正式 URL 常量（App Store、Google Play、蒲公英和 `https://sayall.app/mobile/`）、手机 App 下载二维码 payload、连接页三行结构、单一下载页入口、动态二维码唯一路径、Android 语音支持文案且不含旧限制、中文文案不含 `/` 斜杠、向导统一下载二维码与打开下载页按钮。
 - 单元测试不能证明：蒲公英页面实际提供的 APK 内容、Android 相机/本地网络权限、二维码解析、配对批准、按键、触控、后台或升级行为。
 - 离屏截图不能证明：真实窗口点击、真实扫码、真实 Mac/Android 会话、断网恢复或 iOS/Watch 语音回归。
 

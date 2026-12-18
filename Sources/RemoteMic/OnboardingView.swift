@@ -566,18 +566,14 @@ struct OnboardingView: View {
             // 首次设置用户没有该入口，避免提供跳过必要检查的旁路。
             if settings.canCancelOnboardingRerun {
                 onboardingActionButton(id: "close-onboarding", action: closeOnboardingRerun) {
-                    Label {
-                        Text(verbatim: localization.text("common.action.close"))
-                    } icon: {
-                        Image(systemName: "xmark")
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: localization.text("common.action.close")))
                 .accessibilityIdentifier("onboarding.close")
                 .padding(.top, 8)
                 .padding(.trailing, 24)
@@ -3421,7 +3417,6 @@ struct OnboardingView: View {
             } else {
                 mobileAppDownloadEntry()
             }
-            androidAppCapabilityNote
             sideStatusPanel
         }
         .padding(28)
@@ -3431,76 +3426,27 @@ struct OnboardingView: View {
         phoneRemoteInvitationOverride ?? model.phoneRemoteInvitation
     }
 
-    /// 官方 App Store 与 Android 下载二维码、徽章和 Android 下载入口。
-    /// iOS 与 Android 共用同一个连接和动态二维码；两张静态下载码都只用于下载。
-    @ViewBuilder
+    /// 统一的 SayAll iOS 和 Android 下载页二维码和打开入口。
+    /// iOS 与 Android 共用连接二维码，也共用这一个下载页二维码。
     private func mobileAppDownloadEntry() -> some View {
-        if let storeQRCode = appStoreDownloadQRCode {
-            HStack(alignment: .top, spacing: 8) {
-                appStoreDownloadColumn(storeQRCode)
-                androidDownloadColumn
-            }
-        } else {
-            Image(systemName: "iphone.gen3")
-                .font(.system(size: 100, weight: .light))
-                .foregroundStyle(Color.accentColor)
-        }
-        androidDownloadEntry()
-    }
-
-    private func appStoreDownloadColumn(_ storeQRCode: NSImage) -> some View {
         VStack(spacing: 4) {
-            QRCodeBadge(kind: .appStoreDownload)
+            QRCodeBadge(kind: .mobileDownload)
             QRCodeImageFrame(
-                image: storeQRCode,
-                size: 176,
+                image: MobileDownloadQRCode.image(),
+                size: 220,
                 padding: 8,
                 cornerRadius: 16,
-                kind: .appStoreDownload
+                kind: .mobileDownload
             )
-            if let storeBadge = appStoreBadgeImage {
-                Image(nsImage: storeBadge)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 40)
-                    .accessibilityLabel(Text(verbatim: "App Store"))
-            } else {
-                Color.clear.frame(height: 40)
+            onboardingLink(id: "iphone.mobile_download.open", destination: AppLinks.mobileDownloadPage) {
+                Label(
+                    localization.text("onboarding.iphone_remote.mobile_download_open"),
+                    systemImage: "arrow.up.right.square"
+                )
+                .font(.system(size: 13, weight: .semibold))
             }
-            Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr"))
-                .font(.system(size: 15, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr_note"))
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.bordered)
         }
-        .frame(maxWidth: .infinity, alignment: .top)
-    }
-
-    private var androidDownloadColumn: some View {
-        VStack(spacing: 4) {
-            QRCodeBadge(kind: .androidDownload)
-            QRCodeImageFrame(
-                image: AndroidDownloadQRCode.image(),
-                size: 176,
-                padding: 8,
-                cornerRadius: 16,
-                kind: .androidDownload
-            )
-            // 与 App Store 官方徽章占位对齐，令两张下载二维码的标题和说明处于同一基线。
-            Color.clear.frame(height: 40)
-            Text(verbatim: localization.text("onboarding.iphone_remote.android_qr"))
-                .font(.system(size: 15, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text(verbatim: localization.text("onboarding.iphone_remote.android_qr_note"))
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     private func androidDownloadEntry() -> some View {
@@ -3512,14 +3458,6 @@ struct OnboardingView: View {
             .font(.system(size: 13, weight: .semibold))
         }
         .buttonStyle(.bordered)
-    }
-
-    private var androidAppCapabilityNote: some View {
-        Text(verbatim: localization.text("onboarding.iphone_remote.android_capability"))
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// 全 App 唯一的会员入口：私有会员模块提供的那个「会员功能，点击开通」按钮。
@@ -4588,37 +4526,6 @@ struct OnboardingView: View {
             return nil
         }
         return NSImage(contentsOf: url)
-    }
-
-    /// 官方 App Store 下载二维码（随仓库交付，不在运行时生成）。
-    /// 语言判定与 `AppLinks.iOSAppStore(for:)` 保持一致，保证二维码内容与左栏下载入口指向同一链接。
-    private var appStoreDownloadQRCode: NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: "appstore-download-qr-\(appStoreResourceLanguage)",
-            withExtension: "png",
-            subdirectory: "Onboarding"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
-    }
-
-    /// Apple 官方 App Store 徽章：浅色外观用 black 变体，深色外观用 white 变体。
-    private var appStoreBadgeImage: NSImage? {
-        let appearance = colorScheme == .dark ? "dark" : "light"
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: "appstore-badge-\(appStoreResourceLanguage)-\(appearance)",
-            withExtension: "png",
-            subdirectory: "Onboarding"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
-    }
-
-    /// 与 `AppLinks.iOSAppStore(for:)` 同一判定规则。
-    private var appStoreResourceLanguage: String {
-        localization.locale.identifier.lowercased().hasPrefix("zh") ? "zh-hans" : "en"
     }
 
     private func selectVoiceTool(_ tool: OnboardingVoiceTool) {

@@ -8,15 +8,13 @@ import SwiftUI
 /// carry the purpose without depending on the user's accent color.
 enum QRCodeCardKind {
     case phoneConnection
-    case appStoreDownload
-    case androidDownload
+    case mobileDownload
     case websiteShare
 
     var badgeTitleKey: LocalizedStringKey {
         switch self {
         case .phoneConnection: "connection.phone.qr_badge"
-        case .appStoreDownload: "onboarding.iphone_remote.appstore_badge"
-        case .androidDownload: "onboarding.iphone_remote.android_qr_badge"
+        case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_badge"
         case .websiteShare: "share.qr_badge"
         }
     }
@@ -24,8 +22,7 @@ enum QRCodeCardKind {
     var badgeSystemImage: String {
         switch self {
         case .phoneConnection: "link"
-        case .appStoreDownload: "arrow.down.circle"
-        case .androidDownload: "arrow.down.app"
+        case .mobileDownload: "arrow.down.app"
         case .websiteShare: "globe"
         }
     }
@@ -33,8 +30,7 @@ enum QRCodeCardKind {
     var accessibilityLabelKey: LocalizedStringKey {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility"
-        case .appStoreDownload: "onboarding.iphone_remote.appstore_qr_accessibility"
-        case .androidDownload: "onboarding.iphone_remote.android_qr_accessibility"
+        case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_accessibility"
         case .websiteShare: "share.qr.accessibility_label"
         }
     }
@@ -42,20 +38,19 @@ enum QRCodeCardKind {
     var accessibilityHintKey: LocalizedStringKey {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility_hint"
-        case .appStoreDownload: "onboarding.iphone_remote.appstore_qr_accessibility_hint"
-        case .androidDownload: "onboarding.iphone_remote.android_qr_accessibility_hint"
+        case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_accessibility_hint"
         case .websiteShare: "share.qr.accessibility_hint"
         }
     }
 }
 
-enum AndroidDownloadQRCode {
-    static func payload(for url: URL = AppLinks.androidDownloadPage) -> Data {
+enum MobileDownloadQRCode {
+    static func payload(for url: URL = AppLinks.mobileDownloadPage) -> Data {
         Data(url.absoluteString.utf8)
     }
 
     static func image(
-        for url: URL = AppLinks.androidDownloadPage,
+        for url: URL = AppLinks.mobileDownloadPage,
         scale: CGFloat = 8
     ) -> NSImage? {
         let filter = CIFilter.qrCodeGenerator()

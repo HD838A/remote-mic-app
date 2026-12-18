@@ -27,16 +27,15 @@ struct QRCodeStyleTests {
         }
 
         #expect(QRCodeCardKind.phoneConnection.badgeSystemImage == "link")
-        #expect(QRCodeCardKind.appStoreDownload.badgeSystemImage == "arrow.down.circle")
-        #expect(QRCodeCardKind.androidDownload.badgeSystemImage == "arrow.down.app")
+        #expect(QRCodeCardKind.mobileDownload.badgeSystemImage == "arrow.down.app")
         #expect(QRCodeCardKind.websiteShare.badgeSystemImage == "globe")
     }
 
-    @Test func androidDownloadQRCodeUsesLandingPageURL() throws {
+    @Test func mobileDownloadQRCodeUsesLandingPageURL() throws {
+        #expect(AppLinks.mobileDownloadPage.absoluteString == "https://sayall.app/mobile/")
         #expect(AppLinks.androidDownload.absoluteString == "https://www.pgyer.com/sayall-android")
-        #expect(AppLinks.androidDownloadPage.absoluteString == "https://sayall.app/android")
-        #expect(AndroidDownloadQRCode.payload() == Data("https://sayall.app/android".utf8))
-        let image = try #require(AndroidDownloadQRCode.image())
+        #expect(MobileDownloadQRCode.payload() == Data("https://sayall.app/mobile/".utf8))
+        let image = try #require(MobileDownloadQRCode.image())
         var rect = CGRect(origin: .zero, size: image.size)
         let cgImage = try #require(image.cgImage(forProposedRect: &rect, context: nil, hints: nil))
         let detector = try #require(CIDetector(
@@ -47,7 +46,7 @@ struct QRCodeStyleTests {
         let messages = detector.features(in: CIImage(cgImage: cgImage)).compactMap {
             ($0 as? CIQRCodeFeature)?.messageString
         }
-        #expect(messages.contains("https://sayall.app/android"))
+        #expect(messages.contains("https://sayall.app/mobile/"))
     }
 
     @Test func allThreeSurfacesUseSharedQRCodeIdentity() throws {
@@ -56,21 +55,19 @@ struct QRCodeStyleTests {
         #expect(invitation.contains("QRCodeImageFrame("))
         #expect(invitation.contains("kind: .phoneConnection"))
         #expect(!invitation.contains("Color.white"))
-        #expect(!invitation.contains("AndroidDownloadQRCode"))
+        #expect(!invitation.contains("MobileDownloadQRCode"))
 
         let onboarding = try source("Sources/RemoteMic/OnboardingView.swift")
         #expect(onboarding.contains("QRCodeBadge(kind: .phoneConnection)"))
-        #expect(onboarding.contains("QRCodeBadge(kind: .appStoreDownload)"))
-        #expect(onboarding.contains("QRCodeBadge(kind: .androidDownload)"))
-        #expect(onboarding.contains("AndroidDownloadQRCode.image()"))
+        #expect(onboarding.contains("QRCodeBadge(kind: .mobileDownload)"))
+        #expect(onboarding.contains("MobileDownloadQRCode.image()"))
         #expect(onboarding.contains("QRCodeImageFrame("))
         #expect(onboarding.contains("kind: .phoneConnection"))
-        #expect(onboarding.contains("kind: .appStoreDownload"))
-        #expect(onboarding.contains("kind: .androidDownload"))
+        #expect(onboarding.contains("kind: .mobileDownload"))
         #expect(onboarding.contains("\"onboarding.iphone_remote.scan_note\""))
         #expect(onboarding.contains("\"onboarding.iphone_remote.scan_refresh\""))
-        #expect(onboarding.contains("\"onboarding.iphone_remote.appstore_qr_note\""))
-        #expect(onboarding.contains("\"onboarding.iphone_remote.android_qr_note\""))
+        #expect(!onboarding.contains("\"onboarding.iphone_remote.mobile_download_qr_note\""))
+        #expect(onboarding.contains("\"onboarding.iphone_remote.mobile_download_open\""))
         #expect(!onboarding.contains(".background(Color.white, in: RoundedRectangle(cornerRadius: 16))"))
 
         let settings = try source("Sources/RemoteMic/SettingsView.swift")
@@ -99,18 +96,12 @@ struct QRCodeStyleTests {
         #expect(zh["connection.phone.qr_accessibility_hint"]?.contains("此二维码仅用于连接这台 Mac") == true)
         #expect(zh["connection.phone.app_help"]?.contains("手机 App 连接二维码") == true)
 
-        #expect(zh["onboarding.iphone_remote.appstore_badge"] == "App Store 下载二维码")
-        #expect(zh["onboarding.iphone_remote.appstore_qr"] == "扫码下载 iOS App")
-        #expect(zh["onboarding.iphone_remote.appstore_qr_note"]?.contains("此二维码仅用于下载 iOS App") == true)
-        #expect(zh["onboarding.iphone_remote.appstore_qr_note"]?.contains("不能连接这台 Mac") == true)
-        #expect(zh["onboarding.iphone_remote.appstore_qr_accessibility"] == "App Store 下载二维码")
-        #expect(zh["onboarding.iphone_remote.appstore_qr_accessibility_hint"]?.contains("不能连接这台 Mac") == true)
-        #expect(zh["onboarding.iphone_remote.android_qr_badge"] == "Android 下载二维码")
-        #expect(zh["onboarding.iphone_remote.android_qr"] == "扫码下载 Android App")
-        #expect(zh["onboarding.iphone_remote.android_qr_note"]?.contains("此二维码仅用于下载 Android App") == true)
-        #expect(zh["onboarding.iphone_remote.android_qr_note"]?.contains("不能连接这台 Mac") == true)
-        #expect(zh["onboarding.iphone_remote.android_qr_accessibility"] == "Android 下载二维码")
-        #expect(zh["onboarding.iphone_remote.android_qr_accessibility_hint"]?.contains("不能连接这台 Mac") == true)
+        #expect(zh["onboarding.iphone_remote.mobile_download_qr_badge"] == "iOS 和 Android 下载二维码")
+        #expect(zh["onboarding.iphone_remote.mobile_download_qr_note"] == nil)
+        #expect(zh["onboarding.iphone_remote.android_capability"] == nil)
+        #expect(zh["onboarding.iphone_remote.mobile_download_qr_accessibility"] == "iOS 和 Android 下载二维码")
+        #expect(zh["onboarding.iphone_remote.mobile_download_qr_accessibility_hint"]?.contains("不能连接这台 Mac") == true)
+        #expect(zh["onboarding.iphone_remote.mobile_download_open"] == "打开 SayAll iOS 和 Android 下载页")
         #expect(zh["onboarding.iphone_remote.scan"] == "用无线麦 SayAll App 扫码连接")
         #expect(zh["onboarding.iphone_remote.scan_note"]?.contains("此二维码仅用于连接这台 Mac") == true)
         #expect(zh["onboarding.iphone_remote.scan_refresh"]?.contains("手机 App 连接二维码") == true)
@@ -132,18 +123,12 @@ struct QRCodeStyleTests {
         #expect(en["connection.phone.qr_accessibility_hint"]?.contains("only for connecting to this Mac") == true)
         #expect(en["connection.phone.app_help"]?.contains("app connection QR code") == true)
 
-        #expect(en["onboarding.iphone_remote.appstore_badge"] == "App Store download QR code")
-        #expect(en["onboarding.iphone_remote.appstore_qr"] == "Scan to download the iOS app")
-        #expect(en["onboarding.iphone_remote.appstore_qr_note"]?.contains("Only for downloading the iOS app") == true)
-        #expect(en["onboarding.iphone_remote.appstore_qr_note"]?.contains("cannot connect to this Mac") == true)
-        #expect(en["onboarding.iphone_remote.appstore_qr_accessibility"] == "App Store download QR code")
-        #expect(en["onboarding.iphone_remote.appstore_qr_accessibility_hint"]?.contains("cannot connect to this Mac") == true)
-        #expect(en["onboarding.iphone_remote.android_qr_badge"] == "Android download QR code")
-        #expect(en["onboarding.iphone_remote.android_qr"] == "Scan to download the Android app")
-        #expect(en["onboarding.iphone_remote.android_qr_note"]?.contains("Only for downloading the Android app") == true)
-        #expect(en["onboarding.iphone_remote.android_qr_note"]?.contains("cannot connect to this Mac") == true)
-        #expect(en["onboarding.iphone_remote.android_qr_accessibility"] == "Android download QR code")
-        #expect(en["onboarding.iphone_remote.android_qr_accessibility_hint"]?.contains("cannot connect to this Mac") == true)
+        #expect(en["onboarding.iphone_remote.mobile_download_qr_badge"] == "iOS and Android download QR code")
+        #expect(en["onboarding.iphone_remote.mobile_download_qr_note"] == nil)
+        #expect(en["onboarding.iphone_remote.android_capability"] == nil)
+        #expect(en["onboarding.iphone_remote.mobile_download_qr_accessibility"] == "iOS and Android download QR code")
+        #expect(en["onboarding.iphone_remote.mobile_download_qr_accessibility_hint"]?.contains("cannot connect to this Mac") == true)
+        #expect(en["onboarding.iphone_remote.mobile_download_open"] == "Open the SayAll iOS and Android download page")
         #expect(en["onboarding.iphone_remote.scan"] == "Scan with the SayAll app to connect")
         #expect(en["onboarding.iphone_remote.scan_note"]?.contains("Only for connecting to this Mac") == true)
         #expect(en["onboarding.iphone_remote.scan_refresh"]?.contains("app connection QR code") == true)
@@ -158,8 +143,7 @@ struct QRCodeStyleTests {
 
         let badgeKeys = [
             "connection.phone.qr_badge",
-            "onboarding.iphone_remote.appstore_badge",
-            "onboarding.iphone_remote.android_qr_badge",
+            "onboarding.iphone_remote.mobile_download_qr_badge",
             "share.qr_badge",
         ]
         for key in badgeKeys {
@@ -169,10 +153,8 @@ struct QRCodeStyleTests {
         for key in [
             "connection.phone.qr_badge",
             "connection.phone.qr_accessibility",
-            "onboarding.iphone_remote.appstore_badge",
-            "onboarding.iphone_remote.appstore_qr_accessibility",
-            "onboarding.iphone_remote.android_qr_badge",
-            "onboarding.iphone_remote.android_qr_accessibility",
+            "onboarding.iphone_remote.mobile_download_qr_badge",
+            "onboarding.iphone_remote.mobile_download_qr_accessibility",
             "share.qr_badge",
             "share.qr.accessibility_label",
         ] {

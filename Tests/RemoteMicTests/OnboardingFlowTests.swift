@@ -2721,6 +2721,25 @@ struct OnboardingFlowTests {
         fixture.settleLayout()
         #expect(fixture.probe.actions["close-onboarding"] != nil)
 
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        let closeStart = try #require(source.range(of: "if settings.canCancelOnboardingRerun"))
+        let closeEnd = try #require(source.range(
+            of: "private var leftPane",
+            range: closeStart.upperBound..<source.endIndex
+        ))
+        let closeBody = String(source[closeStart.lowerBound..<closeEnd.lowerBound])
+        #expect(closeBody.contains("xmark.circle.fill"))
+        #expect(closeBody.contains(".buttonStyle(.plain)"))
+        #expect(!closeBody.contains(".buttonStyle(.bordered)"))
+        #expect(!closeBody.contains("Label {"))
+
         fixture.probe.invoke("close-onboarding")
         fixture.settleLayout()
         #expect(fixture.settings.isOnboardingComplete)
@@ -2860,7 +2879,7 @@ struct OnboardingFlowTests {
     }
 
     @Test func remotePageDoesNotRepeatTheAppStoreInstallLink() throws {
-        // 连接 iPhone 那一屏右侧已经有 App Store 二维码和官方徽章，
+        // 连接 iPhone 那一屏右侧已经有统一下载页二维码和官方下载按钮，
         // 左栏再来一个「从 App Store 安装无线麦 SayAll」按钮是把同一件事说两遍。
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -2883,9 +2902,9 @@ struct OnboardingFlowTests {
         #expect(!contentBody.contains("iOSAppStore"))
     }
 
-    @Test func onboardingOffersAndroidDownloadWithoutAdvertisingVoice() throws {
-        // iOS 与 Android 共用动态连接二维码；Android 当前只有按键和触控，
-        // 因此向导可以提供下载入口，但不能把它写成已支持语音输入。
+    @Test func onboardingOffersUnifiedMobileDownloadAndCurrentCapabilityCopy() throws {
+        // iOS 与 Android 共用动态连接二维码和下载页入口；Android 已支持语音输入，
+        // 页面不再显示旧的仅按键、触控或无法语音说明。
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2900,13 +2919,15 @@ struct OnboardingFlowTests {
 
         let illustrationStart = try #require(source.range(of: "private var iPhoneRemoteIllustration"))
         let illustrationEnd = try #require(source.range(
-            of: "private var androidAppCapabilityNote",
+            of: "private var displayedPhoneRemoteInvitation",
             range: illustrationStart.upperBound..<source.endIndex
         ))
         let illustrationBody = String(source[illustrationStart.lowerBound..<illustrationEnd.lowerBound])
         #expect(illustrationBody.contains("displayedPhoneRemoteInvitation"))
         #expect(illustrationBody.contains("mobileAppDownloadEntry()"))
-        #expect(illustrationBody.contains("androidAppCapabilityNote"))
+        #expect(!illustrationBody.contains("androidAppCapabilityNote"))
+        #expect(!source.contains("androidAppCapabilityNote"))
+        #expect(!source.contains("onboarding.iphone_remote.android_capability"))
 
         let invitationStart = try #require(illustrationBody.range(
             of: "displayedPhoneRemoteInvitation"
@@ -2920,25 +2941,26 @@ struct OnboardingFlowTests {
         )
         #expect(invitationBranch.contains("PhoneRemoteInvitationQRCode.image"))
         #expect(invitationBranch.contains("androidDownloadEntry()"))
-        #expect(!invitationBranch.contains("AndroidDownloadQRCode"))
-        #expect(!invitationBranch.contains("kind: .androidDownload"))
+        #expect(!invitationBranch.contains("MobileDownloadQRCode"))
+        #expect(!invitationBranch.contains("kind: .mobileDownload"))
 
         let downloadStart = try #require(source.range(of: "private func mobileAppDownloadEntry"))
         let downloadEnd = try #require(source.range(
-            of: "private var androidAppCapabilityNote",
+            of: "private func androidDownloadEntry",
             range: downloadStart.upperBound..<source.endIndex
         ))
         let downloadBody = String(source[downloadStart.lowerBound..<downloadEnd.lowerBound])
-        #expect(downloadBody.contains("HStack(alignment: .top, spacing: 8)"))
-        #expect(downloadBody.contains("appStoreDownloadColumn(storeQRCode)"))
-        #expect(downloadBody.contains("androidDownloadColumn"))
-        #expect(downloadBody.contains("QRCodeBadge(kind: .appStoreDownload)"))
-        #expect(downloadBody.contains("QRCodeBadge(kind: .androidDownload)"))
-        #expect(downloadBody.contains("AndroidDownloadQRCode.image()"))
-        #expect(downloadBody.contains("\"onboarding.iphone_remote.appstore_qr\""))
-        #expect(downloadBody.contains("\"onboarding.iphone_remote.android_qr\""))
-        #expect(downloadBody.contains("onboarding.iphone_remote.android_qr_note"))
-        #expect(downloadBody.contains("androidDownloadEntry()"))
+        #expect(downloadBody.contains("QRCodeBadge(kind: .mobileDownload)"))
+        #expect(downloadBody.contains("MobileDownloadQRCode.image()"))
+        #expect(downloadBody.contains("kind: .mobileDownload"))
+        #expect(downloadBody.contains("onboarding.iphone_remote.mobile_download_open"))
+        #expect(!downloadBody.contains("onboarding.iphone_remote.mobile_download_qr_note"))
+        #expect(downloadBody.contains(
+            "onboardingLink(id: \"iphone.mobile_download.open\", destination: AppLinks.mobileDownloadPage)"
+        ))
+        #expect(!downloadBody.contains("androidDownloadEntry()"))
+        #expect(!downloadBody.contains("androidAppCapabilityNote"))
+        #expect(!downloadBody.contains("appStoreDownloadColumn"))
 
         let rendererSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingScreenshotRenderer.swift"),
@@ -2953,15 +2975,12 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
         #expect(!invitationSource.contains("AppLinks.androidDownload"))
-        #expect(!invitationSource.contains("AndroidDownloadQRCode"))
+        #expect(!invitationSource.contains("MobileDownloadQRCode"))
 
         let zh = try String(
             contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
             encoding: .utf8
         )
-        #expect(zh.contains(
-            "\"onboarding.iphone_remote.android_capability\" = \"Android App 当前支持按键与触控，暂不支持语音输入\";"
-        ))
         #expect(zh.contains(
             "\"onboarding.iphone_remote.scan\" = \"用无线麦 SayAll App 扫码连接\";"
         ))
@@ -2972,21 +2991,18 @@ struct OnboardingFlowTests {
             "\"onboarding.iphone_remote.scan_refresh\" = \"手机 App 连接二维码短时有效，自动更新\";"
         ))
         #expect(zh.contains(
-            "\"onboarding.iphone_remote.android_qr_badge\" = \"Android 下载二维码\";"
+            "\"onboarding.iphone_remote.mobile_download_qr_badge\" = \"iOS 和 Android 下载二维码\";"
         ))
+        #expect(!zh.contains("\"onboarding.iphone_remote.mobile_download_qr_note\""))
+        #expect(!zh.contains("\"onboarding.iphone_remote.android_capability\""))
+        #expect(!zh.contains("不支持语音输入"))
         #expect(zh.contains(
-            "\"onboarding.iphone_remote.android_qr\" = \"扫码下载 Android App\";"
-        ))
-        #expect(zh.contains(
-            "\"onboarding.iphone_remote.android_qr_note\" = \"此二维码仅用于下载 Android App，不能连接这台 Mac\";"
+            "\"onboarding.iphone_remote.mobile_download_open\" = \"打开 SayAll iOS 和 Android 下载页\";"
         ))
         let en = try String(
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
             encoding: .utf8
         )
-        #expect(en.contains(
-            "\"onboarding.iphone_remote.android_capability\" = \"The Android app currently supports buttons and touchpad control. Voice input is not yet supported\";"
-        ))
         #expect(en.contains(
             "\"onboarding.iphone_remote.scan\" = \"Scan with the SayAll app to connect\";"
         ))
@@ -2997,13 +3013,13 @@ struct OnboardingFlowTests {
             "\"onboarding.iphone_remote.scan_refresh\" = \"The app connection QR code expires quickly and refreshes automatically\";"
         ))
         #expect(en.contains(
-            "\"onboarding.iphone_remote.android_qr_badge\" = \"Android download QR code\";"
+            "\"onboarding.iphone_remote.mobile_download_qr_badge\" = \"iOS and Android download QR code\";"
         ))
+        #expect(!en.contains("\"onboarding.iphone_remote.mobile_download_qr_note\""))
+        #expect(!en.contains("\"onboarding.iphone_remote.android_capability\""))
+        #expect(!en.localizedCaseInsensitiveContains("voice input is not"))
         #expect(en.contains(
-            "\"onboarding.iphone_remote.android_qr\" = \"Scan to download the Android app\";"
-        ))
-        #expect(en.contains(
-            "\"onboarding.iphone_remote.android_qr_note\" = \"Only for downloading the Android app; cannot connect to this Mac\";"
+            "\"onboarding.iphone_remote.mobile_download_open\" = \"Open the SayAll iOS and Android download page\";"
         ))
     }
 
@@ -3029,22 +3045,22 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
         #expect(zh.contains("\"onboarding.permissions.iphone_app_installed.title\" = \"我已安装手机 App\";"))
-        #expect(zh.contains("\"onboarding.control_source.apple_companion.title\" = \"手机 / Apple Watch App\";"))
+        #expect(zh.contains("\"onboarding.control_source.apple_companion.title\" = \"手机和 Apple Watch App\";"))
         #expect(zh.contains("\"onboarding.apple_companion.connected\" = \"手机或 Apple Watch 已连接\";"))
         #expect(zh.contains("\"onboarding.control_method.iphone_app.title\" = \"使用手机 App\";"))
         #expect(zh.contains(
-            "\"onboarding.apple_companion.detail\" = \"打开手机 App 连接这台 Mac。iOS App 和 Apple Watch 可完成后续语音测试；Android App 当前支持按键与触控\";"
+            "\"onboarding.apple_companion.detail\" = \"打开手机 App 连接这台 Mac。iOS App、Android App 和 Apple Watch 均可完成后续语音测试\";"
         ))
         let en = try String(
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
             encoding: .utf8
         )
         #expect(en.contains("\"onboarding.permissions.iphone_app_installed.title\" = \"I already installed the phone app\";"))
-        #expect(en.contains("\"onboarding.control_source.apple_companion.title\" = \"Phone / Apple Watch App\";"))
+        #expect(en.contains("\"onboarding.control_source.apple_companion.title\" = \"Phone and Apple Watch App\";"))
         #expect(en.contains("\"onboarding.apple_companion.connected\" = \"Phone or Apple Watch connected\";"))
         #expect(en.contains("\"onboarding.control_method.iphone_app.title\" = \"Phone App\";"))
         #expect(en.contains(
-            "\"onboarding.apple_companion.detail\" = \"Open the SayAll app to connect to this Mac. The iOS app and Apple Watch can complete the voice test; the Android app currently supports buttons and touchpad control\";"
+            "\"onboarding.apple_companion.detail\" = \"Open the SayAll app to connect to this Mac. The iOS app, Android app, and Apple Watch can complete the voice test\";"
         ))
     }
 
@@ -5083,7 +5099,7 @@ struct OnboardingFlowTests {
             voiceTool: .other
         )
         defer { iPhone.close() }
-        // 下载入口只保留右栏那一个（App Store 二维码 + 官方徽章）。
+        // 下载入口只保留右栏那一个（统一下载页二维码和打开下载页按钮）。
         // 左栏曾经还有一个「从 App Store 安装无线麦 SayAll」按钮，同一屏把同一件事说了两遍。
         #expect(iPhone.probe.actions["iphone.install"] == nil)
         invokeIfPresent("recovery.remote.not_found", on: iPhone)

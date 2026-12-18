@@ -159,9 +159,9 @@
   - iOS 源码、专属 CI、设计备选图和 iOS 待办已迁移到独立私有仓库；本仓库继续维护 Mac 端附近连接、授权、按键执行和音频接收，拆仓不改变现有协议或运行行为。Mac CI 已增加仓库边界门禁，禁止迁出的 iOS 目录和专属 CI 回流。
 
 - [ ] 验证 Android App 共享连接入口
-  - Mac 设置页和首次使用向导已加入 Android 正式下载入口，并保留 iOS / Android 共用的动态连接二维码。Android 当前支持按键与触控，不支持语音，不能单独通过 Onboarding 语音门禁。
-  - 2026-12-18 向导下载态新增经由 `https://sayall.app/android` 生成的 Android 下载二维码，与 App Store 下载二维码并排展示；该下载页尚未上线。设置页移动端行改为“打开 App Store”、复制、“打开 Google Play”、复制四个按钮，设置页复制按钮分别复制 App Store 与 Google Play 链接；向导 Android 下载按钮仍保留蒲公英页面。真实扫码、页面正式上线和 VoiceOver 现场验收待完成。
-  - 待真实 Android 设备完成蒲公英安装、会员门禁、扫码或电脑页连接、首次批准、按键、触控、取消等待、断网重连、旧码失效和升级回归；同时回归 iOS、Apple Watch 与小程序的下载和语音路径。
+  - Mac 设置页和首次使用向导已加入 Android 正式下载入口，并保留 iOS 和 Android 共用的动态连接二维码。iOS、Android 和小程序均支持语音输入；Mac App 文案不再写“不支持语音输入”或 Android 仅支持按键与触控的旧限制。
+  - 2026-12-18 向导下载态改为统一手机 App 下载二维码，编码 `https://sayall.app/mobile/`，下方提供“打开 SayAll iOS 和 Android 下载页”按钮；设置页移动端行移除 App Store、Google Play 和复制四个按钮，改为标题后可点击的“下载 iOS 或 Android App”胶囊入口并打开同一页面；向导可关闭重跑时使用圆形灰色关闭图标。2026-12-19 起中文界面文案不使用 `/` 斜杠，统一下载二维码不显示重复说明或旧能力限制文案。该下载页尚未上线，真实扫码、页面正式上线和 VoiceOver 现场验收待完成。
+  - 待真实 Android 设备完成蒲公英安装、会员门禁、扫码或电脑页连接、首次批准、按键、触控、语音输入、取消等待、断网重连、旧码失效和升级回归；同时回归 iOS、Apple Watch 与小程序的下载和语音路径。
 
 - [ ] 为 Apple Watch 提供独立的 Mac 连接入口 <!-- workshop:status=待验收;priority=P2 -->
   - 连接页已按 SayAll 手机 App（iOS / Android）→ Apple Watch → 微信小程序的顺序加入专用入口；手机与 Watch 共用同一个按需开启状态，任一入口都可以取消等待，Mac 启动时仍不自动监听。

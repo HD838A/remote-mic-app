@@ -189,10 +189,19 @@ struct LocalizationTests {
             "https://apps.apple.com/app/sayall/id6797208067")
         #expect(AppLinks.androidDownload.absoluteString ==
             "https://www.pgyer.com/sayall-android")
-        #expect(AppLinks.androidDownloadPage.absoluteString ==
-            "https://sayall.app/android")
+        #expect(AppLinks.mobileDownloadPage.absoluteString ==
+            "https://sayall.app/mobile/")
         #expect(AppLinks.androidGooglePlay.absoluteString ==
             "https://play.google.com/store/apps/details?id=app.sayall.android")
+    }
+
+    @Test func simplifiedChineseCopyAvoidsForwardSlashes() throws {
+        let chinese = try strings(
+            at: repositoryRoot.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")
+        )
+        for (key, value) in chinese {
+            #expect(!value.contains("/"), Comment(rawValue: key))
+        }
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {
@@ -291,6 +300,7 @@ struct LocalizationTests {
         #expect(english["siri_remote.activation.open_membership"] == "Unlock membership feature")
         #expect(english["remote.button.full.play_pause"] == "Play/Pause")
         #expect(english["connection.web.title"] == "SayAll WeChat Mini Program")
+        #expect(english["connection.phone.download_page"] == "Download iOS or Android App")
         #expect(
             english["connection.web.help_short"]?.contains("WeChat") == true
         )
@@ -321,7 +331,7 @@ struct LocalizationTests {
                 #expect(localized["about.support.feedback"] == "问题反馈")
                 #expect(localized["onboarding.remote.first_pairing.wake"] == "长按 TV 键约 2 秒，直到遥控器底部白灯开始闪烁")
                 #expect(localized["onboarding.remote.first_pairing.pair"] == "同时长按 Home（主页）+ Menu（菜单）键，进入蓝牙配对模式")
-                #expect(localized["onboarding.remote.button_waiting_detail"] == "请短按圆盘中间的确定键或任意方向键，不要按麦克风/语音键")
+                #expect(localized["onboarding.remote.button_waiting_detail"] == "请短按圆盘中间的确定键或任意方向键，不要按语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.title"] == "刚才按的是语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.detail"] == "这一步检查普通控制键。请改为短按圆盘中间的确定键或任意方向键")
                 #expect(localized["onboarding.voice_tool.system_fn.conflict"] == "系统仍在使用 Fn")
@@ -329,6 +339,7 @@ struct LocalizationTests {
                 #expect(localized["remote.device.model.apple_siri_remote_a2540"] == "苹果遥控器 Lightning")
                 #expect(localized["siri_remote.activation.open_membership"] == "点击开通会员功能")
                 #expect(localized["connection.web.title"] == "无线麦 SayAll 微信小程序")
+                #expect(localized["connection.phone.download_page"] == "下载 iOS 或 Android App")
                 #expect(localized["connection.web.help_short"]?.contains("微信小程序") == false)
             }
             #expect(Set(localized.keys) == Set(english.keys))
