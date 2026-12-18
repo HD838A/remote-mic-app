@@ -31,6 +31,7 @@
 - 公开模式 `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
 - 定向测试 `OnboardingFlowTests`、`OnboardingVoicePairingPlanTests`、`LocalizationTests`：177 项 / 4 个 suite 通过。
 - 完整测试 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1926 项 / 134 个 suite 通过。
+- 项目自检 `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`：50 项通过；自检编译列表已纳入 `InputSourceCatalog.swift`，与新增 `OnboardingInputSourceSnapshot` 的类型依赖保持一致。
 - `verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh` 与 `git diff --check` 通过。`verify-english-copy.py` 报告 44 项仓库既有文案问题，均不在本次新增或修改的行。
 
 ### 截图与静态检查结果
