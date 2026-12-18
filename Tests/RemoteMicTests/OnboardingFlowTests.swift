@@ -2919,7 +2919,13 @@ struct OnboardingFlowTests {
             "\"onboarding.iphone_remote.android_capability\" = \"Android App 当前支持按键与触控，暂不支持语音输入\";"
         ))
         #expect(zh.contains(
-            "\"onboarding.iphone_remote.scan\" = \"在无线麦 SayAll App 中扫描二维码；iOS 和 Android 均可连接这台 Mac\";"
+            "\"onboarding.iphone_remote.scan\" = \"用无线麦 SayAll App 扫码连接\";"
+        ))
+        #expect(zh.contains(
+            "\"onboarding.iphone_remote.scan_note\" = \"此二维码仅用于连接这台 Mac；iOS 和 Android 均可扫描\";"
+        ))
+        #expect(zh.contains(
+            "\"onboarding.iphone_remote.scan_refresh\" = \"手机 App 连接二维码短时有效，自动更新\";"
         ))
         let en = try String(
             contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
@@ -2929,7 +2935,13 @@ struct OnboardingFlowTests {
             "\"onboarding.iphone_remote.android_capability\" = \"The Android app currently supports buttons and touchpad control. Voice input is not yet supported\";"
         ))
         #expect(en.contains(
-            "\"onboarding.iphone_remote.scan\" = \"Scan this code in the SayAll app. Both iOS and Android can connect to this Mac\";"
+            "\"onboarding.iphone_remote.scan\" = \"Scan with the SayAll app to connect\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.iphone_remote.scan_note\" = \"Only for connecting to this Mac; works with iOS and Android\";"
+        ))
+        #expect(en.contains(
+            "\"onboarding.iphone_remote.scan_refresh\" = \"The app connection QR code expires quickly and refreshes automatically\";"
         ))
     }
 

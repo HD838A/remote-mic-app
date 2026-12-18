@@ -9188,30 +9188,20 @@ private struct ShareCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
-            Group {
-                if let image = AppShareQRCode.image(for: url) {
-                    Image(nsImage: image)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    Image(systemName: "qrcode")
-                        .resizable()
-                        .scaledToFit()
-                        .padding(24)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 144, height: 144)
-            .padding(8)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
-            .accessibilityLabel(Text("share.qr.accessibility_label"))
+            QRCodeImageFrame(
+                image: AppShareQRCode.image(for: url),
+                size: 144,
+                padding: 8,
+                cornerRadius: 12,
+                kind: .websiteShare
+            )
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                QRCodeBadge(kind: .websiteShare)
                 Text("share.card.title")
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .semibold))
                 Text("share.card.description")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(url.absoluteString)

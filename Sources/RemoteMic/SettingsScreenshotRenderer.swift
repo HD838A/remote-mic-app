@@ -118,6 +118,9 @@ enum SettingsScreenshotRenderer {
         let membershipAccess = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MEMBERSHIP_ACCESS"
         ]
+        let showsPhoneRemoteInvitation = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_PHONE_REMOTE_INVITATION"
+        ] == "waiting"
         let noticeFixture = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_NOTICE"
         ]
@@ -564,6 +567,14 @@ enum SettingsScreenshotRenderer {
                 isFeatureVisible: true,
                 accessDecision: .requiresPlus
             )
+        }
+        if showsPhoneRemoteInvitation {
+            model.membershipFeature.applyScreenshotState(
+                isFeatureVisible: true,
+                accessDecision: .allowed(validUntil: .distantFuture),
+                canStartCompanionConnection: true
+            )
+            model.configurePhoneRemoteConnectionForSettingsScreenshot()
         }
         model.membershipFeature.updateLocaleIdentifier(localization.locale.identifier)
         // 加载方案会按方案重写按住设置，按住相关的种子必须落在加载之后。

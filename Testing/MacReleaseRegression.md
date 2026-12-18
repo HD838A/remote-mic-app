@@ -126,13 +126,13 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | MOBILE-01 | iPhone 二维码按需生成/失效、Bonjour/P2P 自动兜底、等待取消、Watch 零行为变化和 Web 邀请隔离正确；移动端连接后第一次按键/语音成功。 | `Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/NearbyMobileWaitingCancellation.md` 用例一–八；`Testing/CloudPhoneRemote.md` 语音与稳定回归 | `NearbyRemoteLifecycleTests`、`MobileVoiceLifecycleTests`、`WatchBluetoothVoiceJourneyTests`；真实 iPhone/Watch/Web 和局域网必须人工 |
-| MOBILE-02 | 设置页和向导可打开正式 iOS 与 Android 下载入口；Android 会员门禁、共享二维码、首次批准、按键、触控、取消等待、断网重连和升级正常；Android 不宣称或完成语音；iOS/Watch 语音及二维码失效不回退。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五 | `LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员和局域网必须人工 |
+| MOBILE-02 | 设置页和向导可打开正式 iOS 与 Android 下载入口；App Store 下载二维码与手机 App 连接二维码使用中性徽标、独立图标、短说明和独立 VoiceOver 标签，不被整体颜色区分；Android 会员门禁、共享二维码、首次批准、按键、触控、取消等待、断网重连和升级正常；Android 不宣称或完成语音；iOS/Watch 语音及二维码失效不回退。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/FirstRunOnboarding.md` 二维码中性身份样式 | `QRCodeStyleTests`、`LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员、局域网和手机扫码必须人工 |
 
 ## G. 分享与反馈
 
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
-| SHARE-01 | 个人中心分享标题、二维码、完整链接、复制链接、展开/收起、KPI 不变；设置页和侧边栏无重复入口；问题反馈从设置页打开默认浏览器且不要求额外权限。 | `Testing/MacAppSharing.md` 用例一–五；`Testing/IssueFeedbackLink.md` 用例一–三 | `AppSharingTests`、`FeedbackLinkTests`；真实扫码、剪贴板、默认浏览器和线上反馈必须人工 |
+| SHARE-01 | 个人中心分享标题、官网分享二维码中性徽标与短说明、完整链接、复制链接、展开/收起、KPI 不变；设置页和侧边栏无重复入口；问题反馈从设置页打开默认浏览器且不要求额外权限。 | `Testing/MacAppSharing.md` 用例一–五；`Testing/FirstRunOnboarding.md` 二维码中性身份样式；`Testing/IssueFeedbackLink.md` 用例一–三 | `AppSharingTests`、`QRCodeStyleTests`、`FeedbackLinkTests`；真实扫码、剪贴板、默认浏览器和线上反馈必须人工 |
 | SHARE-02 | Onboarding 页脚和设置页“重新运行设置向导”下方的社区教程入口完整、低强调且不挤占主按钮；浮层标题、说明、抖音/小红书二维码、遮罩/Esc/x 关闭和焦点返回正确；断网仍显示，扫码进入正确账号。 | `Testing/CommunityHelpEntries.md` 用例 1–4 | `CommunityHelpSheetTests`、`LocalizationTests`、`OnboardingFlowTests`；真实手机扫码、浅深色/中英文和最小窗口必须人工 |
 
 ## 自动化执行顺序

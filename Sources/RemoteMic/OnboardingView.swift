@@ -3066,7 +3066,7 @@ struct OnboardingView: View {
     }
 
     private var iPhoneRemoteIllustration: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 8) {
             if model.isPhoneRemoteConnected {
                 Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                     .font(.system(size: 150, weight: .light))
@@ -3080,15 +3080,29 @@ struct OnboardingView: View {
                 mobileAppDownloadEntry()
             } else if let invitation = displayedPhoneRemoteInvitation,
                       let qrCode = PhoneRemoteInvitationQRCode.image(for: invitation) {
-                Image(nsImage: qrCode)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 220, height: 220)
-                    .padding(8)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+                VStack(spacing: 4) {
+                    QRCodeBadge(kind: .phoneConnection)
+                    QRCodeImageFrame(
+                        image: qrCode,
+                        size: 220,
+                        padding: 8,
+                        cornerRadius: 16,
+                        kind: .phoneConnection
+                    )
+                }
                 Text(verbatim: localization.text("onboarding.iphone_remote.scan"))
                     .font(.system(size: 15, weight: .semibold))
                     .multilineTextAlignment(.center)
+                Text(verbatim: localization.text("onboarding.iphone_remote.scan_note"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: localization.text("onboarding.iphone_remote.scan_refresh"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 androidDownloadEntry()
             } else {
                 mobileAppDownloadEntry()
@@ -3108,12 +3122,16 @@ struct OnboardingView: View {
     @ViewBuilder
     private func mobileAppDownloadEntry() -> some View {
         if let storeQRCode = appStoreDownloadQRCode {
-            Image(nsImage: storeQRCode)
-                .interpolation(.none)
-                .resizable()
-                .frame(width: 220, height: 220)
-                .padding(8)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+            VStack(spacing: 4) {
+                QRCodeBadge(kind: .appStoreDownload)
+                QRCodeImageFrame(
+                    image: storeQRCode,
+                    size: 220,
+                    padding: 8,
+                    cornerRadius: 16,
+                    kind: .appStoreDownload
+                )
+            }
             if let storeBadge = appStoreBadgeImage {
                 Image(nsImage: storeBadge)
                     .resizable()
@@ -3124,6 +3142,11 @@ struct OnboardingView: View {
             Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr"))
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
+            Text(verbatim: localization.text("onboarding.iphone_remote.appstore_qr_note"))
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             Image(systemName: "iphone.gen3")
                 .font(.system(size: 150, weight: .light))
