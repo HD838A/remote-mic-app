@@ -159,8 +159,10 @@ enum OnboardingScreenshotRenderer {
         let screenshotInputSourceNames: [(id: String, zh: String, en: String)] = [
             ("com.example.input.baidu", "百度拼音", "Baidu Pinyin"),
             ("com.example.input.doubao", "豆包输入法", "Doubao Input"),
-            ("com.example.input.sogou", "搜狗拼音", "Sogou Pinyin"),
+            ("com.example.input.qianwen", "千问输入法", "Qianwen Input"),
+            ("com.example.input.weixin", "微信输入法", "WeChat Input"),
             ("com.apple.keylayout.ABC", "ABC", "ABC"),
+            ("com.example.input.chatterfly", "Chatterfly", "Chatterfly"),
         ]
         let inputSourceUsesEnglish: Bool = {
             if case .english = screenshotLanguage { return true }

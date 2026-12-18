@@ -510,6 +510,7 @@
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
 "voice_input.auto_switch.unavailable" = "Selected input source unavailable";
+"voice_input.auto_switch.unavailable_short" = "Unavailable";
 "voice_input.auto_switch.disabled_target" = "Available after enabling";
 "voice_input.auto_switch.restore" = "Restore the previous input source after voice input";
 "voice_input.auto_switch.off_hint" = "When off, the current input source is not changed";
