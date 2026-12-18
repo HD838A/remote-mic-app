@@ -510,6 +510,7 @@
 "voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.placeholder" = "选择输入法";
 "voice_input.auto_switch.unavailable" = "所选输入法不可用";
+"voice_input.auto_switch.unavailable_short" = "不可用";
 "voice_input.auto_switch.disabled_target" = "开启后可选择";
 "voice_input.auto_switch.restore" = "语音输入结束后恢复原输入法";
 "voice_input.auto_switch.off_hint" = "关闭时不影响当前输入法";

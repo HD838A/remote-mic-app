@@ -1986,11 +1986,25 @@ struct OnboardingFlowTests {
         let card = try #require(viewSource.range(of: "private func voiceToolCard("))
         let guide = try #require(viewSource.range(of: "private var automaticInputSourceCard"))
         let cardSource = viewSource[card.lowerBound..<guide.lowerBound]
-        #expect(cardSource.contains(".contentShape(RoundedRectangle(cornerRadius: 12))"))
+        #expect(cardSource.contains(".contentShape(RoundedRectangle(cornerRadius: OnboardingStyle.cardCornerRadius))"))
+        #expect(cardSource.contains("OnboardingIconBadge(systemName: voiceToolIcon(tool))"))
         #expect(!cardSource.contains("height: 120"))
         #expect(!cardSource.contains("minHeight: tool =="))
         #expect(!viewSource.contains(".lineLimit(3, reservesSpace: true)"))
         #expect(viewSource.contains(".frame(minHeight: 54)"))
+        let autoStart = try #require(viewSource.range(of: "private var automaticInputSourceCard"))
+        let autoEnd = try #require(viewSource.range(
+            of: "private var automaticInputSourceTargetAvailable",
+            range: autoStart.upperBound..<viewSource.endIndex
+        ))
+        let autoSource = viewSource[autoStart.lowerBound..<autoEnd.lowerBound]
+        #expect(!autoSource.contains("Divider()"))
+        #expect(autoSource.contains(".frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)"))
+        #expect(viewSource.contains("OnboardingStyle.inputSourceListMaxVisibleRows"))
+        #expect(viewSource.contains("OnboardingStyle.voiceToolColumnWidth"))
+        #expect(viewSource.contains("NSEvent.addLocalMonitorForEvents"))
+        #expect(viewSource.contains("inputSourceDropdownWindowFrame.contains(location)"))
+        #expect(viewSource.contains("voiceToolCard(for: tool)\n                        if showsAutoSwitch {\n                            automaticInputSourceCard"))
         #expect(viewSource.contains("let physicalColumns = [GridItem(.flexible())]"))
         #expect(viewSource.contains("columns: physicalColumns"))
         #expect(viewSource.contains("inputMethodGuide(for: settings.onboardingVoiceTool)"))
@@ -4057,7 +4071,7 @@ struct OnboardingFlowTests {
         ))
         let completeSource = viewSource[completeStart.lowerBound..<completeEnd.lowerBound]
         #expect(completeSource.contains("if !canContinue"))
-        #expect(completeSource.contains("onboarding.complete.runtime_changed"))
+        #expect(completeSource.contains("recoveryCard(for: .completeRuntimeRegressed)"))
 
         let rendererSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingScreenshotRenderer.swift"),
@@ -4128,6 +4142,8 @@ struct OnboardingFlowTests {
         #expect(audioSource.contains("ForEach(supportedAudioDevices"))
         #expect(!audioSource.contains("ForEach(model.audioDevices"))
         #expect(!audioSource.contains("Picker("))
+        #expect(audioSource.contains("showsStandaloneRecovery"))
+        #expect(audioSource.contains("if !showsStandaloneRecovery {"))
         #expect(audioSource.contains("settings.selectedAudioDeviceUID = device.uid"))
         #expect(audioSource.contains("model.prepareOnboardingAudioOutput(reason: \"onboarding_audio_device_selected\")"))
         #expect(viewSource.contains("OnboardingAudioSelectionPolicy.isSupportedDevice"))

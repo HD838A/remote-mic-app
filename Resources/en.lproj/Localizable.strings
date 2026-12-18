@@ -510,12 +510,13 @@
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
 "voice_input.auto_switch.unavailable" = "Selected input source unavailable";
-"voice_input.auto_switch.disabled_target" = "Available after enabling";
-"voice_input.auto_switch.restore" = "Restore the previous input source after voice input";
+"voice_input.auto_switch.unavailable_short" = "Unavailable";
+"voice_input.auto_switch.disabled_target" = "Enable to choose";
+"voice_input.auto_switch.restore" = "Restore previous input source";
 "voice_input.auto_switch.off_hint" = "When off, the current input source is not changed";
 "voice_input.auto_switch.ready" = "Switches automatically when voice input starts";
 "voice_input.auto_switch.no_target" = "Choose the input source to switch to";
-"voice_input.auto_switch.unavailable_hint" = "The selected input source is unavailable; choose another one";
+"voice_input.auto_switch.unavailable_hint" = "Input source unavailable; choose another";
 "voice_input.auto_switch.failed_hint" = "Could not confirm the target input source; try again";
 "voice_input.auto_switch.empty" = "No selectable system input source";
 "voice_input.custom.detail" = "Record one complete public shortcut; It stays pressed while the remote voice key is held and is released when you let go; A bare character is rejected so it never types into the target app";
@@ -972,9 +973,9 @@
 "onboarding.voice_tool.unselected.title" = "Not Selected";
 "onboarding.voice_tool.unselected.detail" = "No voice app selected yet";
 "onboarding.voice_tool.typeless.title" = "Typeless";
-"onboarding.voice_tool.typeless.detail" = "Fixed trigger; translation and questions";
+"onboarding.voice_tool.typeless.detail" = "Fixed trigger; translate and ask";
 "onboarding.voice_tool.other.title" = "Voice Input Tool";
-"onboarding.voice_tool.other.detail" = "Hold to send; uses the current voice key";
+"onboarding.voice_tool.other.detail" = "Hold to send with the voice key";
 "onboarding.voice_tool.input_source.current" = "Current input source";
 "onboarding.voice_tool.input_source.unknown" = "Unknown";
 "onboarding.voice_tool.status.not_installed" = "Not installed";
@@ -1014,7 +1015,7 @@
 "onboarding.voice_tool.system_fn.detail" = "Open System Settings → Keyboard and set “Press Fn/Globe key to” to “Do Nothing”";
 "onboarding.voice_tool.system_fn.open_settings" = "Open Keyboard Settings";
 "onboarding.voice_tool.vokie.title" = "Vokie";
-"onboarding.voice_tool.vokie.detail" = "Shows and polishes text as you speak";
+"onboarding.voice_tool.vokie.detail" = "Polishes text as you speak";
 "onboarding.voice_tool.vokie.website" = "vokie.com";
 "onboarding.voice_tool.status.unknown" = "Open the tool to continue";
 "onboarding.voice_tool.binding.title" = "Shortcut configuration";

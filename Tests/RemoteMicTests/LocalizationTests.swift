@@ -27,7 +27,7 @@ struct LocalizationTests {
                 .contains("MiRemoteV 2ch") == true)
             let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
             #expect(recommendation == (language == "en"
-                ? "Hold to send; uses the current voice key"
+                ? "Hold to send with the voice key"
                 : "按住发送；沿用当前语音键"))
             let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
             for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
