@@ -1350,6 +1350,8 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("waitForSoftwareVoiceKeyReleaseBeforeRestore"))
         #expect(bridgeSource.contains("VOICE INPUT voice_key_release"))
         #expect(bridgeSource.contains("voice_key_release phase=scheduled"))
+        #expect(bridgeSource.contains("softwareVoiceKeyReleaseSettleMilliseconds = 1_500"))
+        #expect(bridgeSource.contains("restoresPrevious: settings.restorePreviousInputSourceEnabled"))
         #expect(bridgeSource.contains("event_type=\\(eventType)"))
         #expect(bridgeSource.contains("waitForSoftwareFnSourceReady"))
         #expect(bridgeSource.contains("VOICE INPUT source_ready_settle"))
