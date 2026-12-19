@@ -2,6 +2,33 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 小米遥控器型号识别暂停恢复（2026-12-19）
+
+适用版本为包含本修改的 `main` 或对应候选；起点 `origin/main` 为 `ef1a49f6ad76720cb6863cbce2b33e580446e760`。影响分类：恢复时机与 Onboarding 型号确认，不改变页面布局、文案或步骤顺序。
+
+### 验证步骤
+
+1. 准备未完成 Onboarding 的测试偏好域，选择小米 RC003（或 RC001）并进入遥控器步骤；让遥控器保持关机或远离，等待 3 次自动 `BLE CONNECTING` 超时并出现 `BLE RECOVERY_WINDOW ... result=paused attempts=3`。
+2. 打开遥控器并按下系统已配对的普通键，等待日志出现 `HID CONNECTED` 与 `SETTINGS REMOTE_IDENTITY phase=completed result=linked reason=hid_fingerprint_match`、`BLE IDENTITY ... model=unknown`。确认此时仍出现 `BLE RECOVERY phase=skipped trigger=automatic reason=budget_paused source=bridge_start`。
+3. 在“正在识别 小米蓝牙遥控器 2 Pro”页面再按普通键；也可以返回上一步再进入遥控器步骤。
+4. 检查日志并观察页面：应出现 `ONBOARDING XIAOMI_IDENTITY recovery=requested reason=pending_model_identity`，随后出现 `BLE RECOVERY_WINDOW ... manual=true`、`BLE CONNECTING`、`BLE MODEL identified=rc003 modelNumber=RC003` 与 `BLE READY`；暂存按键应按所选型号结算，页面不再停留在“正在识别”。
+5. 让遥控器在手动恢复窗口内仍不可达，确认只产生一次手动握手、失败后至少 5 秒内连续按键不重复发起；确认语音会话进行中不会触发该恢复。
+6. 在已识别型号的正常设备上退出并重进遥控器步骤，确认不出现多余的 `ONBOARDING XIAOMI_IDENTITY recovery=requested` 或手动恢复窗口。
+
+预期：未知型号档案绑定 BLE identifier 后，显式按键或重进步骤能触发一次 manual 有界重连并最终读取 DIS 型号；不重置自动失败历史、不循环重连、不改变已知型号设备行为。
+失败：仍持续输出 `pending_model_identity` 且无 `ONBOARDING XIAOMI_IDENTITY`；触发后没有 `BLE CONNECTING` / `BLE MODEL`；连续按键绕过冷却并发多个恢复；语音会话被中断或已知型号设备触发恢复。
+
+### 自动化与真实环境边界
+
+- `OnboardingFlowTests` 覆盖 `OnboardingXiaomiIdentityRecoveryPolicy` 的型号、BLE identifier、连接状态、忙碌、冷却、语音会话与空型号分支，并通过源码接线断言检查三处 Onboarding 调用及 `connectBluetoothIdentifier(identifier, manual: true)`。
+- 自动化只证明策略与接线；真实 CoreBluetooth 超时、系统 HID 与 BLE 连接顺序、RC001/RC003 首次配对、忽略设备后重配对和实际页面推进仍需现场验收。
+
+### 本轮结果（2026-12-19）
+
+- 自动化：定向 `OnboardingFlowTests` 154 项通过；公开模式完整 `swift test --disable-keychain` 1945 项 / 135 个 suite 通过；临时移除 pendingIdentity 恢复调用后接线用例 1 项断言失败，恢复后通过。
+- 静态检查：`git diff --check`、`verify-repository-governance.sh origin/main`、`check-repository-boundaries.sh` 通过。
+- 真实设备与未覆盖边界：上述自动化只验证策略与接线；真实 CoreBluetooth 握手超时、系统 HID 与 BLE 连接顺序、RC001 / RC003 首次配对、忽略设备后重配对及真实页面推进仍待现场验收。
+
 ## Onboarding 视觉样式统一与自动切换输入法卡片调整（2026-12-18）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-style-unification-20261218`。影响分类为共享布局、视觉样式与局部交互变化：九页 Onboarding 统一页面间距、卡片内边距/圆角、选中描边和左侧图标徽标；完成状态改为右侧绿色勾选，不再把左侧图标改成绿色；音频页和完成页只保留一张恢复卡；“语音输入工具”、自动切换输入法、Vokie 和已安装的 Typeless 四张卡片统一收窄至 `300pt` 列宽，自动切换输入法卡片紧邻放在“语音输入工具”卡片下方，目标输入法列表改为无分割线的浮层，最多同屏显示 6 项，点击窗口内其他任意区域或按 Esc 收起；语音测试页音量标签显式跟随应用语言。步骤顺序、门禁、持久化、语音键生命周期、系统输入法切换实现和日志内容不变。

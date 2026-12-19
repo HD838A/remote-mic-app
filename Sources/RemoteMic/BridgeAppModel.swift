@@ -6342,6 +6342,33 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         startBluetoothDiscoveryIfNeeded()
     }
 
+    /// Onboarding 收到未识别型号遥控器的普通按键时，按键已经证明所选设备在场。
+    /// 如果此前自动连接超时耗尽了恢复预算，已有桥会拒绝自动 `start()`，型号便一直
+    /// 停在 `unknown`。这里显式请求一次手动重连，让 BLE GATT 有机会读取 DIS 型号。
+    /// 仅在 Onboarding 的显式按键或重新进入步骤时调用；不改恢复预算规则。
+    func recoverOnboardingXiaomiModelIdentity(for preferredProfileID: UUID? = nil) {
+        guard started, !bluetoothVoiceActive, pendingBluetoothVoiceStartIdentifier == nil else {
+            return
+        }
+        guard let profileID = preferredProfileID ?? settings.selectedRemoteProfileID,
+              let profile = settings.remoteDeviceProfiles.first(where: { $0.id == profileID }),
+              let identifier = profile.bluetoothIdentifier else { return }
+        let bridge = bluetoothBridges[identifier]
+        guard OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: profile.model,
+            hasBluetoothIdentifier: true,
+            isConnected: isRemoteConnected(profileID),
+            isConnectionBusy: bridge?.isConnectionBusy ?? false,
+            manualAvailableAt: bridge?.manualRecoveryAvailableAt,
+            now: ProcessInfo.processInfo.systemUptime,
+            voiceSessionActive: bluetoothVoiceActive || isStreaming
+        ) else { return }
+        AppLogger.shared.write(
+            "ONBOARDING XIAOMI_IDENTITY recovery=requested reason=pending_model_identity"
+        )
+        connectBluetoothIdentifier(identifier, manual: true)
+    }
+
     private func connectBluetoothIdentifier(
         _ identifier: UUID,
         manual: Bool,

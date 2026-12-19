@@ -791,6 +791,120 @@ struct OnboardingFlowTests {
         ))
     }
 
+    @Test func onboardingXiaomiIdentityRecoveryRequestsOnlyABoundedManualConnect() {
+        #expect(OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: true,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: true,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: 105,
+            now: 104,
+            voiceSessionActive: false
+        ))
+        #expect(OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: 105,
+            now: 105,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: false,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .unknown,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: true
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: .rc003,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+        #expect(!OnboardingXiaomiIdentityRecoveryPolicy.shouldRequest(
+            profileModel: nil,
+            hasBluetoothIdentifier: true,
+            isConnected: false,
+            isConnectionBusy: false,
+            manualAvailableAt: nil,
+            now: 100,
+            voiceSessionActive: false
+        ))
+    }
+
+    @Test func onboardingXiaomiIdentityRecoveryIsWiredToPendingButtonAndStepEntry() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(viewSource.contains("model.recoverOnboardingXiaomiModelIdentity(for: profileID)"))
+        #expect(viewSource.contains(
+            "model.recoverOnboardingXiaomiModelIdentity(for: settings.selectedRemoteProfileID)"
+        ))
+        #expect(viewSource.contains(
+            "model.recoverOnboardingXiaomiModelIdentity(for: pendingRemoteButtonProfileID)"
+        ))
+        #expect(modelSource.contains(
+            "func recoverOnboardingXiaomiModelIdentity(for preferredProfileID: UUID? = nil)"
+        ))
+        #expect(modelSource.contains(
+            "ONBOARDING XIAOMI_IDENTITY recovery=requested reason=pending_model_identity"
+        ))
+        #expect(modelSource.contains("connectBluetoothIdentifier(identifier, manual: true)"))
+    }
+
     @Test func confirmedButtonAcceptsAnySameModelXiaomiProfile() {
         let primary = UUID()
         let secondary = UUID()

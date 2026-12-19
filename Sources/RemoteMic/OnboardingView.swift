@@ -5767,6 +5767,7 @@ struct OnboardingView: View {
                 "ONBOARDING REMOTE_INPUT observed=pending_identity " +
                     "control_count=\(pendingRemoteButtons.count)"
             )
+            model.recoverOnboardingXiaomiModelIdentity(for: profileID)
         case .rejectOtherModel:
             AppLogger.shared.write(
                 "ONBOARDING REMOTE_INPUT ignored=profile_mismatch"
@@ -5810,7 +5811,7 @@ struct OnboardingView: View {
                 "ONBOARDING REMOTE_INPUT pending=discarded reason=profile_mismatch"
             )
         case .pendingIdentity:
-            break
+            model.recoverOnboardingXiaomiModelIdentity(for: pendingRemoteButtonProfileID)
         }
     }
 
@@ -5870,6 +5871,7 @@ struct OnboardingView: View {
                 "ONBOARDING XIAOMI_CONNECT model=\(selectedModel.rawValue) " +
                     "result=discovery_started"
             )
+            model.recoverOnboardingXiaomiModelIdentity(for: settings.selectedRemoteProfileID)
         }
         model.findRemoteDevices()
         model.applyHIDSettings()
