@@ -1036,4 +1036,51 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!logSource.contains("source.id"))
         #expect(!logSource.contains("currentInputSourceDisplayName"))
     }
+
+    @Test func automaticSwitchLabelAndDynamicShortcutHintFollowSelection() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+
+        #expect(zh.contains("\"voice_input.auto_switch.target_label\" = \"语音输入法\";"))
+        #expect(en.contains("\"voice_input.auto_switch.target_label\" = \"Voice input source\";"))
+
+        let zhTemplate = "%@按住说话快捷键需要是%@，且%@不能被其他应用使用"
+        #expect(zh.contains("\"voice_input.auto_switch.shortcut_hint\" = \"\(zhTemplate)\";"))
+        #expect(
+            String(format: zhTemplate, "来源 B", "左 Option", "左 Option")
+                == "来源 B按住说话快捷键需要是左 Option，且左 Option不能被其他应用使用"
+        )
+        #expect(zh.contains("\"voice_input.auto_switch.shortcut_hint_unavailable_target\" = \"所选语音输入法\";"))
+        #expect(zh.contains("\"voice_input.auto_switch.failed_hint_target_label\" = \"未能确认语音输入法已选中，请重试\";"))
+        #expect(voiceSource.contains("voice_input.auto_switch.failed_hint_target_label"))
+
+        let enTemplate = "%@ hold-to-talk shortcut must be %@, and %@ must not be used by other apps"
+        #expect(en.contains("\"voice_input.auto_switch.shortcut_hint\" = \"\(enTemplate)\";"))
+        #expect(
+            String(format: enTemplate, "来源 B", "Left Option", "Left Option")
+                == "来源 B hold-to-talk shortcut must be Left Option, and Left Option must not be used by other apps"
+        )
+
+        #expect(voiceSource.contains("Text(\"voice_input.auto_switch.target_label\")"))
+        #expect(voiceSource.contains("localization.text(\"voice_input.auto_switch.target_label\")"))
+        #expect(voiceSource.contains("private var automaticInputSourceShortcutHint"))
+        #expect(voiceSource.contains("let keyName = currentShortKeyName"))
+        #expect(voiceSource.contains("voice_input.auto_switch.shortcut_hint"))
+        #expect(voiceSource.contains("voice_input.auto_switch.shortcut_hint_unavailable_target"))
+        #expect(voiceSource.contains("Text(automaticInputSourceShortcutHint)"))
+    }
 }

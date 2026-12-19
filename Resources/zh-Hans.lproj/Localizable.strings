@@ -511,6 +511,9 @@
 "voice_input.auto_switch.current_tag" = "当前";
 "voice_input.auto_switch.current_unknown" = "未知输入法";
 "voice_input.auto_switch.target" = "目标输入法";
+"voice_input.auto_switch.target_label" = "语音输入法";
+"voice_input.auto_switch.shortcut_hint" = "%@按住说话快捷键需要是%@，且%@不能被其他应用使用";
+"voice_input.auto_switch.shortcut_hint_unavailable_target" = "所选语音输入法";
 "voice_input.auto_switch.placeholder" = "选择输入法";
 "voice_input.auto_switch.unavailable" = "所选输入法不可用";
 "voice_input.auto_switch.unavailable_short" = "不可用";
@@ -521,6 +524,7 @@
 "voice_input.auto_switch.no_target" = "请选择需要自动切换的输入法";
 "voice_input.auto_switch.unavailable_hint" = "所选输入法当前不可用，请重新选择";
 "voice_input.auto_switch.failed_hint" = "未能确认目标输入法已选中，请重试";
+"voice_input.auto_switch.failed_hint_target_label" = "未能确认语音输入法已选中，请重试";
 "voice_input.auto_switch.empty" = "没有可用的系统输入法";
 "voice_input.switch_hint.show_steps" = "查看步骤";
 "voice_input.switch_hint.hide_steps" = "收起步骤";

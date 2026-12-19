@@ -3,7 +3,7 @@
 ## 适用范围
 
 - 适用版本或分支：包含「语音输入」设置页的候选构建。
-- 覆盖：新页导航、三列布局、语音输入工具 / Vokie / Typeless 顺序与能力摘要、已移除工具的旧值回退、第一步「官网」入口、Typeless 三个主模式（无自定义模块）、Vokie 按住引导、Typeless 专用 Fn 点按门控、语音键切换、自动切换输入法下拉列表与当前输入法显示、工具/目标切换快捷键提示、公开 App 动作、配置导入导出。
+- 覆盖：新页导航、三列布局、语音输入工具 / Vokie / Typeless 顺序与能力摘要、已移除工具的旧值回退、第一步「官网」入口、Typeless 三个主模式（无自定义模块）、Vokie 按住引导、Typeless 专用 Fn 点按门控、语音键切换、自动切换输入法下拉列表与当前输入法显示、自动切换卡「语音输入法」标签与底部动态快捷键提示、工具/目标切换快捷键提示、公开 App 动作、配置导入导出。
 - 不覆盖：其他 App 的私有配置、按 App 分语音工具、移动端语音语义、RC003 续录和蓝牙协议。
 
 ## 测试前准备
@@ -105,11 +105,13 @@
 1. 选择「语音输入工具」。
    - 预期：中间列只显示当前语音键的按住/松开语义和「自动切换输入法」卡；不显示「自定义触发」卡或「录入快捷键」入口；不出现 Fn 点按模拟开关。
 2. 确认自动切换默认关闭。
-   - 预期：目标行显示「开启后可选择」；右侧显示「关闭时不影响当前输入法」；卡片内仍显示「当前输入法」行和系统当前来源名称。
+   - 预期：目标行标签显示「语音输入法」，目标控件显示「开启后可选择」；右侧显示「关闭时不影响当前输入法」；卡片内仍显示「当前输入法」行和系统当前来源名称。
+   - 预期：卡片最下方显示动态提示「语音输入法按住说话快捷键需要是 Fn，且 Fn不能被其他应用使用」（当前语音触发键为 Fn 时）。
 3. 开启自动切换但不选择目标，再尝试一次软件语音触发。
-   - 预期：卡片显示橙色「请选择需要自动切换的输入法」；软件语音触发不发送语音键，日志记录 `source_prepare_failed`。
+   - 预期：卡片显示橙色「请选择需要自动切换的输入法」；底部仍显示以「语音输入法」开头的动态提示；软件语音触发不发送语音键，日志记录 `source_prepare_failed`。
 4. 选择目标，展开目标来源下拉列表。
-   - 预期：当前输入法行显示系统当前来源名称并与「当前」标记对应；列表直接在卡片内向下展开，不是带箭头的 popover 弹窗；第一项没有边框或焦点描边；只列出系统已启用且可选择的来源；当前系统来源带「当前」标记，当前选中目标的勾选在右侧；不启用、不安装、不打开第三方来源；不显示已移除工具或品牌专属入口；每次展开都重新读取列表并记录 `VOICE INPUT source_catalog refresh trigger=menu_open count=... target_configured=... target_available=...`。
+   - 预期：目标行标签显示「语音输入法」；当前输入法行显示系统当前来源名称并与「当前」标记对应；列表直接在卡片内向下展开，不是带箭头的 popover 弹窗；第一项没有边框或焦点描边；只列出系统已启用且可选择的来源；当前系统来源带「当前」标记，当前选中目标的勾选在右侧；不启用、不安装、不打开第三方来源；不显示已移除工具或品牌专属入口；每次展开都重新读取列表并记录 `VOICE INPUT source_catalog refresh trigger=menu_open count=... target_configured=... target_available=...`。
+   - 预期：选定目标后，底部动态提示变为「<所选语音输入法显示名>按住说话快捷键需要是<当前语音触发键>，且<当前语音触发键>不能被其他应用使用」，名称和按键均实时更新。
    - 预期：首次从「选择输入法」选定第一个目标时不显示切换提示。
 5. 选择一个有效目标，再用真实遥控器按住语音键说话并松开。
    - 预期：软件语音触发前先切换到目标；目标确认选中后才发送语音键；结束后音频尾部排空才恢复原输入法。
@@ -133,6 +135,7 @@
     - 预期：日志出现 `VOICE INPUT source_catalog refresh trigger=enabled_sources_changed|menu_open count=... target_configured=true target_available=false`；语音按下失败时 `source_prepare phase=requested` 带 `target_present/target_enabled/target_select_capable`，若系统选中返回错误则带 `error_domain=os_status error_code=...`，日志不包含来源 ID 或名称。
 13. 使用 Fn、左 Command、右 Command、左 Option、右 Option 分别重复一次。
     - 预期：五种键都在确认目标输入源选中后才发送软件语音键并正常结束；实际切换后都出现 `voice_key_release phase=scheduled/settled mode=<模式>` 后再 `source_restore`；语音键日志带 `event_type` 与 `event_flags`；模块不出现自定义触发录入。
+    - 预期：每次切换语音触发键后，自动切换卡底部提示立即更新为对应短名称（例如选择左 Option 时为「<所选语音输入法>按住说话快捷键需要是左 Option，且左 Option不能被其他应用使用」），两处按键名称一致。
 14. 在自动切换开启时，把目标从已选来源改选为另一个来源。
     - 预期：测试框与三列之间出现提示条，标题和说明点名前一个目标的系统显示名；提示条位于页面内，不使用 popover 或 sheet；目标列表收起并显示新目标；「当前输入法」行保持显示系统当前来源，不因改目标而变化。
     - 预期：目标切换提示不提供「打开」按钮；点击「查看步骤」展开该前一个来源对应的两条步骤，点击「收起步骤」收起；步骤文字提及前一个来源名称。
@@ -141,8 +144,11 @@
     - 预期：目标切换提示立即收起，目标列表关闭，且该提示不被记为已关闭；重新打开自动切换后不自动弹出旧提示。
 16. 保持页面打开，使用系统输入菜单或 Mac 键盘手动切换到另一个输入法，再切回。
     - 预期：「当前输入法」行随系统当前来源更新，不需要重新进入页面；目标列表中的「当前」标记同步更新；不触发目标切换提示，不改变已保存目标，不写入来源名称或 ID 到日志。
+17. 保持自动切换开启，分别覆盖无目标、已选目标不可用、长显示名目标和自动切换关闭状态。
+    - 预期：未选择目标时底部提示以「语音输入法」开头；已保存目标不可用时以「所选语音输入法」开头；已选目标可用时使用系统显示名；长名称或英文名称在卡片内换行，不截断、不横向溢出。
+    - 预期：自动切换关闭时底部提示仍显示，并继续跟随当前语音触发键；中文最终字号不小于 12pt。
 
-失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、首次选择目标也弹提示、关闭开关后目标提示残留、当前输入法不更新或写入日志、出现自定义触发录入。
+失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标行仍显示「目标输入法」、底部提示缺失或按键/名称不随选择更新、未选目标或目标不可用时的回退文案错误、提示在关闭自动切换后消失、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、首次选择目标也弹提示、关闭开关后目标提示残留、当前输入法不更新或写入日志、出现自定义触发录入。
 
 ## 切换快捷键提示
 
@@ -204,9 +210,9 @@
 
 ## 自动化与真实环境边界
 
-- 自动化覆盖：工具/模式持久化、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、当前输入源展示与目标切换、切换提示展示/展开/关闭记忆与日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
-- 静态截图：使用生产 `SettingsScreenshotRenderer` 的 `SECTION=voiceInput`，至少覆盖中文浅色/深色（Typeless）、英文浅色（Typeless/Vokie）、语音输入工具的自动切换关闭/开启/目标不可用、当前输入法与目标切换提示、工具切换提示、工具缺失、最小生产窗口 `1067 × 760` 和宽窗口 `1600 × 1200`；只证明静态 UI。
-  - 夹具：`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none|all|typeless_missing|vokie_missing`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc003`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID=<system input source id>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES="来源 A|来源 B|来源 C"`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_INDEX=0`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_NAME=<display name override>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_LIST_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TOOL=other|vokie|typeless`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TARGET=<previous target display name>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_SETTINGS_SCREENSHOT_APPEARANCE=light|dark`。
+- 自动化覆盖：工具/模式持久化、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、当前输入源展示与目标切换、自动切换卡「语音输入法」标签与底部动态快捷键提示、切换提示展示/展开/关闭记忆与日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
+- 静态截图：使用生产 `SettingsScreenshotRenderer` 的 `SECTION=voiceInput`，至少覆盖中文浅色/深色（Typeless）、英文浅色（Typeless/Vokie）、语音输入工具的自动切换关闭/开启/目标不可用、当前输入法、底部动态快捷键提示与目标切换提示、工具切换提示、工具缺失、最小生产窗口 `1067 × 760` 和宽窗口 `1600 × 1200`；只证明静态 UI。
+  - 夹具：`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none|all|typeless_missing|vokie_missing`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc003`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE=fn|left_command|right_command|left_option|right_option`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID=<system input source id>|none`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES="来源 A|来源 B|来源 C"`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_INDEX=0`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_NAME=<display name override>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_LIST_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TOOL=other|vokie|typeless`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TARGET=<previous target display name>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_SETTINGS_SCREENSHOT_APPEARANCE=light|dark`。
   - 截图夹具只用于脱敏离屏渲染：`INPUT_SOURCE_NAMES` 存在时，目标输入源列表、当前输入法行和切换提示使用中性名称「来源 A / 来源 B / 来源 C」，并默认将已保存目标设为 `screenshot.source.1`；正常启动不设置这些环境变量。截图仍需以 PR 附件或持久链接提供，图片字节不入库。
 - 真实设备：遥控器按键、RC003 收音、虚拟麦克风、Typeless/语音输入工具文字上屏、权限拒绝与恢复必须人工完成。
 - 未完成上述真实环境矩阵时，只能称为候选，不得宣称正式兼容或发布完成。
@@ -239,4 +245,5 @@
 - 2026-12-18 本机反馈调整：语音输入工具第三列不再显示重复的手动配置卡；工具卡左侧选择指示缩小为 14pt；Vokie/Typeless 状态卡不再重复显示工具名称，运行后徽标由「已安装」改为「已打开」且打开按钮变为非警告态。已复核生产 `SettingsScreenshotRenderer` 的 voiceInput 分区：1067×760（2134×1520 PNG），覆盖语音输入工具中文浅色/深色与英文浅色、未连接遥控器阻断态、Vokie 运行态「已打开」和 Typeless 未运行态「已安装/未打开」；实际运行截图见对应 PR 附件，索引见 [`Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json`](../Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json)。
 - 2026-12-19 本机 Build 623 复测修复：连续快速会话在第一次 1.5 s 提交窗口内再次开始时，第二会话复用目标来源导致 `source_switched=false`，原实现跳过提交窗口并在释放后 3 ms 恢复原来源，组合文字仍停在未提交下划线状态。修复后复用中的自动切换仍满足提交窗口条件；连续快速会话回归测试覆盖；真机复测待现场确认。见 [Bug 记录](../Bugs/2026-12-19-rapid-voice-session-commit-window.md)。
 - 2026-12-19 切换提示与当前输入法：按确认设计稿增加工具切换和目标切换快捷键占用提示条（可展开步骤、打开已安装的 Vokie/Typeless、我已关闭、关闭按钮和当前页面会话内按切换对关闭记忆），并在「自动切换输入法」卡中显示系统当前输入法行与目标列表「当前」标记；点击目标列表改选目标后提示点名前一个目标来源。提示日志只记录工具/阶段/原因码，不记录来源名称或 ID。公开构建、完整公开测试 1943 项/135 suites 与 9 张生产离屏截图通过，截图索引见 [`Screenshots/voice-input-switch-hint-20261219/manifest.json`](../Screenshots/voice-input-switch-hint-20261219/manifest.json)；真实系统输入源切换、第三方应用内关闭快捷键和真实文字上屏仍待现场验收。
+- 2026-12-19 自动切换卡文案：第 2 步目标行标签改为「语音输入法」，卡片最下方增加随所选语音输入法和当前语音触发键变化的快捷键提示，覆盖未选目标、目标不可用、关闭自动切换和五种语音触发键。公开构建、完整公开测试 1944 项/135 suites 与生产离屏截图通过，截图索引见 [`Screenshots/voice-input-target-hint-20261219/manifest.json`](../Screenshots/voice-input-target-hint-20261219/manifest.json)；真实系统输入源名称和第三方快捷键配置仍待现场验收。
 - 真实遥控器、翻译与询问触发、按住文字上屏和权限拒绝恢复：待现场验收。
