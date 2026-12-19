@@ -1018,7 +1018,7 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!voiceSource.contains("voice_input.switch_hint.dismissed"))
         #expect(voiceSource.contains("voice_input.switch_hint.close"))
         #expect(voiceSource.contains("voice_input.auto_switch.current"))
-        #expect(voiceSource.contains("voice_input.auto_switch.current_tag"))
+        #expect(!voiceSource.contains("voice_input.auto_switch.current_tag"))
         #expect(voiceSource.contains("voice_input.auto_switch.current_unknown"))
         #expect(voiceSource.contains("selectedInputSourceDidChangeNotification"))
         #expect(voiceSource.contains("OnboardingInputSourceSwitcher.currentInputSourceID()"))
@@ -1073,6 +1073,12 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!en.contains("\"voice_input.switch_hint.dismissed\""))
         #expect(!zh.contains("我已关闭"))
         #expect(!en.contains("I've turned it off"))
+        #expect(zh.contains("\"voice_input.column.instructions.title\" = \"检查并修改\";"))
+        #expect(en.contains("\"voice_input.column.instructions.title\" = \"Check and adjust\";"))
+        #expect(!zh.contains("\"voice_input.auto_switch.current_tag\""))
+        #expect(!en.contains("\"voice_input.auto_switch.current_tag\""))
+        #expect(!voiceSource.contains("voice_input.auto_switch.current_tag"))
+        #expect(!voiceSource.contains("let isCurrent = source.id == currentInputSourceID"))
 
         let enTemplate = "**%@** hold-to-talk shortcut must be **%@**, and **%@** must not be used by other apps"
         #expect(en.contains("\"voice_input.auto_switch.shortcut_hint\" = \"\(enTemplate)\";"))
@@ -1116,5 +1122,23 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!currentRowSource.contains(".truncationMode(.tail)"))
         #expect(currentRowSource.contains(".multilineTextAlignment(.trailing)"))
         #expect(currentRowSource.contains(".fixedSize(horizontal: false, vertical: true)"))
+
+        let switchHintStart = try #require(voiceSource.range(of: "private var switchHintCard"))
+        let switchHintEnd = try #require(voiceSource.range(
+            of: "private func switchHintActionButton",
+            range: switchHintStart.upperBound..<voiceSource.endIndex
+        ))
+        let switchHintSource = voiceSource[switchHintStart.lowerBound..<switchHintEnd.lowerBound]
+        #expect(switchHintSource.contains("HStack(alignment: .center, spacing: 10)"))
+        #expect(!switchHintSource.contains(".padding(.top, 4)"))
+
+        let instructionStart = try #require(voiceSource.range(of: "private func instructionSection"))
+        let instructionEnd = try #require(voiceSource.range(
+            of: "private func attributedInstruction",
+            range: instructionStart.upperBound..<voiceSource.endIndex
+        ))
+        let instructionSource = voiceSource[instructionStart.lowerBound..<instructionEnd.lowerBound]
+        #expect(instructionSource.contains(".foregroundStyle(.secondary)"))
+        #expect(!instructionSource.contains(".foregroundStyle(.primary)"))
     }
 }

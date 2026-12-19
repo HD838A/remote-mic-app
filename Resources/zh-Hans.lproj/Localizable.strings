@@ -437,7 +437,7 @@
 "voice_input.column.tool.title" = "选择语音工具";
 "voice_input.column.tool.detail" = "选择要用的语音工具";
 "voice_input.column.trigger.title" = "选择触发方式";
-"voice_input.column.instructions.title" = "照着做";
+"voice_input.column.instructions.title" = "检查并修改";
 "voice_input.column.instructions.detail" = "一次性设置与每次使用分开";
 "voice_input.website" = "官网";
 "voice_input.tool.vokie.title" = "Vokie";
@@ -508,7 +508,6 @@
 "voice_input.tool.other.manual_detail" = "请在语音输入工具中设置与上方相同的语音键";
 "voice_input.auto_switch.title" = "自动切换输入法";
 "voice_input.auto_switch.current" = "当前输入法";
-"voice_input.auto_switch.current_tag" = "当前";
 "voice_input.auto_switch.current_unknown" = "未知输入法";
 "voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.target_label" = "语音输入法";
