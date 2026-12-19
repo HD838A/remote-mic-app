@@ -911,4 +911,129 @@ struct AutomaticInputSourceSettingsTests {
         #expect(current == "com.apple.keylayout.ABC")
         #expect(!monitor.hasPendingInputSourceWork)
     }
+
+    @Test func switchHintStateDismissesPerPairForSession() {
+        var state = VoiceInputSwitchHintState()
+        let first = VoiceInputSwitchHint.tool(previous: .vokie, current: .typeless)
+        #expect(state.activeHint == nil)
+        let presentedFirst = state.present(first)
+        #expect(presentedFirst)
+        #expect(state.activeHint == first)
+        #expect(!state.isExpanded)
+        let expanded = state.toggleExpanded()
+        #expect(expanded == true)
+        #expect(state.isExpanded)
+        let dismissed = state.dismiss()
+        #expect(dismissed == first)
+        #expect(state.activeHint == nil)
+        #expect(!state.isExpanded)
+        #expect(state.dismissedIDs.contains(first.id))
+        let representedFirst = state.present(first)
+        #expect(!representedFirst)
+        #expect(state.activeHint == nil)
+
+        let reverse = VoiceInputSwitchHint.tool(previous: .typeless, current: .vokie)
+        let presentedReverse = state.present(reverse)
+        #expect(presentedReverse)
+        #expect(state.activeHint == reverse)
+        #expect(!state.isExpanded)
+    }
+
+    @Test func switchHintIDsAndKindsAreStableForToolsAndInputSources() {
+        let tool = VoiceInputSwitchHint.tool(previous: .other, current: .vokie)
+        #expect(tool.id == "tool:other->vokie")
+        #expect(tool.logKind == "tool")
+        #expect(tool.previousTool == .other)
+        #expect(tool.currentTool == .vokie)
+
+        let target = VoiceInputSwitchHint.targetInputSource(
+            previousID: "source.a",
+            currentID: "source.b",
+            previousName: "来源 A"
+        )
+        #expect(target.id == "target:source.a->source.b")
+        #expect(target.logKind == "input_source")
+        #expect(target.previousTargetName == "来源 A")
+        #expect(target.previousTool == nil)
+        #expect(target.currentTool == nil)
+    }
+
+    @Test func targetSwitchHintClearsOnAutoSwitchOffWithoutDismissing() {
+        var state = VoiceInputSwitchHintState()
+        let target = VoiceInputSwitchHint.targetInputSource(
+            previousID: "source.a",
+            currentID: "source.b",
+            previousName: "来源 A"
+        )
+        let presentedTarget = state.present(target)
+        #expect(presentedTarget)
+        let expanded = state.toggleExpanded()
+        #expect(expanded == true)
+        state.clearTargetHint()
+        #expect(state.activeHint == nil)
+        #expect(!state.isExpanded)
+        #expect(state.dismissedIDs.isEmpty)
+        let presentedAgain = state.present(target)
+        #expect(presentedAgain)
+
+        let tool = VoiceInputSwitchHint.tool(previous: .vokie, current: .typeless)
+        let presentedTool = state.present(tool)
+        #expect(presentedTool)
+        state.clearTargetHint()
+        #expect(state.activeHint == tool)
+    }
+
+    @Test func screenshotFixtureProvidesNeutralInputSourceNamesAndTargets() {
+        let fixture = VoiceInputSettingsScreenshotFixture(
+            inputSourceNames: ["来源 A", "来源 B", "来源 C"],
+            currentInputSourceIndex: 0,
+            currentInputSourceNameOverride: nil,
+            previousToolForHint: nil,
+            previousTargetNameForHint: "来源 A",
+            expandsHint: true,
+            expandsInputSourceList: true
+        )
+        #expect(fixture.inputSources?.map(\.name) == ["来源 A", "来源 B", "来源 C"])
+        #expect(fixture.currentInputSourceID == "screenshot.source.0")
+        #expect(fixture.targetInputSourceID == "screenshot.source.1")
+    }
+
+    @Test func switchHintUIAndLogsStayPrivacySafe() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        #expect(voiceSource.contains("presentSwitchHint(.tool(previous: previousTool, current: tool))"))
+        #expect(voiceSource.contains("presentSwitchHint(.targetInputSource("))
+        #expect(voiceSource.contains("voice_input.switch_hint.vokie.title"))
+        #expect(voiceSource.contains("voice_input.switch_hint.typeless.text"))
+        #expect(voiceSource.contains("voice_input.switch_hint.other.title"))
+        #expect(voiceSource.contains("voice_input.switch_hint.target.title"))
+        #expect(voiceSource.contains("voice_input.switch_hint.show_steps"))
+        #expect(voiceSource.contains("voice_input.switch_hint.hide_steps"))
+        #expect(voiceSource.contains("voice_input.switch_hint.dismissed"))
+        #expect(voiceSource.contains("voice_input.switch_hint.close"))
+        #expect(voiceSource.contains("voice_input.auto_switch.current"))
+        #expect(voiceSource.contains("voice_input.auto_switch.current_tag"))
+        #expect(voiceSource.contains("voice_input.auto_switch.current_unknown"))
+        #expect(voiceSource.contains("selectedInputSourceDidChangeNotification"))
+        #expect(voiceSource.contains("OnboardingInputSourceSwitcher.currentInputSourceID()"))
+        #expect(voiceSource.contains("VOICE INPUT switch_hint phase="))
+        #expect(!voiceSource.contains(".popover"))
+
+        let logStart = try #require(voiceSource.range(of: "private func logSwitchHint"))
+        let logEnd = try #require(voiceSource.range(
+            of: "private func switchHintCopy",
+            range: logStart.upperBound..<voiceSource.endIndex
+        ))
+        let logSource = voiceSource[logStart.lowerBound..<logEnd.lowerBound]
+        #expect(logSource.contains("VOICE INPUT switch_hint phase="))
+        #expect(!logSource.contains("previousName"))
+        #expect(!logSource.contains("source.id"))
+        #expect(!logSource.contains("currentInputSourceDisplayName"))
+    }
 }

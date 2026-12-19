@@ -319,8 +319,13 @@ enum SettingsScreenshotRenderer {
             let requestedTarget = ProcessInfo.processInfo.environment[
                 "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
             ]
+            let usesFixtureSources = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES"
+            ] != nil
             settings.automaticInputSourceTargetID = requestedTarget
-                ?? SystemInputSourceCatalog.selectableKeyboardSources().first?.id
+                ?? (usesFixtureSources
+                    ? VoiceInputSettingsScreenshotFixture.sourceIDPrefix + "1"
+                    : SystemInputSourceCatalog.selectableKeyboardSources().first?.id)
             if let restore = ProcessInfo.processInfo.environment[
                 "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE"
             ] {
