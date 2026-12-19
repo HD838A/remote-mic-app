@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [提交窗口内快速重启会话提前恢复原来源](./2026-12-19-rapid-voice-session-commit-window.md)
 - [Onboarding 语音测试等待文字窗口过短导致 Typeless 迟到文字仍判失败](./2026-12-19-onboarding-transcript-deadline.md)
 - [自动切换目标输入源时的恢复窗口与诊断日志](./2026-12-18-auto-switch-restore-window-and-diagnostics.md)
 - [苹果遥控器语音从 Mac 扬声器回放，现有日志无法定位实际输出方](./2026-12-18-apple-remote-voice-speaker-echo-diagnostics.md)

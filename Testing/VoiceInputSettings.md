@@ -119,19 +119,21 @@
    - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 1.5 s 有界提交窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
    - 日志顺序：`VOICE INPUT source_prepare phase=requested`（含 `target_present/target_enabled/target_select_capable/target_keyboard` 与 `error_domain/error_code`）→ `source_prepare phase=completed result=selected` →（实际切换时）`source_ready_settle mode=automatic` → `source_ready trigger=software_fn_hold source_switched=true` → `VOICE KEY fn_submit mode=fn edge=down ... event_type=... event_flags=...` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `voice_key_release phase=scheduled mode=fn` → `voice_key_release phase=settled mode=fn` → `source_restore`；不得在 `source_prepare` 前出现 `fn_submit edge=down`，`fn_observe synthetic=true` 不得触发 `VOICE INPUT function_key edge=down/up`，也不得在 `voice_key_release phase=settled` 前恢复输入源。
    - 同时记录 `ATVV AUDIO diagnostic ... software_down_to_first_pcm_ms`、`source_prepare elapsed_ms` 和 `source_ready_settle settle_ms`，确认软件 Fn 与首 PCM 延迟满足首字延迟要求。
-8. 关闭恢复选项后重复一次。
+8. 在第一次会话松键后的 1.5 s 提交窗口内再次按下遥控器语音键，说一句短话并在窗口结束前松开；连续重复 3 次。
+   - 预期：第二会话及后续会话复用仍在目标来源的管理会话，不重新切换来源；每次松键都必须等待完整 1.5 s 提交窗口再恢复原输入法；日志中每次释放都出现 `voice_key_release phase=scheduled ... settle_ms=1500`，不得因 `source_switched=false` 在释放后立即 `source_restore`。
+9. 关闭恢复选项后重复一次。
    - 预期：结束后保持目标输入法。
-9. 在会话开始前改选另一个输入法，再开始语音。
-   - 预期：切换到卡片选择的目标，不保留上一次目标。
-10. 在语音会话中由用户主动切换到第三个输入法，再结束。
+10. 在会话开始前改选另一个输入法，再开始语音。
+    - 预期：切换到卡片选择的目标，不保留上一次目标。
+11. 在语音会话中由用户主动切换到第三个输入法，再结束。
     - 预期：结束时不覆盖用户当前输入法。
-11. 保持自动切换卡与目标列表展开，在系统设置中停用或移除目标，再返回本页；然后收起并重新展开列表。
+12. 保持自动切换卡与目标列表展开，在系统设置中停用或移除目标，再返回本页；然后收起并重新展开列表。
     - 预期：收到系统启用来源变化通知或重新展开列表时刷新；已停用/移除条目不再可选，已选目标立即显示橙色不可用提示；不静默假装切换成功；软件触发路径不发送语音键。
     - 预期：日志出现 `VOICE INPUT source_catalog refresh trigger=enabled_sources_changed|menu_open count=... target_configured=true target_available=false`；语音按下失败时 `source_prepare phase=requested` 带 `target_present/target_enabled/target_select_capable`，若系统选中返回错误则带 `error_domain=os_status error_code=...`，日志不包含来源 ID 或名称。
-12. 使用 Fn、左 Command、右 Command、左 Option、右 Option 分别重复一次。
+13. 使用 Fn、左 Command、右 Command、左 Option、右 Option 分别重复一次。
     - 预期：五种键都在确认目标输入源选中后才发送软件语音键并正常结束；实际切换后都出现 `voice_key_release phase=scheduled/settled mode=<模式>` 后再 `source_restore`；语音键日志带 `event_type` 与 `event_flags`；模块不出现自定义触发录入。
 
-失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、出现自定义触发录入。
+失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、出现自定义触发录入。
 
 ## 工具操作与设置入口
 
@@ -202,4 +204,5 @@
 - 2026-12-18 截图与证据：最新生产运行截图以对应 PR 附件为准；`Screenshots/` 下的历史离屏基线只证明当时构建的静态布局，不覆盖提交窗口和恢复状态机修复。
 - 2026-12-18 本机 Build 614 复测修复：300 ms 提交窗口不足以等待目标工具提交组合文字（恢复原来源后仍显示下划线组合文字，继续输入时文字消失）；提交窗口调整为 1.5 s（目标工具实测提交耗时约 0.9 s 内），关闭恢复选项时不再进入该窗口。自动化覆盖窗口策略与接线；真机复测待现场确认。
 - 2026-12-18 本机反馈调整：语音输入工具第三列不再显示重复的手动配置卡；工具卡左侧选择指示缩小为 14pt；Vokie/Typeless 状态卡不再重复显示工具名称，运行后徽标由「已安装」改为「已打开」且打开按钮变为非警告态。已复核生产 `SettingsScreenshotRenderer` 的 voiceInput 分区：1067×760（2134×1520 PNG），覆盖语音输入工具中文浅色/深色与英文浅色、未连接遥控器阻断态、Vokie 运行态「已打开」和 Typeless 未运行态「已安装/未打开」；实际运行截图见对应 PR 附件，索引见 [`Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json`](../Screenshots/voice-input-duplicate-manual-card-20261218/manifest.json)。
+- 2026-12-19 本机 Build 623 复测修复：连续快速会话在第一次 1.5 s 提交窗口内再次开始时，第二会话复用目标来源导致 `source_switched=false`，原实现跳过提交窗口并在释放后 3 ms 恢复原来源，组合文字仍停在未提交下划线状态。修复后复用中的自动切换仍满足提交窗口条件；连续快速会话回归测试覆盖；真机复测待现场确认。见 [Bug 记录](../Bugs/2026-12-19-rapid-voice-session-commit-window.md)。
 - 真实遥控器、翻译与询问触发、按住文字上屏和权限拒绝恢复：待现场验收。

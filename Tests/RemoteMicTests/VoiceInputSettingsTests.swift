@@ -804,6 +804,60 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!monitor.hasPendingInputSourceWork)
     }
 
+    @Test func rapidRestartDuringCommitWindowKeepsCommitWindowEligibility() {
+        var current = "com.apple.keylayout.ABC"
+        let target = "com.apple.keylayout.US"
+        var prepareCount = 0
+        var restoredTargets: [String] = []
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { id in
+                restoredTargets.append(id)
+                current = id
+                return .selected
+            },
+            automaticTarget: {
+                AutomaticInputSourceTarget(
+                    inputSourceID: target,
+                    restoresPrevious: true
+                )
+            },
+            prepareAutomaticInputSource: { id in
+                prepareCount += 1
+                current = id
+                return .selected
+            },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+
+        #expect(monitor.beginVoiceSession())
+        #expect(monitor.lastExplicitSessionSwitchedInputSource)
+        #expect(monitor.hasActiveManagedInputSourceSwitch)
+        monitor.endVoiceSession()
+        #expect(monitor.hasPendingInputSourceWork)
+
+        // 第一会话仍在提交窗口内保持目标来源；第二会话复用同一管理会话，没有再次切换。
+        #expect(monitor.beginVoiceSession())
+        #expect(prepareCount == 1)
+        #expect(!monitor.lastExplicitSessionSwitchedInputSource)
+        #expect(monitor.hasActiveManagedInputSourceSwitch)
+        #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: true,
+            switchedInputSource: monitor.lastExplicitSessionSwitchedInputSource
+                || monitor.hasActiveManagedInputSourceSwitch,
+            restoresPrevious: true
+        ))
+
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "second_drain")
+        #expect(restoredTargets == ["com.apple.keylayout.ABC"])
+        #expect(current == "com.apple.keylayout.ABC")
+        #expect(!monitor.hasActiveManagedInputSourceSwitch)
+    }
+
     @Test func newSessionDuringRestoreConfirmationKeepsBothSessionsRestorable() {
         var current = "com.apple.keylayout.ABC"
         let target = "com.apple.keylayout.US"

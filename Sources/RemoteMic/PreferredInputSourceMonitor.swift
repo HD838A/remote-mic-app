@@ -36,6 +36,18 @@ final class PreferredInputSourceMonitor {
     /// True only when the latest explicit `beginVoiceSession()` call switched
     /// the system input source from another source to the target.
     private(set) var lastExplicitSessionSwitchedInputSource = false
+
+    /// True while an explicit automatic session still owns a target switch from
+    /// another source and has not restored yet. A rapid follow-up session can
+    /// reuse this managed target without switching again; it still needs the
+    /// bounded post-release commit window before restore.
+    var hasActiveManagedInputSourceSwitch: Bool {
+        guard let session = managedInputSourceSession,
+              let previousInputSourceID = session.previousInputSourceID else {
+            return false
+        }
+        return previousInputSourceID != session.targetInputSourceID
+    }
     /// Privacy-safe diagnostics for the latest preparation attempt. Callers
     /// use this to report whether the target was unavailable or rejected.
     private(set) var lastPreparationOutcome: InputSourceSwitchOutcome?
