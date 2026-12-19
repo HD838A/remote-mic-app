@@ -8,6 +8,7 @@ final class PhonePointerInjectorTests: XCTestCase {
     private final class Recorder {
         var posted: [(type: CGEventType, point: CGPoint)] = []
         var scrolls: [(dx: Double, dy: Double)] = []
+        var swipes: [(fingers: Int, direction: PhoneTrackpadSwipeDirection)] = []
         var promptCount = 0
     }
 
@@ -34,7 +35,11 @@ final class PhonePointerInjectorTests: XCTestCase {
             requestAccessibility: {
                 recorder.promptCount += 1
             },
-            logger: { _ in }
+            logger: { _ in },
+            performSwipe: { fingers, direction in
+                recorder.swipes.append((fingers, direction))
+                return true
+            }
         ))
     }
 
@@ -73,6 +78,42 @@ final class PhonePointerInjectorTests: XCTestCase {
         XCTAssertEqual(recorder.scrolls.count, 1)
         XCTAssertEqual(recorder.scrolls[0].dx, 1)
         XCTAssertEqual(recorder.scrolls[0].dy, -1)
+    }
+
+    func testSwipeMapsThreeAndFourFingersForAllDirections() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+        let directions: [PhoneTrackpadSwipeDirection] = [.up, .down, .left, .right]
+
+        for fingers in 3...4 {
+            for direction in directions {
+                XCTAssertEqual(
+                    injector.handle(.swipe(fingers: fingers, direction: direction)),
+                    .applied
+                )
+            }
+        }
+
+        XCTAssertEqual(recorder.swipes.count, 8)
+        XCTAssertEqual(recorder.swipes[0].fingers, 3)
+        XCTAssertEqual(recorder.swipes[0].direction, .up)
+        XCTAssertEqual(recorder.swipes[7].fingers, 4)
+        XCTAssertEqual(recorder.swipes[7].direction, .right)
+    }
+
+    func testSwipeRejectsUnsupportedFingerCount() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+
+        XCTAssertEqual(
+            injector.handle(.swipe(fingers: 2, direction: .up)),
+            .unavailable
+        )
+        XCTAssertEqual(
+            injector.handle(.swipe(fingers: 5, direction: .down)),
+            .unavailable
+        )
+        XCTAssertTrue(recorder.swipes.isEmpty)
     }
 
     func testPressedStateFollowsButtonEvents() {
