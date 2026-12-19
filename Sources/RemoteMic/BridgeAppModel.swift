@@ -3090,8 +3090,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         case .button(.left, .release):
             hidePhonePointerFeedback(reason: "pointer_release")
+#if SAYALL_PHONE_TRACKPAD_SWIPES
         case .scroll, .swipe:
             break
+#else
+        case .scroll:
+            break
+#endif
         }
     }
 

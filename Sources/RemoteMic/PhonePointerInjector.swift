@@ -5,6 +5,17 @@ import SayAllMacRemoteCore
 
 /// 手机触控板的指针注入。移动立即提交，不做 easing；按下期间改用拖拽事件。
 final class PhonePointerInjector: @unchecked Sendable {
+#if SAYALL_PHONE_TRACKPAD_SWIPES
+    static func buttonAction(for direction: PhoneTrackpadSwipeDirection) -> ButtonAction {
+        switch direction {
+        case .up: return .missionControl
+        case .down: return .applicationWindows
+        case .left: return .spaceLeft
+        case .right: return .spaceRight
+        }
+    }
+#endif
+
     struct Dependencies {
         var accessibilityTrusted: () -> Bool = { KeyboardInjector.isAccessibilityTrusted }
         var cursorLocation: () -> CGPoint? = { CGEvent(source: nil)?.location }
@@ -21,16 +32,11 @@ final class PhonePointerInjector: @unchecked Sendable {
             _ = KeyboardInjector.requestAccessibilityAccess()
         }
         var logger: (String) -> Void = { AppLogger.shared.write($0) }
+#if SAYALL_PHONE_TRACKPAD_SWIPES
         var performSwipe: (Int, PhoneTrackpadSwipeDirection) -> Bool = { _, direction in
-            let action: ButtonAction
-            switch direction {
-            case .up: action = .missionControl
-            case .down: action = .applicationWindows
-            case .left: action = .spaceLeft
-            case .right: action = .spaceRight
-            }
-            return KeyboardInjector.send(action)
+            KeyboardInjector.send(PhonePointerInjector.buttonAction(for: direction))
         }
+#endif
     }
 
     private let lock = NSLock()
@@ -125,6 +131,7 @@ final class PhonePointerInjector: @unchecked Sendable {
                 Double(vertical)
             ) ? .applied : .unavailable
 
+#if SAYALL_PHONE_TRACKPAD_SWIPES
         case let .swipe(fingers, direction):
             guard (3...4).contains(fingers) else { return .unavailable }
             let applied = dependencies.performSwipe(fingers, direction)
@@ -133,6 +140,7 @@ final class PhonePointerInjector: @unchecked Sendable {
                     "direction=\(direction.rawValue) result=\(applied ? "submitted" : "failed")"
             )
             return applied ? .applied : .unavailable
+#endif
         }
     }
 
