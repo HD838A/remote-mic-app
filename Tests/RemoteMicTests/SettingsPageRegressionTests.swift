@@ -1371,6 +1371,7 @@ struct SettingsPageRegressionTests {
         #expect(bridgeSource.contains("waitForSoftwareFnSourceReady"))
         #expect(bridgeSource.contains("VOICE INPUT source_ready_settle"))
         #expect(bridgeSource.contains("lastExplicitSessionSwitchedInputSource"))
+        #expect(bridgeSource.contains("hasActiveManagedInputSourceSwitch"))
         #expect(bridgeSource.contains("voiceKeyReleaseGeneration"))
         #expect(bridgeSource.contains("source_ready_settle result=aborted"))
         #expect(bridgeSource.contains("finishAfterAudioDrain(reason: \"source_ready_aborted\")"))

@@ -9090,7 +9090,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
               SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
                   mode: mode,
                   softwareFnHoldRequested: softwareFnHoldRequested,
-                  switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource,
+                  switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource
+                      || preferredInputSourceMonitor.hasActiveManagedInputSourceSwitch,
                   restoresPrevious: settings.restorePreviousInputSourceEnabled
               ) else { return }
         softwareVoiceKeyRelease = SoftwareVoiceKeyRelease(
