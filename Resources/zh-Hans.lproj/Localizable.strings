@@ -718,6 +718,8 @@
 "permission.guide.step.override" = "点“覆盖系统保护”";
 "permission.guide.step.confirm" = "把每一项警告都点“好”，然后点“允许系统与 App 保护覆盖”";
 "permission.guide.step.authenticate" = "用触控 ID 或输入密码完成验证";
+"permission.guide.scope.title" = "SayAll 会做什么，不会做什么";
+"permission.guide.scope.body" = "只在你操作遥控器、手机或触发已配置的快捷键时，把按键动作发送给当前 App，用来执行语音快捷键和自定义按键。\n这些警告是 macOS 对全局控制的统一提示。SayAll 不会读取你的照片、邮件或浏览历史，也不会在后台操作其他 App。";
 "permission.guide.status.idle" = "完成后自动检查";
 "permission.guide.status.added" = "已授权";
 "permissions.upgrade_identity_help" = "如果权限没有生效，请在“系统设置”中重新授权。";

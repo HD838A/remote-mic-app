@@ -5,6 +5,8 @@ struct PermissionOverrideGuideCopy {
     let product: String
     let permissionName: String
     let steps: [String]
+    let scopeTitle: String
+    let scopeBody: String
     let idleStatus: String
     let addedStatus: String
     let reopen: String
@@ -21,6 +23,8 @@ struct PermissionOverrideGuideCopy {
             localization.text("permission.guide.step.confirm"),
             localization.text("permission.guide.step.authenticate"),
         ]
+        scopeTitle = localization.text("permission.guide.scope.title")
+        scopeBody = localization.text("permission.guide.scope.body")
         idleStatus = localization.text("permission.guide.status.idle")
         addedStatus = localization.text("permission.guide.status.added")
         reopen = localization.text("permission.helper.reopen")
@@ -41,12 +45,17 @@ enum PermissionOverrideGuideMetrics {
     static let badgeTextGap: CGFloat = 8
     static let rowGap: CGFloat = 8
     static let highlightVerticalInset: CGFloat = 4
+    static let scopeGap: CGFloat = 10
+    static let scopePadding: CGFloat = 8
+    static let scopeTitleBodyGap: CGFloat = 3
     static let footerGap: CGFloat = 10
     static let footerHeight: CGFloat = 22
     static let bottomPadding: CGFloat = 12
     static let stepFontSize: CGFloat = 12
     static let stepFont = NSFont.systemFont(ofSize: stepFontSize, weight: .regular)
     static let highlightedStepFont = NSFont.systemFont(ofSize: stepFontSize, weight: .semibold)
+    static let scopeTitleFont = NSFont.systemFont(ofSize: stepFontSize, weight: .semibold)
+    static let scopeBodyFont = NSFont.systemFont(ofSize: stepFontSize, weight: .regular)
     static let lineSpacing: CGFloat = 2
 
     static func textHeight(_ text: String, width: CGFloat, font: NSFont) -> CGFloat {
@@ -67,6 +76,83 @@ enum PermissionOverrideGuideMetrics {
 
     static func stepTextWidth(forWidth width: CGFloat) -> CGFloat {
         max(0, width - highlightInset * 2 - badgeSize - badgeTextGap)
+    }
+
+    static func scopeTextWidth(forWidth width: CGFloat) -> CGFloat {
+        max(0, width - scopePadding * 2)
+    }
+}
+
+final class PermissionGuideScopeView: NSView {
+    let title: String
+    let body: String
+
+    override var isFlipped: Bool { true }
+
+    init(title: String, body: String) {
+        self.title = title
+        self.body = body
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    static func height(forWidth width: CGFloat, title: String, body: String) -> CGFloat {
+        let metrics = PermissionOverrideGuideMetrics.self
+        let textWidth = metrics.scopeTextWidth(forWidth: width)
+        let titleHeight = metrics.textHeight(title, width: textWidth, font: metrics.scopeTitleFont)
+        let bodyHeight = metrics.textHeight(body, width: textWidth, font: metrics.scopeBodyFont)
+        return metrics.scopePadding * 2 + titleHeight + metrics.scopeTitleBodyGap + bodyHeight
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let metrics = PermissionOverrideGuideMetrics.self
+        NSColor.labelColor.withAlphaComponent(0.045).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+
+        let textWidth = bounds.width - metrics.scopePadding * 2
+        var y = metrics.scopePadding
+        let titleHeight = metrics.textHeight(title, width: textWidth, font: metrics.scopeTitleFont)
+        let titleStyle = NSMutableParagraphStyle()
+        titleStyle.lineSpacing = metrics.lineSpacing
+        titleStyle.lineBreakMode = .byWordWrapping
+        (title as NSString).draw(
+            with: NSRect(
+                x: metrics.scopePadding,
+                y: y,
+                width: textWidth,
+                height: titleHeight
+            ),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [
+                .font: metrics.scopeTitleFont,
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: titleStyle,
+            ]
+        )
+        y += titleHeight + metrics.scopeTitleBodyGap
+
+        let bodyHeight = metrics.textHeight(body, width: textWidth, font: metrics.scopeBodyFont)
+        let bodyStyle = NSMutableParagraphStyle()
+        bodyStyle.lineSpacing = metrics.lineSpacing
+        bodyStyle.lineBreakMode = .byWordWrapping
+        (body as NSString).draw(
+            with: NSRect(
+                x: metrics.scopePadding,
+                y: y,
+                width: textWidth,
+                height: bodyHeight
+            ),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [
+                .font: metrics.scopeBodyFont,
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: bodyStyle,
+            ]
+        )
     }
 }
 
@@ -179,6 +265,7 @@ final class PermissionOverrideGuideView: NSVisualEffectView {
     private let statusLabel = NSTextField(labelWithString: "")
     private let reopenButton = FirstMouseButton()
     private var stepRows: [PermissionGuideStepRow] = []
+    private var scopeView: PermissionGuideScopeView?
 
     private(set) var phase: PermissionHelperPhase = .idle
 
@@ -207,6 +294,13 @@ final class PermissionOverrideGuideView: NSVisualEffectView {
                 height += metrics.rowGap
             }
         }
+        let scopeWidth = width - 2 * metrics.horizontalPadding
+        height += metrics.scopeGap
+            + PermissionGuideScopeView.height(
+                forWidth: scopeWidth,
+                title: copy.scopeTitle,
+                body: copy.scopeBody
+            )
         height += metrics.footerGap + metrics.footerHeight + metrics.bottomPadding
         return CGSize(width: width, height: ceil(height))
     }
@@ -306,8 +400,13 @@ final class PermissionOverrideGuideView: NSVisualEffectView {
         stepRows = copy.steps.enumerated().map { index, step in
             PermissionGuideStepRow(number: index + 1, text: step, isHighlighted: index == 0)
         }
+        let scope = PermissionGuideScopeView(
+            title: copy.scopeTitle,
+            body: copy.scopeBody
+        )
+        scopeView = scope
 
-        for view in [iconView, productLabel, permissionLabel, closeButton, statusLabel, reopenButton] {
+        for view in [iconView, productLabel, permissionLabel, closeButton, statusLabel, reopenButton, scope] {
             addSubview(view)
         }
         for row in stepRows {
@@ -366,6 +465,7 @@ final class PermissionOverrideGuideView: NSVisualEffectView {
         for row in stepRows {
             row.needsDisplay = true
         }
+        scopeView?.needsDisplay = true
         needsDisplay = true
     }
 
@@ -417,6 +517,20 @@ final class PermissionOverrideGuideView: NSVisualEffectView {
                 y += metrics.rowGap
             }
         }
+        let scopeWidth = width - 2 * metrics.horizontalPadding
+        let scopeHeight = PermissionGuideScopeView.height(
+            forWidth: scopeWidth,
+            title: copy.scopeTitle,
+            body: copy.scopeBody
+        )
+        y += metrics.scopeGap
+        scopeView?.frame = NSRect(
+            x: metrics.horizontalPadding,
+            y: y,
+            width: scopeWidth,
+            height: scopeHeight
+        )
+        y += scopeHeight
 
         let footerY = bounds.height - metrics.bottomPadding - metrics.footerHeight
         statusLabel.frame = NSRect(

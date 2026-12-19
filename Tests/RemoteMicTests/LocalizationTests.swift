@@ -169,6 +169,9 @@ struct LocalizationTests {
         #expect(chinese.text("permission.guide.step.choose_app").contains("最近请求"))
         #expect(chinese.text("permission.guide.step.override").contains("覆盖系统保护"))
         #expect(chinese.text("permission.guide.step.confirm").contains("允许系统与 App 保护覆盖"))
+        #expect(chinese.text("permission.guide.scope.title") == "SayAll 会做什么，不会做什么")
+        #expect(chinese.text("permission.guide.scope.body").contains("不会读取你的照片"))
+        #expect(chinese.text("permission.guide.scope.body").contains("不会在后台操作其他 App"))
 
         settings.applicationLanguage = .english
         let english = LocalizationStore(
@@ -179,6 +182,8 @@ struct LocalizationTests {
         #expect(english.text("permission.guide.title") == "System & App Protection Override")
         #expect(english.text("permission.guide.step.confirm")
             .contains("Allow System & App Protection Override"))
+        #expect(english.text("permission.guide.scope.title") == "What SayAll does and does not do")
+        #expect(english.text("permission.guide.scope.body").contains("does not read your photos"))
     }
 
     @Test func communityHelpCopyUsesUnifiedProductNaming() throws {

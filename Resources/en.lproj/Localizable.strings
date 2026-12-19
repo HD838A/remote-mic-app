@@ -718,6 +718,8 @@
 "permission.guide.step.override" = "Click “Override System Protections”";
 "permission.guide.step.confirm" = "Click “OK” for each warning, then click “Allow System & App Protection Override”";
 "permission.guide.step.authenticate" = "Use Touch ID or enter your password to confirm";
+"permission.guide.scope.title" = "What SayAll does and does not do";
+"permission.guide.scope.body" = "Only sends button actions to the current app when you use the remote, your phone, or a configured shortcut, for voice shortcuts and custom buttons.\nmacOS shows these warnings for every app with global control. SayAll does not read your photos, emails, or browsing history, and does not control other apps in the background.";
 "permission.guide.status.idle" = "Checked automatically when done";
 "permission.guide.status.added" = "Allowed";
 "permissions.upgrade_identity_help" = "If a permission does not take effect, grant it again in System Settings.";
