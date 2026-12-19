@@ -33,9 +33,9 @@
 
 ## 根因
 
-1. **自动恢复预算耗尽后成为终态。** 遥控器尚不可达时的 3 次自动握手超时耗尽 60 秒预算，`RemoteConnectionRecovery.finish` 将状态置为 `.paused`；`.automatic` 触发只接受 `.waiting`，后续自动 `start()` 一律返回 `budget_paused`（`RemoteConnectionRecovery.swift:94-100, 290`；`XiaomiBluetoothBridge.swift:343-367`）。
-2. **身份绑定与已连接候选没有解除暂停。** HID 先建立未知型号档案，随后系统 HID 连通并暴露已连接 BLE 候选；`adopt()` 命中 HID 指纹后改走 `discoveredCandidate` → `connectBluetoothIdentifier(manual: false)`，已有桥仍调用自动 `bridge.start()`，继续被 `budget_paused` 拒绝并返回 `not_adopted`（`XiaomiBluetoothBridge.swift:1017-1035`；`BridgeAppModel.swift:6345-6363`）。
-3. **Onboarding 的 pendingIdentity 路径不触发任何恢复。** 型号为 `unknown` 时 `OnboardingXiaomiEventPolicy.disposition` 固定返回 `.pendingIdentity`（`OnboardingFlow.swift:615-627`）；`handleXiaomiRemoteButton` 只暂存按键并抑制动作，不请求重连（`OnboardingView.swift:5760-5772`）；`prepareSelectedXiaomiRemoteConnection` 只查找 `model == rc003` 的档案，`unknown` 档案永远走 `discovery_started` 分支，不调用会使用 `manual: true` 的 `connectRemoteProfile`（`OnboardingView.swift:5852-5875`）。因此形成闭环：型号读不到 → 不触发 BLE 连接 → 型号永远读不到。
+1. **自动恢复预算耗尽后成为终态。** 遥控器尚不可达时的 3 次自动握手超时耗尽 60 秒预算，`RemoteConnectionRecovery.finish` 将状态置为 `.paused`；`.automatic` 触发只接受 `.waiting`，后续自动 `start()` 一律返回 `budget_paused`（修复前 `main` `RemoteConnectionRecovery.swift:94-100, 290`；`XiaomiBluetoothBridge.swift:343-367`）。
+2. **身份绑定与已连接候选没有解除暂停。** HID 先建立未知型号档案，随后系统 HID 连通并暴露已连接 BLE 候选；`adopt()` 命中 HID 指纹后改走 `discoveredCandidate` → `connectBluetoothIdentifier(manual: false)`，已有桥仍调用自动 `bridge.start()`，继续被 `budget_paused` 拒绝并返回 `not_adopted`（修复前 `main` `XiaomiBluetoothBridge.swift:1017-1035`；`BridgeAppModel.swift:6345-6363`）。
+3. **Onboarding 的 pendingIdentity 路径不触发任何恢复。** 型号为 `unknown` 时 `OnboardingXiaomiEventPolicy.disposition` 固定返回 `.pendingIdentity`（修复前 `main` `OnboardingFlow.swift:615-627`；本 PR 在 `OnboardingXiaomiEventPolicy` 前新增 `OnboardingXiaomiIdentityRecoveryPolicy`）；`handleXiaomiRemoteButton` 只暂存按键并抑制动作，不请求重连（修复前 `main` `OnboardingView.swift:5760-5772`）；`prepareSelectedXiaomiRemoteConnection` 只查找 `model == rc003` 的档案，`unknown` 档案永远走 `discovery_started` 分支，不调用会使用 `manual: true` 的 `connectRemoteProfile`（修复前 `main` `OnboardingView.swift:5852-5875`）。因此形成闭环：型号读不到 → 不触发 BLE 连接 → 型号永远读不到。
 
 与开放 Draft PR #1217 的关系：该 PR 解决稳态已绑定档案（已有 `bluetoothIdentifier`）的 HID 重连暂停恢复；本现场的 HID 首次连接发生在 BLE identifier 绑定之前，绑定后没有新的 HID 状态边沿，且 Onboarding `pendingIdentity` 不调用恢复，因此仍会卡住。本修复不改恢复预算核心，只在 Onboarding 的显式按键/身份绑定/重进步骤证据下使用既有 `manual` 一次性重连。
 
