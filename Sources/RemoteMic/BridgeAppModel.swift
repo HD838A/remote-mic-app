@@ -3280,6 +3280,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             scheduleWebRemoteAutoRenewIfNeeded(for: state)
         case .awaitingApproval, .connected:
             resetWebRemoteAutoRecovery()
+            webRemoteClientStartedGeneration = webRemoteSessionGeneration
             webRemoteState = state
         case .disabled:
             return
@@ -3426,6 +3427,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     auto: auto,
                     state: webRemoteState
                 ) else {
+                    // 旧会话已被用户扫码激活：继续把它作为当前连接，后续失败回调仍要可见。
+                    webRemoteClientStartedGeneration = generation
                     AppLogger.shared.write(
                         "WEB REMOTE SESSION operation_id=\(operationID) " +
                             "phase=cancelled result=cancelled reason=session_activated_during_auto_retry"
@@ -3483,6 +3486,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     auto: auto,
                     state: webRemoteState
                 ) else {
+                    // 旧会话已被用户扫码激活：继续把它作为当前连接，后续失败回调仍要可见。
+                    webRemoteClientStartedGeneration = generation
                     AppLogger.shared.write(
                         "WEB REMOTE SESSION operation_id=\(operationID) " +
                             "phase=cancelled result=cancelled reason=session_activated_during_auto_retry"
