@@ -511,6 +511,9 @@
 "voice_input.auto_switch.current_tag" = "Current";
 "voice_input.auto_switch.current_unknown" = "Unknown input source";
 "voice_input.auto_switch.target" = "Target input source";
+"voice_input.auto_switch.target_label" = "Voice input source";
+"voice_input.auto_switch.shortcut_hint" = "%@ hold-to-talk shortcut must be %@, and %@ must not be used by other apps";
+"voice_input.auto_switch.shortcut_hint_unavailable_target" = "The selected voice input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
 "voice_input.auto_switch.unavailable" = "Selected input source unavailable";
 "voice_input.auto_switch.unavailable_short" = "Unavailable";
@@ -521,6 +524,7 @@
 "voice_input.auto_switch.no_target" = "Choose the input source to switch to";
 "voice_input.auto_switch.unavailable_hint" = "Input source unavailable; choose another";
 "voice_input.auto_switch.failed_hint" = "Could not confirm the target input source; try again";
+"voice_input.auto_switch.failed_hint_target_label" = "Could not confirm the voice input source; try again";
 "voice_input.auto_switch.empty" = "No selectable system input source";
 "voice_input.switch_hint.show_steps" = "View steps";
 "voice_input.switch_hint.hide_steps" = "Hide steps";

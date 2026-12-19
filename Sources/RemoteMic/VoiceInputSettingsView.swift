@@ -1124,6 +1124,24 @@ struct VoiceInputSettingsView: View {
         return availableInputSources.first(where: { $0.id == id })?.name
     }
 
+    private var automaticInputSourceShortcutHint: String {
+        let targetName: String
+        if let name = automaticInputSourceTargetName {
+            targetName = name
+        } else if settings.automaticInputSourceTargetID == nil {
+            targetName = localization.text("voice_input.auto_switch.target_label")
+        } else {
+            targetName = localization.text("voice_input.auto_switch.shortcut_hint_unavailable_target")
+        }
+        let keyName = currentShortKeyName
+        return String(
+            format: localization.text("voice_input.auto_switch.shortcut_hint"),
+            targetName,
+            keyName,
+            keyName
+        )
+    }
+
     private var currentInputSourceDisplayName: String {
         if let override = VoiceInputSettingsScreenshotFixture.current?.currentInputSourceNameOverride {
             return override
@@ -1212,9 +1230,10 @@ struct VoiceInputSettingsView: View {
             .accessibilityElement(children: .combine)
 
             HStack(alignment: .top, spacing: 8) {
-                Text("voice_input.auto_switch.target")
+                Text("voice_input.auto_switch.target_label")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.top, 7)
                 if settings.automaticInputSourceSwitchEnabled {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1260,7 +1279,7 @@ struct VoiceInputSettingsView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
+                        .accessibilityLabel(localization.text("voice_input.auto_switch.target_label"))
                         .accessibilityValue(
                             automaticInputSourceTargetName
                                 ?? (settings.automaticInputSourceTargetID == nil
@@ -1319,6 +1338,11 @@ struct VoiceInputSettingsView: View {
                     .foregroundStyle(adaptiveWarn)
                 }
             }
+
+            Text(automaticInputSourceShortcutHint)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1406,7 +1430,7 @@ struct VoiceInputSettingsView: View {
             return localization.text("voice_input.auto_switch.unavailable_hint")
         }
         if model.automaticInputSourceSwitchFailed {
-            return localization.text("voice_input.auto_switch.failed_hint")
+            return localization.text("voice_input.auto_switch.failed_hint_target_label")
         }
         return localization.text("voice_input.auto_switch.ready")
     }
