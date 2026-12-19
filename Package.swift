@@ -155,6 +155,16 @@ if privateArtifactsAvailable {
 } else {
     phonePointerEventsAvailable = true
 }
+/// 手机触控板三/四指轻扫从私有平台 2.25.0 起提供。
+/// 旧构件继续编译指针与滚动，但不编译轻扫接入；不得用文件是否存在判断契约边界。
+let phoneTrackpadSwipesSince: (Int, Int, Int) = (2, 25, 0)
+let phoneTrackpadSwipesAvailable: Bool
+if privateArtifactsAvailable {
+    phoneTrackpadSwipesAvailable = phonePointerEventsAvailable
+        && (privatePlatformManifestVersion.map { $0 >= phoneTrackpadSwipesSince } ?? false)
+} else {
+    phoneTrackpadSwipesAvailable = phonePointerEventsAvailable
+}
 /// Apple Remote 触摸面总开关从私有平台 2.23.0 起提供。
 /// 旧构件不编译新接口，公开构建继续走兼容层；不得用文件是否存在判断契约边界。
 let siriTouchEnabledSince: (Int, Int, Int) = (2, 23, 0)
@@ -375,6 +385,9 @@ if macRemoteEnabled {
 if phonePointerEventsAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
 }
+if phoneTrackpadSwipesAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_PHONE_TRACKPAD_SWIPES"))
+}
 if siriTouchEnabledAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))
 }
@@ -526,6 +539,9 @@ if macRemoteEnabled {
 }
 if phonePointerEventsAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_POINTER_EVENTS"))
+}
+if phoneTrackpadSwipesAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_TRACKPAD_SWIPES"))
 }
 if siriTouchEnabledAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))
