@@ -5502,7 +5502,7 @@ struct OnboardingView: View {
     private func scheduleVoiceTranscriptDeadline(attemptID: Int) {
         let token = UUID()
         voiceTranscriptDeadlineToken = token
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + FirstUseVoiceAttemptPolicy.transcriptDeadlineSeconds) {
             guard settings.onboardingStep == .voiceTest,
                   voiceTranscriptDeadlineToken == token,
                   voiceAttempt.attemptID == attemptID,
