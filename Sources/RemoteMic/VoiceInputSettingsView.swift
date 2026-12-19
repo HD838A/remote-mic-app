@@ -665,7 +665,7 @@ struct VoiceInputSettingsView: View {
             let copy = switchHintCopy(for: hint)
             let expanded = switchHintState.isExpanded
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "arrow.left.arrow.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(designAccent)
@@ -683,7 +683,6 @@ struct VoiceInputSettingsView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.top, 4)
                     Spacer(minLength: 8)
                     HStack(spacing: 6) {
                         if let openTool = copy.openTool,
@@ -1373,7 +1372,6 @@ struct VoiceInputSettingsView: View {
             } else {
                 ForEach(availableInputSources) { source in
                     let selected = source.id == settings.automaticInputSourceTargetID
-                    let isCurrent = source.id == currentInputSourceID
                     Button {
                         selectInputSource(source)
                     } label: {
@@ -1382,15 +1380,6 @@ struct VoiceInputSettingsView: View {
                                 .font(.system(size: 12))
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if isCurrent {
-                                Text("voice_input.auto_switch.current_tag")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Color.primary.opacity(0.06), in: Capsule())
-                                    .fixedSize()
-                            }
                             Spacer(minLength: 24)
                             if selected {
                                 Image(systemName: "checkmark")
@@ -1855,7 +1844,7 @@ struct VoiceInputSettingsView: View {
                             .foregroundStyle(designAccent)
                         Text(attributedInstruction(step))
                             .font(.system(size: 12.5))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

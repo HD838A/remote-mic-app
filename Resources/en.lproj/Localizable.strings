@@ -437,7 +437,7 @@
 "voice_input.column.tool.title" = "Choose a voice tool";
 "voice_input.column.tool.detail" = "Choose the voice tool you use";
 "voice_input.column.trigger.title" = "Choose a trigger";
-"voice_input.column.instructions.title" = "Follow these steps";
+"voice_input.column.instructions.title" = "Check and adjust";
 "voice_input.column.instructions.detail" = "One-time setup and everyday use are separate";
 "voice_input.website" = "Website";
 "voice_input.tool.vokie.title" = "Vokie";
@@ -508,7 +508,6 @@
 "voice_input.tool.other.manual_detail" = "Set the same voice key in your voice input tool as shown above";
 "voice_input.auto_switch.title" = "Switch Input Source Automatically";
 "voice_input.auto_switch.current" = "Current input source";
-"voice_input.auto_switch.current_tag" = "Current";
 "voice_input.auto_switch.current_unknown" = "Unknown input source";
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.target_label" = "Voice input source";
