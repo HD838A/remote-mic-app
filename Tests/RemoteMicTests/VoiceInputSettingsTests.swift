@@ -1015,7 +1015,7 @@ struct AutomaticInputSourceSettingsTests {
         #expect(voiceSource.contains("voice_input.switch_hint.target.title"))
         #expect(voiceSource.contains("voice_input.switch_hint.show_steps"))
         #expect(voiceSource.contains("voice_input.switch_hint.hide_steps"))
-        #expect(voiceSource.contains("voice_input.switch_hint.dismissed"))
+        #expect(!voiceSource.contains("voice_input.switch_hint.dismissed"))
         #expect(voiceSource.contains("voice_input.switch_hint.close"))
         #expect(voiceSource.contains("voice_input.auto_switch.current"))
         #expect(voiceSource.contains("voice_input.auto_switch.current_tag"))
@@ -1058,21 +1058,27 @@ struct AutomaticInputSourceSettingsTests {
         #expect(zh.contains("\"voice_input.auto_switch.target_label\" = \"语音输入法\";"))
         #expect(en.contains("\"voice_input.auto_switch.target_label\" = \"Voice input source\";"))
 
-        let zhTemplate = "%@按住说话快捷键需要是%@，且%@不能被其他应用使用"
+        let zhTemplate = "**%@**按住说话快捷键需要是**%@**，且**%@**不能被其他应用使用"
         #expect(zh.contains("\"voice_input.auto_switch.shortcut_hint\" = \"\(zhTemplate)\";"))
         #expect(
             String(format: zhTemplate, "来源 B", "左 Option", "左 Option")
-                == "来源 B按住说话快捷键需要是左 Option，且左 Option不能被其他应用使用"
+                == "**来源 B**按住说话快捷键需要是**左 Option**，且**左 Option**不能被其他应用使用"
         )
         #expect(zh.contains("\"voice_input.auto_switch.shortcut_hint_unavailable_target\" = \"所选语音输入法\";"))
         #expect(zh.contains("\"voice_input.auto_switch.failed_hint_target_label\" = \"未能确认语音输入法已选中，请重试\";"))
         #expect(voiceSource.contains("voice_input.auto_switch.failed_hint_target_label"))
+        #expect(!zh.contains("\"voice_input.trigger.key.default\""))
+        #expect(!en.contains("\"voice_input.trigger.key.default\""))
+        #expect(!zh.contains("\"voice_input.switch_hint.dismissed\""))
+        #expect(!en.contains("\"voice_input.switch_hint.dismissed\""))
+        #expect(!zh.contains("我已关闭"))
+        #expect(!en.contains("I've turned it off"))
 
-        let enTemplate = "%@ hold-to-talk shortcut must be %@, and %@ must not be used by other apps"
+        let enTemplate = "**%@** hold-to-talk shortcut must be **%@**, and **%@** must not be used by other apps"
         #expect(en.contains("\"voice_input.auto_switch.shortcut_hint\" = \"\(enTemplate)\";"))
         #expect(
             String(format: enTemplate, "来源 B", "Left Option", "Left Option")
-                == "来源 B hold-to-talk shortcut must be Left Option, and Left Option must not be used by other apps"
+                == "**来源 B** hold-to-talk shortcut must be **Left Option**, and **Left Option** must not be used by other apps"
         )
 
         #expect(voiceSource.contains("Text(\"voice_input.auto_switch.target_label\")"))
@@ -1081,6 +1087,34 @@ struct AutomaticInputSourceSettingsTests {
         #expect(voiceSource.contains("let keyName = currentShortKeyName"))
         #expect(voiceSource.contains("voice_input.auto_switch.shortcut_hint"))
         #expect(voiceSource.contains("voice_input.auto_switch.shortcut_hint_unavailable_target"))
-        #expect(voiceSource.contains("Text(automaticInputSourceShortcutHint)"))
+        #expect(voiceSource.contains("Text(attributedInstruction(automaticInputSourceShortcutHint))"))
+        #expect(!voiceSource.contains("Text(automaticInputSourceShortcutHint)"))
+        #expect(voiceSource.contains("Text(emphasizedText(source.name))"))
+        #expect(voiceSource.contains("private var selectedVoiceInputMethodName"))
+        #expect(voiceSource.contains(
+            "String(format: localization.text(\"voice_input.steps.hold_shortcut\"), selectedVoiceInputMethodName)"
+        ))
+
+        #expect(voiceSource.contains("mode.triggerSymbolName"))
+        #expect(voiceSource.contains("case .function: return \"globe\""))
+        #expect(voiceSource.contains("case .leftCommand, .rightCommand: return \"command\""))
+        #expect(voiceSource.contains("case .leftOption, .rightOption: return \"option\""))
+        #expect(voiceSource.contains("Image(systemName: mode.triggerSymbolName)"))
+        #expect(!voiceSource.contains("voice_input.trigger.key.default"))
+        #expect(!voiceSource.contains("voice_input.switch_hint.dismissed"))
+        for symbol in ["globe", "command", "option"] {
+            #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
+        }
+
+        let currentRowStart = try #require(voiceSource.range(of: "Text(currentInputSourceDisplayName)"))
+        let currentRowEnd = try #require(voiceSource.range(
+            of: "Text(\"voice_input.auto_switch.target_label\")",
+            range: currentRowStart.upperBound..<voiceSource.endIndex
+        ))
+        let currentRowSource = voiceSource[currentRowStart.lowerBound..<currentRowEnd.lowerBound]
+        #expect(!currentRowSource.contains(".lineLimit(1)"))
+        #expect(!currentRowSource.contains(".truncationMode(.tail)"))
+        #expect(currentRowSource.contains(".multilineTextAlignment(.trailing)"))
+        #expect(currentRowSource.contains(".fixedSize(horizontal: false, vertical: true)"))
     }
 }

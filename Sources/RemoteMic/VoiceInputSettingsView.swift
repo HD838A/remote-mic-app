@@ -708,14 +708,6 @@ struct VoiceInputSettingsView: View {
                         ) {
                             toggleSwitchHintExpansion(hint)
                         }
-                        if expanded {
-                            switchHintActionButton(
-                                title: localization.text("voice_input.switch_hint.dismissed"),
-                                style: .quiet
-                            ) {
-                                dismissSwitchHint(hint, reason: "done")
-                            }
-                        }
                         Button {
                             dismissSwitchHint(hint, reason: "close")
                         } label: {
@@ -803,14 +795,8 @@ struct VoiceInputSettingsView: View {
 
     private var voiceKeySection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("voice_input.voice_key.title")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer(minLength: 4)
-                Text("voice_input.trigger.key.default")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
+            Text("voice_input.voice_key.title")
+                .font(.system(size: 13, weight: .semibold))
             voiceKeyModeRows
 
             if settings.voiceKeyMode != .function, settings.voiceInputTool.requiresFunctionTap {
@@ -884,22 +870,27 @@ struct VoiceInputSettingsView: View {
         return Button {
             model.setVoiceKeyMode(mode)
         } label: {
-            Text(LocalizedStringKey(mode.shortLocalizationKey))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(selected ? designAccent : .secondary)
-                .frame(maxWidth: .infinity, minHeight: 28)
-                .background(
-                    selected ? designAccent.opacity(0.10) : Color(nsColor: .controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 7)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7)
-                        .stroke(
-                            selected ? designAccent.opacity(0.55) : Color(nsColor: .separatorColor),
-                            lineWidth: 1
-                        )
-                }
-                .opacity(blocked ? 0.55 : 1)
+            HStack(spacing: 4) {
+                Image(systemName: mode.triggerSymbolName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(LocalizedStringKey(mode.shortLocalizationKey))
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(selected ? designAccent : .secondary)
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .background(
+                selected ? designAccent.opacity(0.10) : Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: 7)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .stroke(
+                        selected ? designAccent.opacity(0.55) : Color(nsColor: .separatorColor),
+                        lineWidth: 1
+                    )
+            }
+            .opacity(blocked ? 0.55 : 1)
         }
         .buttonStyle(.plain)
         .disabled(blocked)
@@ -1124,6 +1115,14 @@ struct VoiceInputSettingsView: View {
         return availableInputSources.first(where: { $0.id == id })?.name
     }
 
+    private var selectedVoiceInputMethodName: String {
+        if settings.automaticInputSourceSwitchEnabled,
+           let name = automaticInputSourceTargetName {
+            return name
+        }
+        return localization.text("voice_input.auto_switch.target_label")
+    }
+
     private var automaticInputSourceShortcutHint: String {
         let targetName: String
         if let name = automaticInputSourceTargetName {
@@ -1211,21 +1210,24 @@ struct VoiceInputSettingsView: View {
 
             Divider()
 
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 Text("voice_input.auto_switch.current")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 8)
-                HStack(spacing: 5) {
+                HStack(alignment: .top, spacing: 5) {
                     Circle()
                         .fill(designAccent)
                         .frame(width: 6, height: 6)
+                        .padding(.top, 4.5)
                     Text(currentInputSourceDisplayName)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .layoutPriority(1)
             }
             .accessibilityElement(children: .combine)
 
@@ -1339,7 +1341,7 @@ struct VoiceInputSettingsView: View {
                 }
             }
 
-            Text(automaticInputSourceShortcutHint)
+            Text(attributedInstruction(automaticInputSourceShortcutHint))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1376,9 +1378,10 @@ struct VoiceInputSettingsView: View {
                         selectInputSource(source)
                     } label: {
                         HStack(spacing: 8) {
-                            Text(source.name)
+                            Text(emphasizedText(source.name))
                                 .font(.system(size: 12))
-                                .lineLimit(1)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                             if isCurrent {
                                 Text("voice_input.auto_switch.current_tag")
                                     .font(.system(size: 12, weight: .medium))
@@ -1872,6 +1875,12 @@ struct VoiceInputSettingsView: View {
         return result
     }
 
+    private func emphasizedText(_ text: String) -> AttributedString {
+        var segment = AttributedString(text)
+        segment.inlinePresentationIntent = .stronglyEmphasized
+        return segment
+    }
+
     private var setupSteps: [String] {
         guard let toolName = localizedToolName else { return [] }
         let mic = String(
@@ -1911,7 +1920,7 @@ struct VoiceInputSettingsView: View {
         case .other:
             return [
                 localization.text("voice_input.steps.microphone.other"),
-                String(format: localization.text("voice_input.steps.hold_shortcut"), toolName),
+                String(format: localization.text("voice_input.steps.hold_shortcut"), selectedVoiceInputMethodName),
                 String(
                     format: localization.text("voice_input.steps.hold_align_key"),
                     keyName
@@ -2022,6 +2031,14 @@ struct VoiceInputSettingsView: View {
 }
 
 private extension VoiceKeyMode {
+    var triggerSymbolName: String {
+        switch self {
+        case .function: return "globe"
+        case .leftCommand, .rightCommand: return "command"
+        case .leftOption, .rightOption: return "option"
+        }
+    }
+
     var shortLocalizationKey: String {
         "voice_input.trigger.key.short.\(rawValue)"
     }
