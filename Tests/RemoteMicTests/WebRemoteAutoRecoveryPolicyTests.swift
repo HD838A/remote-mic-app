@@ -1,0 +1,130 @@
+import Foundation
+import SayAllMacRemoteCore
+import Testing
+@testable import RemoteMic
+
+@Suite("Web remote auto recovery policy")
+struct WebRemoteAutoRecoveryPolicyTests {
+    private func joinURL() throws -> URL {
+        try #require(URL(string: "https://relay.example.test/?session=synthetic#token=synthetic"))
+    }
+
+    @Test func consumesAtMostThreeAutomaticRetriesUntilReset() {
+        var policy = WebRemoteAutoRecoveryPolicy()
+        #expect(policy.remainingAutomaticRetries == 3)
+        let first = policy.consumeAutomaticRetry()
+        let second = policy.consumeAutomaticRetry()
+        let third = policy.consumeAutomaticRetry()
+        let fourth = policy.consumeAutomaticRetry()
+        #expect(first)
+        #expect(second)
+        #expect(third)
+        #expect(!fourth)
+        #expect(policy.remainingAutomaticRetries == 0)
+
+        policy.reset()
+        #expect(policy.remainingAutomaticRetries == 3)
+        let resumed = policy.consumeAutomaticRetry()
+        #expect(resumed)
+    }
+
+    @Test func classifiesSessionCreationFailures() {
+        #expect(WebRemoteAutoRecoveryPolicy.isTransient(.networkUnavailable))
+        #expect(WebRemoteAutoRecoveryPolicy.isTransient(.invalidResponse))
+        #expect(!WebRemoteAutoRecoveryPolicy.isTransient(.signInRequired))
+        #expect(!WebRemoteAutoRecoveryPolicy.isTransient(.deviceBindingRequired))
+        #expect(!WebRemoteAutoRecoveryPolicy.isTransient(.plusRequired))
+        #expect(!WebRemoteAutoRecoveryPolicy.isTransient(.upgradeRequired))
+        #expect(!WebRemoteAutoRecoveryPolicy.isTransient(.unavailable))
+    }
+
+    @Test func schedulesRenewalBeforePendingQRExpires() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let url = try joinURL()
+        let far = WebRemoteSessionState.waitingForPhone(
+            joinURL: url,
+            pairingCode: "1234",
+            expiresAt: now.addingTimeInterval(60)
+        )
+        #expect(WebRemoteAutoRecoveryPolicy.renewalDelay(for: far, now: now) == 45)
+
+        let near = WebRemoteSessionState.waitingForPhone(
+            joinURL: url,
+            pairingCode: "1234",
+            expiresAt: now.addingTimeInterval(5)
+        )
+        #expect(WebRemoteAutoRecoveryPolicy.renewalDelay(for: near, now: now) == 0)
+
+        let missingExpiry = WebRemoteSessionState.waitingForPhone(
+            joinURL: url,
+            pairingCode: "1234",
+            expiresAt: nil
+        )
+        #expect(WebRemoteAutoRecoveryPolicy.renewalDelay(for: missingExpiry, now: now) == nil)
+        #expect(WebRemoteAutoRecoveryPolicy.renewalDelay(
+            for: .connected(deviceName: "微信小程序"),
+            now: now
+        ) == nil)
+    }
+
+    @Test func retriesTransientFailuresAndPendingQRFailures() throws {
+        let url = try joinURL()
+        let waiting = WebRemoteSessionState.waitingForPhone(
+            joinURL: url,
+            pairingCode: "1234",
+            expiresAt: nil
+        )
+        #expect(WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+            previousState: waiting,
+            failureIsTransient: false
+        ))
+        #expect(WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+            previousState: .connecting,
+            failureIsTransient: true
+        ))
+        #expect(!WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+            previousState: .connecting,
+            failureIsTransient: false
+        ))
+        #expect(WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+            previousState: .connected(deviceName: "微信小程序"),
+            failureIsTransient: true
+        ))
+        #expect(WebRemoteAutoRecoveryPolicy.shouldRetryRelayFailure(previousState: .connecting))
+        #expect(WebRemoteAutoRecoveryPolicy.shouldRetryRelayFailure(previousState: waiting))
+        #expect(!WebRemoteAutoRecoveryPolicy.shouldRetryRelayFailure(
+            previousState: .awaitingApproval(
+                joinURL: url,
+                pairingCode: "1234",
+                deviceName: "微信小程序"
+            )
+        ))
+        #expect(!WebRemoteAutoRecoveryPolicy.shouldRetryRelayFailure(
+            previousState: .connected(deviceName: "微信小程序")
+        ))
+        #expect(WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+            auto: false,
+            state: .awaitingApproval(
+                joinURL: url,
+                pairingCode: "1234",
+                deviceName: "微信小程序"
+            )
+        ))
+        #expect(WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+            auto: true,
+            state: .connecting
+        ))
+        #expect(!WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+            auto: true,
+            state: .awaitingApproval(
+                joinURL: url,
+                pairingCode: "1234",
+                deviceName: "微信小程序"
+            )
+        ))
+        #expect(!WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+            auto: true,
+            state: waiting
+        ))
+    }
+}
