@@ -512,7 +512,7 @@
 "voice_input.auto_switch.current_unknown" = "未知输入法";
 "voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.target_label" = "语音输入法";
-"voice_input.auto_switch.shortcut_hint" = "%@按住说话快捷键需要是%@，且%@不能被其他应用使用";
+"voice_input.auto_switch.shortcut_hint" = "**%@**按住说话快捷键需要是**%@**，且**%@**不能被其他应用使用";
 "voice_input.auto_switch.shortcut_hint_unavailable_target" = "所选语音输入法";
 "voice_input.auto_switch.placeholder" = "选择输入法";
 "voice_input.auto_switch.unavailable" = "所选输入法不可用";
@@ -528,7 +528,6 @@
 "voice_input.auto_switch.empty" = "没有可用的系统输入法";
 "voice_input.switch_hint.show_steps" = "查看步骤";
 "voice_input.switch_hint.hide_steps" = "收起步骤";
-"voice_input.switch_hint.dismissed" = "我已关闭";
 "voice_input.switch_hint.close" = "关闭提示";
 "voice_input.switch_hint.vokie.title" = "先关闭 Vokie 的 Fn 快捷键";
 "voice_input.switch_hint.vokie.text" = "如果 Vokie 仍用 Fn 触发语音，请先关闭或改掉它。";
@@ -1860,7 +1859,6 @@
 "voice_input.header.hold" = "「%@」按住说话即可";
 "voice_input.header.other" = "开口即文字：按住说，松开停，让表达快一步";
 "voice_input.header.missing" = "请先安装「%@」";
-"voice_input.trigger.key.default" = "默认 Fn（地球）键";
 "voice_input.trigger.title.typeless" = "Typeless 的触发方式";
 "voice_input.trigger.title.hold" = "「%@」的触发方式";
 "voice_input.trigger.title.other" = "语音输入工具的触发方式";

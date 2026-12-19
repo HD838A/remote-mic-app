@@ -512,7 +512,7 @@
 "voice_input.auto_switch.current_unknown" = "Unknown input source";
 "voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.target_label" = "Voice input source";
-"voice_input.auto_switch.shortcut_hint" = "%@ hold-to-talk shortcut must be %@, and %@ must not be used by other apps";
+"voice_input.auto_switch.shortcut_hint" = "**%@** hold-to-talk shortcut must be **%@**, and **%@** must not be used by other apps";
 "voice_input.auto_switch.shortcut_hint_unavailable_target" = "The selected voice input source";
 "voice_input.auto_switch.placeholder" = "Choose an input source";
 "voice_input.auto_switch.unavailable" = "Selected input source unavailable";
@@ -528,7 +528,6 @@
 "voice_input.auto_switch.empty" = "No selectable system input source";
 "voice_input.switch_hint.show_steps" = "View steps";
 "voice_input.switch_hint.hide_steps" = "Hide steps";
-"voice_input.switch_hint.dismissed" = "I've turned it off";
 "voice_input.switch_hint.close" = "Dismiss hint";
 "voice_input.switch_hint.vokie.title" = "Turn off Vokie's Fn shortcut first";
 "voice_input.switch_hint.vokie.text" = "If Vokie still uses Fn to start voice input, turn it off or change it first.";
@@ -1861,7 +1860,6 @@
 "voice_input.header.hold" = "%@ uses hold-to-talk";
 "voice_input.header.other" = "Speak and see text: hold to talk, release to stop—move faster";
 "voice_input.header.missing" = "Install %@ first";
-"voice_input.trigger.key.default" = "Default: Fn / Globe";
 "voice_input.trigger.title.typeless" = "Typeless trigger";
 "voice_input.trigger.title.hold" = "How %@ is triggered";
 "voice_input.trigger.title.other" = "Voice Input Tool trigger";
