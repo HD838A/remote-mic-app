@@ -716,7 +716,7 @@
 "permission.guide.step.add" = "Click + below the app list";
 "permission.guide.step.choose_app" = "Choose “SayAll” under Recently Requested";
 "permission.guide.step.override" = "Click “Override System Protections”";
-"permission.guide.step.confirm" = "Confirm each warning, then click “Allow System & App Protection Override”";
+"permission.guide.step.confirm" = "Click “OK” for each warning, then click “Allow System & App Protection Override”";
 "permission.guide.step.authenticate" = "Use Touch ID or enter your password to confirm";
 "permission.guide.status.idle" = "Checked automatically when done";
 "permission.guide.status.added" = "Allowed";

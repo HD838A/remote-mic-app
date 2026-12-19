@@ -716,7 +716,7 @@
 "permission.guide.step.add" = "点列表下方的“+”";
 "permission.guide.step.choose_app" = "在“最近请求”里选择“无线麦 SayAll”";
 "permission.guide.step.override" = "点“覆盖系统保护”";
-"permission.guide.step.confirm" = "逐个确认警告，然后点“允许系统与 App 保护覆盖”";
+"permission.guide.step.confirm" = "把每一项警告都点“好”，然后点“允许系统与 App 保护覆盖”";
 "permission.guide.step.authenticate" = "用触控 ID 或输入密码完成验证";
 "permission.guide.status.idle" = "完成后自动检查";
 "permission.guide.status.added" = "已授权";
