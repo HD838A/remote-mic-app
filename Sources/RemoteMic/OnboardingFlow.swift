@@ -611,6 +611,28 @@ enum OnboardingXiaomiEventDisposition: Equatable {
     }
 }
 
+/// Onboarding 等待小米遥控器型号确认时，按键已经证明所选设备在场，但 BLE 链路
+/// 可能因为此前自动恢复预算耗尽而停在 `paused`。此时允许一次显式手动重连去读取
+/// DIS 型号；只解决 `unknown` 档案在 Onboarding 中的身份确认，不重置失败历史。
+enum OnboardingXiaomiIdentityRecoveryPolicy {
+    static func shouldRequest(
+        profileModel: XiaomiRemoteModel?,
+        hasBluetoothIdentifier: Bool,
+        isConnected: Bool,
+        isConnectionBusy: Bool,
+        manualAvailableAt: TimeInterval?,
+        now: TimeInterval,
+        voiceSessionActive: Bool
+    ) -> Bool {
+        guard !voiceSessionActive, !isConnected, !isConnectionBusy, hasBluetoothIdentifier else {
+            return false
+        }
+        guard profileModel == .unknown else { return false }
+        if let manualAvailableAt, now < manualAvailableAt { return false }
+        return true
+    }
+}
+
 enum OnboardingXiaomiEventPolicy {
     static func disposition(
         profileModel: XiaomiRemoteModel?,

@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)
 - [提交窗口内快速重启会话提前恢复原来源](./2026-12-19-rapid-voice-session-commit-window.md)
 - [Onboarding 语音测试等待文字窗口过短导致 Typeless 迟到文字仍判失败](./2026-12-19-onboarding-transcript-deadline.md)
 - [自动切换目标输入源时的恢复窗口与诊断日志](./2026-12-18-auto-switch-restore-window-and-diagnostics.md)
@@ -281,6 +282,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-19 | [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md) | 候选修复：未知型号档案在 Onboarding 显式按键、BLE identity 绑定或重进步骤时按策略请求一次 manual 有界重连，以解除自动恢复预算暂停并读取 DIS 型号；不改恢复预算核心；定向 154 项、完整 1945 项 / 135 suite 通过，反向验证与治理/边界检查通过；真实 RC001/RC003 首次配对现场验收待完成 |
 | 2026-12-16 | [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md) | 候选修复：新增 `MobileVoiceInputSession`，iPhone/Apple Watch/微信小程序/Android App 的移动语音在 Fn 点按模式下按目标就绪→开始 Fn 点按→pre-roll/音频→自然排空→结束 Fn 点按执行；点按失败不改全局开关或 HID 映射，目标取消/开口失败会通知并结束当前会话，Fn 点按模式与实体遥控器互斥；关闭开关保留按住路径，Mac 麦克风不发送语音键；定向 136 项、更新套件 15 项、全量 1831 项通过（附带同步 main 既有 README 下载章节断言）；真实客户端与 Typeless 验收待完成 |
 | 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实语音工具与遥控器复测待完成 |
 | 2026-12-08 | [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md) | 已修复：macOS 27 及以后不设置可见 `toolTip`，保留无障碍标签；定向 12 项、本地化 15 项、全量 1857 项通过；Build 527 在 macOS 27.0.1 完成悬停、菜单、Esc、指针移动验证，无残留窗口；macOS 26 悬停基线待实测 |
