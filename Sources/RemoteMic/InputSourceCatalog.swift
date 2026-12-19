@@ -19,6 +19,11 @@ enum SystemInputSourceCatalog {
         kTISNotifyEnabledKeyboardInputSourcesChanged as String
     )
 
+    /// Posted by the system when the active keyboard input source changes.
+    static let selectedInputSourceDidChangeNotification = Notification.Name(
+        kTISNotifySelectedKeyboardInputSourceChanged as String
+    )
+
     static func selectableKeyboardSources() -> [SystemInputSource] {
         let sources = TISCreateInputSourceList(nil, false).takeRetainedValue() as NSArray
         var seen = Set<String>()

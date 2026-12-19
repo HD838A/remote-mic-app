@@ -25,6 +25,19 @@ private struct VoicePlan {
     let blocked: Bool
 }
 
+private struct VoiceInputSwitchHintCopy {
+    let title: String
+    let text: String
+    let steps: [String]
+    let openTool: VoiceInputTool?
+}
+
+private enum SwitchHintActionStyle: Equatable {
+    case outlined
+    case tinted
+    case quiet
+}
+
 struct VoiceInputSettingsView: View {
     @ObservedObject var model: BridgeAppModel
     @ObservedObject var settings: AppSettings
@@ -37,7 +50,10 @@ struct VoiceInputSettingsView: View {
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
     @State private var toolActionFeedback: VoiceToolActionFeedback?
     @State private var availableInputSources: [SystemInputSource] = []
+    @State private var currentInputSourceID: String?
     @State private var isInputSourceListExpanded = false
+    @State private var switchHintState = VoiceInputSwitchHintState()
+    @State private var didApplyScreenshotFixture = false
     @State private var voiceTestText = ""
     @FocusState private var isVoiceTestFieldFocused: Bool
 
@@ -81,6 +97,7 @@ struct VoiceInputSettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 pageHeader
                 voiceTestCard
+                switchHintCard
                 guidePanel
             }
             .padding(.horizontal, contentPadding)
@@ -92,6 +109,7 @@ struct VoiceInputSettingsView: View {
         .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
         .onAppear {
             refreshSystemState(trigger: "appear")
+            applyScreenshotFixtureIfNeeded()
             normalizeLegacyVoiceInputModeIfNeeded()
             if !didEnsureFnTapMode {
                 didEnsureFnTapMode = true
@@ -116,6 +134,11 @@ struct VoiceInputSettingsView: View {
         ).receive(on: RunLoop.main)) { _ in
             refreshInputSources(trigger: "enabled_sources_changed")
         }
+        .onReceive(DistributedNotificationCenter.default().publisher(
+            for: SystemInputSourceCatalog.selectedInputSourceDidChangeNotification
+        ).receive(on: RunLoop.main)) { _ in
+            refreshCurrentInputSource()
+        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(
             for: NSWorkspace.didLaunchApplicationNotification
         )) { _ in
@@ -128,6 +151,9 @@ struct VoiceInputSettingsView: View {
         }
         .onChange(of: settings.voiceInputTool) { _ in
             isInputSourceListExpanded = false
+            if settings.voiceInputTool != .other {
+                switchHintState.clearTargetHint()
+            }
         }
         .onChange(of: settings.voiceKeyMode) { _ in
             accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
@@ -139,6 +165,7 @@ struct VoiceInputSettingsView: View {
             refreshInputSources(trigger: "auto_switch_toggle")
             if !settings.automaticInputSourceSwitchEnabled {
                 isInputSourceListExpanded = false
+                switchHintState.clearTargetHint()
             }
         }
     }
@@ -205,8 +232,14 @@ struct VoiceInputSettingsView: View {
     }
 
     private func refreshInputSources(trigger: String) {
-        let sources = SystemInputSourceCatalog.selectableKeyboardSources()
+        let fixture = VoiceInputSettingsScreenshotFixture.current
+        let sources = fixture?.inputSources ?? SystemInputSourceCatalog.selectableKeyboardSources()
         availableInputSources = sources
+        if let fixtureID = fixture?.currentInputSourceID {
+            currentInputSourceID = fixtureID
+        } else if fixture?.inputSources == nil {
+            currentInputSourceID = OnboardingInputSourceSwitcher.currentInputSourceID()
+        }
         let targetAvailable: String
         if let targetID = settings.automaticInputSourceTargetID {
             targetAvailable = sources.contains { $0.id == targetID } ? "true" : "false"
@@ -218,6 +251,14 @@ struct VoiceInputSettingsView: View {
                 "target_configured=\(settings.automaticInputSourceTargetID != nil) " +
                 "target_available=\(targetAvailable)"
         )
+    }
+
+    private func refreshCurrentInputSource() {
+        if let fixtureID = VoiceInputSettingsScreenshotFixture.current?.currentInputSourceID {
+            currentInputSourceID = fixtureID
+        } else {
+            currentInputSourceID = OnboardingInputSourceSwitcher.currentInputSourceID()
+        }
     }
 
     private var selectedRemoteProfile: RemoteDeviceProfile? {
@@ -403,6 +444,130 @@ struct VoiceInputSettingsView: View {
         model.setVoiceInputTool(tool)
         guard settings.voiceInputTool == tool, previousTool != tool else { return }
         toolActionFeedback = nil
+        presentSwitchHint(.tool(previous: previousTool, current: tool))
+    }
+
+    private func presentSwitchHint(_ hint: VoiceInputSwitchHint) {
+        if switchHintState.present(hint) {
+            logSwitchHint(hint, phase: "presented")
+        } else {
+            logSwitchHint(hint, phase: "suppressed", reason: "already_dismissed")
+        }
+    }
+
+    private func toggleSwitchHintExpansion(_ hint: VoiceInputSwitchHint) {
+        guard let expanded = switchHintState.toggleExpanded() else { return }
+        logSwitchHint(hint, phase: expanded ? "expanded" : "collapsed")
+    }
+
+    private func dismissSwitchHint(_ hint: VoiceInputSwitchHint, reason: String) {
+        guard switchHintState.dismiss() != nil else { return }
+        logSwitchHint(hint, phase: "dismissed", reason: reason)
+    }
+
+    private func logSwitchHint(
+        _ hint: VoiceInputSwitchHint,
+        phase: String,
+        reason: String? = nil
+    ) {
+        var line = "VOICE INPUT switch_hint phase=\(phase) kind=\(hint.logKind)"
+        if let previous = hint.previousTool {
+            line += " previous_tool=\(previous.rawValue)"
+        }
+        if let current = hint.currentTool {
+            line += " current_tool=\(current.rawValue)"
+        }
+        if let reason {
+            line += " reason=\(reason)"
+        }
+        AppLogger.shared.write(line)
+    }
+
+    private func switchHintCopy(for hint: VoiceInputSwitchHint) -> VoiceInputSwitchHintCopy {
+        switch hint {
+        case let .tool(previous, _):
+            switch previous {
+            case .vokie:
+                return VoiceInputSwitchHintCopy(
+                    title: localization.text("voice_input.switch_hint.vokie.title"),
+                    text: localization.text("voice_input.switch_hint.vokie.text"),
+                    steps: [
+                        localization.text("voice_input.switch_hint.vokie.step1"),
+                        localization.text("voice_input.switch_hint.vokie.step2")
+                    ],
+                    openTool: .vokie
+                )
+            case .typeless:
+                return VoiceInputSwitchHintCopy(
+                    title: localization.text("voice_input.switch_hint.typeless.title"),
+                    text: localization.text("voice_input.switch_hint.typeless.text"),
+                    steps: [
+                        localization.text("voice_input.switch_hint.typeless.step1"),
+                        localization.text("voice_input.switch_hint.typeless.step2"),
+                        localization.text("voice_input.switch_hint.typeless.step3")
+                    ],
+                    openTool: .typeless
+                )
+            default:
+                return VoiceInputSwitchHintCopy(
+                    title: localization.text("voice_input.switch_hint.other.title"),
+                    text: localization.text("voice_input.switch_hint.other.text"),
+                    steps: [
+                        localization.text("voice_input.switch_hint.other.step1"),
+                        localization.text("voice_input.switch_hint.other.step2")
+                    ],
+                    openTool: nil
+                )
+            }
+        case let .targetInputSource(_, _, previousName):
+            return VoiceInputSwitchHintCopy(
+                title: String(
+                    format: localization.text("voice_input.switch_hint.target.title"),
+                    previousName
+                ),
+                text: String(
+                    format: localization.text("voice_input.switch_hint.target.text"),
+                    previousName
+                ),
+                steps: [
+                    String(
+                        format: localization.text("voice_input.switch_hint.target.step1"),
+                        previousName
+                    ),
+                    localization.text("voice_input.switch_hint.target.step2")
+                ],
+                openTool: nil
+            )
+        }
+    }
+
+    private func applyScreenshotFixtureIfNeeded() {
+        guard !didApplyScreenshotFixture,
+              let fixture = VoiceInputSettingsScreenshotFixture.current else { return }
+        didApplyScreenshotFixture = true
+        if let previousTool = fixture.previousToolForHint,
+           previousTool != settings.voiceInputTool {
+            let hint = VoiceInputSwitchHint.tool(
+                previous: previousTool,
+                current: settings.voiceInputTool
+            )
+            if switchHintState.present(hint), fixture.expandsHint {
+                _ = switchHintState.toggleExpanded()
+            }
+        } else if let previousTargetName = fixture.previousTargetNameForHint {
+            let hint = VoiceInputSwitchHint.targetInputSource(
+                previousID: fixture.currentInputSourceID ?? "screenshot.source.previous",
+                currentID: fixture.targetInputSourceID ?? "screenshot.source.current",
+                previousName: previousTargetName
+            )
+            if switchHintState.present(hint), fixture.expandsHint {
+                _ = switchHintState.toggleExpanded()
+            }
+        }
+        if fixture.expandsInputSourceList {
+            refreshInputSources(trigger: "menu_open")
+            isInputSourceListExpanded = true
+        }
     }
 
     private var pageHeader: some View {
@@ -492,6 +657,148 @@ struct VoiceInputSettingsView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(designAccent.opacity(colorScheme == .dark ? 0.25 : 0.18), lineWidth: 1)
         }
+    }
+
+    @ViewBuilder
+    private var switchHintCard: some View {
+        if let hint = switchHintState.activeHint {
+            let copy = switchHintCopy(for: hint)
+            let expanded = switchHintState.isExpanded
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(designAccent)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            designAccent.opacity(colorScheme == .dark ? 0.22 : 0.10),
+                            in: Circle()
+                        )
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(copy.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(copy.text)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 4)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 6) {
+                        if let openTool = copy.openTool,
+                           installationState(for: openTool) == .installed {
+                            switchHintActionButton(
+                                title: String(
+                                    format: localization.text("voice_input.settings.open_app"),
+                                    localizedName(openTool)
+                                ),
+                                style: .outlined
+                            ) {
+                                activateTool(openTool)
+                            }
+                        }
+                        switchHintActionButton(
+                            title: localization.text(
+                                expanded
+                                    ? "voice_input.switch_hint.hide_steps"
+                                    : "voice_input.switch_hint.show_steps"
+                            ),
+                            style: .tinted
+                        ) {
+                            toggleSwitchHintExpansion(hint)
+                        }
+                        if expanded {
+                            switchHintActionButton(
+                                title: localization.text("voice_input.switch_hint.dismissed"),
+                                style: .quiet
+                            ) {
+                                dismissSwitchHint(hint, reason: "done")
+                            }
+                        }
+                        Button {
+                            dismissSwitchHint(hint, reason: "close")
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(Text("voice_input.switch_hint.close"))
+                        .accessibilityLabel(Text("voice_input.switch_hint.close"))
+                    }
+                    .fixedSize()
+                }
+                if expanded {
+                    Divider()
+                        .padding(.top, 9)
+                        .padding(.bottom, 8)
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(copy.steps.enumerated()), id: \.offset) { index, step in
+                            HStack(alignment: .top, spacing: 8) {
+                                Text(verbatim: "\(index + 1)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(designAccent)
+                                    .frame(width: 16, height: 16)
+                                    .background(designAccent.opacity(0.13), in: Circle())
+                                Text(step)
+                                    .font(.system(size: 12))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.leading, 36)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                designAccent.opacity(colorScheme == .dark ? 0.12 : 0.055),
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(designAccent.opacity(colorScheme == .dark ? 0.24 : 0.22), lineWidth: 1)
+            }
+        }
+    }
+
+    private func switchHintActionButton(
+        title: String,
+        style: SwitchHintActionStyle,
+        action: @escaping () -> Void
+    ) -> some View {
+        let foreground: Color = switch style {
+        case .outlined, .tinted: designAccent
+        case .quiet: .secondary
+        }
+        let background: Color = switch style {
+        case .outlined, .quiet: .clear
+        case .tinted: designAccent.opacity(colorScheme == .dark ? 0.20 : 0.12)
+        }
+        return Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(foreground)
+                .padding(.horizontal, style == .quiet ? 7 : 9)
+                .padding(.vertical, 5)
+                .background(background, in: RoundedRectangle(cornerRadius: 7))
+                .overlay {
+                    switch style {
+                    case .outlined:
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(designAccent.opacity(0.42), lineWidth: 1)
+                    case .tinted, .quiet:
+                        EmptyView()
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private var voiceKeySection: some View {
@@ -817,6 +1124,32 @@ struct VoiceInputSettingsView: View {
         return availableInputSources.first(where: { $0.id == id })?.name
     }
 
+    private var currentInputSourceDisplayName: String {
+        if let override = VoiceInputSettingsScreenshotFixture.current?.currentInputSourceNameOverride {
+            return override
+        }
+        guard let id = currentInputSourceID,
+              let source = availableInputSources.first(where: { $0.id == id })
+        else {
+            return localization.text("voice_input.auto_switch.current_unknown")
+        }
+        return source.name
+    }
+
+    private func selectInputSource(_ source: SystemInputSource) {
+        let previousID = settings.automaticInputSourceTargetID
+        let previousName = automaticInputSourceTargetName
+        model.setAutomaticInputSourceTargetID(source.id)
+        isInputSourceListExpanded = false
+        guard let previousID, previousID != source.id else { return }
+        let fallbackName = localization.text("voice_input.switch_hint.target.fallback_name")
+        presentSwitchHint(.targetInputSource(
+            previousID: previousID,
+            currentID: source.id,
+            previousName: previousName ?? fallbackName
+        ))
+    }
+
     private var automaticInputSourceTargetAvailable: Bool {
         guard let id = settings.automaticInputSourceTargetID else { return false }
         return availableInputSources.contains(where: { $0.id == id })
@@ -859,6 +1192,24 @@ struct VoiceInputSettingsView: View {
             }
 
             Divider()
+
+            HStack(alignment: .center, spacing: 8) {
+                Text("voice_input.auto_switch.current")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(designAccent)
+                        .frame(width: 6, height: 6)
+                    Text(currentInputSourceDisplayName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .accessibilityElement(children: .combine)
 
             HStack(alignment: .top, spacing: 8) {
                 Text("voice_input.auto_switch.target")
@@ -996,13 +1347,23 @@ struct VoiceInputSettingsView: View {
             } else {
                 ForEach(availableInputSources) { source in
                     let selected = source.id == settings.automaticInputSourceTargetID
+                    let isCurrent = source.id == currentInputSourceID
                     Button {
-                        model.setAutomaticInputSourceTargetID(source.id)
-                        isInputSourceListExpanded = false
+                        selectInputSource(source)
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             Text(source.name)
                                 .font(.system(size: 12))
+                                .lineLimit(1)
+                            if isCurrent {
+                                Text("voice_input.auto_switch.current_tag")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                    .fixedSize()
+                            }
                             Spacer(minLength: 24)
                             if selected {
                                 Image(systemName: "checkmark")
@@ -1023,14 +1384,13 @@ struct VoiceInputSettingsView: View {
                 }
             }
         }
-        .padding(4)
+        .padding(.top, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
         }
-        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 
     private var automaticInputSourceNeedsAttention: Bool {
