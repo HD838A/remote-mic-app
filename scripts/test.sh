@@ -41,6 +41,7 @@ xcrun swiftc \
   "$ROOT/Sources/RemoteMic/MembershipFeatureTypes.swift" \
   "$ROOT/Sources/RemoteMic/ChromecastFeatureIntegration.swift" \
   "$ROOT/Sources/RemoteMic/AppLinks.swift" \
+  "$ROOT/Sources/RemoteMic/AccessibilityPermissionEra.swift" \
   "$ROOT/Sources/RemoteMic/Localization.swift" \
   "$ROOT/Sources/RemoteMic/VoiceFunctionKeyLatch.swift" \
   "$ROOT/Sources/RemoteMic/AXSelfTargetPolicy.swift" \
