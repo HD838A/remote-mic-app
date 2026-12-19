@@ -7,7 +7,7 @@
 - 能力：单指相对移动、左键单击、长按拖动、双指滚动、三指或四指轻扫；不包含捏合缩放、右键、空中指向和 BLE。
 - Mac 最低版本：Intel Mac / macOS 13，Apple Silicon Mac / macOS 14（与当前宿主发布通道一致）。
 - 私有平台最低版本：`pointerEventsV1` 需要 2.22.0；`trackpadGesturesV1` 需要 2.25.0。`ready.capabilities` 必须包含 `pointerEventsV1`；包含轻扫时还必须包含 `trackpadGesturesV1`。
-- 权限：Mac 必须授予辅助功能（新名称：设备控制和数据访问）权限。
+- 权限：Mac 必须授予辅助功能权限（macOS 27.0–27.2 显示为“设备控制和数据访问”，macOS 27.3 及以后显示为“系统与 App 保护覆盖”）。
 - 本手册只验证 Mac 端协议、注入、权限和生命周期；iPhone 端界面由 iOS 仓库测试。Android 的完整入口、按键、触控和恢复旅程见 `AndroidAppConnection.md`。
 
 ## 测试前准备

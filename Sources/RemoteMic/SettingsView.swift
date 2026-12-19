@@ -1147,7 +1147,7 @@ struct SettingsView: View {
                 model.applyHIDSettings()
             }
         } message: {
-            Text("button_mapping.permission_prompt.message")
+            Text(verbatim: localization.text("button_mapping.permission_prompt.message"))
         }
     }
 
@@ -6376,12 +6376,18 @@ struct SettingsView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.green)
             case .failed(.accessibilityPermissionRequired):
-                Label("shortcut.editor.permission_required", systemImage: "lock.trianglebadge.exclamationmark")
+                Label(
+                    localization.text("shortcut.editor.permission_required"),
+                    systemImage: "lock.trianglebadge.exclamationmark"
+                )
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             case .failed(.eventTapUnavailable):
-                Label("shortcut.editor.capture_unavailable", systemImage: "exclamationmark.triangle.fill")
+                Label(
+                    localization.text("shortcut.editor.capture_unavailable"),
+                    systemImage: "exclamationmark.triangle.fill"
+                )
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)

@@ -2,15 +2,6 @@ import AppKit
 import Foundation
 
 final class PermissionDragCardView: NSVisualEffectView, NSDraggingSource {
-    enum CardPhase: Equatable {
-        case idle
-        case checking
-        case waiting
-        case added
-        case dragFailed
-        case fallback
-    }
-
     private let bundleURL: URL
     private let copy: PermissionDragHelperCopy
     private let onClose: () -> Void
@@ -29,7 +20,7 @@ final class PermissionDragCardView: NSVisualEffectView, NSDraggingSource {
 
     private var dragStartPoint: NSPoint?
     private var dragStarted = false
-    private(set) var phase: CardPhase = .idle
+    private(set) var phase: PermissionHelperPhase = .idle
 
     init(
         bundleURL: URL,
@@ -111,7 +102,7 @@ final class PermissionDragCardView: NSVisualEffectView, NSDraggingSource {
         dragStarted = false
     }
 
-    func setState(_ newState: CardPhase) {
+    func setState(_ newState: PermissionHelperPhase) {
         guard phase != newState else { return }
         phase = newState
         reopenButton.isHidden = newState != .fallback

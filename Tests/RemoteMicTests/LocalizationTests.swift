@@ -98,6 +98,89 @@ struct LocalizationTests {
         #expect(english["permission.helper.product"] == "SayAll")
     }
 
+    @Test func accessibilityPermissionCopyFollowsMacOSVersion() throws {
+        let suiteName = "RemoteMicTests.Localization.AccessibilityEra.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+
+        let versions: [(OperatingSystemVersion, String, String)] = [
+            (
+                OperatingSystemVersion(majorVersion: 26, minorVersion: 6, patchVersion: 2),
+                "辅助功能",
+                "Accessibility"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 1),
+                "辅助功能（新名称：设备控制和数据访问）",
+                "Accessibility (new name: Device Control and Data Access)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+                "辅助功能（新名称：设备控制和数据访问）",
+                "Accessibility (new name: Device Control and Data Access)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0),
+                "辅助功能（新名称：系统与 App 保护覆盖）",
+                "Accessibility (new name: System & App Protection Override)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0),
+                "辅助功能（新名称：系统与 App 保护覆盖）",
+                "Accessibility (new name: System & App Protection Override)"
+            ),
+        ]
+
+        for (version, expectedChinese, expectedEnglish) in versions {
+            settings.applicationLanguage = .simplifiedChinese
+            let chinese = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            #expect(chinese.text("permission.accessibility.title") == expectedChinese)
+            let chineseStatus = chinese.text("button_mapping.permission.accessibility_required")
+            #expect(chineseStatus.contains(expectedChinese))
+            #expect(!chineseStatus.contains("%{"))
+
+            settings.applicationLanguage = .english
+            let english = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            #expect(english.text("permission.accessibility.title") == expectedEnglish)
+            let englishStatus = english.text("button_mapping.permission.accessibility_required")
+            #expect(englishStatus.contains(expectedEnglish))
+            #expect(!englishStatus.contains("%{"))
+        }
+
+        let latest = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        settings.applicationLanguage = .simplifiedChinese
+        let chinese = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+            operatingSystemVersion: latest
+        )
+        #expect(chinese.text("voice_input.permission.title") == "需要「系统与 App 保护覆盖」权限")
+        #expect(chinese.text("permission.guide.title") == "系统与 App 保护覆盖")
+        #expect(chinese.text("permission.guide.step.add") == "点列表下方的“+”")
+        #expect(chinese.text("permission.guide.step.choose_app").contains("最近请求"))
+        #expect(chinese.text("permission.guide.step.override").contains("覆盖系统保护"))
+        #expect(chinese.text("permission.guide.step.confirm").contains("允许系统与 App 保护覆盖"))
+
+        settings.applicationLanguage = .english
+        let english = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+            operatingSystemVersion: latest
+        )
+        #expect(english.text("permission.guide.title") == "System & App Protection Override")
+        #expect(english.text("permission.guide.step.confirm")
+            .contains("Allow System & App Protection Override"))
+    }
+
     @Test func communityHelpCopyUsesUnifiedProductNaming() throws {
         let chinese = try strings(
             at: repositoryRoot.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")
