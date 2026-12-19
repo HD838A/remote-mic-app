@@ -21,6 +21,16 @@ final class PhonePointerInjector: @unchecked Sendable {
             _ = KeyboardInjector.requestAccessibilityAccess()
         }
         var logger: (String) -> Void = { AppLogger.shared.write($0) }
+        var performSwipe: (Int, PhoneTrackpadSwipeDirection) -> Bool = { _, direction in
+            let action: ButtonAction
+            switch direction {
+            case .up: action = .missionControl
+            case .down: action = .applicationWindows
+            case .left: action = .spaceLeft
+            case .right: action = .spaceRight
+            }
+            return KeyboardInjector.send(action)
+        }
     }
 
     private let lock = NSLock()
@@ -114,6 +124,15 @@ final class PhonePointerInjector: @unchecked Sendable {
                 Double(horizontal),
                 Double(vertical)
             ) ? .applied : .unavailable
+
+        case let .swipe(fingers, direction):
+            guard (3...4).contains(fingers) else { return .unavailable }
+            let applied = dependencies.performSwipe(fingers, direction)
+            dependencies.logger(
+                "PHONE POINTER phase=swipe fingers=\(fingers) " +
+                    "direction=\(direction.rawValue) result=\(applied ? "submitted" : "failed")"
+            )
+            return applied ? .applied : .unavailable
         }
     }
 
