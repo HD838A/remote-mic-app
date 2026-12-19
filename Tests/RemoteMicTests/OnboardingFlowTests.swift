@@ -4630,6 +4630,22 @@ struct OnboardingFlowTests {
         ) == .audioDeliveryFailed)
     }
 
+    @Test func voiceTranscriptDeadlineAllowsSlowTypelessTranscription() throws {
+        #expect(FirstUseVoiceAttemptPolicy.transcriptDeadlineSeconds >= 10)
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        #expect(viewSource.contains(
+            "DispatchQueue.main.asyncAfter(deadline: .now() + FirstUseVoiceAttemptPolicy.transcriptDeadlineSeconds)"
+        ))
+        #expect(!viewSource.contains("DispatchQueue.main.asyncAfter(deadline: .now() + 3)"))
+    }
+
     @Test func voiceAttemptIntermediatePhasesAreNotFailures() {
         let capabilities = OnboardingCapabilities(
             voiceSessionStarted: true,

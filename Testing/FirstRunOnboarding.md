@@ -1177,11 +1177,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 19. 对Typeless 和其他工具重复第 14–16 步；若任一工具无法继续，记录故障时间和 `runtime.log`。日志允许记录无线麦自身 PID 以区分实例，但不得包含输入事件来源 PID、键码、输入文字或前台 App。
 20. 使用“活动监视器”记录无线麦进程 CPU，在语音测试页可见、完成向导后的设置页可见、设置窗口打开后再关闭三种状态下，各执行一次至少 30 秒的连续真实语音。
 21. 分别记录三种状态的平均 CPU、峰值 CPU、音频批次数、样本数和 `enqueue_failures`；如果仍持续接近占满一个 CPU 核心，再采集同一时段的 Time Profiler 调用树。
-22. 完成一次“开始、PCM、松开结束均正常但没有文字”的会话，确认松开后的 3 秒等待窗口内不显示终态失败；窗口结束后只出现一个原因，不再依次出现 `voice.no_samples → voice.session_not_ended → voice.no_transcript`。
+22. 完成一次“开始、PCM、松开结束均正常但没有文字”的会话，确认松开后的 10 秒等待窗口内不显示终态失败；窗口结束后只出现一个原因，不再依次出现 `voice.no_samples → voice.session_not_ended → voice.no_transcript`。
 23. 在每个 Onboarding 步骤进入、通过、阻断、重试、恢复和完成时检查 `runtime.log` 已实时出现对应的 `ONBOARDING STEP` 或 `ONBOARDING EVENT`；再复制 Onboarding 诊断，确认剪贴板和日志都包含同一份 `diagnostic_schema=3` 摘要。日志中应出现 `ONBOARDING DIAGNOSTICS BEGIN`、逐行 `FIELD` 和 `END`，当前 attempt 包含 App/Build/系统完整身份、`voice_attempt`、`voice_trigger_path`、输入框焦点丢失次数/维度/恢复/截止状态、首样本延迟、会话时长、文字等待时长，以及 `voice_audio_generation`、音频路线、收到/调度/实际播放/中断/pending 样本、入队失败、所选/实际设备稳定类型和绑定状态。
-24. 制造一次中间瞬时失焦但三秒截止前已恢复的会话，确认不会被归类为 `voice.input_target_focus_lost`；截止时仍失焦才允许使用该失败码。
+24. 制造一次中间瞬时失焦但十秒截止前已恢复的会话，确认不会被归类为 `voice.input_target_focus_lost`；截止时仍失焦才允许使用该失败码。
 25. 制造一次 SayAll 音频完整送达、焦点稳定但没有文字的会话，确认日志为 `voice.external_tool_no_commit`、`voice_probable_cause_confirmed=false`、`voice_external_tool_microphone_observable=false`，并把 `microphone_matches_selected_device` 列为首个检查项。
-26. 制造入队失败、实际设备绑定错误、播放中断和截止时仍 pending，分别确认归类为 `voice.audio_delivery_failed`，且不会被第三方工具失败覆盖；正常排空中的 pending 不得在三秒截止前提前失败。
+26. 制造入队失败、实际设备绑定错误、播放中断和截止时仍 pending，分别确认归类为 `voice.audio_delivery_failed`，且不会被第三方工具失败覆盖；正常排空中的 pending 不得在十秒截止前提前失败。
 27. 快速连续执行两次语音，确认第二次的 `voice_audio_generation` 不同，上一会话迟到的播放完成/中断数量不会进入第二次。
 
 预期结果：首次进入、从其他 App 返回以及点击重试后，原生 `NSTextView` 都由当前窗口确认成为 `firstResponder`；无需额外点击即可让所选语音工具写入文字。只有当前所选来源的会话开始、PCM 样本数量大于零、松开后会话结束、所选 MiRemoteV 2ch 或 BlackHole 2ch 有效、单次 attempt 进入 `passed` 且文字由语音工具写入时才允许继续。进行中的正常阶段不写失败历史，每次 attempt 只产生一个 `passed` 或 `failed` 终态。每次会话的首个非空音频批次即可点亮样本检查，后续批次不会造成约 60 Hz 的整棵设置视图无效化；连续语音期间进程 CPU 不应再持续接近占满一个核心。只有确认来自 HID 系统且无用户进程来源的物理 `keyDown` 会标记手动输入。合成、combined/private、未知来源或缺少 CGEvent 的文字全部 fail-open。无线麦不读取第三方语音工具内部状态，也不记录音频内容、输入框文字或长度、输入事件来源 PID、键码、蓝牙地址、设备 UID 或前台 App。
@@ -1779,7 +1779,7 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 12. 中文、英文、浅色、深色下检查 `1020 × 772` 窗口。预期：圆形灰色关闭图标位于顶部右上角，不显示文字或带边框按钮样式，不遮挡阶段导航、进度条、红黄绿窗口按钮或页面内容；中文最终显示字号不小于 12pt；页面无裁切或内部滚动。
 13. 分别在 iPhone / Apple Watch、网页版来源下选择 Typeless 和 Vokie。预期：Typeless 不显示“按住/按一次”按钮；Vokie 显示两个按钮，点击切换后手势高亮与配对计划一致；未选择控制来源时不显示手势按钮。
 14. 在语音测试页分别测试 Typeless、Vokie 和其他语音工具：不勾选第一条语音工具确认、第二条麦克风确认，其他工具不勾选输入法确认，或 SayAll 语音配置/音频输出/工具运行状态不满足时，“继续”不可用且页面状态与未满足项一致。用手动键盘输入文字不能让“文字已经出现”通过。
-15. 构造一次语音会话，确认在单次 attempt 未进入 `passed` 前“文字已经出现”不点亮；文字先于松键出现且音频随后排空时，排空完成后应立即通过；若三秒截止已记为失败，迟到文字不得重新点亮通过。
+15. 构造一次语音会话，确认在单次 attempt 未进入 `passed` 前“文字已经出现”不点亮；文字先于松键出现且音频随后排空时，排空完成后应立即通过；若十秒截止已记为失败，迟到文字不得重新点亮通过。
 16. 在语音测试页暂存计划后强制退出并重启 App；预期仍停在语音测试页，重新进入时会暂存当前配对计划，真实测试通过后提交 verified Binding；从普通按键页返回语音测试页也保留可提交状态。重跑中执行相同操作后点击“关闭”，仍恢复进入前配置。
 17. 重跑时先保留旧 verified Binding（如 Vokie 按一次），再在工具页显式改选按住；预期配对计划和语音测试提示切换到新选择；若旧 Binding 与当前工具/来源不兼容（如 Typeless + 按住），预期回退到文档默认计划而不是空计划。仅在真实测试通过后更新 verified Binding。
 18. 在完成页前模拟 SayAll 自身语音键配置与当前配对计划不一致，并分别模拟权限、连接、音频能力退化。预期：完成页阻止继续；能力退化时“修复受影响项目”分别回到权限、遥控器或音频页，能力正常而语音配置异常时回到语音测试页。
@@ -1818,3 +1818,31 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 - 单元测试与离屏截图只证明状态恢复、门禁、按钮显隐、文案和静态布局。
 - 未在本轮执行真实小米遥控器按住/松开、真实 Typeless/其他语音工具文字上屏、真实设置页/连接页点击关闭后的窗口切换现场、苹果遥控器组件启用与会员权益现场；这些仍需签名候选包和真机验收。
+
+## 2026-12-19 语音测试文字等待窗口延长
+
+适用分支：`fix/onboarding-transcript-deadline-20261219`。基于最新 `origin/main` `8ac4e6a4`，把松开语音键后等待第三方工具提交文字的上限从 3 秒延长到 10 秒；不改变终态失败后迟到文字不得重新点亮通过的规则，不改界面布局、文案、移动 Fn 点按、音频排空或 HID 路径。
+
+### 验证分类
+
+流程/能力门禁变化（文字等待超时窗口）。受影响范围：Onboarding 语音测试页的所有控制来源和语音工具，重点是 Typeless 等出字超过 3 秒的第三方工具。
+
+### 自动化
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests'`：163 项、2 个套件通过。
+- 新增 `voiceTranscriptDeadlineAllowsSlowTypelessTranscription`：断言 `FirstUseVoiceAttemptPolicy.transcriptDeadlineSeconds >= 10`，并确认 `OnboardingView` 使用该策略常量而不是硬编码 3 秒。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项通过；`verify-repository-governance.sh origin/main` 与 `check-repository-boundaries.sh` 通过。
+- 证据与根因记录见 [`Bugs/2026-12-19-onboarding-transcript-deadline.md`](../Bugs/2026-12-19-onboarding-transcript-deadline.md)。
+
+### 构建与离屏截图
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
+- 使用公开构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口，设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion|web_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless`、中英、浅深，生成 2 来源 × 2 语言 × 2 外观 × 9 页共 72 张 PNG，全部 `2040 × 1600`。
+- 逐张检查 8 张受影响语音测试页 `07-voice-test.png`：最新主线样式下标题、顶部手势提示、核对卡、输入框、右侧实时检查和底部按钮无裁切或重叠。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-19-onboarding-transcript-deadline/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-transcript-deadline-20261219/full`，组合 SHA-256 `f1faa86a12047f9216fa98cdf9cac1353a55716ec8609a0e219285753bf3231f`。公开兼容构建不包含移动来源私有卡片，`02-control-source` 仅显示公开可用的小米来源，Web 来源右栏显示“下一步生成二维码”占位。
+
+### 真实环境边界
+
+- 本轮没有执行真实 Typeless 复测；用户反馈多次出字超过 3 秒，需用签名候选包确认文字在 3～10 秒内出现时“文字已经出现”自动勾选且“继续”可用。
+- 超过 10 秒仍无文字时仍按既有规则显示失败；迟到文字不得重新点亮通过。
+- 真实 iPhone、Apple Watch、微信小程序、Android App 连接、音频、Typeless / Vokie 文字上屏和完整私有构建仍未验收；离屏截图与单元测试不能替代现场验收。
