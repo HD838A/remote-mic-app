@@ -80,6 +80,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     @Published private(set) var buttonProfilesAccessDecision: HostButtonProfilesAccessDecision = .unavailable
     @Published private(set) var canUseCompanionConnections = false
     @Published private(set) var canUseCommonPhrases = false
+    @Published private(set) var canUseHostRelay = false
     @Published private(set) var accountDisplayName: String? = nil
     @Published private(set) var serviceEnvironmentForDiagnostics = "unavailable"
 
@@ -273,6 +274,14 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         #endif
     }
 
+    var canStartHostRelay: Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
+        return adapter?.canStartHostRelay ?? false
+        #else
+        return false
+        #endif
+    }
+
     /// 苹果遥控器只有**语音**是会员功能：连接、普通按键与触摸不读会员状态。
     ///
     /// 因此这里不能被用来拦住 `siriRemoteEnabled`（那会连带停掉连接和按键），
@@ -414,6 +423,8 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             .sink { [weak self] in self?.canUseCompanionConnections = $0 }.store(in: &subscriptions)
         adapter.$canUseCommonPhrases.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.canUseCommonPhrases = $0 }.store(in: &subscriptions)
+        adapter.$canUseHostRelay.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canUseHostRelay = $0 }.store(in: &subscriptions)
         adapter.$accountDisplayName.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] account in
                 self?.accountDisplayName = account

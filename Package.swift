@@ -577,6 +577,9 @@ if privateSwiftPMEnabled {
     remoteMicDependencies.append(
         .product(name: "SayAllSiriRemote", package: privatePlatformPackage)
     )
+    remoteMicDependencies.append(
+        .product(name: "SayAllHostRelay", package: privatePlatformPackage)
+    )
     remoteMicTestDependencies.append(
         .product(name: "SayAllMacroRemoteMic", package: privatePlatformPackage)
     )
@@ -587,6 +590,9 @@ if privateSwiftPMEnabled {
     }
     remoteMicTestDependencies.append(
         .product(name: "SayAllSiriRemote", package: privatePlatformPackage)
+    )
+    remoteMicTestDependencies.append(
+        .product(name: "SayAllHostRelay", package: privatePlatformPackage)
     )
     if privateChromecastEnabled {
         remoteMicDependencies.append(

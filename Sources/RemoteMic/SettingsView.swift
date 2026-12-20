@@ -1560,6 +1560,12 @@ struct SettingsView: View {
                         .frame(width: SettingsPageBehavior.mappingRemoteCardWidth + 32, alignment: .top)
                     VStack(spacing: 14) {
                         phoneConnectionsPanel
+                        if let hostRelayPanel = model.hostRelayFeature.connectionPanel(
+                            localeIdentifier: localization.locale.identifier,
+                            onOpenMembership: { selectedSection = .membership }
+                        ) {
+                            GlassPanel { hostRelayPanel }
+                        }
                         audioSettingsPanel
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
