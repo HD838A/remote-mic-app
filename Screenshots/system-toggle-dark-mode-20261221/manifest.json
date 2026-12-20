@@ -1,0 +1,79 @@
+{
+  "batch": "system-toggle-dark-mode-20261221",
+  "date": "2026-12-21",
+  "purpose": "PR #1427: add the Toggle Dark Mode action to the System & Media button action picker",
+  "branch": "feat/system-toggle-dark-mode-20261221",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1427",
+  "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
+  "app_version": "2.1.0",
+  "app_build": "643",
+  "build_mode": "public release build with ad-hoc signing; local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer mapping section using the production SettingsView with initialMappingEditingButton=ok, initialMappingActionFilter=systemAndMedia and isolated screenshot storage.",
+    "The captured build was made from the working tree whose content matches commit afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d; Info.plist recorded HEAD 6a16952667af9ca7e26f9450e69e48d5592eb77c and SayAllSourceDirty=true.",
+    "All four screenshots show the new Toggle Dark Mode / 切换深色模式 tile at the end of the second row under System & Media without truncation or a shortcut hint.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values and external evidence URLs.",
+    "Screenshots only prove static layout and copy; real Automation permission prompts, system appearance changes and physical remote acceptance remain pending."
+  ],
+  "images": [
+    {
+      "file": "screenshots/zh-Hans-light/mapping-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a58f34fa539fabfe8a7cb2462c369cf3308c49420f59c5709ef18e392ff562a8",
+      "view": "settings",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "external_url": "https://github.com/user-attachments/assets/69967db4-8f7e-4ebd-a955-f36b5f890a7d"
+    },
+    {
+      "file": "screenshots/zh-Hans-dark/mapping-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "daa117b5be5ca1f3a317097580f865c88368871b815615b8b96f4362d3f64e6b",
+      "view": "settings",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "external_url": "https://github.com/user-attachments/assets/fbb70c2f-72ac-48c6-9d47-ce433e0cca46"
+    },
+    {
+      "file": "screenshots/en-light/mapping-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "1b672d02dc10838e6c09b3ac2bc66f75e41d4ed43cfe7bdde684e09f9902d7b0",
+      "view": "settings",
+      "section": "mapping",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "external_url": "https://github.com/user-attachments/assets/c74c23b6-8ae2-456d-9f72-a741e0ac7748"
+    },
+    {
+      "file": "screenshots/en-dark/mapping-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "88d0aa21f542cbebb4ea4e86e2bc5d761ee905b6aeb082aef87cf67d570f9838",
+      "view": "settings",
+      "section": "mapping",
+      "language": "en",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "external_url": "https://github.com/user-attachments/assets/51242f2f-052c-4241-ad2c-9d42eb093748"
+    }
+  ]
+}
