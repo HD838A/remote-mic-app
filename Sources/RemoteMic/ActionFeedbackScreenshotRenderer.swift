@@ -161,7 +161,11 @@ enum ActionFeedbackScreenshotRenderer {
         background.orderFront(nil)
 
         let center = ActionFeedbackCenter()
-        center.configureStandardActions(openSystemSettings: {}, reselectAction: {})
+        center.configureStandardActions(
+            openSystemSettings: {},
+            openAutomationSettings: {},
+            reselectAction: {}
+        )
         let coordinator = ActionFeedbackWindowCoordinator(center: center)
         coordinator.start()
 
@@ -240,6 +244,7 @@ enum ActionFeedbackScreenshotRenderer {
         )
         center.configureStandardActions(
             openSystemSettings: {},
+            openAutomationSettings: {},
             reselectAction: {}
         )
         center.record(event, strings: strings, handlers: handlers)

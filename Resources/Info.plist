@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Allow SayAll to switch the system appearance between Light and Dark.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Use the selected microphone for voice input when you dictate with this Mac instead of a remote.</string>
 	<key>CFBundleDevelopmentRegion</key>

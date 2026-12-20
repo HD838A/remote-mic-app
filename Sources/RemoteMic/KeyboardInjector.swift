@@ -762,6 +762,9 @@ enum KeyboardInjector {
         shortcutEventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
         shortcutHardwareFlags: () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
         shortcutFunctionFirst: Bool = false,
+        appearanceToggle: @escaping SystemAppearanceController.Toggle = { operationID, completion in
+            SystemAppearanceController.toggle(operationID: operationID, completion: completion)
+        },
         logger: (String) -> Void = { AppLogger.shared.write($0) },
         completion: ((Bool) -> Void)? = nil
     ) -> Bool {
@@ -818,6 +821,14 @@ enum KeyboardInjector {
                 completion?(false)
             }
             return started
+        }
+        if action == .toggleDarkMode {
+            // 外观切换走 System Events 的「自动化」权限，不经过键盘注入，
+            // 因此放在辅助功能门禁之前，也不占用按键事件线程。
+            appearanceToggle(UUID().uuidString) { outcome in
+                completion?(outcome.didToggle)
+            }
+            return true
         }
         if action == .customShortcut, shortcut == nil {
             AppLogger.shared.write("SHORTCUT ACTION ignored reason=not_configured")
@@ -1012,6 +1023,8 @@ enum KeyboardInjector {
             }
         case .focusInput:
             break
+        case .toggleDarkMode:
+            break // Handled before the accessibility gate by the system appearance controller.
         case .openCustomApplication:
             break
         case .toggleLongRecording, .openCommonPhrases:

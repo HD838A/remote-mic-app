@@ -127,4 +127,56 @@ struct BridgeAppModelActionRegressionTests {
         #expect(ActionFeedbackCenter.shared.presentation?.context == "Target app isn’t running")
         ActionFeedbackCenter.shared.dismiss()
     }
+
+    @Test func toggleDarkModeReportsAutomationPermissionAndExecutionOutcomes() async throws {
+        let (settings, defaults, suiteName) = try makeSettings()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var outcomes: [SystemAppearanceToggleOutcome] = []
+        var openedAutomationSettings = false
+        let model = BridgeAppModel(
+            settings: settings,
+            appearanceToggle: { _, completion in
+                completion(outcomes.removeFirst())
+            }
+        )
+        ActionFeedbackCenter.shared.resetMergeStateForTesting()
+        ActionFeedbackCenter.shared.configureStandardActions(
+            openSystemSettings: {},
+            openAutomationSettings: { openedAutomationSettings = true },
+            reselectAction: {}
+        )
+        let configured = ConfiguredButtonAction(action: .toggleDarkMode, shortcut: nil)
+
+        outcomes = [.toggled(isDark: true)]
+        #expect(model.performExternalConfiguredAction(configured))
+        try await waitForFeedback()
+        #expect(ActionFeedbackCenter.shared.presentation?.kind == .success)
+        ActionFeedbackCenter.shared.dismiss()
+
+        outcomes = [.permissionDenied]
+        #expect(model.performExternalConfiguredAction(configured))
+        try await waitForFeedback()
+        let permissionFailure = ActionFeedbackCenter.shared.presentation
+        #expect(permissionFailure?.kind == .failure)
+        #expect(permissionFailure?.context == "Automation permission is missing")
+        #expect(permissionFailure?.detail?.contains("System Events") == true)
+        #expect(permissionFailure?.action == .openAutomationSettings)
+        ActionFeedbackCenter.shared.perform(.openAutomationSettings)
+        #expect(openedAutomationSettings)
+        ActionFeedbackCenter.shared.dismiss()
+
+        outcomes = [.failed]
+        #expect(model.performExternalConfiguredAction(configured))
+        try await waitForFeedback()
+        #expect(ActionFeedbackCenter.shared.presentation?.kind == .failure)
+        #expect(ActionFeedbackCenter.shared.presentation?.context == "Action failed")
+        ActionFeedbackCenter.shared.dismiss()
+
+        outcomes = [.timedOut]
+        #expect(model.performExternalConfiguredAction(configured))
+        try await waitForFeedback()
+        #expect(ActionFeedbackCenter.shared.presentation?.kind == .failure)
+        #expect(ActionFeedbackCenter.shared.presentation?.context == "Took longer than 10 seconds")
+        ActionFeedbackCenter.shared.dismiss()
+    }
 }

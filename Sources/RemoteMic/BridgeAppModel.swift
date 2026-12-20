@@ -890,6 +890,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         Bool,
         @escaping (Bool) -> Void
     ) -> Bool
+    private let appearanceToggle: SystemAppearanceController.Toggle
     private var pendingMacroFeedback: PendingMacroFeedback?
     private var macroFeedbackByOperation: [String: PendingMacroFeedback] = [:]
     private let customApplicationURLResolver: (String) -> URL?
@@ -1603,6 +1604,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         customApplicationURLResolver: @escaping (String) -> URL? = {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        },
+        appearanceToggle: @escaping SystemAppearanceController.Toggle = { operationID, completion in
+            SystemAppearanceController.toggle(operationID: operationID, completion: completion)
         }
     ) {
         self.settings = settings
@@ -1615,6 +1619,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.diagnosticLogUploader = diagnosticLogUploader
         self.externalActionSender = externalActionSender
         self.customApplicationURLResolver = customApplicationURLResolver
+        self.appearanceToggle = appearanceToggle
         super.init()
         macroFeature.onMacroExecutionEvent = { [weak self] operationID, phase, terminal, elapsed in
             self?.handleMacroFeedbackEvent(
@@ -11092,6 +11097,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
             }
         }
+        if configured.action == .toggleDarkMode {
+            appearanceToggle(operationID) { outcome in
+                switch outcome {
+                case .toggled:
+                    report(.success)
+                case .permissionDenied:
+                    reportFailure(.automationPermissionDenied)
+                case .timedOut:
+                    report(.timedOut)
+                case .failed:
+                    reportFailure(.executionFailed)
+                }
+            }
+            return true
+        }
         let requestID = settings.voiceFnTapModeEnabled
             ? VoiceInputDestinationIntent.resolve(
                 configured: configured,
@@ -11222,6 +11242,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
              .scrollToTop, .scrollToBottom:
             return .failure(.executionFailed)
         case .appSwitcher:
+            return .failure(.executionFailed)
+        case .toggleDarkMode:
             return .failure(.executionFailed)
         default:
             if configured.action.presetApplication != nil {

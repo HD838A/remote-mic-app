@@ -886,3 +886,41 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 ```
 
 迁移只证明存储层兼容和导出依赖完整；真实旧安装包、真实快捷键库、实体遥控器和目标 App 仍需签名包验收。
+
+## 2026-12-21 切换深色模式动作
+
+适用分支 `feat/system-toggle-dark-mode-20261221`。动作位于「按键映射 → 系统与媒体」，中文名「切换深色模式」，英文名 `Toggle Dark Mode`，没有固定快捷键提示。它通过 macOS 自带的 System Events 修改系统「外观」中的浅色/深色状态；首次触发时系统会弹出「自动化」授权提示。
+
+测试前准备：
+
+- 使用签名或本地测试包，先导出当前配置，并记录当前系统「外观」是浅色、深色还是自动。
+- 确保遥控器已连接、自定义映射已开启；本用例不把辅助功能或输入监控权限当作外观切换的前置条件。
+- 首次触发前不要预先授予自动化权限，以便验证系统提示与拒绝恢复；需要确认系统设置原状时先记录授权状态。
+
+| 步骤 | 操作 | 预期结果 | 失败判定 |
+| --- | --- | --- | --- |
+| 1 | 打开按键页，选择任一普通键单击，切到「系统与媒体」 | 看到「切换深色模式」卡片，名称和图标正常、不带快捷键提示；悬停和辅助功能读取完整名称 | 缺失、名称被截断到无法区分、出现原始 key 或重复快捷键提示 |
+| 2 | 绑定该动作后在未授权状态按一次，系统弹出“无线麦 SayAll”想控制“系统事件”的提示，选择「允许」 | 提示后系统外观切换一次并出现成功反馈；后续再按无需再次询问权限 | 没有系统提示、提示归属错误、允许后没有切换、一次按下切换多次 |
+| 3 | 再按一次同一按键，并按住不放 | 每次按下只切换一次，浅色/深色交替；按住不连发 | 不切换、按住连续切换、一次按键切换多次 |
+| 4 | 在系统设置撤销「自动化 → 无线麦 SayAll → 系统事件」权限后按一次 | 外观不切换，显示失败反馈「缺少自动化权限」，详情说明需要控制“系统事件”，提供「打开系统设置」入口；点击后打开自动化权限页 | 静默失败、误报辅助功能权限、打开错误页面、没有恢复入口 |
+| 5 | 在自动化权限页重新允许后按一次 | 无需重启 App 即可恢复切换并出现成功反馈 | 仍需重启或仍报告权限失败 |
+| 6 | 将系统外观设为「自动」后按一次 | 切换到与当前有效外观相反的模式（当前深色切到浅色，当前浅色切到深色），系统外观变为明确的浅色或深色 | 无变化、仍停留在自动或切换方向相反 |
+| 7 | 快速连续按三次 | 三次按顺序执行，最终与初始外观相反；后续按键不卡住 | 只切换一到两次、结果与次数奇偶不符、后续动作排队卡死 |
+| 8 | 中文/英文、浅色/深色查看动作卡片与失败反馈 | 文案完整、不裁切，中文最终字号不小于 12pt | 原始 key、截断或字号过小 |
+| 9 | 重启 App，导出并重新导入配置，或切换方案后复查绑定 | 动作 raw value `toggleDarkMode` 保持不变，重启后继续可切换 | 绑定丢失、变成其他动作或旧配置被改写 |
+
+失败判定还包含：读取或改写任何第三方 App（包括用户当前使用的 Umbra）的私有数据；把动作成功仅记录为“已提交”；日志输出 osascript 原始错误正文、路径或用户内容；把模拟执行结果当作真实 TCC 授权或系统外观变化验收。
+
+稳定功能回归：按键映射页的其他动作、按住连发、快捷键录制、方案切换、语音键即时按下/释放、连续语音会话和异常中断恢复按既有基线执行。外观切换不得延迟 HID 收键或语音会话进入；`toggleDarkMode` 不进入按住连发和语音路径。
+
+日志收集与判定：用 App 内诊断导出获取脱敏日志。每次触发应出现一组可关联记录：
+
+- `SYSTEM APPEARANCE operation_id=<id> phase=requested action=toggle_dark_mode`
+- 唯一终态：`phase=completed result=toggled dark_mode=true|false elapsed_ms=...`，或 `result=failed reason=automation_denied error_domain=appleevents error_code=-1743`，或 `result=timed_out reason=command_timeout timeout_ms=60000`，或 `result=failed reason=exit_nonzero exit_code=...|unexpected_output|launch_failed`
+- 动作反馈记录 `ACTION FEEDBACK ... action_id=toggleDarkMode result=success|automation_permission_denied|execution_failed|timed_out`
+
+日志不得包含 osascript 的本地化 stderr 正文、系统弹窗文本、文件路径或用户内容。一次触发只能有一个终态。
+
+自动化与验证边界：`SystemAppearanceControllerTests` 覆盖 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出和串行执行；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、超时和「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
+
+本轮验证结果（2026-12-21，Build 643，公开本地测试包，未配置私有组件）：公开全量 `swift test --disable-keychain` 1967 项 / 137 suites 通过；`scripts/test.sh` 项目自检 50 项通过；`scripts/package-local-test-app.sh` 公开模式构建、签名与 `verify-app.sh` 通过；`scripts/verify-localizations.sh` 通过。生产 `SettingsView` 的 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_ACTION_EDITOR=1`、`..._ACTION_FILTER=systemAndMedia` 在 `1067 × 760`（PNG `2134 × 1520`）生成中文/英文、浅色/深色四张截图，确认「切换深色模式」/`Toggle Dark Mode` 位于「系统与媒体」第二行末位、名称完整且没有快捷键提示；截图原件保存在仓库外，文件字节未入库。本轮未执行真实 TCC 允许/拒绝、系统外观实际切换、系统设置跳转和实体遥控器验收，因此该功能保持候选，测试包仅用于本机验证。

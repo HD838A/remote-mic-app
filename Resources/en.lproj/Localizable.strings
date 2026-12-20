@@ -193,6 +193,7 @@
 "action.space_right" = "Move Right a Space";
 "action.lock_screen" = "Lock Screen";
 "action.screenshot" = "Take Screenshot";
+"action.toggle_dark_mode" = "Toggle Dark Mode";
 "action.arrow_up" = "↑";
 "action.arrow_up_detail" = "Up arrow";
 "action.arrow_down_detail" = "Down arrow";
@@ -1799,6 +1800,8 @@
 "action_feedback.timeout.detail" = "The target app didn’t respond in time. Try again, or check whether the app is stuck.";
 "action_feedback.failure.permission_denied.context" = "%{accessibility} permission is missing";
 "action_feedback.failure.permission_denied.detail" = "SayAll can’t send keys to other apps. Allow access, then press the button again.";
+"action_feedback.failure.automation_permission_denied.context" = "Automation permission is missing";
+"action_feedback.failure.automation_permission_denied.detail" = "SayAll needs permission to control System Events to switch appearance. Allow access, then press the button again.";
 "action_feedback.failure.target_missing.context" = "Target app not found";
 "action_feedback.failure.target_missing.detail" = "The app may have moved or been removed. Choose the action again.";
 "action_feedback.failure.target_unavailable.context" = "Target app isn’t running";
