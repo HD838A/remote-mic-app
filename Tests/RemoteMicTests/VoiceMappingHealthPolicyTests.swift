@@ -63,6 +63,13 @@ struct VoiceMappingHealthPolicyTests {
         ) == .proceed)
     }
 
+    @Test func nativeMappingRetryPolicyIsFiniteAndBounded() {
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 0) == 0.5)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 1) == 1.0)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 2) == 2.0)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 3) == nil)
+    }
+
     /// 语音进行中设备可能被再次激活（软件触发模式在语音开始时重建设备监视）。
     /// 这段时间内不得写语音映射，否则可能打断已按住的键。
     @Test func deviceActivationDoesNotWriteTheVoiceMappingWhileVoiceIsActive() throws {
@@ -132,7 +139,7 @@ struct VoiceMappingHealthPolicyTests {
         )
         let wakeBody = source[wakeStart.lowerBound..<wakeEnd.lowerBound]
         let wakeApply = try #require(wakeBody.range(of: "voiceFunctionMapper.apply("))
-        let wakeNative = try #require(wakeBody.range(of: "remoteNativeKeyMapper.prepare()"))
+        let wakeNative = try #require(wakeBody.range(of: "prepareNativeKeyMappingForRecovery()"))
         #expect(wakeBody.contains("if settings.customMappingEnabled"))
         #expect(wakeApply.lowerBound < wakeNative.lowerBound)
 
@@ -145,5 +152,10 @@ struct VoiceMappingHealthPolicyTests {
         let repairNative = try #require(repairBody.range(of: "remoteNativeKeyMapper.prepare()"))
         #expect(repairBody.contains("if settings.customMappingEnabled"))
         #expect(repairApply.lowerBound < repairNative.lowerBound)
+        #expect(repairBody.contains("prepareNativeKeyMappingForRecovery()"))
+        #expect(repairBody.contains("scheduleNativeKeyMappingRepair()"))
+
+        #expect(source.contains("hidMonitors.values.forEach { $0.synchronizeNativeKeyMapping(prepared) }"))
+        #expect(source.contains("discoveryHIDMonitor?.synchronizeNativeKeyMapping(prepared)"))
     }
 }

@@ -1,7 +1,7 @@
 # 小米遥控器 OK 键偶发失效或回退默认行为：代码分析与最小修复
 
 - 时间：2026-12-20
-- 状态：已完成代码分析与最小修复，自动化验证通过；等待报障用户完整 `runtime.log` 与真实设备复测，未关闭 issue #1394
+- 状态：已完成代码分析、状态同步与有限重试修复；自动化验证通过；等待报障用户完整 `runtime.log` 与真实设备复测，未关闭 issue #1394
 - 影响范围：macOS 27.3；SayAll 2.0.22 / 2.0.23（两版相关代码一致）；小米蓝牙语音遥控器 RC001；语音正常，OK 键映射失效或回退到遥控器默认行为，重启 SayAll 后恢复
 - 功能点：RC001 普通按键 HID 上报、原生键中和、事件 tap 拦截、按钮动作解析、`KeyboardInjector` 注入
 - 关联 issue：[#1394](https://github.com/HD838A/remote-mic-app/issues/1394)；同类未关闭记录：[#1114](https://github.com/HD838A/remote-mic-app/issues/1114)；2026-12-20 已在 issue 评论请求补充完整日志与现象细节
@@ -36,8 +36,6 @@ issue #1394 的现场信息：
 - 因此两版同时复现不是 2.0.22 到 2.0.23 的回归。原生中和相关实现（`056c6139`，2026-10-26）早于 2.0.22 就已存在。
 
 ## 代码检查
-
-以下代码行号均以修复前的 `origin/main` `f9181c25` 为基线；v2.0.22 / v2.0.23 对应文件一致或仅有无关差异。
 
 ### 1. 普通按键路径与 OK 的默认绑定
 
@@ -86,14 +84,16 @@ issue #1394 的现场信息：
 
 ## 最小修复
 
-本 PR 只修两处已由代码检查和自动化确认的普通按键链路缺口；不改事件 tap 的按钮范围，不改变语音、蓝牙、权限、协议或发布流程。
+本次只修普通按键链路中的状态同步、有限重试和静默注入缺口；不改事件 tap 的按钮范围，不改变语音、蓝牙、权限、协议或发布流程。
 
 1. **合成按键事件回退与如实上报**（`KeyboardInjector.swift`）
    - `KeyPoster` 改为返回 `Bool`；`postKey` 使用 `.hidSystemState` 无法创建完整按下/抬起事件对时，再用 Quartz 默认事件源重试一次；全部失败返回 `false`。
    - 按下与抬起仍全部创建成功后才投递；成功投递后不重发。
    - `send` 对所有 `keyPoster` 动作返回真实结果；失败时记录稳定日志 `KEYBOARD INJECT phase=completed result=failed reason=event_create_failed key_code=<code> user_visible_result=unknown`，HID 层随之记录 `HID ACTION failed`，不再把未提交当成成功。
 2. **语音映射恢复时同时恢复普通键原生中和**（`BridgeAppModel.swift`）
-   - `applyVoiceFunctionMappingAfterWake()` 和 `performVoiceMappingRepair()` 在重写语音映射后，如 `settings.customMappingEnabled` 为真，调用 `remoteNativeKeyMapper.prepare()`。
+   - `applyVoiceFunctionMappingAfterWake()` 和 `performVoiceMappingRepair()` 通过 `prepareNativeKeyMappingForRecovery()` 写入普通键映射。
+   - 写入结果同步到所有 HID monitor 的 `nativeKeysNeutralized` 和 prearm 路由，避免映射结果与事件拦截状态分离。
+   - 普通键写入失败时按 0.5、1、2 秒有限重试，语音活动期间停止重试。
    - 同一张 `UserKeyMapping` 表被重置或外部改写后，语音映射与普通键中和会一起恢复，避免“语音正常但 OK 回退默认行为”持续到重启。
 
 ## 待验证假设
@@ -107,7 +107,7 @@ issue #1394 的现场信息：
 
 补充排除：issue #1270 的 HID 设备 open 被拒通常需要重启整机，重启 App 无效，与“重启 SayAll 恢复”不符，优先级低。
 
-本次最小修复覆盖：H2 的静默注入缺口；H1 中由 `UserKeyMapping` 重置/外部改写导致、可从语音恢复路径自愈的部分。事件 tap 未增加 OK 的无差别兜底，避免在正常中和生效时吞掉实体键盘 Return；若系统丢弃合并表但属性回读仍一致，仍需现场日志确认后再单独处理。
+本次修复覆盖：H2 的静默注入缺口，以及 H1 中由 `UserKeyMapping` 重置/外部改写导致、可从恢复路径自愈的部分。恢复结果现在会同步 HID monitor 状态，普通映射失败会有限重试。事件 tap 未增加 OK 的无差别兜底，避免在正常中和生效时吞掉实体键盘 Return；若系统丢弃合并表但属性回读仍一致，仍需现场日志确认后再单独处理。
 
 ## 需要现场补充的日志
 
@@ -133,13 +133,15 @@ issue #1394 的现场信息：
 
 ## 验证
 
-- 定向自动化：`RemoteButtonsTests`、`ShortcutLifecycleTests`、`VoiceMappingHealthPolicyTests`、`RemoteNativeKeyMapperTests`、`RemoteVoiceFunctionMapperTests`，286 项 / 5 个套件通过。
+- 定向自动化：`VoiceMappingHealthPolicyTests`、`KeyboardEventSuppressorTests`、`RemoteButtonsTests`、`ShortcutLifecycleTests`。本次新增状态同步和重试策略回归。
 - 新增回归：
   - `keyPosterFailureReturnsFalseAndLogsStableReason`：按键提交失败时 `send` 返回失败并记录稳定原因，不再把未提交当成功。
   - `postKeyRetriesWithDefaultSourceAfterIncompleteEventPair`：首选事件源无法创建完整事件对时改用默认事件源，按下/抬起成对投递。
   - `postKeyPostsNothingAndReturnsFalseWhenEverySourceFails`：所有事件源失败时不投递半对事件并返回 `false`。
-  - `mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization`：唤醒恢复和语音映射修复都在语音映射之后恢复普通键原生中和。
-- 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1960 项 / 136 个套件通过。
+  - `mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization`：恢复路径通过统一 helper 写入普通映射并安排失败重试。
+  - `nativeMappingRecoverySynchronizesMonitorEventArming`：映射结果变化后，HID monitor 的事件级拦截随状态同步。
+  - `nativeMappingRetryPolicyIsFiniteAndBounded`：重试间隔为 0.5、1、2 秒，超过次数停止。
+- 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1962 项 / 136 个套件通过。
 - 真实设备与现场验收：未完成。仍需报障用户的完整 `runtime.log` 与 RC001 / macOS 27.3 真机复测。
 
 ## 下一步

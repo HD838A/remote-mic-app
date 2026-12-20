@@ -3144,6 +3144,15 @@ final class HIDRemoteMonitor {
         return true
     }
 
+    /// Synchronizes the monitor with a mapping write performed by the bridge.
+    /// The bridge owns the shared UserKeyMapping service, while this monitor
+    /// owns the event-tap and report-thread routing snapshot.
+    @discardableResult
+    func synchronizeNativeKeyMapping(_ prepared: Bool) -> Bool {
+        nativeKeysNeutralized = prepared
+        return prepared
+    }
+
     private func startPermissionMonitor() {
         permissionPollSubscription?.cancel()
         // 轮询结果同时充当报告线程的权限快照：报告线程不能再自行查 TCC。

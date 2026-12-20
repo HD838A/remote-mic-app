@@ -1209,4 +1209,47 @@ struct KeyboardEventSuppressorTests {
         #expect(source.contains("appSwitcherDiagnostics.recordStatePoll("))
         #expect(source.contains("appSwitcherDiagnostics = AppSwitcherDiagnosticPolicy()"))
     }
+
+    @Test func nativeMappingRecoverySynchronizesMonitorEventArming() throws {
+        let suite = "KeyboardEventSuppressorTests.mappingRecoverySync.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let profile = try #require(settings.selectedRemoteProfileID)
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profile,
+            eventSuppressor: suppressor,
+            ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            diagnosticLogger: { _ in },
+            prepareNativeKeys: { true }
+        )
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "mapping-recovery-sync",
+            profileID: profile,
+            isSeized: true
+        ))
+
+        let native = try #require(RemoteButton.volumeUp.nativeEvents.first)
+        let down = try nativeEvent(native, down: true)
+        let up = try nativeEvent(native, down: false)
+        let report = Data([UInt8(RemoteButton.volumeUp.hidUsage), 0, 0, 0, 0, 0])
+        let release = Data(repeating: 0, count: 6)
+
+        monitor.synchronizeNativeKeyMapping(false)
+        monitor.handleSimulatedReport(reportID: 1, data: report)
+        #expect(suppressor.handle(type: down.type, event: down))
+        monitor.handleSimulatedReport(reportID: 1, data: release)
+        #expect(suppressor.handle(type: up.type, event: up))
+
+        monitor.synchronizeNativeKeyMapping(true)
+        monitor.handleSimulatedReport(reportID: 1, data: report)
+        #expect(!suppressor.handle(type: down.type, event: down))
+        monitor.handleSimulatedReport(reportID: 1, data: release)
+        #expect(!suppressor.handle(type: up.type, event: up))
+        monitor.disconnectSimulatedDevice()
+    }
 }
