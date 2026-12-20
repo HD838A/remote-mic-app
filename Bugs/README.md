@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [小米遥控器 OK 键偶发失效或回退默认行为：普通按键链路代码分析](./2026-12-20-ok-key-intermittent-failure-analysis.md)
 - [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)
 - [提交窗口内快速重启会话提前恢复原来源](./2026-12-19-rapid-voice-session-commit-window.md)
 - [Onboarding 语音测试等待文字窗口过短导致 Typeless 迟到文字仍判失败](./2026-12-19-onboarding-transcript-deadline.md)
