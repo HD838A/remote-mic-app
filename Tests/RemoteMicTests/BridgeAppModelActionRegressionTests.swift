@@ -176,7 +176,7 @@ struct BridgeAppModelActionRegressionTests {
         #expect(model.performExternalConfiguredAction(configured))
         try await waitForFeedback()
         #expect(ActionFeedbackCenter.shared.presentation?.kind == .failure)
-        #expect(ActionFeedbackCenter.shared.presentation?.context == "Took longer than 10 seconds")
+        #expect(ActionFeedbackCenter.shared.presentation?.context == "Action failed")
         ActionFeedbackCenter.shared.dismiss()
     }
 }

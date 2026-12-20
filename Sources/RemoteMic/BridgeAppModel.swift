@@ -11104,9 +11104,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     report(.success)
                 case .permissionDenied:
                     reportFailure(.automationPermissionDenied)
-                case .timedOut:
-                    report(.timedOut)
-                case .failed:
+                case .timedOut, .failed:
+                    // 命令超时为 60 秒（含首次授权等待），不复用 10 秒的聚焦超时文案。
                     reportFailure(.executionFailed)
                 }
             }

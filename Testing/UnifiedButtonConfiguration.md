@@ -917,10 +917,10 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 
 - `SYSTEM APPEARANCE operation_id=<id> phase=requested action=toggle_dark_mode`
 - 唯一终态：`phase=completed result=toggled dark_mode=true|false elapsed_ms=...`，或 `result=failed reason=automation_denied error_domain=appleevents error_code=-1743`，或 `result=timed_out reason=command_timeout timeout_ms=60000`，或 `result=failed reason=exit_nonzero exit_code=...|unexpected_output|launch_failed`
-- 动作反馈记录 `ACTION FEEDBACK ... action_id=toggleDarkMode result=success|automation_permission_denied|execution_failed|timed_out`
+- 动作反馈记录 `ACTION FEEDBACK ... action_id=toggleDarkMode result=success|automation_permission_denied|execution_failed`（60 秒命令超时也映射为通用执行失败，不复用 10 秒聚焦超时文案）
 
 日志不得包含 osascript 的本地化 stderr 正文、系统弹窗文本、文件路径或用户内容。一次触发只能有一个终态。
 
-自动化与验证边界：`SystemAppearanceControllerTests` 覆盖 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出和串行执行；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、超时和「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
+自动化与验证边界：`SystemAppearanceControllerTests` 覆盖 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出和串行执行；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、命令超时映射与「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
 
 本轮验证结果（2026-12-21，Build 643，公开本地测试包，未配置私有组件）：公开全量 `swift test --disable-keychain` 1967 项 / 137 suites 通过；`scripts/test.sh` 项目自检 50 项通过；`scripts/package-local-test-app.sh` 公开模式构建、签名与 `verify-app.sh` 通过；`scripts/verify-localizations.sh` 通过。生产 `SettingsView` 的 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_ACTION_EDITOR=1`、`..._ACTION_FILTER=systemAndMedia` 在 `1067 × 760`（PNG `2134 × 1520`）生成中文/英文、浅色/深色四张截图，确认「切换深色模式」/`Toggle Dark Mode` 位于「系统与媒体」第二行末位、名称完整且没有快捷键提示；截图原件保存在仓库外，文件字节未入库。本轮未执行真实 TCC 允许/拒绝、系统外观实际切换、系统设置跳转和实体遥控器验收，因此该功能保持候选，测试包仅用于本机验证。
