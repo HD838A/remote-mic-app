@@ -1909,3 +1909,16 @@
 "voice_input.trigger.key.short.right_command" = "Right Command";
 "voice_input.trigger.key.short.left_option" = "Left Option";
 "voice_input.trigger.key.short.right_option" = "Right Option";
+
+/* Backup microphone modes: the remote always overrides the backup microphone. */
+"audio.backup_microphone.mode" = "Backup mode";
+"audio.backup_microphone.mode.manual" = "Manual";
+"audio.backup_microphone.mode.on_demand" = "When an app listens";
+"audio.backup_microphone.mode.always_on" = "Always on";
+"audio.backup_microphone.help.on_demand" = "The backup microphone turns on only while another app is listening to the virtual microphone. If you start with the remote’s voice button, the backup microphone stays off. Pressing the remote’s voice button at any time switches to the remote microphone.";
+"audio.backup_microphone.help.always_on" = "The backup microphone stays on and feeds the virtual microphone. Pressing the remote’s voice button switches to the remote microphone until you release it.";
+"audio.backup_microphone.status.off" = "Off";
+"audio.backup_microphone.status.waiting" = "Waiting for an app";
+"audio.backup_microphone.status.starting" = "Starting…";
+"audio.backup_microphone.status.live" = "Backup microphone live";
+"audio.backup_microphone.status.remote" = "Remote microphone in use";

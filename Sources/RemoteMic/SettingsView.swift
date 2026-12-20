@@ -2178,18 +2178,31 @@ struct SettingsView: View {
                 .frame(minWidth: 50, maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(-1)
                 .help(model.macMicrophoneDevices.first(where: { $0.uid == settings.macMicrophoneInputUID })?.name ?? "")
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                    Text(LocalizedStringKey(model.macMicrophoneState == .armed || model.macMicrophoneState.isActive
-                        ? model.macMicrophoneState.statusKey : "audio.mac_microphone.idle"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
+                if settings.backupMicrophoneMode == .manual {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(LocalizedStringKey(model.macMicrophoneState == .armed || model.macMicrophoneState.isActive
+                            ? model.macMicrophoneState.statusKey : "audio.mac_microphone.idle"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
+                    }
+                    .fixedSize()
+                } else {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(model.backupMicrophoneStatus == .live ? Color.green : Color.secondary)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(LocalizedStringKey(backupMicrophoneStatusKey))
+                            .font(.system(size: 12))
+                            .foregroundStyle(model.backupMicrophoneStatus == .live ? Color.green : Color.secondary)
+                    }
+                    .fixedSize()
                 }
-                .fixedSize()
-                if model.macMicrophoneSelectedDeviceIsReady {
+                if settings.backupMicrophoneMode == .manual, model.macMicrophoneSelectedDeviceIsReady {
                     Button {
                         endMacMicrophoneShortcutCapture()
                         model.toggleMacMicrophone(from: .connectionPage)
@@ -2222,10 +2235,32 @@ struct SettingsView: View {
                     .fixedSize()
                 }
             }
-            Text("audio.mac_microphone.fallback_help")
+            HStack(spacing: 14) {
+                Text("audio.backup_microphone.mode").frame(width: 92, alignment: .leading)
+                Picker("audio.backup_microphone.mode", selection: Binding(
+                    get: { settings.backupMicrophoneMode },
+                    set: { model.setBackupMicrophoneMode($0) }
+                )) {
+                    Text("audio.backup_microphone.mode.manual").tag(BackupMicrophoneMode.manual)
+                    Text("audio.backup_microphone.mode.on_demand").tag(BackupMicrophoneMode.onDemand)
+                    Text("audio.backup_microphone.mode.always_on").tag(BackupMicrophoneMode.alwaysOn)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+                Spacer(minLength: 0)
+            }
+            Text(LocalizedStringKey(backupMicrophoneHelpKey))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if model.backupMicrophoneStatus == .failed(.permission) {
+                Button("permission.action.open_settings") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }.compatibilityButtonStyle(.standard)
+            }
             if case .failed = model.macMicrophoneState {
                 Text(LocalizedStringKey(model.macMicrophoneState.statusKey))
                     .font(.system(size: 12))
@@ -2241,14 +2276,28 @@ struct SettingsView: View {
                     }
                 }.compatibilityButtonStyle(.standard)
             }
-            HStack(spacing: 14) {
-                Text("audio.mac_microphone.voice_key").font(.system(size: 12))
-                    .frame(width: 92, alignment: .leading)
-                Text(LocalizedStringKey(settings.voiceKeyMode.localizationKey)).font(.system(size: 12))
-                Text(model.macMicrophoneVoiceGesture == .hold
-                    ? "audio.mac_microphone.voice_hold" : "audio.mac_microphone.voice_toggle")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            if settings.backupMicrophoneMode == .manual {
+                HStack(spacing: 14) {
+                    Text("audio.mac_microphone.voice_key").font(.system(size: 12))
+                        .frame(width: 92, alignment: .leading)
+                    Text(LocalizedStringKey(settings.voiceKeyMode.localizationKey)).font(.system(size: 12))
+                    Text(model.macMicrophoneVoiceGesture == .hold
+                        ? "audio.mac_microphone.voice_hold" : "audio.mac_microphone.voice_toggle")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                }
             }
+        }
+    }
+
+    private var backupMicrophoneStatusKey: String {
+        model.backupMicrophoneStatus.statusKey
+    }
+
+    private var backupMicrophoneHelpKey: String {
+        switch settings.backupMicrophoneMode {
+        case .manual: return "audio.mac_microphone.fallback_help"
+        case .onDemand: return "audio.backup_microphone.help.on_demand"
+        case .alwaysOn: return "audio.backup_microphone.help.always_on"
         }
     }
 

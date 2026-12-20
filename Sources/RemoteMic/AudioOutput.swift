@@ -439,6 +439,54 @@ enum CoreAudioDeviceCatalog {
         }
     }
 
+    /// Bundle identifiers of other processes currently recording from the device
+    /// with `deviceUID`, directly or through an aggregate that contains it.
+    /// Returns nil when the system does not expose per-process audio IO.
+    static func inputConsumerBundleIDs(ofDeviceUID deviceUID: String) -> [String]? {
+        guard !deviceUID.isEmpty else { return [] }
+        return withPropertyLock {
+            guard let processIDs = objectIDArrayPropertyLocked(
+                AudioObjectID(kAudioObjectSystemObject),
+                selector: kAudioHardwarePropertyProcessObjectList,
+                scope: kAudioObjectPropertyScopeGlobal
+            ) else { return nil }
+            let currentPID = getpid()
+            var matchByDevice: [AudioDeviceID: Bool] = [:]
+            func usesTarget(_ deviceID: AudioDeviceID) -> Bool {
+                if let known = matchByDevice[deviceID] { return known }
+                var matches = deviceInfo(for: deviceID)?.uid == deviceUID
+                if !matches, let subdevices = stringArrayPropertyLocked(
+                    deviceID,
+                    selector: kAudioAggregateDevicePropertyFullSubDeviceList
+                ) {
+                    matches = subdevices.contains(deviceUID)
+                }
+                matchByDevice[deviceID] = matches
+                return matches
+            }
+            var consumers: [String] = []
+            for processID in processIDs {
+                guard (uint32PropertyLocked(
+                    processID,
+                    selector: kAudioProcessPropertyIsRunningInput,
+                    scope: kAudioObjectPropertyScopeGlobal
+                ) ?? 0) != 0,
+                    pidPropertyLocked(processID, selector: kAudioProcessPropertyPID) != currentPID,
+                    (objectIDArrayPropertyLocked(
+                        processID,
+                        selector: kAudioProcessPropertyDevices,
+                        scope: kAudioObjectPropertyScopeInput
+                    ) ?? []).contains(where: usesTarget)
+                else { continue }
+                consumers.append(stringProperty(
+                    processID,
+                    selector: kAudioProcessPropertyBundleID
+                ).flatMap { $0.isEmpty ? nil : $0 } ?? "unknown")
+            }
+            return consumers.sorted()
+        }
+    }
+
     static func defaultInputDevice() -> AudioDeviceInfo? {
         withPropertyLock {
             defaultDevice(selector: kAudioHardwarePropertyDefaultInputDevice)
@@ -1214,6 +1262,12 @@ final class VirtualAudioOutput {
         playbackLock.lock()
         pendingVoiceBufferCount += 1
         playbackLock.unlock()
+    }
+
+    var pendingVoiceSampleCountForDiagnostics: Int {
+        playbackLock.lock()
+        defer { playbackLock.unlock() }
+        return pendingVoiceSampleCount
     }
 
     var pendingVoiceBufferCountForDiagnostics: Int {

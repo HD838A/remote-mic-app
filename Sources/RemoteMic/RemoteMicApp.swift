@@ -1156,7 +1156,8 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         macMicrophoneItem.toolTip = localization.text("audio.mac_microphone.help")
         macMicrophoneItem.state = model.macMicrophoneEnabled ? .on : .off
         macMicrophoneItem.isEnabled = model.macMicrophoneState != .stopping
-        macMicrophoneItem.isHidden = !model.macMicrophoneSelectedDeviceIsReady
+        macMicrophoneItem.isHidden = !model.macMicrophoneSelectedDeviceIsReady ||
+            model.settings.backupMicrophoneMode != .manual
     }
 
     private func refreshStatusItemPresentation() {

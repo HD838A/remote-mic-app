@@ -1908,3 +1908,16 @@
 "voice_input.trigger.key.short.right_command" = "右 Command";
 "voice_input.trigger.key.short.left_option" = "左 Option";
 "voice_input.trigger.key.short.right_option" = "右 Option";
+
+/* Backup microphone modes: the remote always overrides the backup microphone. */
+"audio.backup_microphone.mode" = "备用模式";
+"audio.backup_microphone.mode.manual" = "手动";
+"audio.backup_microphone.mode.on_demand" = "应用收音时";
+"audio.backup_microphone.mode.always_on" = "始终开启";
+"audio.backup_microphone.help.on_demand" = "仅当其他应用正在使用虚拟麦克风收音时才开启备用麦克风。如果从遥控器语音键开始，备用麦克风保持关闭。随时按下遥控器语音键都会切换到遥控器麦克风。";
+"audio.backup_microphone.help.always_on" = "备用麦克风保持开启并持续送入虚拟麦克风。按下遥控器语音键时切换到遥控器麦克风，松开后恢复。";
+"audio.backup_microphone.status.off" = "已关闭";
+"audio.backup_microphone.status.waiting" = "等待应用收音";
+"audio.backup_microphone.status.starting" = "正在启动…";
+"audio.backup_microphone.status.live" = "备用麦克风正在收音";
+"audio.backup_microphone.status.remote" = "正在使用遥控器麦克风";

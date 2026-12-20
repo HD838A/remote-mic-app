@@ -816,6 +816,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private let macMicrophoneHotKey = MacMicrophoneShortcut()
     private var macMicrophoneShortcutSubscription: AnyCancellable?
     private var macMicrophoneDrainCompletion: ((Bool) -> Void)?
+    @Published private(set) var backupMicrophoneStatus: BackupMicrophoneStatus = .off
+    private enum BackupMicrophoneCaptureState { case idle, starting, running }
+    private let backupMicrophoneCapture = MacMicrophoneCapture()
+    private let backupMicrophoneProbeQueue = DispatchQueue(label: "SayAll.backupMicrophone.probe", qos: .userInitiated)
+    private var backupMicrophoneRouting = BackupMicrophoneRouting()
+    private var backupMicrophoneTimer: DispatchSourceTimer?
+    private var backupMicrophoneProbeInFlight = false
+    private var backupMicrophoneProbeUnavailableLogged = false
+    private var backupMicrophoneCaptureState: BackupMicrophoneCaptureState = .idle
+    private var backupMicrophoneOperationID: UInt64 = 1_000_000
+    private var backupMicrophoneCaptureUID = ""
+    private var backupMicrophoneFailure: MacMicrophoneFailure?
+    private var backupMicrophoneFailureCount = 0
+    private var backupMicrophoneRetryAt: TimeInterval = 0
+    private var backupMicrophoneConsumers: [String] = []
+    private var backupMicrophoneFeedPaused = false
+    private var backupMicrophonePermissionRequested = false
+    private var backupMicrophoneOutputRequestedAt: TimeInterval = 0
     private lazy var macMicrophoneSession: MacMicrophoneSessionController = {
         let session = MacMicrophoneSessionController(
             isBusy: { [weak self] in
@@ -2158,6 +2176,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard let self else { return }
                 self.macMicrophoneShortcutAvailable = self.macMicrophoneHotKey.register(shortcut)
             }
+        refreshBackupMicrophoneTimer()
         for notification in [NSWorkspace.willSleepNotification,
                              NSWorkspace.screensDidSleepNotification,
                              NSWorkspace.didActivateApplicationNotification,
@@ -2234,6 +2253,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         macMicrophoneHotKey.stop()
         macMicrophoneVoiceKeyMonitor.stop()
         macMicrophoneSession.shutdown()
+        backupMicrophoneTimer?.cancel()
+        backupMicrophoneTimer = nil
+        stopBackupMicrophoneCapture(reason: "app_stop")
         membershipFeature.closeCommonPhrases(reason: "app_stop")
         privateFeature.stop()
         macroFeature.stop()
@@ -3999,6 +4021,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                    !inputs.contains(where: { $0.uid == self.settings.macMicrophoneInputUID }) {
                     self.macMicrophoneSession.stop(failure: .inputUnavailable)
                 }
+                // A roster change earns the backup microphone a fresh start.
+                self.backupMicrophoneFailureCount = 0
+                self.backupMicrophoneRetryAt = 0
             }
         }
         audioDevices = devices
@@ -4068,7 +4093,254 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
+    // MARK: Backup microphone modes
+
+    /// Any remote, phone or manual voice activity owns the virtual microphone.
+    /// While this is true the backup microphone's audio is dropped, not mixed.
+    private var voiceActivityBlocksBackupMicrophone: Bool {
+        isStreaming || bluetoothVoiceActive || activeMobileVoiceSource != nil ||
+            pendingMobileVoiceStartSource != nil || stoppingMobileVoiceSource != nil ||
+            pendingBluetoothVoiceStartIdentifier != nil || pendingBluetoothVoiceStopReason != nil ||
+            bluetoothVoiceStartupQueueOwner != nil ||
+            !appleRemoteVoiceDevices.isEmpty || appleRemoteVoiceStopping ||
+            !pendingAppleRemoteVoiceStarts.isEmpty ||
+            chromecastVoiceActive || chromecastVoiceStopping || pendingChromecastVoiceStart ||
+            isPlayingTestTone || longRecordingRequested || voiceKeyLatch.isHeld ||
+            macMicrophoneState.isActive
+    }
+
+    private var backupMicrophoneHoldsVirtualAudio: Bool {
+        started && settings.backupMicrophoneMode != .manual &&
+            (settings.backupMicrophoneMode == .alwaysOn || backupMicrophoneCaptureState != .idle)
+    }
+
+    func setBackupMicrophoneMode(_ mode: BackupMicrophoneMode) {
+        guard settings.backupMicrophoneMode != mode else { return }
+        if mode != .manual, macMicrophoneSession.isEnabled {
+            macMicrophoneSession.toggle(from: .connectionPage)
+        }
+        settings.backupMicrophoneMode = mode
+        backupMicrophoneFailure = nil
+        backupMicrophoneFailureCount = 0
+        backupMicrophoneRetryAt = 0
+        AppLogger.shared.write("BACKUP MICROPHONE phase=mode_changed mode=\(mode.rawValue)")
+        if mode != .manual, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in
+                DispatchQueue.main.async { [weak self] in self?.refreshBackupMicrophone() }
+            }
+        }
+        refreshBackupMicrophoneTimer()
+        refreshBackupMicrophone()
+    }
+
+    private func refreshBackupMicrophoneTimer() {
+        let needed = started && settings.backupMicrophoneMode != .manual
+        if needed, backupMicrophoneTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(deadline: .now() + 0.15, repeating: 0.15, leeway: .milliseconds(30))
+            timer.setEventHandler { [weak self] in self?.refreshBackupMicrophone() }
+            timer.resume()
+            backupMicrophoneTimer = timer
+        } else if !needed, let timer = backupMicrophoneTimer {
+            timer.cancel()
+            backupMicrophoneTimer = nil
+        }
+    }
+
+    private func refreshBackupMicrophone() {
+        let mode: BackupMicrophoneMode = started ? settings.backupMicrophoneMode : .manual
+        guard mode == .onDemand else {
+            applyBackupMicrophoneRouting(mode: mode, consumers: [])
+            return
+        }
+        guard !backupMicrophoneProbeInFlight else { return }
+        backupMicrophoneProbeInFlight = true
+        let virtualUID = settings.selectedAudioDeviceUID
+        backupMicrophoneProbeQueue.async { [weak self] in
+            let consumers = CoreAudioDeviceCatalog.inputConsumerBundleIDs(ofDeviceUID: virtualUID)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.backupMicrophoneProbeInFlight = false
+                if consumers == nil, !self.backupMicrophoneProbeUnavailableLogged {
+                    self.backupMicrophoneProbeUnavailableLogged = true
+                    AppLogger.shared.write("BACKUP MICROPHONE phase=probe result=unavailable reason=process_io_unsupported")
+                }
+                self.applyBackupMicrophoneRouting(
+                    mode: self.started ? self.settings.backupMicrophoneMode : .manual,
+                    consumers: consumers ?? []
+                )
+            }
+        }
+    }
+
+    private func applyBackupMicrophoneRouting(mode: BackupMicrophoneMode, consumers: [String]) {
+        if consumers != backupMicrophoneConsumers {
+            backupMicrophoneConsumers = consumers
+            AppLogger.shared.write(
+                "BACKUP MICROPHONE phase=listeners count=\(consumers.count) " +
+                    "apps=\(consumers.isEmpty ? "none" : consumers.joined(separator: ","))"
+            )
+        }
+        let remoteBusy = voiceActivityBlocksBackupMicrophone
+        let previousOwner = backupMicrophoneRouting.owner
+        let decision = backupMicrophoneRouting.update(
+            mode: mode,
+            consumerActive: !consumers.isEmpty,
+            remoteBusy: remoteBusy,
+            now: ProcessInfo.processInfo.systemUptime
+        )
+        let owner = backupMicrophoneRouting.owner
+        if owner != previousOwner {
+            AppLogger.shared.write("BACKUP MICROPHONE phase=session owner=\(owner) remote_busy=\(remoteBusy)")
+            if owner == .backup {
+                backupMicrophoneFailure = nil
+                backupMicrophoneFailureCount = 0
+                backupMicrophoneRetryAt = 0
+            }
+        }
+        if decision.capture, !systemAudioSuspensionState.isSuspended {
+            startBackupMicrophoneCaptureIfNeeded(remoteBusy: remoteBusy)
+        } else {
+            stopBackupMicrophoneCapture(reason: decision.capture ? "system_suspended" : "not_needed")
+            if !decision.capture { backupMicrophoneFailure = nil }
+        }
+        let paused = decision.capture && !decision.feed
+        if paused != backupMicrophoneFeedPaused {
+            backupMicrophoneFeedPaused = paused
+            AppLogger.shared.write("BACKUP MICROPHONE phase=feed result=\(paused ? "yielded_to_remote" : "resumed")")
+        }
+        let status: BackupMicrophoneStatus
+        if mode == .manual {
+            status = .off
+        } else if remoteBusy || owner == .remote {
+            status = .remote
+        } else if !decision.capture {
+            status = .waiting
+        } else if let failure = backupMicrophoneFailure {
+            status = .failed(failure)
+        } else {
+            status = backupMicrophoneCaptureState == .running ? .live : .starting
+        }
+        if status != backupMicrophoneStatus { backupMicrophoneStatus = status }
+    }
+
+    private func startBackupMicrophoneCaptureIfNeeded(remoteBusy: Bool) {
+        guard backupMicrophoneCaptureState == .idle else {
+            if backupMicrophoneCaptureState == .running,
+               backupMicrophoneCaptureUID != settings.macMicrophoneInputUID {
+                stopBackupMicrophoneCapture(reason: "input_changed")
+            }
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= backupMicrophoneRetryAt, backupMicrophoneFailureCount < 5 else { return }
+        func reject(_ failure: MacMicrophoneFailure) {
+            if backupMicrophoneFailure != failure {
+                AppLogger.shared.write("BACKUP MICROPHONE phase=rejected reason=\(failure.rawValue)")
+            }
+            backupMicrophoneFailure = failure
+            backupMicrophoneRetryAt = now + 2
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: break
+        case .notDetermined:
+            // A mode restored at launch has not asked for the microphone yet.
+            backupMicrophoneRetryAt = now + 1
+            if !backupMicrophonePermissionRequested {
+                backupMicrophonePermissionRequested = true
+                AppLogger.shared.write("BACKUP MICROPHONE phase=permission_requested")
+                AVCaptureDevice.requestAccess(for: .audio) { _ in }
+            }
+            return
+        default:
+            reject(.permission); return
+        }
+        guard let input = macMicrophoneSelectedDevice else { reject(.inputUnavailable); return }
+        let output = audioDevices.first { $0.uid == settings.selectedAudioDeviceUID }
+        guard let output,
+              [.miRemoteV2ch, .blackHole2ch].contains(VirtualAudioDeviceDiagnosticKind.classify(output)) else {
+            reject(.outputUnavailable); return
+        }
+        backupMicrophoneOperationID &+= 1
+        let operation = backupMicrophoneOperationID
+        backupMicrophoneCaptureState = .starting
+        backupMicrophoneCaptureUID = input.uid
+        AppLogger.shared.write(
+            "BACKUP MICROPHONE operation_id=\(operation) phase=requested " +
+                "mode=\(settings.backupMicrophoneMode.rawValue) remote_busy=\(remoteBusy)"
+        )
+        if !remoteBusy { requestVirtualAudioForBackupMicrophone() }
+        backupMicrophoneCapture.start(
+            input: input,
+            operationID: operation,
+            onSamples: { [weak self] samples in
+                self?.receiveBackupMicrophoneAudio(samples, operation: operation)
+            },
+            onFailure: { [weak self] failure in
+                self?.backupMicrophoneCaptureDidFail(failure, operation: operation)
+            },
+            completion: { [weak self] failure in
+                guard let self, self.backupMicrophoneOperationID == operation,
+                      self.backupMicrophoneCaptureState == .starting else { return }
+                if let failure {
+                    self.backupMicrophoneCaptureDidFail(failure, operation: operation)
+                    return
+                }
+                self.backupMicrophoneCaptureState = .running
+                self.backupMicrophoneFailure = nil
+                self.backupMicrophoneFailureCount = 0
+                AppLogger.shared.write("BACKUP MICROPHONE operation_id=\(operation) phase=started result=capturing")
+            }
+        )
+    }
+
+    private func backupMicrophoneCaptureDidFail(_ failure: MacMicrophoneFailure, operation: UInt64) {
+        guard operation == backupMicrophoneOperationID, backupMicrophoneCaptureState != .idle else { return }
+        backupMicrophoneFailure = failure
+        backupMicrophoneFailureCount += 1
+        backupMicrophoneRetryAt = ProcessInfo.processInfo.systemUptime + 3
+        AppLogger.shared.write(
+            "BACKUP MICROPHONE operation_id=\(operation) phase=failed reason=\(failure.rawValue) " +
+                "attempt=\(backupMicrophoneFailureCount)"
+        )
+        stopBackupMicrophoneCapture(reason: "failed")
+    }
+
+    private func stopBackupMicrophoneCapture(reason: String) {
+        guard backupMicrophoneCaptureState != .idle else { return }
+        let operation = backupMicrophoneOperationID
+        backupMicrophoneCaptureState = .idle
+        // Later callbacks from this capture are stale.
+        backupMicrophoneOperationID &+= 1
+        AppLogger.shared.write("BACKUP MICROPHONE operation_id=\(operation) phase=stopped reason=\(reason)")
+        backupMicrophoneCapture.stop { [weak self] in
+            self?.releaseVirtualAudioOutputIfUnused(reason: "backup_microphone_stopped")
+        }
+    }
+
+    private func requestVirtualAudioForBackupMicrophone() {
+        guard !audioOutput.isReadyForTestTone else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - backupMicrophoneOutputRequestedAt >= 2 else { return }
+        backupMicrophoneOutputRequestedAt = now
+        ensureVirtualAudioOutputReady(reason: "backup_microphone") { _ in }
+    }
+
+    private func receiveBackupMicrophoneAudio(_ samples: [Int16], operation: UInt64) {
+        guard operation == backupMicrophoneOperationID, backupMicrophoneCaptureState != .idle,
+              !voiceActivityBlocksBackupMicrophone else { return }
+        guard audioOutput.isReadyForTestTone else {
+            requestVirtualAudioForBackupMicrophone()
+            return
+        }
+        // The microphone and the virtual device run on different clocks. Dropping a
+        // batch when playback falls behind keeps a long always-on feed from lagging.
+        guard audioOutput.pendingVoiceSampleCountForDiagnostics < 6_400 else { return }
+        _ = audioOutput.enqueue(samples: samples)
+    }
+
     func toggleMacMicrophone(from entry: MacMicrophoneEntry) {
+        guard settings.backupMicrophoneMode == .manual else { return }
         if !macMicrophoneSession.isEnabled {
             guard macMicrophoneSelectedDeviceIsReady else {
                 AppLogger.shared.write("MAC MICROPHONE phase=rejected reason=input_unavailable")
@@ -11926,7 +12198,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         VirtualAudioConnectionLifecyclePolicy.shouldBeActive(
             readyBluetoothBridgeCount: readyBluetoothBridgeCount,
             bluetoothVoiceActive: bluetoothVoiceActive,
-            mobileVoiceActive: macMicrophoneEnabled || activeMobileVoiceSource != nil ||
+            mobileVoiceActive: macMicrophoneEnabled || backupMicrophoneHoldsVirtualAudio ||
+                activeMobileVoiceSource != nil ||
                 !appleRemoteVoiceDevices.isEmpty || appleRemoteVoiceStopping,
             testToneActive: isPlayingTestTone,
             systemSuspended: systemAudioSuspensionState.isSuspended,
