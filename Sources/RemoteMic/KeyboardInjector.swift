@@ -19,7 +19,7 @@ enum KeyboardInjector {
     ) -> Void
     typealias CustomApplicationFocuser = (CustomApplicationProfile, pid_t, UInt64) -> Void
     typealias CmuxCommandRunner = (URL, [String], TimeInterval) -> CmuxCommandResult
-    typealias KeyPoster = (CGKeyCode, CGEventFlags) -> Void
+    typealias KeyPoster = (CGKeyCode, CGEventFlags) -> Bool
     typealias KeyStatePoster = (CGKeyCode, Bool, CGEventFlags) -> Bool
     typealias ScrollPoster = (Int32) -> Void
     typealias MouseMovePoster = (MouseMoveDirection, Int) -> Bool
@@ -769,6 +769,16 @@ enum KeyboardInjector {
             completion?(result)
             return result
         }
+        func finishKey(_ code: CGKeyCode, _ flags: CGEventFlags = []) -> Bool {
+            let submitted = keyPoster(code, flags)
+            if !submitted {
+                logger(
+                    "KEYBOARD INJECT phase=completed result=failed reason=event_create_failed " +
+                        "key_code=\(code) user_visible_result=unknown"
+                )
+            }
+            return finish(submitted)
+        }
         guard action != .disabled else { return finish(true) }
         if action.isAppInternal {
             AppLogger.shared.write("INTERNAL ACTION ignored_by_keyboard action=\(action.rawValue)")
@@ -857,59 +867,59 @@ enum KeyboardInjector {
         case .disabled:
             return finish(true)
         case .escape:
-            keyPoster(53, [])
+            return finishKey(53)
         case .returnKey:
-            keyPoster(36, [])
+            return finishKey(36)
         case .commandReturn:
-            keyPoster(36, .maskCommand)
+            return finishKey(36, .maskCommand)
         case .shiftReturn:
-            keyPoster(36, .maskShift)
+            return finishKey(36, .maskShift)
         case .commandCopy:
-            keyPoster(8, .maskCommand)
+            return finishKey(8, .maskCommand)
         case .commandPaste:
-            keyPoster(9, .maskCommand)
+            return finishKey(9, .maskCommand)
         case .commandClose:
-            keyPoster(13, .maskCommand)
+            return finishKey(13, .maskCommand)
         case .commandQuit:
-            keyPoster(12, .maskCommand)
+            return finishKey(12, .maskCommand)
         case .commandCut:
-            keyPoster(7, .maskCommand)
+            return finishKey(7, .maskCommand)
         case .commandSelectAll:
-            keyPoster(0, .maskCommand)
+            return finishKey(0, .maskCommand)
         case .commandUndo:
-            keyPoster(6, .maskCommand)
+            return finishKey(6, .maskCommand)
         case .commandRedo:
-            keyPoster(6, [.maskCommand, .maskShift])
+            return finishKey(6, [.maskCommand, .maskShift])
         case .commandFind:
-            keyPoster(3, .maskCommand)
+            return finishKey(3, .maskCommand)
         case .commandSave:
-            keyPoster(1, .maskCommand)
+            return finishKey(1, .maskCommand)
         case .commandDelete:
-            keyPoster(51, .maskCommand)
+            return finishKey(51, .maskCommand)
         case .commandMinimize:
-            keyPoster(46, .maskCommand)
+            return finishKey(46, .maskCommand)
         case .toggleFullScreen:
-            keyPoster(3, [.maskControl, .maskCommand])
+            return finishKey(3, [.maskControl, .maskCommand])
         case .commandNewTab:
-            keyPoster(17, .maskCommand)
+            return finishKey(17, .maskCommand)
         case .commandPreviousTab:
-            keyPoster(33, [.maskShift, .maskCommand])
+            return finishKey(33, [.maskShift, .maskCommand])
         case .commandNextTab:
-            keyPoster(30, [.maskShift, .maskCommand])
+            return finishKey(30, [.maskShift, .maskCommand])
         case .commandNextWindow:
-            keyPoster(50, .maskCommand)
+            return finishKey(50, .maskCommand)
         case .commandHide:
-            keyPoster(4, .maskCommand)
+            return finishKey(4, .maskCommand)
         case .commandNew:
-            keyPoster(45, .maskCommand)
+            return finishKey(45, .maskCommand)
         case .arrowUp:
-            keyPoster(126, [])
+            return finishKey(126)
         case .arrowDown:
-            keyPoster(125, [])
+            return finishKey(125)
         case .arrowLeft:
-            keyPoster(123, [])
+            return finishKey(123)
         case .arrowRight:
-            keyPoster(124, [])
+            return finishKey(124)
         case .mouseMoveUp:
             return finish(mouseMovePoster(.up, mouseMoveDistance ?? ConfiguredButtonAction.defaultMouseMoveDistance))
         case .mouseMoveDown:
@@ -935,13 +945,13 @@ enum KeyboardInjector {
         case .scrollToBottom:
             return finish(scrollEdgePoster(.bottom).wasHandled)
         case .deleteBackward:
-            keyPoster(51, [])
+            return finishKey(51)
         case .showDesktop:
-            keyPoster(103, .maskSecondaryFn)
+            return finishKey(103, .maskSecondaryFn)
         case .contextMenu:
-            keyPoster(contextualMenuKeyCode, [])
+            return finishKey(contextualMenuKeyCode)
         case .appSwitcher:
-            keyPoster(48, .maskCommand)
+            return finishKey(48, .maskCommand)
         case .missionControl:
             return finish(postSymbolicHotKey(
                 126,
@@ -2457,7 +2467,7 @@ enum KeyboardInjector {
             focusedFrame: focusedElementSnapshot?.frame,
             terminalFrame: terminalFrame
         ) {
-            keyPoster(keyCode, [.maskCommand, .maskShift])
+            _ = keyPoster(keyCode, [.maskCommand, .maskShift])
         }
         return false
     }
@@ -2819,17 +2829,39 @@ enum KeyboardInjector {
         return submitted
     }
 
-    private static func postKey(code: CGKeyCode, flags: CGEventFlags = []) {
-        guard let source = CGEventSource(stateID: .hidSystemState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-        else { return }
-        down.flags = flags
-        up.flags = flags
-        down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-        up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+    /// Posts one synthetic key-down / key-up pair. If the HID event source
+    /// cannot create a complete pair, retry once with Quartz's default source.
+    @discardableResult
+    static func postKey(
+        code: CGKeyCode,
+        flags: CGEventFlags = [],
+        sourceCandidates: [CGEventSource?]? = nil,
+        eventFactory: (CGEventSource?, CGKeyCode, Bool) -> CGEvent? = {
+            CGEvent(keyboardEventSource: $0, virtualKey: $1, keyDown: $2)
+        },
+        eventPoster: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+    ) -> Bool {
+        let candidates: [CGEventSource?]
+        if let sourceCandidates {
+            candidates = sourceCandidates
+        } else if let source = CGEventSource(stateID: .hidSystemState) {
+            candidates = [source, nil]
+        } else {
+            candidates = [nil]
+        }
+        for source in candidates {
+            guard let down = eventFactory(source, code, true),
+                  let up = eventFactory(source, code, false)
+            else { continue }
+            down.flags = flags
+            up.flags = flags
+            down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+            up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+            eventPoster(down)
+            eventPoster(up)
+            return true
+        }
+        return false
     }
 
     /// Reports the event type that the same CoreGraphics construction would

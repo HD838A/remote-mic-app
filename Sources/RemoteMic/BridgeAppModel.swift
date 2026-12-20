@@ -5389,13 +5389,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             fnTapModeEnabled: settings.voiceFnTapModeEnabled,
             softwareFnHoldEnabled: softwareFnHoldRequested
         )
-        // 只写语音键映射，不走 `applyVoiceFunctionMapping`：后者还会重建原生键
-        // 中和并在失败时排一整套 `applyHIDSettings` 重试，唤醒期间不需要。
+        // 与 `applyHIDSettings` 的顺序一致：先写语音键映射，再准备普通键原生中和。
+        // 同一张 `UserKeyMapping` 表被重置时两者都会丢失；如果只恢复语音映射，
+        // 语音正常但 OK 等普通键会回退到遥控器默认行为。
         voiceFunctionMapper.apply(
             suppressPowerKey: false,
             neutralizeVoiceKey: neutralize,
             preservePowerKeyMapping: true
         )
+        if settings.customMappingEnabled {
+            _ = remoteNativeKeyMapper.prepare()
+        }
         return voiceFunctionMapper.isApplied
     }
 
@@ -5541,6 +5545,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             neutralizeVoiceKey: expectedNeutralize,
             preservePowerKeyMapping: true
         )
+        if settings.customMappingEnabled {
+            _ = remoteNativeKeyMapper.prepare()
+        }
         let after = voiceFunctionMapper.verify(
             expectedNeutralized: expectedNeutralize
         )

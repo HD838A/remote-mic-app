@@ -24,7 +24,10 @@ struct ShortcutLifecycleTests {
             .customShortcut,
             shortcut: CustomKeyboardShortcut(keyCode: 48, modifierFlags: flags, keyLabel: "Tab"),
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("Must not use flags-only injection") },
+            keyPoster: { _, _ in
+                Issue.record("Must not use flags-only injection")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.getIntegerValueField(.eventSourceUserData) != KeyboardInjector.syntheticEventMarker {
                     Issue.record("Missing synthetic marker")
@@ -461,7 +464,10 @@ struct ShortcutLifecycleTests {
                 var events: [Edge] = []
                 #expect(KeyboardInjector.send(.customShortcut, shortcut: shortcut,
                     accessibilityTrusted: { true },
-                    keyPoster: { _, _ in Issue.record("Shortcut bypassed shared transaction") },
+                    keyPoster: { _, _ in
+                        Issue.record("Shortcut bypassed shared transaction")
+                        return true
+                    },
                     shortcutEventPoster: { events.append(Edge($0)); return true },
                     shortcutHardwareFlags: { CGEventFlags(rawValue: 0x00A0_0100) }))
                 let primary = events.filter { $0.type == .keyDown || $0.type == .keyUp }

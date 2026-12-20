@@ -113,4 +113,37 @@ struct VoiceMappingHealthPolicyTests {
         #expect(closure.contains("self.voiceFunctionMapper.apply("))
         #expect(closure.contains("return self.remoteNativeKeyMapper.prepare()"))
     }
+
+    /// 语音映射被重置后，唤醒恢复和语音健康修复只补回语音映射会让普通键原生中和
+    /// 一直缺失，表现为语音正常但 OK 等键退回遥控器默认行为。
+    @Test func mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        let wakeStart = try #require(source.range(of: "private func applyVoiceFunctionMappingAfterWake()"))
+        let wakeEnd = try #require(
+            source.range(of: "private var isVoiceUsageActive", range: wakeStart.upperBound..<source.endIndex)
+        )
+        let wakeBody = source[wakeStart.lowerBound..<wakeEnd.lowerBound]
+        let wakeApply = try #require(wakeBody.range(of: "voiceFunctionMapper.apply("))
+        let wakeNative = try #require(wakeBody.range(of: "remoteNativeKeyMapper.prepare()"))
+        #expect(wakeBody.contains("if settings.customMappingEnabled"))
+        #expect(wakeApply.lowerBound < wakeNative.lowerBound)
+
+        let repairStart = try #require(source.range(of: "private func performVoiceMappingRepair()"))
+        let repairEnd = try #require(
+            source.range(of: "private func cancelVoiceMappingRepair", range: repairStart.upperBound..<source.endIndex)
+        )
+        let repairBody = source[repairStart.lowerBound..<repairEnd.lowerBound]
+        let repairApply = try #require(repairBody.range(of: "voiceFunctionMapper.apply("))
+        let repairNative = try #require(repairBody.range(of: "remoteNativeKeyMapper.prepare()"))
+        #expect(repairBody.contains("if settings.customMappingEnabled"))
+        #expect(repairApply.lowerBound < repairNative.lowerBound)
+    }
 }
