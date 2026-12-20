@@ -1255,4 +1255,34 @@ struct KeyboardEventSuppressorTests {
         #expect(!suppressor.handle(type: up.type, event: up))
         monitor.disconnectSimulatedDevice()
     }
+
+    @Test func nativeMappingRecoveryReapplyDoesNotTriggerDeviceRejectionCallback() throws {
+        let suite = "KeyboardEventSuppressorTests.mappingRecoveryCallback.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let profile = try #require(settings.selectedRemoteProfileID)
+        var mappingPrepared = false
+        var failureCallbacks = 0
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profile,
+            eventSuppressor: KeyboardEventSuppressor(logger: { _ in }),
+            ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            diagnosticLogger: { _ in },
+            prepareNativeKeys: { mappingPrepared }
+        )
+        monitor.onNativeMappingVerificationFailed = { failureCallbacks += 1 }
+
+        #expect(!monitor.prepareNativeKeyMapping(notifyOnFailure: false))
+        #expect(failureCallbacks == 0)
+        #expect(!monitor.prepareNativeKeyMapping())
+        #expect(failureCallbacks == 1)
+
+        mappingPrepared = true
+        #expect(monitor.prepareNativeKeyMapping())
+        #expect(failureCallbacks == 1)
+    }
 }

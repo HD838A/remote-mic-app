@@ -5590,19 +5590,22 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         guard !monitors.isEmpty else { return !settings.customMappingEnabled }
         return monitors.reduce(true) { result, monitor in
-            monitor.prepareNativeKeyMapping() && result
+            // 恢复路径已有自己的有限重试预算；这里不再触发设备验收失败回调，
+            // 避免同一失败同时排起 `applyHIDSettings` 重建链。
+            monitor.prepareNativeKeyMapping(notifyOnFailure: false) && result
         }
     }
 
     private func scheduleNativeKeyMappingRepair() {
-        guard nativeMappingRepairWorkItem == nil,
-              let delay = VoiceMappingHealthPolicy.nativeMappingRetryDelay(
-                  forAttempt: nativeMappingRepairAttempt
-              )
-        else {
+        guard nativeMappingRepairWorkItem == nil else { return }
+        guard let delay = VoiceMappingHealthPolicy.nativeMappingRetryDelay(
+            forAttempt: nativeMappingRepairAttempt
+        ) else {
             if nativeMappingRepairAttempt >= VoiceMappingHealthPolicy.nativeMappingRetryDelays.count {
+                let attempts = nativeMappingRepairAttempt
+                nativeMappingRepairAttempt = 0
                 AppLogger.shared.write(
-                    "HID NATIVE MAPPING recovery phase=exhausted attempts=\(nativeMappingRepairAttempt)"
+                    "HID NATIVE MAPPING recovery phase=exhausted attempts=\(attempts)"
                 )
             }
             return

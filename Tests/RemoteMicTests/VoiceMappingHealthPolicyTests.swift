@@ -157,7 +157,10 @@ struct VoiceMappingHealthPolicyTests {
         #expect(repairBody.contains("scheduleNativeKeyMappingRepair()"))
 
         #expect(source.contains("reapplyNativeKeyMappings()"))
-        #expect(source.contains("monitor.prepareNativeKeyMapping() && result"))
+        #expect(source.contains("monitor.prepareNativeKeyMapping(notifyOnFailure: false) && result"))
+        #expect(!source.contains("monitor.prepareNativeKeyMapping() && result"))
         #expect(source.contains("guard !monitors.isEmpty else { return !settings.customMappingEnabled }"))
+        #expect(source.contains("guard nativeMappingRepairWorkItem == nil else { return }"))
+        #expect(source.contains("HID NATIVE MAPPING recovery phase=exhausted attempts=\\(attempts)"))
     }
 }

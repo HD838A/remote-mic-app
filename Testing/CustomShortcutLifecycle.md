@@ -48,8 +48,8 @@
   - 双架构 Release 构建通过：`arm64-apple-macosx14.0` 与 `x86_64-apple-macosx13.0` 均通过（`KeyboardInjector.swift` 与 `ShortcutLifecycleTests.swift` 零警告）。
   - `git diff --check origin/main`、`./scripts/check-repository-boundaries.sh`、`./scripts/verify-localizations.sh`、`./scripts/verify-repository-governance.sh origin/main` 全部通过；完整 `swift test --disable-keychain --skip BuildSigningTests`（含 2 个 `import XCTest` 文件）以 GitHub Actions `macOS CI` 结果为准。
 - 2026-12-20 本集成分支公开模式自动化（`fix/integrate-918-1423-20261220`，基线 `origin/main` `f9181c25`）：
-  - 定向测试 `RemoteButtonsTests|ShortcutLifecycleTests|VoiceMappingHealthPolicyTests|KeyboardEventSuppressorTests`：**312 tests / 4 suites 通过**。
-  - 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`：**1965 tests / 136 suites 通过**。
+  - 定向测试 `RemoteButtonsTests|ShortcutLifecycleTests|VoiceMappingHealthPolicyTests|KeyboardEventSuppressorTests`：**313 tests / 4 suites 通过**。
+  - 全量 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`：**1966 tests / 136 suites 通过**。
   - 静态检查（`git diff --check`、相对 Markdown 链接、`scripts/verify-repository-governance.sh origin/main`、`scripts/check-repository-boundaries.sh`）与构建/CI 结果见 PR 描述。
 - 待现场验收项：完整私有组件集成、Intel 真机与上方第 1–11 项 always-on 真实设备矩阵（此前历史版本的双 Mac 屏幕共享日常使用不等同于本次纯 always-on 版本的完整矩阵验收）。
 

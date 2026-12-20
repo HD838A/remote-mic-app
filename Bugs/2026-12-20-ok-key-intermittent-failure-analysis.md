@@ -95,7 +95,8 @@ issue #1394 的现场信息：
 2. **语音映射恢复时同时恢复普通键原生中和**（`BridgeAppModel.swift`、`HIDRemoteMonitor.swift`、`VoiceMappingHealthPolicy.swift`）
    - `applyVoiceFunctionMappingAfterWake()` 和 `performVoiceMappingRepair()` 请求现有 HID monitor 重新应用映射；实际写入由 `HIDRemoteMonitor` 自己执行。
    - `prepareNativeKeyMapping()` 在同一状态转换中更新 `nativeKeysNeutralized`、event-tap 路由和 prearm 路由，避免映射结果与事件拦截状态分离；恢复路径遍历已有 monitor 并返回状态。
-   - 普通键写入失败时按 0.5、1、2 秒有限重试，语音活动期间停止重试。
+   - 恢复路径复用 monitor 自己的准备逻辑时传入 `notifyOnFailure: false`，不触发设备验收失败回调，避免同一失败同时排起 `applyHIDSettings` 重建链和恢复重试链。
+   - 普通键写入失败时按 0.5、1、2 秒有限重试，语音活动期间停止重试；重试挂起期间不重复记录耗尽，耗尽后重置预算，后续新的恢复事件重新获得有限重试。
    - 同一张 `UserKeyMapping` 表被重置或外部改写后，语音映射与普通键中和会一起恢复，避免“语音正常但 OK 回退默认行为”持续到重启。
 
 ## 待验证假设
@@ -135,7 +136,7 @@ issue #1394 的现场信息：
 
 ## 验证
 
-- 定向自动化：`VoiceMappingHealthPolicyTests`、`KeyboardEventSuppressorTests`、`RemoteButtonsTests`、`ShortcutLifecycleTests`。合并 #918 的物理组合键回归与 #1423 的状态同步、失败上报和重试策略回归。
+- 定向自动化：`VoiceMappingHealthPolicyTests`、`KeyboardEventSuppressorTests`、`RemoteButtonsTests`、`ShortcutLifecycleTests`，313 项 / 4 个套件通过。合并 #918 的物理组合键回归与 #1423 的状态同步、失败上报和重试策略回归。
 - 新增与合并回归：
   - `keyPosterFailureReturnsFalseAndLogsStableReason`：按键提交失败时 `send` 返回失败并记录稳定原因，不再把未提交当成功。
   - `postFlagsOnlyKeyRetriesWithDefaultSourceAfterIncompleteEventPair`：flags-only 路径的首选事件源无法创建完整事件对时改用默认事件源，按下/抬起成对投递。
@@ -143,8 +144,9 @@ issue #1394 的现场信息：
   - `ShortcutLifecycleTests`：普通内置组合键走完整物理修饰键序列，保留实体修饰键、过滤伪 Fn、失败清理并如实传播结果；裸键、`.showDesktop`、`.appSwitcher` 保持 flags-only 路径。
   - `mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization`：恢复路径通过 HID monitor 重新应用普通映射并安排失败重试。
   - `nativeMappingRecoverySynchronizesMonitorEventArming`：映射结果变化后，HID monitor 的事件级拦截随状态同步。
+  - `nativeMappingRecoveryReapplyDoesNotTriggerDeviceRejectionCallback`：恢复重放只更新 monitor 状态，不触发设备验收失败回调；正常准备失败仍触发原有回调。
   - `nativeMappingRetryPolicyIsFiniteAndBounded`：重试间隔为 0.5、1、2 秒，超过次数停止。
-- 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1965 项 / 136 个套件通过（集成分支 `fix/integrate-918-1423-20261220`，2026-12-20）。
+- 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1966 项 / 136 个套件通过（集成分支 `fix/integrate-918-1423-20261220`，2026-12-20）。
 - 真实设备与现场验收：未完成。仍需报障用户的完整 `runtime.log` 与 RC001 / macOS 27.3 真机复测。
 
 ## 下一步
