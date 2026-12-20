@@ -35,7 +35,10 @@ struct ShortcutLifecycleTests {
             let sent = KeyboardInjector.send(
                 action,
                 accessibilityTrusted: { true },
-                keyPoster: { _, _ in Issue.record("Built-in \(action) bypassed physical sequence") },
+                keyPoster: { _, _ in
+                    Issue.record("Built-in \(action) bypassed physical sequence")
+                    return true
+                },
                 shortcutEventPoster: { event in
                     if event.getIntegerValueField(.eventSourceUserData) != KeyboardInjector.syntheticEventMarker {
                         Issue.record("Missing synthetic marker for \(action)")
@@ -69,7 +72,10 @@ struct ShortcutLifecycleTests {
         #expect(KeyboardInjector.send(
             .commandPaste,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("Used flags only") },
+            keyPoster: { _, _ in
+                Issue.record("Used flags only")
+                return true
+            },
             shortcutEventPoster: { events.append(Edge($0)); return true },
             shortcutHardwareFlags: { held },
             logger: { _ in }
@@ -109,7 +115,10 @@ struct ShortcutLifecycleTests {
             let result = KeyboardInjector.send(
                 .commandPaste,
                 accessibilityTrusted: { true },
-                keyPoster: { _, _ in Issue.record("Used flags only") },
+                keyPoster: { _, _ in
+                    Issue.record("Used flags only")
+                    return true
+                },
                 shortcutEventPoster: {
                     events.append(Edge($0))
                     return !shouldFail || $0.type != .keyDown
@@ -152,7 +161,10 @@ struct ShortcutLifecycleTests {
         #expect(!KeyboardInjector.send(
             .commandPaste,
             accessibilityTrusted: { false },
-            keyPoster: { _, _ in Issue.record("Permission denied") },
+            keyPoster: { _, _ in
+                Issue.record("Permission denied")
+                return true
+            },
             shortcutEventPoster: { _ in Issue.record("Permission denied"); return true },
             shortcutHardwareFlags: { Issue.record("Read hardware state without permission"); return [] }
         ))
@@ -169,7 +181,10 @@ struct ShortcutLifecycleTests {
             #expect(KeyboardInjector.send(
                 action,
                 accessibilityTrusted: { true },
-                keyPoster: { legacy.append(($0, $1)) },
+                keyPoster: { code, flags in
+                    legacy.append((code, flags))
+                    return true
+                },
                 shortcutEventPoster: { _ in Issue.record("Bare built-in key \(action) changed"); return true }
             ))
             #expect(legacy.count == 1)
@@ -182,7 +197,10 @@ struct ShortcutLifecycleTests {
         #expect(KeyboardInjector.send(
             .showDesktop,
             accessibilityTrusted: { true },
-            keyPoster: { showDesktopPosted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                showDesktopPosted.append((code, flags))
+                return true
+            },
             shortcutEventPoster: { _ in Issue.record("showDesktop must not emit synthetic Fn edges"); return true }
         ))
         #expect(showDesktopPosted.count == 1)
@@ -193,7 +211,10 @@ struct ShortcutLifecycleTests {
         #expect(KeyboardInjector.send(
             .appSwitcher,
             accessibilityTrusted: { true },
-            keyPoster: { switcherPosted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                switcherPosted.append((code, flags))
+                return true
+            },
             shortcutEventPoster: { _ in Issue.record("appSwitcher must retain its existing path"); return true }
         ))
         #expect(switcherPosted.count == 1)
@@ -220,7 +241,10 @@ struct ShortcutLifecycleTests {
             .customShortcut,
             shortcut: CustomKeyboardShortcut(keyCode: 48, modifierFlags: flags, keyLabel: "Tab"),
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("Must not use flags-only injection") },
+            keyPoster: { _, _ in
+                Issue.record("Must not use flags-only injection")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.getIntegerValueField(.eventSourceUserData) != KeyboardInjector.syntheticEventMarker {
                     Issue.record("Missing synthetic marker")
@@ -657,7 +681,10 @@ struct ShortcutLifecycleTests {
                 var events: [Edge] = []
                 #expect(KeyboardInjector.send(.customShortcut, shortcut: shortcut,
                     accessibilityTrusted: { true },
-                    keyPoster: { _, _ in Issue.record("Shortcut bypassed shared transaction") },
+                    keyPoster: { _, _ in
+                        Issue.record("Shortcut bypassed shared transaction")
+                        return true
+                    },
                     shortcutEventPoster: { events.append(Edge($0)); return true },
                     shortcutHardwareFlags: { CGEventFlags(rawValue: 0x00A0_0100) }))
                 let primary = events.filter { $0.type == .keyDown || $0.type == .keyUp }

@@ -3128,7 +3128,8 @@ final class HIDRemoteMonitor {
         return !nativeKeysNeutralized
     }
 
-    private func prepareNativeKeyMapping() -> Bool {
+    @discardableResult
+    func prepareNativeKeyMapping() -> Bool {
         nativeKeysNeutralized = false
         guard !backOnlyMode, let prepareNativeKeys else { return true }
         guard prepareNativeKeys() else {

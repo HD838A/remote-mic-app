@@ -1546,6 +1546,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceMappingRepairPending = false
     private var voiceMappingLastRepairAt: Date?
     private var voiceMappingCooldownLogged = false
+    private var nativeMappingRepairWorkItem: DispatchWorkItem?
+    private var nativeMappingRepairAttempt = 0
     private let audioPreparationQueue = DispatchQueue(label: "RemoteMic.audioPreparation", qos: .userInitiated)
     private var audioConfigurationGeneration: UInt64 = 0
     private var audioStartupGeneration: UInt64 = 0
@@ -5389,14 +5391,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             fnTapModeEnabled: settings.voiceFnTapModeEnabled,
             softwareFnHoldEnabled: softwareFnHoldRequested
         )
-        // 只写语音键映射，不走 `applyVoiceFunctionMapping`：后者还会重建原生键
-        // 中和并在失败时排一整套 `applyHIDSettings` 重试，唤醒期间不需要。
+        // 与 `applyHIDSettings` 的顺序一致：先写语音键映射，再准备普通键原生中和。
+        // 同一张 `UserKeyMapping` 表被重置时两者都会丢失；如果只恢复语音映射，
+        // 语音正常但 OK 等普通键会回退到遥控器默认行为。
         voiceFunctionMapper.apply(
             suppressPowerKey: false,
             neutralizeVoiceKey: neutralize,
             preservePowerKeyMapping: true
         )
-        return voiceFunctionMapper.isApplied
+        let nativePrepared = reapplyNativeKeyMappings()
+        if settings.customMappingEnabled, !nativePrepared {
+            scheduleNativeKeyMappingRepair()
+        } else if nativePrepared {
+            cancelNativeKeyMappingRepair(reason: "verified")
+        }
+        return voiceFunctionMapper.isApplied && nativePrepared
     }
 
     private var isVoiceUsageActive: Bool {
@@ -5541,6 +5550,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             neutralizeVoiceKey: expectedNeutralize,
             preservePowerKeyMapping: true
         )
+        let nativePrepared = reapplyNativeKeyMappings()
+        if settings.customMappingEnabled, !nativePrepared {
+            scheduleNativeKeyMappingRepair()
+        } else if nativePrepared {
+            cancelNativeKeyMappingRepair(reason: "verified")
+        }
         let after = voiceFunctionMapper.verify(
             expectedNeutralized: expectedNeutralize
         )
@@ -5562,7 +5577,80 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "VOICE FN MAPPING health phase=repair result=\(repairResult) " +
                 "trigger=voice_usage expected=\(expectedNeutralize ? "neutralized" : "fn") " +
                 "services=\(after.serviceCount) verified=\(after.verifiedCount) " +
-                "enabled=\(voiceMappingEnabled) write_observed=\(applied) native_delivery=unknown"
+                "enabled=\(voiceMappingEnabled) write_observed=\(applied) " +
+                "native_mapping=\(nativePrepared ? "verified" : "failed") native_delivery=unknown"
+        )
+    }
+
+    @discardableResult
+    private func reapplyNativeKeyMappings() -> Bool {
+        var monitors = Array(hidMonitors.values)
+        if let discoveryHIDMonitor {
+            monitors.append(discoveryHIDMonitor)
+        }
+        guard !monitors.isEmpty else { return !settings.customMappingEnabled }
+        return monitors.reduce(true) { result, monitor in
+            monitor.prepareNativeKeyMapping() && result
+        }
+    }
+
+    private func scheduleNativeKeyMappingRepair() {
+        guard nativeMappingRepairWorkItem == nil,
+              let delay = VoiceMappingHealthPolicy.nativeMappingRetryDelay(
+                  forAttempt: nativeMappingRepairAttempt
+              )
+        else {
+            if nativeMappingRepairAttempt >= VoiceMappingHealthPolicy.nativeMappingRetryDelays.count {
+                AppLogger.shared.write(
+                    "HID NATIVE MAPPING recovery phase=exhausted attempts=\(nativeMappingRepairAttempt)"
+                )
+            }
+            return
+        }
+        nativeMappingRepairAttempt += 1
+        let attempt = nativeMappingRepairAttempt
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.nativeMappingRepairWorkItem = nil
+            guard self.started,
+                  self.settings.customMappingEnabled,
+                  !VoiceMappingHealthPolicy.voiceKeyIsActive(
+                      isStreaming: self.isStreaming,
+                      bluetoothVoiceActive: self.bluetoothVoiceActive,
+                      isVoiceKeyHeld: self.voiceKeyLatch.isHeld,
+                      isVoiceUsageActive: self.isVoiceUsageActive
+                  )
+            else {
+                self.cancelNativeKeyMappingRepair(reason: "conditions_changed")
+                return
+            }
+            let prepared = self.reapplyNativeKeyMappings()
+            AppLogger.shared.write(
+                "HID NATIVE MAPPING recovery phase=attempted attempt=\(attempt) " +
+                    "result=\(prepared ? "verified" : "failed")"
+            )
+            if prepared {
+                self.cancelNativeKeyMappingRepair(reason: "verified")
+            } else {
+                self.scheduleNativeKeyMappingRepair()
+            }
+        }
+        nativeMappingRepairWorkItem = workItem
+        AppLogger.shared.write(
+            "HID NATIVE MAPPING recovery phase=scheduled attempt=\(attempt) " +
+                "delay_ms=\(Int(delay * 1_000))"
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+    }
+
+    private func cancelNativeKeyMappingRepair(reason: String) {
+        guard nativeMappingRepairWorkItem != nil || nativeMappingRepairAttempt > 0 else { return }
+        let attempts = nativeMappingRepairAttempt
+        nativeMappingRepairWorkItem?.cancel()
+        nativeMappingRepairWorkItem = nil
+        nativeMappingRepairAttempt = 0
+        AppLogger.shared.write(
+            "HID NATIVE MAPPING recovery phase=cancelled reason=\(reason) attempts=\(attempts)"
         )
     }
 
@@ -5579,6 +5667,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func resetVoiceMappingRepairState(reason: String) {
         cancelVoiceMappingRepair(reason: reason)
+        cancelNativeKeyMappingRepair(reason: reason)
         voiceMappingCheckWorkItem?.cancel()
         voiceMappingCheckWorkItem = nil
         voiceMappingCooldownLogged = false
