@@ -5402,6 +5402,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let nativePrepared = reapplyNativeKeyMappings()
         if settings.customMappingEnabled, !nativePrepared {
             scheduleNativeKeyMappingRepair()
+        } else if nativePrepared {
+            cancelNativeKeyMappingRepair(reason: "verified")
         }
         return voiceFunctionMapper.isApplied && nativePrepared
     }
@@ -5586,7 +5588,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if let discoveryHIDMonitor {
             monitors.append(discoveryHIDMonitor)
         }
-        guard !monitors.isEmpty else { return true }
+        guard !monitors.isEmpty else { return !settings.customMappingEnabled }
         return monitors.reduce(true) { result, monitor in
             monitor.prepareNativeKeyMapping() && result
         }

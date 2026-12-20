@@ -142,6 +142,7 @@ struct VoiceMappingHealthPolicyTests {
         let wakeNative = try #require(wakeBody.range(of: "reapplyNativeKeyMappings()"))
         #expect(wakeBody.contains("if settings.customMappingEnabled"))
         #expect(wakeApply.lowerBound < wakeNative.lowerBound)
+        #expect(wakeBody.contains("cancelNativeKeyMappingRepair(reason: \"verified\")"))
 
         let repairStart = try #require(source.range(of: "private func performVoiceMappingRepair()"))
         let repairEnd = try #require(
@@ -157,5 +158,6 @@ struct VoiceMappingHealthPolicyTests {
 
         #expect(source.contains("reapplyNativeKeyMappings()"))
         #expect(source.contains("monitor.prepareNativeKeyMapping() && result"))
+        #expect(source.contains("guard !monitors.isEmpty else { return !settings.customMappingEnabled }"))
     }
 }
