@@ -4733,7 +4733,7 @@ struct RemoteButtonsTests {
 
         // 两条路径必须调用同一个判定，避免报告线程比主线程多登记一次。
         let armStart = try #require(source.range(of: "private func shouldArmNativeEvent("))
-        let armEnd = try #require(source.range(of: "private func prepareNativeKeyMapping("))
+        let armEnd = try #require(source.range(of: "func prepareNativeKeyMapping("))
         let armBody = source[armStart.upperBound..<armEnd.lowerBound]
         #expect(armBody.contains("needsEventLevelArm("))
         #expect(!armBody.contains("!activeDeviceIsSeized || !nativeKeysNeutralized"))

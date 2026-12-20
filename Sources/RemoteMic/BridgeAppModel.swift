@@ -5399,7 +5399,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             neutralizeVoiceKey: neutralize,
             preservePowerKeyMapping: true
         )
-        let nativePrepared = prepareNativeKeyMappingForRecovery()
+        let nativePrepared = reapplyNativeKeyMappings()
         if settings.customMappingEnabled, !nativePrepared {
             scheduleNativeKeyMappingRepair()
         }
@@ -5548,7 +5548,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             neutralizeVoiceKey: expectedNeutralize,
             preservePowerKeyMapping: true
         )
-        let nativePrepared = prepareNativeKeyMappingForRecovery()
+        let nativePrepared = reapplyNativeKeyMappings()
         if settings.customMappingEnabled, !nativePrepared {
             scheduleNativeKeyMappingRepair()
         } else if nativePrepared {
@@ -5581,12 +5581,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     @discardableResult
-    private func prepareNativeKeyMappingForRecovery() -> Bool {
-        guard settings.customMappingEnabled else { return true }
-        let prepared = remoteNativeKeyMapper.prepare()
-        hidMonitors.values.forEach { $0.synchronizeNativeKeyMapping(prepared) }
-        discoveryHIDMonitor?.synchronizeNativeKeyMapping(prepared)
-        return prepared
+    private func reapplyNativeKeyMappings() -> Bool {
+        var monitors = Array(hidMonitors.values)
+        if let discoveryHIDMonitor {
+            monitors.append(discoveryHIDMonitor)
+        }
+        guard !monitors.isEmpty else { return true }
+        return monitors.reduce(true) { result, monitor in
+            monitor.prepareNativeKeyMapping() && result
+        }
     }
 
     private func scheduleNativeKeyMappingRepair() {
@@ -5619,7 +5622,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.cancelNativeKeyMappingRepair(reason: "conditions_changed")
                 return
             }
-            let prepared = self.prepareNativeKeyMappingForRecovery()
+            let prepared = self.reapplyNativeKeyMappings()
             AppLogger.shared.write(
                 "HID NATIVE MAPPING recovery phase=attempted attempt=\(attempt) " +
                     "result=\(prepared ? "verified" : "failed")"

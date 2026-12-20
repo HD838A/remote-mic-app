@@ -3128,7 +3128,8 @@ final class HIDRemoteMonitor {
         return !nativeKeysNeutralized
     }
 
-    private func prepareNativeKeyMapping() -> Bool {
+    @discardableResult
+    func prepareNativeKeyMapping() -> Bool {
         nativeKeysNeutralized = false
         guard !backOnlyMode, let prepareNativeKeys else { return true }
         guard prepareNativeKeys() else {
@@ -3142,15 +3143,6 @@ final class HIDRemoteMonitor {
         }
         nativeKeysNeutralized = true
         return true
-    }
-
-    /// Synchronizes the monitor with a mapping write performed by the bridge.
-    /// The bridge owns the shared UserKeyMapping service, while this monitor
-    /// owns the event-tap and report-thread routing snapshot.
-    @discardableResult
-    func synchronizeNativeKeyMapping(_ prepared: Bool) -> Bool {
-        nativeKeysNeutralized = prepared
-        return prepared
     }
 
     private func startPermissionMonitor() {

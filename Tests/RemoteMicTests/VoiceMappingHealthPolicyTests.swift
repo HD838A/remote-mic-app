@@ -139,7 +139,7 @@ struct VoiceMappingHealthPolicyTests {
         )
         let wakeBody = source[wakeStart.lowerBound..<wakeEnd.lowerBound]
         let wakeApply = try #require(wakeBody.range(of: "voiceFunctionMapper.apply("))
-        let wakeNative = try #require(wakeBody.range(of: "prepareNativeKeyMappingForRecovery()"))
+        let wakeNative = try #require(wakeBody.range(of: "reapplyNativeKeyMappings()"))
         #expect(wakeBody.contains("if settings.customMappingEnabled"))
         #expect(wakeApply.lowerBound < wakeNative.lowerBound)
 
@@ -149,13 +149,13 @@ struct VoiceMappingHealthPolicyTests {
         )
         let repairBody = source[repairStart.lowerBound..<repairEnd.lowerBound]
         let repairApply = try #require(repairBody.range(of: "voiceFunctionMapper.apply("))
-        let repairNative = try #require(repairBody.range(of: "remoteNativeKeyMapper.prepare()"))
+        let repairNative = try #require(repairBody.range(of: "reapplyNativeKeyMappings()"))
         #expect(repairBody.contains("if settings.customMappingEnabled"))
         #expect(repairApply.lowerBound < repairNative.lowerBound)
-        #expect(repairBody.contains("prepareNativeKeyMappingForRecovery()"))
+        #expect(repairBody.contains("reapplyNativeKeyMappings()"))
         #expect(repairBody.contains("scheduleNativeKeyMappingRepair()"))
 
-        #expect(source.contains("hidMonitors.values.forEach { $0.synchronizeNativeKeyMapping(prepared) }"))
-        #expect(source.contains("discoveryHIDMonitor?.synchronizeNativeKeyMapping(prepared)"))
+        #expect(source.contains("reapplyNativeKeyMappings()"))
+        #expect(source.contains("monitor.prepareNativeKeyMapping() && result"))
     }
 }

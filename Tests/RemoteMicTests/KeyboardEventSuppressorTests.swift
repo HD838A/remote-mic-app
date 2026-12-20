@@ -1217,6 +1217,7 @@ struct KeyboardEventSuppressorTests {
         let settings = AppSettings(defaults: defaults)
         settings.customMappingEnabled = true
         let profile = try #require(settings.selectedRemoteProfileID)
+        var mappingPrepared = true
         let suppressor = KeyboardEventSuppressor(logger: { _ in })
         let monitor = HIDRemoteMonitor(
             settings: settings,
@@ -1225,7 +1226,7 @@ struct KeyboardEventSuppressorTests {
             ownsEventSuppressor: false,
             runtimePermissions: { true },
             diagnosticLogger: { _ in },
-            prepareNativeKeys: { true }
+            prepareNativeKeys: { mappingPrepared }
         )
         #expect(monitor.connectSimulatedDevice(
             fingerprint: "mapping-recovery-sync",
@@ -1239,13 +1240,15 @@ struct KeyboardEventSuppressorTests {
         let report = Data([UInt8(RemoteButton.volumeUp.hidUsage), 0, 0, 0, 0, 0])
         let release = Data(repeating: 0, count: 6)
 
-        monitor.synchronizeNativeKeyMapping(false)
+        mappingPrepared = false
+        #expect(!monitor.prepareNativeKeyMapping())
         monitor.handleSimulatedReport(reportID: 1, data: report)
         #expect(suppressor.handle(type: down.type, event: down))
         monitor.handleSimulatedReport(reportID: 1, data: release)
         #expect(suppressor.handle(type: up.type, event: up))
 
-        monitor.synchronizeNativeKeyMapping(true)
+        mappingPrepared = true
+        #expect(monitor.prepareNativeKeyMapping())
         monitor.handleSimulatedReport(reportID: 1, data: report)
         #expect(!suppressor.handle(type: down.type, event: down))
         monitor.handleSimulatedReport(reportID: 1, data: release)

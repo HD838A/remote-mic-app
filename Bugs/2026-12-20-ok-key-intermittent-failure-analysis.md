@@ -91,8 +91,8 @@ issue #1394 的现场信息：
    - 按下与抬起仍全部创建成功后才投递；成功投递后不重发。
    - `send` 对所有 `keyPoster` 动作返回真实结果；失败时记录稳定日志 `KEYBOARD INJECT phase=completed result=failed reason=event_create_failed key_code=<code> user_visible_result=unknown`，HID 层随之记录 `HID ACTION failed`，不再把未提交当成成功。
 2. **语音映射恢复时同时恢复普通键原生中和**（`BridgeAppModel.swift`）
-   - `applyVoiceFunctionMappingAfterWake()` 和 `performVoiceMappingRepair()` 通过 `prepareNativeKeyMappingForRecovery()` 写入普通键映射。
-   - 写入结果同步到所有 HID monitor 的 `nativeKeysNeutralized` 和 prearm 路由，避免映射结果与事件拦截状态分离。
+   - `applyVoiceFunctionMappingAfterWake()` 和 `performVoiceMappingRepair()` 请求现有 HID monitor 重新应用映射；实际写入由 `HIDRemoteMonitor` 自己执行。
+   - monitor 在同一状态转换中更新 `nativeKeysNeutralized`、event-tap 路由和 prearm 路由，避免映射结果与事件拦截状态分离。
    - 普通键写入失败时按 0.5、1、2 秒有限重试，语音活动期间停止重试。
    - 同一张 `UserKeyMapping` 表被重置或外部改写后，语音映射与普通键中和会一起恢复，避免“语音正常但 OK 回退默认行为”持续到重启。
 
@@ -138,7 +138,7 @@ issue #1394 的现场信息：
   - `keyPosterFailureReturnsFalseAndLogsStableReason`：按键提交失败时 `send` 返回失败并记录稳定原因，不再把未提交当成功。
   - `postKeyRetriesWithDefaultSourceAfterIncompleteEventPair`：首选事件源无法创建完整事件对时改用默认事件源，按下/抬起成对投递。
   - `postKeyPostsNothingAndReturnsFalseWhenEverySourceFails`：所有事件源失败时不投递半对事件并返回 `false`。
-  - `mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization`：恢复路径通过统一 helper 写入普通映射并安排失败重试。
+  - `mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization`：恢复路径通过 HID monitor 重新应用普通映射并安排失败重试。
   - `nativeMappingRecoverySynchronizesMonitorEventArming`：映射结果变化后，HID monitor 的事件级拦截随状态同步。
   - `nativeMappingRetryPolicyIsFiniteAndBounded`：重试间隔为 0.5、1、2 秒，超过次数停止。
 - 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1962 项 / 136 个套件通过。
