@@ -484,26 +484,39 @@ struct VoiceInputSettingsView: View {
     }
 
     private func switchHintCopy(for hint: VoiceInputSwitchHint) -> VoiceInputSwitchHintCopy {
+        let keyName = currentShortKeyName
         switch hint {
         case let .tool(previous, _):
             switch previous {
             case .vokie:
                 return VoiceInputSwitchHintCopy(
                     title: localization.text("voice_input.switch_hint.vokie.title"),
-                    text: localization.text("voice_input.switch_hint.vokie.text"),
+                    text: String(
+                        format: localization.text("voice_input.switch_hint.vokie.text"),
+                        keyName
+                    ),
                     steps: [
                         localization.text("voice_input.switch_hint.vokie.step1"),
-                        localization.text("voice_input.switch_hint.vokie.step2")
+                        String(
+                            format: localization.text("voice_input.switch_hint.vokie.step2"),
+                            keyName
+                        )
                     ],
                     openTool: .vokie
                 )
             case .typeless:
                 return VoiceInputSwitchHintCopy(
                     title: localization.text("voice_input.switch_hint.typeless.title"),
-                    text: localization.text("voice_input.switch_hint.typeless.text"),
+                    text: String(
+                        format: localization.text("voice_input.switch_hint.typeless.text"),
+                        keyName
+                    ),
                     steps: [
                         localization.text("voice_input.switch_hint.typeless.step1"),
-                        localization.text("voice_input.switch_hint.typeless.step2"),
+                        String(
+                            format: localization.text("voice_input.switch_hint.typeless.step2"),
+                            keyName
+                        ),
                         localization.text("voice_input.switch_hint.typeless.step3")
                     ],
                     openTool: .typeless
@@ -511,10 +524,16 @@ struct VoiceInputSettingsView: View {
             default:
                 return VoiceInputSwitchHintCopy(
                     title: localization.text("voice_input.switch_hint.other.title"),
-                    text: localization.text("voice_input.switch_hint.other.text"),
+                    text: String(
+                        format: localization.text("voice_input.switch_hint.other.text"),
+                        keyName
+                    ),
                     steps: [
                         localization.text("voice_input.switch_hint.other.step1"),
-                        localization.text("voice_input.switch_hint.other.step2")
+                        String(
+                            format: localization.text("voice_input.switch_hint.other.step2"),
+                            keyName
+                        )
                     ],
                     openTool: nil
                 )
@@ -527,14 +546,18 @@ struct VoiceInputSettingsView: View {
                 ),
                 text: String(
                     format: localization.text("voice_input.switch_hint.target.text"),
-                    previousName
+                    previousName,
+                    keyName
                 ),
                 steps: [
                     String(
                         format: localization.text("voice_input.switch_hint.target.step1"),
                         previousName
                     ),
-                    localization.text("voice_input.switch_hint.target.step2")
+                    String(
+                        format: localization.text("voice_input.switch_hint.target.step2"),
+                        keyName
+                    )
                 ],
                 openTool: nil
             )
