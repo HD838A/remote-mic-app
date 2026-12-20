@@ -3,6 +3,7 @@
 ## 2.1.0 (Pre-release)
 
 - Adds the dedicated Voice Input settings page, automatic input source switching for the Voice Input Tool, and custom Typeless voice triggers.
+- Adds the Toggle Dark Mode action to button mapping for switching the system appearance between light and dark.
 
 ## 2.0.23 (Pre-release)
 
