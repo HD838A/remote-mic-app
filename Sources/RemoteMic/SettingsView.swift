@@ -5438,7 +5438,8 @@ struct SettingsView: View {
                                             ? localization.text("common.suffix.experimental_disabled")
                                             : ""),
                                 isSelected: selectedAction == action,
-                                systemImage: selectedAction == action ? "checkmark.circle.fill" : "circle"
+                                systemImage: selectedAction == action ? "checkmark.circle.fill" : "circle",
+                                shortcutHint: action.mappingShortcutHint(using: localization)
                             )
                         }
                         .buttonStyle(.plain)
@@ -5573,7 +5574,8 @@ struct SettingsView: View {
         title: String,
         isSelected: Bool,
         systemImage: String,
-        badge: String? = nil
+        badge: String? = nil,
+        shortcutHint: String? = nil
     ) -> some View {
         HStack(spacing: 7) {
             Image(systemName: systemImage)
@@ -5587,7 +5589,17 @@ struct SettingsView: View {
                     .padding(.vertical, 2)
                     .background(Color.accentColor.opacity(0.12), in: Capsule())
             }
-            Spacer(minLength: 0)
+            if let shortcutHint {
+                Spacer(minLength: 6)
+                Text(shortcutHint)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityHidden(true)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
         .padding(.horizontal, 10)
