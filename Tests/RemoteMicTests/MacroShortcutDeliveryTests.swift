@@ -1,5 +1,6 @@
 #if SAYALL_MACRO_HOST_SHORTCUTS && canImport(SayAllMacroRemoteMic)
 import CoreGraphics
+import Foundation
 import Testing
 import SayAllMacroCore
 @testable import RemoteMic
