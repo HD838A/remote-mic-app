@@ -5,6 +5,202 @@ import Testing
 
 @Suite("Shortcut lifecycle")
 struct ShortcutLifecycleTests {
+    @Test func ordinaryBuiltInsDefaultToCompletePhysicalSequence() {
+        let builtIns: [(ButtonAction, [CGKeyCode], CGEventFlags)] = [
+            (.commandReturn, [55, 36, 36, 55], .maskCommand),
+            (.shiftReturn, [56, 36, 36, 56], .maskShift),
+            (.commandCopy, [55, 8, 8, 55], .maskCommand),
+            (.commandPaste, [55, 9, 9, 55], .maskCommand),
+            (.commandClose, [55, 13, 13, 55], .maskCommand),
+            (.commandQuit, [55, 12, 12, 55], .maskCommand),
+            (.commandCut, [55, 7, 7, 55], .maskCommand),
+            (.commandSelectAll, [55, 0, 0, 55], .maskCommand),
+            (.commandUndo, [55, 6, 6, 55], .maskCommand),
+            (.commandRedo, [56, 55, 6, 6, 55, 56], [.maskCommand, .maskShift]),
+            (.commandFind, [55, 3, 3, 55], .maskCommand),
+            (.commandSave, [55, 1, 1, 55], .maskCommand),
+            (.commandDelete, [55, 51, 51, 55], .maskCommand),
+            (.commandMinimize, [55, 46, 46, 55], .maskCommand),
+            (.toggleFullScreen, [59, 55, 3, 3, 55, 59], [.maskControl, .maskCommand]),
+            (.commandNewTab, [55, 17, 17, 55], .maskCommand),
+            (.commandPreviousTab, [56, 55, 33, 33, 55, 56], [.maskShift, .maskCommand]),
+            (.commandNextTab, [56, 55, 30, 30, 55, 56], [.maskShift, .maskCommand]),
+            (.commandNextWindow, [55, 50, 50, 55], .maskCommand),
+            (.commandHide, [55, 4, 4, 55], .maskCommand),
+            (.commandNew, [55, 45, 45, 55], .maskCommand),
+        ]
+        for (action, expectedCodes, flags) in builtIns {
+            var edges: [Edge] = []
+            var logs: [String] = []
+            let sent = KeyboardInjector.send(
+                action,
+                accessibilityTrusted: { true },
+                keyPoster: { _, _ in Issue.record("Built-in \(action) bypassed physical sequence") },
+                shortcutEventPoster: { event in
+                    if event.getIntegerValueField(.eventSourceUserData) != KeyboardInjector.syntheticEventMarker {
+                        Issue.record("Missing synthetic marker for \(action)")
+                    }
+                    edges.append(Edge(event))
+                    return true
+                },
+                shortcutHardwareFlags: { [] },
+                logger: { logs.append($0) }
+            )
+            #expect(sent)
+            #expect(edges.map(\.code) == expectedCodes)
+            let modifierCount = (expectedCodes.count - 2) / 2
+            #expect(edges.prefix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(edges[modifierCount].type == .keyDown)
+            #expect(edges[modifierCount + 1].type == .keyUp)
+            #expect(edges[modifierCount].flags.contains(flags))
+            #expect(edges[modifierCount + 1].flags.contains(flags))
+            #expect(edges.suffix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(edges.last?.flags.isEmpty == true)
+            #expect(logs.filter { $0.contains("phase=completed") }.count == 1)
+            #expect(logs.last?.contains("result=submitted") == true)
+            #expect(logs.last?.contains("user_visible_result=unknown") == true)
+            #expect(!logs.joined().contains("key_code"))
+        }
+    }
+
+    @Test func builtInPhysicalSequencePreservesHeldModifiersFiltersStaleFnAndRecoversAfterFailure() {
+        let held: CGEventFlags = [.maskCommand, .maskAlternate]
+        var events: [Edge] = []
+        #expect(KeyboardInjector.send(
+            .commandPaste,
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in Issue.record("Used flags only") },
+            shortcutEventPoster: { events.append(Edge($0)); return true },
+            shortcutHardwareFlags: { held },
+            logger: { _ in }
+        ))
+        #expect(events.map(\.type) == [.keyDown, .keyUp])
+        #expect(events.map(\.code) == [9, 9])
+        #expect(events.allSatisfy { $0.flags == held })
+
+        events.removeAll()
+        #expect(KeyboardInjector.send(
+            .commandPaste,
+            accessibilityTrusted: { true },
+            shortcutEventPoster: { events.append(Edge($0)); return true },
+            shortcutHardwareFlags: { .maskAlphaShift },
+            logger: { _ in }
+        ))
+        #expect(events.allSatisfy { $0.flags.contains(.maskAlphaShift) })
+
+        for staleSnapshot in [UInt64(0x00A0_0100), 0x0080_0000] {
+            events.removeAll()
+            #expect(KeyboardInjector.send(
+                .commandPaste,
+                accessibilityTrusted: { true },
+                shortcutEventPoster: { events.append(Edge($0)); return true },
+                shortcutHardwareFlags: { CGEventFlags(rawValue: staleSnapshot) },
+                logger: { _ in }
+            ))
+            #expect(events.map(\.code) == [55, 9, 9, 55])
+            #expect(events.allSatisfy { !$0.flags.contains(.maskSecondaryFn) })
+            #expect(events.last?.flags.isEmpty == true)
+        }
+
+        for shouldFail in [true, false] {
+            events.removeAll()
+            var logs: [String] = []
+            var completionResults: [Bool] = []
+            let result = KeyboardInjector.send(
+                .commandPaste,
+                accessibilityTrusted: { true },
+                keyPoster: { _, _ in Issue.record("Used flags only") },
+                shortcutEventPoster: {
+                    events.append(Edge($0))
+                    return !shouldFail || $0.type != .keyDown
+                },
+                shortcutHardwareFlags: { [] },
+                logger: { logs.append($0) },
+                completion: { completionResults.append($0) }
+            )
+            #expect(result == !shouldFail)
+            #expect(completionResults == [!shouldFail])
+            #expect(events.map(\.code) == [55, 9, 9, 55])
+            #expect(events.last?.flags.isEmpty == true)
+            #expect(logs.filter { $0.contains("phase=completed") }.count == 1)
+            if shouldFail {
+                #expect(logs.last?.contains("result=failed") == true)
+                #expect(logs.last?.contains("reason=key_down_failed") == true)
+            } else {
+                #expect(logs.last?.contains("result=submitted") == true)
+            }
+        }
+
+        // Rapid alternating copy/paste must leave zero stuck modifiers.
+        for _ in 0..<20 {
+            for (action, expectedCode) in [(ButtonAction.commandCopy, CGKeyCode(8)), (.commandPaste, 9)] {
+                events.removeAll()
+                #expect(KeyboardInjector.send(
+                    action,
+                    accessibilityTrusted: { true },
+                    shortcutEventPoster: { events.append(Edge($0)); return true },
+                    shortcutHardwareFlags: { [] },
+                    logger: { _ in }
+                ))
+                #expect(events.map(\.code) == [55, expectedCode, expectedCode, 55])
+                #expect(events.last?.flags.isEmpty == true)
+            }
+        }
+    }
+
+    @Test func specialActionsAndPermissionBoundariesStayUnchanged() {
+        #expect(!KeyboardInjector.send(
+            .commandPaste,
+            accessibilityTrusted: { false },
+            keyPoster: { _, _ in Issue.record("Permission denied") },
+            shortcutEventPoster: { _ in Issue.record("Permission denied"); return true },
+            shortcutHardwareFlags: { Issue.record("Read hardware state without permission"); return [] }
+        ))
+
+        let bareActions: [(ButtonAction, CGKeyCode)] = [
+            (.escape, 53),
+            (.returnKey, 36),
+            (.arrowUp, 126),
+            (.deleteBackward, 51),
+            (.contextMenu, KeyboardInjector.contextualMenuKeyCode),
+        ]
+        for (action, expectedCode) in bareActions {
+            var legacy: [(CGKeyCode, CGEventFlags)] = []
+            #expect(KeyboardInjector.send(
+                action,
+                accessibilityTrusted: { true },
+                keyPoster: { legacy.append(($0, $1)) },
+                shortcutEventPoster: { _ in Issue.record("Bare built-in key \(action) changed"); return true }
+            ))
+            #expect(legacy.count == 1)
+            #expect(legacy.first?.0 == expectedCode)
+            #expect(legacy.first?.1.isEmpty == true)
+        }
+
+        // showDesktop (F11) carries an intrinsic Fn flag and must not synthesize Fn flagsChanged.
+        var showDesktopPosted: [(CGKeyCode, CGEventFlags)] = []
+        #expect(KeyboardInjector.send(
+            .showDesktop,
+            accessibilityTrusted: { true },
+            keyPoster: { showDesktopPosted.append(($0, $1)) },
+            shortcutEventPoster: { _ in Issue.record("showDesktop must not emit synthetic Fn edges"); return true }
+        ))
+        #expect(showDesktopPosted.count == 1)
+        #expect(showDesktopPosted.first?.0 == 103)
+        #expect(showDesktopPosted.first?.1 == .maskSecondaryFn)
+
+        var switcherPosted: [(CGKeyCode, CGEventFlags)] = []
+        #expect(KeyboardInjector.send(
+            .appSwitcher,
+            accessibilityTrusted: { true },
+            keyPoster: { switcherPosted.append(($0, $1)) },
+            shortcutEventPoster: { _ in Issue.record("appSwitcher must retain its existing path"); return true }
+        ))
+        #expect(switcherPosted.count == 1)
+        #expect(switcherPosted.first?.0 == 48)
+        #expect(switcherPosted.first?.1 == .maskCommand)
+    }
+
     struct Edge: Equatable {
         let type: CGEventType
         let code: CGKeyCode

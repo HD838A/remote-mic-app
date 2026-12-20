@@ -3243,7 +3243,7 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: { true },
-            keyPoster: { posted = ($0, $1) },
+            keyPoster: { _, _ in Issue.record("Custom shortcut must use the shared transaction") },
             shortcutEventPoster: { event in
                 if event.type == .keyDown {
                     posted = (CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
@@ -3313,14 +3313,33 @@ struct RemoteButtonsTests {
         ]
 
         for (action, keyCode, modifiers) in expected {
-            var posted: (CGKeyCode, CGEventFlags)?
+            var events: [ShortcutLifecycleTests.Edge] = []
             #expect(KeyboardInjector.send(
                 action,
                 accessibilityTrusted: { true },
-                keyPoster: { posted = ($0, $1) }
+                keyPoster: { _, _ in Issue.record("Built-in combinations must use the shared physical sequence") },
+                shortcutEventPoster: { events.append(ShortcutLifecycleTests.Edge($0)); return true },
+                shortcutHardwareFlags: { [] }
             ))
-            #expect(posted?.0 == keyCode)
-            #expect(posted?.1 == modifiers)
+            let primary = events.filter { $0.type == .keyDown || $0.type == .keyUp }
+            #expect(primary.map(\.code) == [keyCode, keyCode])
+            #expect(primary.map(\.type) == [.keyDown, .keyUp])
+            #expect(primary.allSatisfy { $0.flags.contains(modifiers) })
+            let modifierCount = [
+                CGEventFlags.maskControl,
+                .maskAlternate,
+                .maskShift,
+                .maskCommand,
+                .maskSecondaryFn,
+            ].filter { modifiers.contains($0) }.count
+            #expect(events.count == modifierCount * 2 + 2)
+            #expect(events.prefix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(events.suffix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(
+                events.prefix(modifierCount).map(\.code) ==
+                    Array(events.suffix(modifierCount).map(\.code).reversed())
+            )
+            #expect(events.last?.flags.isEmpty == true)
         }
 
         var systemTypes: [Int32] = []
@@ -3525,10 +3544,23 @@ struct RemoteButtonsTests {
         var keyResults: [Bool] = []
         _ = KeyboardInjector.send(
             .commandCopy,
-            keyPoster: { _, _ in true },
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in Issue.record("Built-in copy must use the shared physical sequence") },
+            shortcutEventPoster: { _ in true },
+            shortcutHardwareFlags: { [] },
             completion: { keyResults.append($0) }
         )
         #expect(keyResults == [true])
+
+        var failedKeyResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            accessibilityTrusted: { true },
+            shortcutEventPoster: { $0.type != .keyDown },
+            shortcutHardwareFlags: { [] },
+            completion: { failedKeyResults.append($0) }
+        )
+        #expect(failedKeyResults == [false])
 
         var deniedResults: [Bool] = []
         _ = KeyboardInjector.send(
