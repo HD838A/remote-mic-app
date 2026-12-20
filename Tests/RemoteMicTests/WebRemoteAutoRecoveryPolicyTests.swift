@@ -28,6 +28,48 @@ struct WebRemoteAutoRecoveryPolicyTests {
         #expect(resumed)
     }
 
+    @Test func closingDialogPausesAndResetsRecoveryUntilReopened() {
+        var policy = WebRemoteAutoRecoveryPolicy()
+        let beforeClose = policy.consumeAutomaticRetry()
+        #expect(beforeClose)
+        #expect(policy.canAutomaticallyRecover)
+
+        policy.closeDialog()
+        #expect(policy.remainingAutomaticRetries == 3)
+        #expect(!policy.canAutomaticallyRecover)
+        let whileClosed = policy.consumeAutomaticRetry()
+        #expect(!whileClosed)
+
+        policy.openDialog()
+        #expect(policy.canAutomaticallyRecover)
+        let afterOpen = policy.consumeAutomaticRetry()
+        #expect(afterOpen)
+        #expect(policy.remainingAutomaticRetries == 2)
+    }
+
+    @Test @MainActor func closingMacWebRemoteDialogCancelsScheduledRenewal() throws {
+        let suiteName = "WebRemoteAutoRecoveryPolicyTests.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let model = BridgeAppModel(settings: AppSettings(defaults: defaults))
+        let url = try joinURL()
+        model._testConfigureWebRemoteAutoRecovery(
+            state: .waitingForPhone(
+                joinURL: url,
+                pairingCode: "1234",
+                expiresAt: Date().addingTimeInterval(30)
+            ),
+            active: true
+        )
+
+        model.webRemoteSessionDidOpen()
+        #expect(model._testWebRemoteAutoRecoveryWorkScheduled)
+        model.webRemoteSessionDidClose()
+        #expect(!model._testWebRemoteAutoRecoveryWorkScheduled)
+        #expect(model._testWebRemoteAutoRecoveryRemaining == 3)
+        #expect(model._testWebRemoteAutoRecoveryPaused)
+    }
+
     @Test func classifiesSessionCreationFailures() {
         #expect(WebRemoteAutoRecoveryPolicy.isTransient(.networkUnavailable))
         #expect(WebRemoteAutoRecoveryPolicy.isTransient(.invalidResponse))

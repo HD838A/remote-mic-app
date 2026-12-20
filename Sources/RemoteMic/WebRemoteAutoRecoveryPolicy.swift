@@ -7,17 +7,32 @@ struct WebRemoteAutoRecoveryPolicy: Equatable {
     static let retryDelay: TimeInterval = 1.5
 
     private(set) var automaticRetryCount = 0
+    private(set) var isPaused = false
 
     var remainingAutomaticRetries: Int {
         max(0, Self.automaticRetryLimit - automaticRetryCount)
     }
 
+    var canAutomaticallyRecover: Bool {
+        !isPaused && remainingAutomaticRetries > 0
+    }
+
     mutating func reset() {
         automaticRetryCount = 0
+        isPaused = false
+    }
+
+    mutating func closeDialog() {
+        automaticRetryCount = 0
+        isPaused = true
+    }
+
+    mutating func openDialog() {
+        isPaused = false
     }
 
     mutating func consumeAutomaticRetry() -> Bool {
-        guard automaticRetryCount < Self.automaticRetryLimit else { return false }
+        guard canAutomaticallyRecover else { return false }
         automaticRetryCount += 1
         return true
     }

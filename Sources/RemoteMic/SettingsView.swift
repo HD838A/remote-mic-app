@@ -1118,6 +1118,8 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $isWebRemoteSessionPresented) {
             webRemoteSessionView
+                .onAppear { model.webRemoteSessionDidOpen() }
+                .onDisappear { model.webRemoteSessionDidClose() }
         }
         .alert(
             localization.text("connection.trusted_devices.clear_confirm.title"),
