@@ -94,12 +94,18 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     private var adapter: MembershipHostAdapter?
     private var subscriptions = Set<AnyCancellable>()
     #endif
+    #if DEBUG
+    private var testRemoteSessionAuthorization: (() async throws -> HostRemoteSessionAuthorization)?
+    #endif
 
     var supportsRemoteSessionAuthorization: Bool {
+        #if DEBUG
+        if testRemoteSessionAuthorization != nil { return true }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
-        true
+        return true
         #else
-        false
+        return false
         #endif
     }
 
@@ -124,6 +130,14 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         self.buttonProfilesAccessDecision = accessDecision
         self.screenshotCanStartCompanionConnection = canStartCompanionConnection
     }
+
+    #if DEBUG
+    func _testSetRemoteSessionAuthorization(
+        _ handler: (() async throws -> HostRemoteSessionAuthorization)?
+    ) {
+        testRemoteSessionAuthorization = handler
+    }
+    #endif
 
     @MainActor var sectionTitle: String {
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
@@ -293,6 +307,11 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         clientContractVersion: Int = 1,
         testMembershipBypass: Bool = false
     ) async throws -> HostRemoteSessionAuthorization {
+        #if DEBUG
+        if let testRemoteSessionAuthorization {
+            return try await testRemoteSessionAuthorization()
+        }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
         guard let adapter else { throw HostRemoteSessionFailure.unavailable }
         do {

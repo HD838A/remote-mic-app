@@ -70,6 +70,66 @@ struct WebRemoteAutoRecoveryPolicyTests {
         #expect(model._testWebRemoteAutoRecoveryPaused)
     }
 
+    @Test @MainActor func closingMacWebRemoteDialogInvalidatesInFlightAutomaticRenewal() async throws {
+        let suiteName = "WebRemoteAutoRecoveryPolicyTests.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let membership = MembershipFeatureIntegration(configuration: nil)
+        membership.applyScreenshotState(
+            isFeatureVisible: true,
+            accessDecision: .allowed(validUntil: Date().addingTimeInterval(3_600)),
+            canStartCompanionConnection: true
+        )
+        var authorizationStarted = false
+        var pendingAuthorization: CheckedContinuation<HostRemoteSessionAuthorization, Error>?
+        let webSocketURL = try #require(URL(string: "wss://relay.example.test/ws"))
+        let joinURL = try joinURL()
+        membership._testSetRemoteSessionAuthorization {
+            authorizationStarted = true
+            return try await withCheckedThrowingContinuation { continuation in
+                pendingAuthorization = continuation
+            }
+        }
+        let model = BridgeAppModel(
+            settings: AppSettings(defaults: defaults),
+            membershipFeature: membership
+        )
+        model._testSetStarted(true)
+        model._testConfigureWebRemoteAutoRecovery(
+            state: .waitingForPhone(
+                joinURL: joinURL,
+                pairingCode: "1234",
+                expiresAt: Date().addingTimeInterval(5)
+            ),
+            active: true
+        )
+
+        model.webRemoteSessionDidOpen()
+        for _ in 0..<100 where !authorizationStarted {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(authorizationStarted)
+        #expect(model.webRemoteState == .connecting)
+
+        model.webRemoteSessionDidClose()
+        #expect(model.webRemoteState == .disabled)
+
+        pendingAuthorization?.resume(returning: HostRemoteSessionAuthorization(
+            access: .authorized,
+            webSocketURL: webSocketURL,
+            sessionID: "session-test",
+            creatorToken: "creator-test",
+            joinURL: joinURL,
+            pairingCode: "1234",
+            expiresAt: Date().addingTimeInterval(600)
+        ))
+        pendingAuthorization = nil
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(model._testWebRemoteClientStartedGeneration == nil)
+        #expect(model.webRemoteState == .disabled)
+    }
+
     @Test func classifiesSessionCreationFailures() {
         #expect(WebRemoteAutoRecoveryPolicy.isTransient(.networkUnavailable))
         #expect(WebRemoteAutoRecoveryPolicy.isTransient(.invalidResponse))
