@@ -37,6 +37,8 @@ issue #1394 的现场信息：
 
 ## 代码检查
 
+以下代码行号均以修复前的 `origin/main` `f9181c25` 为基线；v2.0.22 / v2.0.23 对应文件一致或仅有无关差异。
+
 ### 1. 普通按键路径与 OK 的默认绑定
 
 - RC001 的 OK 键 HID usage 为 `0x28`（`RemoteButtons.swift:39`），对应的原生键盘事件为 keyCode 36 / Return（`RemoteButtons.swift:114`）。
