@@ -88,6 +88,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("private func requestWebRemoteSession() {\n        openWebRemoteSession()\n    }"))
         #expect(source.contains("model.enableWebRemoteConnection()"))
         #expect(source.contains("guard model.webRemoteState.isEnabled else { return }"))
+        #expect(source.contains(".onAppear { model.webRemoteSessionDidOpen() }"))
+        #expect(source.contains(".onDisappear { model.webRemoteSessionDidClose() }"))
     }
 
     @Test func gestureSectionExplainsDisabledHoldOptionsAndShowsLearningProgress() throws {

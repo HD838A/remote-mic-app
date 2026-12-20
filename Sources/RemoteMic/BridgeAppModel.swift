@@ -1326,6 +1326,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var webRemoteSessionGeneration: UInt64 = 0
     private var webRemoteSessionOperationCounter: UInt64 = 0
     private var webRemoteSessionIdempotencyKey: String?
+    private var webRemoteAutoRecovery = WebRemoteAutoRecoveryPolicy()
+    private var webRemoteAutoRecoveryWorkItem: DispatchWorkItem?
+    private var webRemotePendingAutoRetryDetail: String?
+    private var webRemoteStartInFlightGeneration: UInt64?
+    private var webRemoteSessionActive = false
+    private var webRemoteClientStartedGeneration: UInt64?
     private var remoteButtonTitles: [String: String] = [:]
     private var bluetoothBridges: [UUID: XiaomiBluetoothBridge] = [:]
     private var bluetoothBridgeStates: [ObjectIdentifier: BluetoothBridgeState] = [:]
@@ -1680,6 +1686,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard let self else { return }
                 self.disablePhoneRemoteConnection()
                 self.cancelWebRemoteMembershipRetry()
+                self.webRemoteSessionActive = false
+                self.webRemoteClientStartedGeneration = nil
+                self.resetWebRemoteAutoRecovery()
                 self.webRemoteSessionGeneration &+= 1
                 self.webRemoteSessionIdempotencyKey = nil
                 self.webRemoteClient.stop()
@@ -2034,7 +2043,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
         }
         webRemoteClient.onStateChange = { [weak self] state in
-            self?.webRemoteState = state
+            self?.handleWebRemoteStateChange(state)
         }
         webRemoteClient.onApprovalCancelled = { [weak self] in
             self?.cancelWebApproval()
@@ -2297,7 +2306,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         activeBluetoothVoiceDiagnostic = nil
         pendingBluetoothVoiceStopReason = nil
         activeBluetoothVoiceDeviceIdentifier = nil
+        webRemoteSessionActive = false
+        webRemoteClientStartedGeneration = nil
         webRemoteClient.stop()
+        resetWebRemoteAutoRecovery()
         isPhoneRemoteConnectionEnabled = false
         updateNearbyRemoteLifecycle(reason: "app_stop")
         isPhoneRemoteConnected = false
@@ -3175,28 +3187,115 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     func enableWebRemoteConnection() {
+        resetWebRemoteAutoRecovery()
+        beginWebRemoteConnection(auto: false)
+    }
+
+    func webRemoteSessionDidOpen() {
+        webRemoteAutoRecovery.openDialog()
+        guard webRemoteSessionActive else { return }
+        if case .waitingForPhone = webRemoteState {
+            scheduleWebRemoteAutoRenewIfNeeded(for: webRemoteState)
+        }
+    }
+
+    func webRemoteSessionDidClose() {
+        guard webRemoteSessionActive else {
+            resetWebRemoteAutoRecovery()
+            return
+        }
+        if webRemoteStartInFlightGeneration == webRemoteSessionGeneration {
+            webRemoteSessionGeneration &+= 1
+            webRemoteStartInFlightGeneration = nil
+            webRemoteClientStartedGeneration = nil
+            webRemoteSessionActive = false
+            webRemoteSessionIdempotencyKey = nil
+            cancelWebRemoteMembershipRetry()
+            webRemoteClient.stop()
+            webRemoteState = .disabled
+            resetWebRemoteAutoRecovery()
+            webRemoteAutoRecovery.closeDialog()
+            AppLogger.shared.write(
+                "WEB REMOTE SESSION phase=cancelled result=cancelled reason=dialog_closed"
+            )
+            return
+        }
+        let hadScheduledRetry = webRemoteAutoRecoveryWorkItem != nil
+        let pendingDetail = webRemotePendingAutoRetryDetail
+        cancelWebRemoteAutoRecoveryWork()
+        if hadScheduledRetry, case .connecting = webRemoteState, let pendingDetail {
+            webRemoteState = .failed(pendingDetail)
+        }
+        webRemotePendingAutoRetryDetail = nil
+        webRemoteAutoRecovery.closeDialog()
+    }
+
+    #if DEBUG
+    func _testConfigureWebRemoteAutoRecovery(
+        state: WebRemoteSessionState,
+        active: Bool
+    ) {
+        webRemoteState = state
+        webRemoteSessionActive = active
+    }
+
+    func _testSetStarted(_ value: Bool) {
+        started = value
+    }
+
+    var _testWebRemoteAutoRecoveryWorkScheduled: Bool {
+        webRemoteAutoRecoveryWorkItem != nil
+    }
+
+    var _testWebRemoteAutoRecoveryRemaining: Int {
+        webRemoteAutoRecovery.remainingAutomaticRetries
+    }
+
+    var _testWebRemoteAutoRecoveryPaused: Bool {
+        webRemoteAutoRecovery.isPaused
+    }
+
+    var _testWebRemoteClientStartedGeneration: UInt64? {
+        webRemoteClientStartedGeneration
+    }
+    #endif
+
+    private func beginWebRemoteConnection(auto: Bool) {
         guard started else { return }
         guard membershipFeature.canStartCompanionConnection else {
+            webRemoteSessionActive = false
+            webRemoteClientStartedGeneration = nil
+            cancelWebRemoteAutoRecoveryWork()
             webRemoteState = .membershipRequired
             armWebRemoteMembershipRetry()
             return
         }
         cancelWebRemoteMembershipRetry()
-        switch webRemoteState {
-        case .failed:
+        if auto {
+            // 自动续期必须创建新会话，不能复用旧二维码的幂等键。
             webRemoteSessionIdempotencyKey = nil
-        case let .waitingForPhone(_, _, expiresAt),
-             let .plusRequired(_, _, expiresAt):
-            if let expiresAt, expiresAt <= Date() {
+        } else {
+            switch webRemoteState {
+            case .failed:
                 webRemoteSessionIdempotencyKey = nil
+            case let .waitingForPhone(_, _, expiresAt),
+                 let .plusRequired(_, _, expiresAt):
+                if let expiresAt, expiresAt <= Date() {
+                    webRemoteSessionIdempotencyKey = nil
+                }
+            default:
+                break
             }
-        default:
-            break
         }
+        cancelWebRemoteAutoRecoveryWork()
+        webRemotePendingAutoRetryDetail = nil
+        webRemoteSessionActive = true
+        webRemoteClientStartedGeneration = nil
         webRemoteSessionGeneration &+= 1
         webRemoteSessionOperationCounter &+= 1
         let generation = webRemoteSessionGeneration
         let operationID = "web_remote_\(webRemoteSessionOperationCounter)"
+        webRemoteStartInFlightGeneration = generation
         lastRemoteSessionError = nil
         webRemoteState = .connecting
         AppLogger.shared.write(
@@ -3206,12 +3305,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         Task { @MainActor [weak self] in
             await self?.startWebRemoteConnection(
                 generation: generation,
-                operationID: operationID
+                operationID: operationID,
+                auto: auto
             )
         }
     }
 
     func disableWebRemoteConnection() {
+        webRemoteSessionActive = false
+        webRemoteClientStartedGeneration = nil
+        resetWebRemoteAutoRecovery()
         cancelWebRemoteMembershipRetry()
         webRemoteSessionGeneration &+= 1
         webRemoteSessionIdempotencyKey = nil
@@ -3219,6 +3322,131 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         AppLogger.shared.write(
             "WEB REMOTE SESSION phase=cancelled result=cancelled " +
                 "reason=cancelled_by_user"
+        )
+    }
+
+    private func cancelWebRemoteAutoRecoveryWork() {
+        webRemoteAutoRecoveryWorkItem?.cancel()
+        webRemoteAutoRecoveryWorkItem = nil
+    }
+
+    private func resetWebRemoteAutoRecovery() {
+        cancelWebRemoteAutoRecoveryWork()
+        webRemotePendingAutoRetryDetail = nil
+        webRemoteAutoRecovery.reset()
+    }
+
+    private func handleWebRemoteStateChange(_ state: WebRemoteSessionState) {
+        let previousState = webRemoteState
+        guard webRemoteSessionActive else {
+            if case .disabled = state {
+                resetWebRemoteAutoRecovery()
+                webRemoteState = .disabled
+            }
+            return
+        }
+        let clientMatches = webRemoteClientStartedGeneration == webRemoteSessionGeneration
+        switch state {
+        case .waitingForPhone:
+            guard clientMatches else { return }
+            cancelWebRemoteAutoRecoveryWork()
+            webRemoteState = state
+            scheduleWebRemoteAutoRenewIfNeeded(for: state)
+        case .awaitingApproval, .connected:
+            resetWebRemoteAutoRecovery()
+            webRemoteClientStartedGeneration = webRemoteSessionGeneration
+            webRemoteState = state
+        case .disabled:
+            return
+        case .unavailable, .membershipRequired, .plusRequired:
+            webRemoteSessionActive = false
+            webRemoteClientStartedGeneration = nil
+            resetWebRemoteAutoRecovery()
+            webRemoteState = state
+        case .connecting:
+            guard clientMatches else { return }
+            cancelWebRemoteAutoRecoveryWork()
+            webRemoteState = state
+        case let .failed(detail):
+            guard clientMatches else { return }
+            handleWebRemoteFailure(
+                detail: detail,
+                shouldRetry: WebRemoteAutoRecoveryPolicy.shouldRetryRelayFailure(
+                    previousState: previousState
+                )
+            )
+        }
+    }
+
+    private func handleWebRemoteFailure(detail: String, shouldRetry: Bool) {
+        if shouldRetry, webRemoteAutoRecovery.canAutomaticallyRecover {
+            scheduleWebRemoteAutoRetry(afterFailure: detail)
+            return
+        }
+        cancelWebRemoteAutoRecoveryWork()
+        webRemotePendingAutoRetryDetail = nil
+        webRemoteState = .failed(detail)
+    }
+
+    private func scheduleWebRemoteAutoRenewIfNeeded(for state: WebRemoteSessionState) {
+        guard webRemoteAutoRecovery.canAutomaticallyRecover,
+              let delay = WebRemoteAutoRecoveryPolicy.renewalDelay(for: state)
+        else { return }
+        let generation = webRemoteSessionGeneration
+        webRemotePendingAutoRetryDetail = nil
+        let work = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.started,
+                  self.webRemoteSessionGeneration == generation,
+                  case .waitingForPhone = self.webRemoteState,
+                  self.webRemoteAutoRecovery.canAutomaticallyRecover,
+                  self.webRemoteAutoRecovery.consumeAutomaticRetry()
+            else { return }
+            self.webRemoteAutoRecoveryWorkItem = nil
+            AppLogger.shared.write(
+                "WEB REMOTE SESSION phase=retried result=unknown " +
+                    "reason=qr_expiring attempt=\(self.webRemoteAutoRecovery.automaticRetryCount)"
+            )
+            self.beginWebRemoteConnection(auto: true)
+        }
+        webRemoteAutoRecoveryWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func scheduleWebRemoteAutoRetry(afterFailure detail: String) {
+        cancelWebRemoteAutoRecoveryWork()
+        let generation = webRemoteSessionGeneration
+        webRemotePendingAutoRetryDetail = detail
+        webRemoteState = .connecting
+        let work = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.started,
+                  self.webRemoteSessionGeneration == generation,
+                  case .connecting = self.webRemoteState,
+                  self.webRemoteAutoRecovery.canAutomaticallyRecover
+            else { return }
+            guard self.webRemoteAutoRecovery.consumeAutomaticRetry() else {
+                self.webRemoteAutoRecoveryWorkItem = nil
+                self.webRemotePendingAutoRetryDetail = nil
+                self.webRemoteState = .failed(detail)
+                return
+            }
+            self.webRemoteAutoRecoveryWorkItem = nil
+            self.webRemotePendingAutoRetryDetail = nil
+            AppLogger.shared.write(
+                "WEB REMOTE SESSION phase=retried result=unknown " +
+                    "reason=transient_failure attempt=\(self.webRemoteAutoRecovery.automaticRetryCount)"
+            )
+            self.beginWebRemoteConnection(auto: true)
+        }
+        webRemoteAutoRecoveryWorkItem = work
+        AppLogger.shared.write(
+            "WEB REMOTE SESSION phase=retrying result=unknown " +
+                "reason=transient_failure remaining=\(webRemoteAutoRecovery.remainingAutomaticRetries)"
+        )
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + WebRemoteAutoRecoveryPolicy.retryDelay,
+            execute: work
         )
     }
 
@@ -3256,8 +3484,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @MainActor
     private func startWebRemoteConnection(
         generation: UInt64,
-        operationID: String
+        operationID: String,
+        auto: Bool
     ) async {
+        defer {
+            if webRemoteStartInFlightGeneration == generation {
+                webRemoteStartInFlightGeneration = nil
+            }
+        }
         let version = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String
@@ -3275,6 +3509,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     idempotencyKey: idempotencyKey
                 )
                 guard generation == webRemoteSessionGeneration else { return }
+                guard WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+                    auto: auto,
+                    state: webRemoteState
+                ) else {
+                    // 旧会话已被用户扫码激活：继续把它作为当前连接，后续失败回调仍要可见。
+                    webRemoteClientStartedGeneration = generation
+                    AppLogger.shared.write(
+                        "WEB REMOTE SESSION operation_id=\(operationID) " +
+                            "phase=cancelled result=cancelled reason=session_activated_during_auto_retry"
+                    )
+                    return
+                }
+                webRemoteClientStartedGeneration = generation
                 webRemoteClient.start(
                     authorization: relayAuthorization,
                     macName: Host.current().localizedName ?? "Mac",
@@ -3288,7 +3535,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
             } catch {
                 guard generation == webRemoteSessionGeneration else { return }
-                webRemoteState = .failed(webRemoteFailureMessage(.invalidResponse))
+                handleWebRemoteFailure(
+                    detail: webRemoteFailureMessage(.invalidResponse),
+                    shouldRetry: WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+                        previousState: webRemoteState,
+                        failureIsTransient: true
+                    )
+                )
                 AppLogger.shared.write(
                     "WEB REMOTE SESSION operation_id=\(operationID) " +
                         "phase=failed result=failed reason=local_test_session_unavailable"
@@ -3315,6 +3568,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     )
                     return
                 }
+                guard WebRemoteAutoRecoveryPolicy.canCompleteAutomaticStart(
+                    auto: auto,
+                    state: webRemoteState
+                ) else {
+                    // 旧会话已被用户扫码激活：继续把它作为当前连接，后续失败回调仍要可见。
+                    webRemoteClientStartedGeneration = generation
+                    AppLogger.shared.write(
+                        "WEB REMOTE SESSION operation_id=\(operationID) " +
+                            "phase=cancelled result=cancelled reason=session_activated_during_auto_retry"
+                    )
+                    return
+                }
                 guard let sessionID = authorization.sessionID,
                       let joinURL = authorization.joinURL,
                       let pairingCode = authorization.pairingCode
@@ -3322,6 +3587,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     throw HostRemoteSessionFailure.invalidResponse
                 }
                 if authorization.access == .plusRequired {
+                    webRemoteSessionActive = false
+                    webRemoteClientStartedGeneration = nil
+                    resetWebRemoteAutoRecovery()
                     webRemoteState = .membershipRequired
                     AppLogger.shared.write(
                         "WEB REMOTE SESSION operation_id=\(operationID) " +
@@ -3341,6 +3609,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     pairingCode: pairingCode,
                     expiresAt: authorization.expiresAt
                 )
+                webRemoteClientStartedGeneration = generation
                 webRemoteClient.start(
                     authorization: relayAuthorization,
                     macName: Host.current().localizedName ?? "Mac",
@@ -3369,6 +3638,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 
         guard generation == webRemoteSessionGeneration else { return }
+        webRemoteSessionActive = false
+        webRemoteClientStartedGeneration = nil
+        resetWebRemoteAutoRecovery()
         webRemoteState = .unavailable
         AppLogger.shared.write(
             "WEB REMOTE SESSION operation_id=\(operationID) " +
@@ -3379,10 +3651,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private func recordRemoteSessionFailure(_ error: HostRemoteSessionError, operationID: String) {
         lastRemoteSessionError = error
         if error.failure == .signInRequired || error.failure == .plusRequired {
+            webRemoteSessionActive = false
+            webRemoteClientStartedGeneration = nil
+            resetWebRemoteAutoRecovery()
             webRemoteState = .membershipRequired
             armWebRemoteMembershipRetry()
         } else {
-            webRemoteState = .failed(webRemoteFailureMessage(error.failure))
+            handleWebRemoteFailure(
+                detail: webRemoteFailureMessage(error.failure),
+                shouldRetry: WebRemoteAutoRecoveryPolicy.shouldRetryFailure(
+                    previousState: webRemoteState,
+                    failureIsTransient: WebRemoteAutoRecoveryPolicy.isTransient(error.failure)
+                )
+            )
         }
         AppLogger.shared.write(
             "WEB REMOTE SESSION operation_id=\(operationID) " +
