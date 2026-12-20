@@ -1173,6 +1173,21 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         return compactShortcut?.detailedDisplayName(using: localization) ?? displayName(using: localization)
     }
 
+    /// Compact shortcut shown at the trailing edge of an action picker tile.
+    ///
+    /// Key-name actions and the two semantic-only system actions stay unlabeled
+    /// so the shortcut hint never repeats the title.
+    func mappingShortcutHint(using localization: LocalizationStore) -> String? {
+        switch self {
+        case .escape, .returnKey, .commandReturn, .shiftReturn,
+             .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward,
+             .showDesktop, .appSwitcher:
+            return nil
+        default:
+            return compactShortcut?.visualDisplayName(using: localization)
+        }
+    }
+
     private var compactShortcut: CustomKeyboardShortcut? {
         switch self {
         case .escape:
