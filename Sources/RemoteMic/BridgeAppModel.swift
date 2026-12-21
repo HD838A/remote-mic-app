@@ -6442,8 +6442,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     /// 在设置页选中「切换深色模式」时提前触发系统「自动化」授权提示，
     /// 避免用户远离 Mac 后首次按键才要求授权。
-    func requestSystemAppearanceAuthorization() {
-        appearanceAuthorizationRequest(UUID().uuidString) { _ in }
+    func requestSystemAppearanceAuthorization(
+        completion: ((SystemAppearanceAuthorizationOutcome) -> Void)? = nil
+    ) {
+        appearanceAuthorizationRequest(UUID().uuidString) { outcome in
+            completion?(outcome)
+        }
     }
 
     func openLogFolder() {

@@ -889,7 +889,7 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 
 ## 2026-12-21 切换深色模式动作
 
-适用分支 `feat/system-toggle-dark-mode-20261221`。动作位于「按键映射 → 系统与媒体」，中文名「切换深色模式」，英文名 `Toggle Dark Mode`，没有固定快捷键提示。它通过 macOS 自带的 System Events 修改系统「外观」中的浅色/深色状态；首次授权由系统弹出「自动化」提示，并在用户点选动作卡片时提前触发，避免用户远离 Mac 后首次按键才要求授权。
+适用分支 `feat/system-toggle-dark-mode-20261221`。动作位于「按键映射 → 系统与媒体」，中文名「切换深色模式」，英文名 `Toggle Dark Mode`，没有固定快捷键提示。它通过 macOS 自带的 System Events 修改系统「外观」中的浅色/深色状态；首次授权由系统弹出「自动化」提示，并在用户点选动作卡片时提前触发，避免用户远离 Mac 后首次按键才要求授权。设置页「权限与隐私」在「辅助功能」之后显示第 4 项「自动化」，提供状态、请求权限和打开系统设置入口。
 
 测试前准备：
 
@@ -909,6 +909,10 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 | 8 | 快速连续按三次 | 三次按顺序执行，最终与初始外观相反；后续按键不卡住 | 只切换一到两次、结果与次数奇偶不符、后续动作排队卡死 |
 | 9 | 中文/英文、浅色/深色查看动作卡片与失败反馈 | 文案完整、不裁切，中文最终字号不小于 12pt | 原始 key、截断或字号过小 |
 | 10 | 重启 App，导出并重新导入配置，或切换方案后复查绑定 | 动作 raw value `toggleDarkMode` 保持不变，重启后继续可切换 | 绑定丢失、变成其他动作或旧配置被改写 |
+| 11 | 打开「设置 → 权限与隐私」，查看「辅助功能」之后的第 4 项 | 标题「自动化」，描述「切换深色模式动作需要控制“系统事件”」；已授权显示「已开启」+「打开系统设置」，未授权或拒绝显示「待授权」+「请求权限」；仅打开设置页不会弹出授权提示 | 缺少该项、顺序或文案错误、仅打开设置页就主动弹出授权提示 |
+| 12 | 未决定时点击「请求权限」；拒绝后再次点击「请求权限」；已授权时点击「打开系统设置」 | 未决定时弹出归属“无线麦 SayAll”的系统授权提示，允许后状态变为「已开启」；拒绝后自动打开系统设置「自动化」权限页，返回 App 后状态刷新；已授权时打开同一权限页 | 提示归属错误、拒绝后没有恢复入口、打开错误页面、返回后状态不刷新 |
+
+被动状态查询使用 `AEDeterminePermissionToAutomateTarget(askUserIfNeeded: false)`，不弹授权提示；System Events 未运行时会先静默启动它再查询，无法启动或返回未知状态时按「待授权」显示，不把未知当作已授权。
 
 失败判定还包含：读取或改写任何第三方 App（包括用户当前使用的 Umbra）的私有数据；把动作成功仅记录为“已提交”；日志输出 osascript 原始错误正文、路径或用户内容；把模拟执行结果当作真实 TCC 授权或系统外观变化验收。
 
@@ -927,8 +931,12 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 
 授权预检只读查询当前外观，不改变系统外观。日志不得包含 osascript 的本地化 stderr 正文、系统弹窗文本、文件路径或用户内容。一次触发只能有一个终态。
 
-自动化与验证边界：`SystemAppearanceControllerTests` 覆盖切换与只读授权预检的 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出和串行执行；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`SettingsPageRegressionTests` 锁定点选动作卡片时调用授权预检的接线；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、命令超时映射、点选预检请求与「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
+自动化与验证边界：`SystemAppearanceControllerTests` 覆盖切换与只读授权预检的 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出、串行执行和自动化权限状态分类；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`SettingsPageRegressionTests` 锁定点选动作卡片时调用授权预检的接线、设置页第 4 项「自动化」权限行及请求/打开系统设置的 URL 矩阵；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、命令超时映射、点选预检请求与「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、权限行点击、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
+
+用户现场反馈（2026-12-21，未注明构建号）：用户回复「我试过，是可用的」，确认真实自动化授权弹窗与系统外观切换可用。该反馈未包含 macOS 版本、权限行点击与拒绝后跳转的逐项证据，不替代完整现场矩阵；权限行新入口与拒绝恢复仍待现场验证。
 
 本轮验证结果（2026-12-21，Build 643，公开本地测试包，未配置私有组件）：公开全量 `swift test --disable-keychain` 1967 项 / 137 suites 通过；`scripts/test.sh` 项目自检 50 项通过；`scripts/package-local-test-app.sh` 公开模式构建、签名与 `verify-app.sh` 通过；`scripts/verify-localizations.sh` 通过。生产 `SettingsView` 的 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_ACTION_EDITOR=1`、`..._ACTION_FILTER=systemAndMedia` 在 `1067 × 760`（PNG `2134 × 1520`）生成中文/英文、浅色/深色四张截图，确认「切换深色模式」/`Toggle Dark Mode` 位于「系统与媒体」第二行末位、名称完整且没有快捷键提示；截图原件保存在仓库外，文件字节未入库。本轮未执行真实 TCC 允许/拒绝、系统外观实际切换、系统设置跳转和实体遥控器验收，因此该功能保持候选，测试包仅用于本机验证。
 
 点选预授权补充（2026-12-21，最新提交 `94e305c7`）：点选「切换深色模式」动作卡片会立即发起只读 `action=request_authorization` 预检并触发系统「自动化」授权；自动化覆盖控制器预检、Bridge 预检请求和设置页接线，本地定向 315 项通过；公开本地测试包已重新构建为 Build 645（`source 94e305c7`、`dirty=false`），签名与 `verify-app.sh` 通过；GitHub macOS CI run 50706725890 全绿（`Run Swift tests` 1939 项 / 136 suites、`Build signing` 30 项、项目自检 50 项、Apple Silicon 与 Intel Ventura release 构建、公开 App 构建与启动），`Repository governance` 通过。真实系统授权弹窗与系统外观切换仍未现场验收。
+
+设置页权限行补充（2026-12-21）：在「权限与隐私」新增第 4 项「自动化」，权限页显示签名、描述与两态操作；后台静默查询状态、不主动弹窗，System Events 未运行时静默启动后查询；请求权限返回拒绝时自动打开系统设置自动化权限页。该改动后的公开全量 `swift test --disable-keychain` 1971 项 / 137 suites 通过；权限行与拒绝恢复的真实窗口点击仍待现场验收。

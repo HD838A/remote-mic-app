@@ -385,6 +385,7 @@ struct SettingsPageRegressionTests {
     @Test func permissionRecoveryRequestsMissingPermissionsAndOpensExactSystemSettings() {
         #expect(SettingsPageBehavior.permissionAction(for: .inputMonitoring, isGranted: false) == .request)
         #expect(SettingsPageBehavior.permissionAction(for: .accessibility, isGranted: false) == .request)
+        #expect(SettingsPageBehavior.permissionAction(for: .automation, isGranted: false) == .request)
         #expect(SettingsPageBehavior.permissionAction(for: .bluetooth, isGranted: false) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.BluetoothSettings"
         ))
@@ -396,6 +397,9 @@ struct SettingsPageRegressionTests {
         ))
         #expect(SettingsPageBehavior.permissionAction(for: .accessibility, isGranted: true) == .openSystemSettings(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ))
+        #expect(SettingsPageBehavior.permissionAction(for: .automation, isGranted: true) == .openSystemSettings(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
         ))
 
         var requestCount = 0
@@ -1815,6 +1819,8 @@ struct SettingsPageRegressionTests {
             "setMappingAction(action, for: button, trigger: trigger)",
             "if action == .toggleDarkMode",
             "model.requestSystemAppearanceAuthorization()",
+            "requestAutomationPermission()",
+            "permission.automation.title",
             "setMappingShortcut(",
             "pickCustomApplicationProfile(",
             "recordCustomApplicationInput(profileID:",

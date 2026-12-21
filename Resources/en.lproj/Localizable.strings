@@ -702,6 +702,8 @@
 "permission.action.open_settings" = "Open System Settings";
 "permission.accessibility.title" = "%{accessibility}";
 "permission.accessibility.description" = "Send mapped button actions to the current app";
+"permission.automation.title" = "Automation";
+"permission.automation.description" = "Control System Events to switch between light and dark appearance";
 "permission.helper.product" = "SayAll";
 "permission.helper.drag" = "Drag me";
 "permission.helper.hint" = "Drag into the list, or click + to add";

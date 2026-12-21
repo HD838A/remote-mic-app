@@ -702,6 +702,8 @@
 "permission.action.open_settings" = "打开系统设置";
 "permission.accessibility.title" = "%{accessibility}";
 "permission.accessibility.description" = "把映射后的按键动作发送给当前应用";
+"permission.automation.title" = "自动化";
+"permission.automation.description" = "切换深色模式动作需要控制“系统事件”";
 "permission.helper.product" = "无线麦 SayAll";
 "permission.helper.drag" = "拖我";
 "permission.helper.hint" = "拖入列表，或点 + 添加";

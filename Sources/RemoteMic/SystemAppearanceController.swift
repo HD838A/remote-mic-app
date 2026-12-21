@@ -1,3 +1,5 @@
+import AppKit
+import Carbon
 import Foundation
 
 enum SystemAppearanceToggleOutcome: Equatable, Sendable {
@@ -17,6 +19,13 @@ enum SystemAppearanceAuthorizationOutcome: Equatable, Sendable {
     case permissionDenied
     case timedOut
     case failed
+}
+
+enum SystemAppearanceAutomationStatus: Equatable, Sendable {
+    case granted
+    case denied
+    case notDetermined
+    case unknown
 }
 
 struct SystemAppearanceCommandResult: Equatable, Sendable {
@@ -55,6 +64,8 @@ enum SystemAppearanceController {
     ) -> Void
 
     static let osascriptURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    static let automationSettingsURL =
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
     static let toggleScript = """
     tell application "System Events"
         tell appearance preferences
@@ -76,11 +87,93 @@ enum SystemAppearanceController {
     /// 超时只用于回收卡死的子进程。
     static let commandTimeout: TimeInterval = 60
     static let permissionDeniedErrorCode = "-1743"
+    private static let systemEventsBundleIdentifier = "com.apple.systemevents"
 
     private static let queue = DispatchQueue(
         label: "RemoteMic.system-appearance",
         qos: .userInitiated
     )
+    private static let statusQueue = DispatchQueue(
+        label: "RemoteMic.system-appearance.status",
+        qos: .utility
+    )
+
+    static func fetchAutomationStatus(
+        completion: @escaping (SystemAppearanceAutomationStatus) -> Void
+    ) {
+        statusQueue.async {
+            let status = automationStatus()
+            DispatchQueue.main.async {
+                completion(status)
+            }
+        }
+    }
+
+    /// 查询「自动化 → 系统事件」权限状态。必须在后台队列调用；
+    /// `askUserIfNeeded=false`，不会触发系统授权提示。
+    static func automationStatus() -> SystemAppearanceAutomationStatus {
+        guard ensureSystemEventsRunning() else { return .unknown }
+        var address = AEAddressDesc()
+        let bundleIdentifier = Array(systemEventsBundleIdentifier.utf8)
+        let createStatus = bundleIdentifier.withUnsafeBufferPointer { buffer in
+            AECreateDesc(
+                DescType(typeApplicationBundleID),
+                buffer.baseAddress,
+                buffer.count,
+                &address
+            )
+        }
+        guard createStatus == noErr else { return .unknown }
+        defer { AEDisposeDesc(&address) }
+        let status = AEDeterminePermissionToAutomateTarget(
+            &address,
+            AEEventClass(typeWildCard),
+            AEEventID(typeWildCard),
+            false
+        )
+        return classifyAutomationStatus(status)
+    }
+
+    static func classifyAutomationStatus(_ status: OSStatus) -> SystemAppearanceAutomationStatus {
+        switch Int(status) {
+        case 0:
+            return .granted
+        case Int(errAEEventNotPermitted):
+            return .denied
+        case Int(errAEEventWouldRequireUserConsent):
+            return .notDetermined
+        default:
+            return .unknown
+        }
+    }
+
+    private static func ensureSystemEventsRunning() -> Bool {
+        if !NSRunningApplication.runningApplications(
+            withBundleIdentifier: systemEventsBundleIdentifier
+        ).isEmpty {
+            return true
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: systemEventsBundleIdentifier
+        ) else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        let launched = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in
+            launched.signal()
+        }
+        _ = launched.wait(timeout: .now() + 2)
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            if !NSRunningApplication.runningApplications(
+                withBundleIdentifier: systemEventsBundleIdentifier
+            ).isEmpty {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return false
+    }
 
     static func toggle(
         operationID: String = UUID().uuidString,

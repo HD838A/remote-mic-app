@@ -83,6 +83,7 @@ enum SettingsPermissionKind {
     case bluetooth
     case inputMonitoring
     case accessibility
+    case automation
 }
 
 enum SettingsPermissionAction: Equatable {
@@ -325,6 +326,10 @@ enum SettingsPageBehavior {
                 ? .openSystemSettings(
                     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
                 )
+                : .request
+        case .automation:
+            isGranted
+                ? .openSystemSettings(SystemAppearanceController.automationSettingsURL)
                 : .request
         }
     }
@@ -850,6 +855,7 @@ struct SettingsView: View {
     @State private var bluetoothAuthorization = CBManager.authorization
     @State private var inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+    @State private var automationPermission: SystemAppearanceAutomationStatus = .unknown
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
     @State private var configurationStatus: ConfigurationStatus?
@@ -7432,6 +7438,10 @@ struct SettingsView: View {
             for: .accessibility,
             isGranted: accessibilityGranted
         )
+        let automationAction = SettingsPageBehavior.permissionAction(
+            for: .automation,
+            isGranted: automationPermission == .granted
+        )
 
         return VStack(alignment: .leading, spacing: 0) {
             Text("settings.permissions.title")
@@ -7476,6 +7486,20 @@ struct SettingsView: View {
             ) {
                 performPermissionAction(accessibilityAction) {
                     model.requestAccessibilityPermission()
+                }
+            }
+
+            Divider().padding(.leading, 48)
+
+            permissionRow(
+                symbol: "gearshape.2",
+                title: localization.text("permission.automation.title"),
+                detail: localization.text("permission.automation.description"),
+                state: automationPermission == .granted ? .granted : .pending,
+                actionTitle: localization.text(automationAction.titleKey)
+            ) {
+                performPermissionAction(automationAction) {
+                    requestAutomationPermission()
                 }
             }
 
@@ -8783,6 +8807,27 @@ struct SettingsView: View {
         bluetoothAuthorization = CBManager.authorization
         inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
         accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        refreshAutomationPermission()
+    }
+
+    private func refreshAutomationPermission() {
+        SystemAppearanceController.fetchAutomationStatus { status in
+            automationPermission = status
+        }
+    }
+
+    private func requestAutomationPermission() {
+        model.requestSystemAppearanceAuthorization { outcome in
+            switch outcome {
+            case .authorized:
+                automationPermission = .granted
+            case .permissionDenied:
+                automationPermission = .denied
+                openSettingsURL(SystemAppearanceController.automationSettingsURL)
+            case .timedOut, .failed:
+                refreshAutomationPermission()
+            }
+        }
     }
 
     private func setCustomMappingEnabled(_ enabled: Bool) {

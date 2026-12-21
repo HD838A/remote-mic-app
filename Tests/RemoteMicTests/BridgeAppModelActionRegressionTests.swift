@@ -184,6 +184,7 @@ struct BridgeAppModelActionRegressionTests {
         let (settings, defaults, suiteName) = try makeSettings()
         defer { defaults.removePersistentDomain(forName: suiteName) }
         var requestedOperationID: String?
+        var authorizationOutcome: SystemAppearanceAuthorizationOutcome?
         var toggleCalls = 0
         let model = BridgeAppModel(
             settings: settings,
@@ -194,9 +195,12 @@ struct BridgeAppModelActionRegressionTests {
             }
         )
 
-        model.requestSystemAppearanceAuthorization()
+        model.requestSystemAppearanceAuthorization { outcome in
+            authorizationOutcome = outcome
+        }
 
         #expect(requestedOperationID?.isEmpty == false)
+        #expect(authorizationOutcome == .authorized(isDark: true))
         #expect(toggleCalls == 0)
     }
 }

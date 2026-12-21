@@ -270,6 +270,18 @@ struct SystemAppearanceControllerTests {
         }
     }
 
+    @Test func automationPermissionStatusMapsSystemEventsAuthorizationStates() {
+        #expect(SystemAppearanceController.classifyAutomationStatus(0) == .granted)
+        #expect(SystemAppearanceController.classifyAutomationStatus(-1743) == .denied)
+        #expect(SystemAppearanceController.classifyAutomationStatus(-1744) == .notDetermined)
+        #expect(SystemAppearanceController.classifyAutomationStatus(-600) == .unknown)
+        #expect(SystemAppearanceController.classifyAutomationStatus(-1) == .unknown)
+        #expect(
+            SystemAppearanceController.automationSettingsURL ==
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+        )
+    }
+
     @MainActor
     @Test func rapidTogglesRunOneAtATime() async {
         let tracker = Locked((active: 0, maximumActive: 0))
