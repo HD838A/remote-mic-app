@@ -20,12 +20,16 @@ struct VoiceInputSettingsTests {
         let settings = AppSettings(defaults: defaults)
         #expect(settings.voiceInputTool == .other)
         #expect(settings.voiceInputMode == .dictation)
+        #expect(settings.automaticInputSourceSwitchEnabled)
+        #expect(settings.automaticInputSourceTargetID == "com.tencent.inputmethod.wetype.pinyin")
 
         settings.voiceInputTool = .vokie
         settings.voiceInputMode = .translate
         let reloaded = AppSettings(defaults: defaults)
         #expect(reloaded.voiceInputTool == .vokie)
         #expect(reloaded.voiceInputMode == .translate)
+        #expect(reloaded.automaticInputSourceSwitchEnabled)
+        #expect(reloaded.automaticInputSourceTargetID == "com.tencent.inputmethod.wetype.pinyin")
     }
 
     @Test func defaultToolPreservesOnlyVokieAndTypelessSelections() throws {
@@ -53,6 +57,77 @@ struct VoiceInputSettingsTests {
 
         let settings = AppSettings(defaults: defaults)
         #expect(settings.voiceInputTool == .other)
+        #expect(settings.automaticInputSourceSwitchEnabled)
+        #expect(settings.automaticInputSourceTargetID == "com.bytedance.inputmethod.doubaoime.pinyin")
+    }
+
+    @Test func legacyInputMethodSelectionMigratesOnceToAutomaticInputSourceSwitch() throws {
+        let cases: [(voiceInputTool: String?, onboardingVoiceTool: String?, target: String)] = [
+            (nil, "doubao", "com.bytedance.inputmethod.doubaoime.pinyin"),
+            (nil, "weixin", "com.tencent.inputmethod.wetype.pinyin"),
+            (nil, "chatterfly", "com.tencent.inputmethod.chatterfly.pinyin"),
+            ("doubao", nil, "com.bytedance.inputmethod.doubaoime.pinyin"),
+            ("weixin", nil, "com.tencent.inputmethod.wetype.pinyin"),
+            ("chatterfly", nil, "com.tencent.inputmethod.chatterfly.pinyin"),
+            ("doubao", "other", "com.bytedance.inputmethod.doubaoime.pinyin"),
+            ("chatterfly", "doubao", "com.tencent.inputmethod.chatterfly.pinyin")
+        ]
+        for (index, item) in cases.enumerated() {
+            let suiteName = "VoiceInputSettingsTests.migration.\(index).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            if let voiceInputTool = item.voiceInputTool {
+                defaults.set(voiceInputTool, forKey: "voiceInputTool")
+            }
+            if let onboardingVoiceTool = item.onboardingVoiceTool {
+                defaults.set(onboardingVoiceTool, forKey: "onboarding.voiceTool")
+            }
+
+            let migrated = AppSettings(defaults: defaults)
+            #expect(migrated.voiceInputTool == .other)
+            #expect(migrated.automaticInputSourceSwitchEnabled)
+            #expect(migrated.automaticInputSourceTargetID == item.target)
+            #expect(migrated.restorePreviousInputSourceEnabled)
+            #expect(defaults.bool(forKey: "automaticInputSourceSwitchEnabled"))
+            #expect(defaults.string(forKey: "automaticInputSourceTargetID") == item.target)
+
+            migrated.automaticInputSourceSwitchEnabled = false
+            let reloaded = AppSettings(defaults: defaults)
+            #expect(!reloaded.automaticInputSourceSwitchEnabled)
+            #expect(reloaded.automaticInputSourceTargetID == item.target)
+        }
+    }
+
+    @Test func modernToolChoiceAndExplicitAutoSwitchSettingsDoNotMigrate() throws {
+        let modernToolSuite = "VoiceInputSettingsTests.migration-modern.\(UUID().uuidString)"
+        let modernToolDefaults = try #require(TestUserDefaults(suiteName: modernToolSuite))
+        defer { modernToolDefaults.removePersistentDomain(forName: modernToolSuite) }
+        modernToolDefaults.set("doubao", forKey: "onboarding.voiceTool")
+        modernToolDefaults.set("other", forKey: "voiceInputTool")
+
+        let modernTool = AppSettings(defaults: modernToolDefaults)
+        #expect(!modernTool.automaticInputSourceSwitchEnabled)
+        #expect(modernTool.automaticInputSourceTargetID == nil)
+
+        let storedChoiceSuite = "VoiceInputSettingsTests.migration-stored.\(UUID().uuidString)"
+        let storedChoiceDefaults = try #require(TestUserDefaults(suiteName: storedChoiceSuite))
+        defer { storedChoiceDefaults.removePersistentDomain(forName: storedChoiceSuite) }
+        storedChoiceDefaults.set("doubao", forKey: "voiceInputTool")
+        storedChoiceDefaults.set(false, forKey: "automaticInputSourceSwitchEnabled")
+
+        let storedChoice = AppSettings(defaults: storedChoiceDefaults)
+        #expect(!storedChoice.automaticInputSourceSwitchEnabled)
+        #expect(storedChoice.automaticInputSourceTargetID == nil)
+
+        for raw in ["qianwen", "vokie", "typeless", "other"] {
+            let suiteName = "VoiceInputSettingsTests.no-migration.\(raw).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set(raw, forKey: "voiceInputTool")
+            let settings = AppSettings(defaults: defaults)
+            #expect(!settings.automaticInputSourceSwitchEnabled)
+            #expect(settings.automaticInputSourceTargetID == nil)
+        }
     }
 
     @Test func loadingGenericToolDisablesPersistedFnTapMode() throws {

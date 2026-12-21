@@ -1560,12 +1560,14 @@ final class AppSettings: ObservableObject {
             corrupted: &corruptedKeys
         ) ?? .function
         voiceKeyMode = resolvedVoiceKeyMode
-        let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
+        let storedOnboardingVoiceTool = defaults.string(forKey: Keys.onboardingVoiceTool)
+        let onboarding = storedOnboardingVoiceTool
             .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
+        let storedVoiceInputTool = defaults.string(forKey: Keys.voiceInputTool)
         let resolvedVoiceInputTool: VoiceInputTool
         if defaults.object(forKey: Keys.voiceInputTool) == nil {
             resolvedVoiceInputTool = .initial(for: onboarding)
-        } else if let persisted = defaults.string(forKey: Keys.voiceInputTool),
+        } else if let persisted = storedVoiceInputTool,
                   let tool = VoiceInputTool(rawValue: persisted) {
             resolvedVoiceInputTool = tool.settingsPageResolution
         } else {
@@ -1578,13 +1580,33 @@ final class AppSettings: ObservableObject {
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .dictation
-        automaticInputSourceSwitchEnabled = defaults.bool(
+        let storedAutoSwitchEnabled = defaults.object(
+            forKey: Keys.automaticInputSourceSwitchEnabled
+        ) != nil
+        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
+        var resolvedAutomaticInputSourceSwitchEnabled = defaults.bool(
             forKey: Keys.automaticInputSourceSwitchEnabled
         )
-        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
-        automaticInputSourceTargetID = storedInputSourceID?.isEmpty == false
+        var resolvedInputSourceTargetID = storedInputSourceID?.isEmpty == false
             ? storedInputSourceID
             : nil
+        if !storedAutoSwitchEnabled,
+           resolvedInputSourceTargetID == nil,
+           let legacyInputSourceID = Self.legacyAutomaticInputSourceTargetID(
+               storedVoiceInputTool: storedVoiceInputTool,
+               storedOnboardingVoiceTool: storedOnboardingVoiceTool
+           ) {
+            resolvedAutomaticInputSourceSwitchEnabled = true
+            resolvedInputSourceTargetID = legacyInputSourceID
+            defaults.set(true, forKey: Keys.automaticInputSourceSwitchEnabled)
+            defaults.set(legacyInputSourceID, forKey: Keys.automaticInputSourceTargetID)
+            AppLogger.shared.write(
+                "VOICE INPUT auto_switch_migration phase=completed " +
+                    "result=enabled source=legacy_input_method"
+            )
+        }
+        automaticInputSourceSwitchEnabled = resolvedAutomaticInputSourceSwitchEnabled
+        automaticInputSourceTargetID = resolvedInputSourceTargetID
         restorePreviousInputSourceEnabled = defaults.object(
             forKey: Keys.restorePreviousInputSourceEnabled
         ) == nil || defaults.bool(forKey: Keys.restorePreviousInputSourceEnabled)
@@ -4902,6 +4924,17 @@ final class AppSettings: ObservableObject {
             "SETTINGS decode_failed category=preference reason=unsupported_value"
         )
         return nil
+    }
+
+    private static func legacyAutomaticInputSourceTargetID(
+        storedVoiceInputTool: String?,
+        storedOnboardingVoiceTool: String?
+    ) -> String? {
+        if let storedVoiceInputTool {
+            return VoiceInputTool(rawValue: storedVoiceInputTool)?.legacyInputSourceID
+        }
+        guard let storedOnboardingVoiceTool else { return nil }
+        return VoiceInputTool(rawValue: storedOnboardingVoiceTool)?.legacyInputSourceID
     }
 
     private static func validatedInputSourceID(_ value: String?) -> String? {
