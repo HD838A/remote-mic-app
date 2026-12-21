@@ -858,7 +858,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var isWatchRemoteConnected = false
     @Published private(set) var phoneRemoteInvitation: PhoneRemoteInvitation?
     @Published private(set) var phoneRemoteState: PhoneRemoteSessionState = .idle
+#if SAYALL_CONTENT_TRANSFER
     @Published private(set) var contentTransferSnapshot: PhoneContentTransferSnapshot = .unavailable
+#endif
     @Published private(set) var webRemoteState: WebRemoteSessionState = .disabled
     @Published private(set) var voiceShortcutStatus = LocalizedMessage("voice_button.status.preparing")
     @Published private(set) var automaticInputSourceSwitchFailed = false
@@ -1004,9 +1006,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             controlSource: settings.onboardingControlSource
         )
     }
-    private let phoneRemoteServer = PhoneRemoteServer(logger: { message in
-        AppLogger.shared.write(message)
-    })
+    private let phoneRemoteServer: PhoneRemoteServer = {
+        let logger: PhoneRemoteServer.LogHandler = { message in
+            AppLogger.shared.write(message)
+        }
+#if SAYALL_CONTENT_TRANSFER
+        return PhoneRemoteServer(
+            logger: logger,
+            serverIdentityKeyProvider: {
+                MacServerIdentity.loadOrCreateRawRepresentation()
+            }
+        )
+#else
+        return PhoneRemoteServer(logger: logger)
+#endif
+    }()
 #if SAYALL_PHONE_POINTER_EVENTS
     private let phonePointerInjector = PhonePointerInjector()
 #endif
@@ -1861,12 +1875,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 model.updateNearbyRemoteLifecycle(reason: "phone_connection_changed")
             }
         }
+#if SAYALL_CONTENT_TRANSFER
         phoneRemoteServer.onContentTransferStateChange = { [weak self] snapshot in
             DispatchQueue.main.async {
                 self?.contentTransferSnapshot = snapshot
             }
         }
         phoneRemoteServer.configureContentTransfer()
+#endif
         phoneRemoteServer.onInvitationChange = { [weak self] invitation in
             self?.deliverNearbyRemoteEvent { model in
                 model.phoneRemoteInvitation = invitation
@@ -3195,6 +3211,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
+#if SAYALL_CONTENT_TRANSFER
     var canSendContentTransfer: Bool {
         isPhoneRemoteConnected && contentTransferSnapshot.canStartSending
     }
@@ -3203,15 +3220,31 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         contentTransferSnapshot.isTransferActive
     }
 
-    func sendContentFiles(_ urls: [URL]) {
+    var canResumeContentTransfer: Bool {
+        isPhoneRemoteConnected
+            && contentTransferSnapshot.phase == .resumable
+            && contentTransferSnapshot.direction == .sending
+            && contentTransferSnapshot.resumption?.canResume == true
+            && contentTransferSnapshot.isPhoneReady
+    }
+
+    var canDiscardContentTransferResume: Bool {
+        contentTransferSnapshot.phase == .resumable
+    }
+
+    var onContentTransferInitiated: ((NSScreen?) -> Void)?
+
+    func sendContentFiles(_ urls: [URL], initiatedFrom screen: NSScreen?) {
+        onContentTransferInitiated?(screen)
         phoneRemoteServer.sendContentFiles(urls)
     }
 
     @discardableResult
-    func sendContentClipboard() -> Bool {
+    func sendContentClipboard(initiatedFrom screen: NSScreen?) -> Bool {
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
             return false
         }
+        onContentTransferInitiated?(screen)
         phoneRemoteServer.sendContentClipboard(text)
         return true
     }
@@ -3219,6 +3252,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func cancelContentTransfer() {
         phoneRemoteServer.cancelContentTransfer()
     }
+
+    func resumeContentTransfer() {
+        guard canResumeContentTransfer else { return }
+        phoneRemoteServer.resumeContentTransfer()
+    }
+
+    func discardContentTransferResume() {
+        guard canDiscardContentTransferResume else { return }
+        phoneRemoteServer.discardContentTransferResume()
+    }
+#endif
 
     var isWatchRemoteConnectionEnabled: Bool {
         isPhoneRemoteConnectionEnabled

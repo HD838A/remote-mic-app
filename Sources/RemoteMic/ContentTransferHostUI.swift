@@ -1,3 +1,4 @@
+#if SAYALL_CONTENT_TRANSFER
 import AppKit
 import CryptoKit
 import SayAllMacRemoteCore
@@ -22,6 +23,14 @@ extension PhoneContentTransferFailureReason {
         case .protocolError: return "content_transfer.failure.protocol_error"
         case .timeout: return "content_transfer.failure.timeout"
         case .receiptMissing: return "content_transfer.failure.receipt_missing"
+        case .resumeUnavailable:
+            return "content_transfer.failure.resume_unavailable"
+        case .unauthorized:
+            return "content_transfer.failure.unauthorized"
+        case .stale:
+            return "content_transfer.failure.stale"
+        case .conflict:
+            return "content_transfer.failure.conflict"
         case .clipboardWriteFailed:
             return "content_transfer.failure.clipboard_write_failed"
         case .receiptWriteFailed:
@@ -67,6 +76,460 @@ enum ContentTransferFailureCopy {
             : localization.text("content_transfer.no_files_saved")
     }
 
+    static func summary(
+        _ failure: PhoneContentTransferFailure,
+        isTextOnly: Bool,
+        localization: LocalizationStore
+    ) -> String {
+        let reason = reason(failure, localization: localization)
+        if isTextOnly {
+            return String(
+                format: localization.text("content_transfer.failure.summary_no_names"),
+                reason
+            )
+        }
+        guard !failure.unsavedFileNames.isEmpty else {
+            return String(
+                format: localization.text("content_transfer.failure.summary_no_names"),
+                reason
+            )
+        }
+        let names = failure.unsavedFileNames
+            .prefix(2)
+            .map(shortName)
+            .joined(
+                separator: localization.locale.identifier.hasPrefix("zh")
+                    ? "、"
+                    : ", "
+            )
+        let suffix = failure.unsavedFileNames.count > 2
+            ? String(
+                format: localization.text("content_transfer.unsaved_more"),
+                failure.unsavedFileNames.count - 2
+            )
+            : ""
+        return String(
+            format: localization.text("content_transfer.failure.summary"),
+            reason,
+            names + suffix
+        )
+    }
+
+    static func notificationBody(
+        _ failure: PhoneContentTransferFailure,
+        isTextOnly: Bool,
+        localization: LocalizationStore
+    ) -> String {
+        let reason = reason(failure, localization: localization)
+        if !isTextOnly {
+            let saved = failure.savedFileCount
+            let unsaved = failure.unsavedFileNames.count
+            if unsaved > 0 {
+                return String(
+                    format: localization.text(
+                        "content_transfer.notification.failure_files"
+                    ),
+                    reason,
+                    saved,
+                    unsaved
+                )
+            }
+        }
+        let reasonLine = String(
+            format: localization.text(
+                "content_transfer.failure.summary_no_names"
+            ),
+            reason
+        )
+        return [
+            reasonLine,
+            savedCount(
+                failure,
+                isTextOnly: isTextOnly,
+                localization: localization
+            ),
+        ].joined(separator: "\n")
+    }
+
+    private static func shortName(_ name: String) -> String {
+        let limit = 48
+        guard name.count > limit else { return name }
+        return String(name.prefix(limit - 1)) + "…"
+    }
+}
+
+enum ContentTransferTone: Equatable {
+    case neutral
+    case active
+    case paused
+    case success
+    case failure
+}
+
+enum ContentTransferPresentationSurface {
+    case panel
+    case hud
+}
+
+struct ContentTransferPresentation: Equatable {
+    let phase: PhoneContentTransferPhase
+    let direction: PhoneContentTransferDirection?
+    let tone: ContentTransferTone
+    let title: String
+    let detail: String
+    let sendTitle: String
+    let sendDetail: String
+    let fraction: Double?
+    let retention: String?
+    let isPaused: Bool
+    let isFinishing: Bool
+    let isHUDVisible: Bool
+    let canSend: Bool
+    let canStop: Bool
+    let canResume: Bool
+    let canDiscard: Bool
+    let ringAccessibilityLabel: String
+    var ringStyle: ContentTransferRingStyle {
+        switch tone {
+        case .paused:
+            return .paused
+        case .success:
+            return .success
+        case .failure:
+            return .failure
+        case .active:
+            return isFinishing ? .finishing : .active
+        case .neutral:
+            return .active
+        }
+    }
+
+    static func make(
+        snapshot: PhoneContentTransferSnapshot,
+        isPhoneConnected: Bool,
+        localization: LocalizationStore,
+        surface: ContentTransferPresentationSurface = .panel
+    ) -> ContentTransferPresentation {
+        let direction = snapshot.direction
+        let resumption = snapshot.resumption
+        let retention = resumption.map {
+            retentionDateText($0.expiresAt, localization: localization)
+        }
+        let canResume = isPhoneConnected
+            && snapshot.phase == .resumable
+            && direction == .sending
+            && resumption?.canResume == true
+            && snapshot.isPhoneReady
+        let canDiscard = snapshot.phase == .resumable
+        let fraction = snapshot.phase == .resumable
+            ? (resumption?.fraction ?? snapshot.fraction)
+            : snapshot.fraction
+        let sendTitle = localization.text("content_transfer.panel.send_title")
+        let sendDetail: String
+        if !isPhoneConnected {
+            sendDetail = localization.text(
+                "content_transfer.detail_not_connected"
+            )
+        } else if snapshot.isPhoneReady {
+            sendDetail = localization.text("content_transfer.detail_ready")
+        } else {
+            sendDetail = localization.text(
+                "content_transfer.panel.waiting_detail"
+            )
+        }
+
+        let tone: ContentTransferTone
+        let title: String
+        let detail: String
+        switch snapshot.phase {
+        case .unavailable:
+            tone = .neutral
+            if isPhoneConnected {
+                title = localization.text("content_transfer.panel.send_title")
+                detail = localization.text(
+                    "content_transfer.panel.waiting_detail"
+                )
+            } else {
+                title = localization.text(
+                    "content_transfer.panel.not_connected"
+                )
+                detail = localization.text(
+                    "content_transfer.detail_not_connected"
+                )
+            }
+        case .ready:
+            tone = .neutral
+            title = localization.text("content_transfer.panel.send_title")
+            detail = localization.text("content_transfer.detail_ready")
+        case .preparing:
+            tone = .active
+            title = localization.text(
+                direction == .receiving
+                    ? "content_transfer.panel.preparing_receive_title"
+                    : "content_transfer.panel.preparing_send_title"
+            )
+            detail = localization.text(
+                direction == .receiving
+                    ? "content_transfer.panel.preparing_receive_detail"
+                    : "content_transfer.panel.preparing_send_detail"
+            )
+        case .sending:
+            tone = .active
+            title = localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.panel.sending_text_title"
+                    : "content_transfer.panel.sending_title"
+            )
+            detail = localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.panel.sending_text_detail"
+                    : "content_transfer.panel.sending_detail"
+            )
+        case .receiving:
+            tone = .active
+            title = localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.panel.receiving_text_title"
+                    : "content_transfer.panel.receiving_title"
+            )
+            detail = localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.panel.receiving_text_detail"
+                    : "content_transfer.panel.receiving_detail"
+            )
+        case .finishing:
+            tone = .active
+            title = localization.text(
+                direction == .receiving
+                    ? "content_transfer.panel.finishing_receive_title"
+                    : "content_transfer.panel.finishing_send_title"
+            )
+            detail = localization.text(
+                direction == .receiving
+                    ? "content_transfer.panel.finishing_receive_detail"
+                    : "content_transfer.panel.finishing_send_detail"
+            )
+        case .resumable:
+            tone = .paused
+            if direction == .receiving {
+                title = localization.text(
+                    surface == .hud
+                        ? "content_transfer.notification.resume_receive_title"
+                        : "content_transfer.resume.title_receive"
+                )
+                if let retention {
+                    detail = String(
+                        format: localization.text(
+                            surface == .hud
+                                ? "content_transfer.notification.resume_receive_body"
+                                : "content_transfer.resume.detail_receive"
+                        ),
+                        retention
+                    )
+                } else {
+                    detail = localization.text(
+                        surface == .hud
+                            ? "content_transfer.notification.resume_receive_body_days"
+                            : "content_transfer.resume.detail_receive_days"
+                    )
+                }
+            } else {
+                title = localization.text(
+                    surface == .hud
+                        ? "content_transfer.notification.resume_send_title"
+                        : "content_transfer.resume.title_send"
+                )
+                if canResume {
+                    if let retention {
+                        detail = String(
+                            format: localization.text(
+                                surface == .hud
+                                    ? "content_transfer.notification.resume_send_body"
+                                    : "content_transfer.resume.detail_expiry"
+                            ),
+                            retention
+                        )
+                    } else {
+                        detail = localization.text(
+                            surface == .hud
+                                ? "content_transfer.notification.resume_send_body_days"
+                                : "content_transfer.resume.retention_days"
+                        )
+                    }
+                } else {
+                    detail = localization.text(
+                        surface == .hud
+                            ? "content_transfer.notification.resume_waiting_body"
+                            : "content_transfer.resume.detail_waiting"
+                    )
+                }
+            }
+        case .succeeded:
+            tone = .success
+            if snapshot.isTextOnly {
+                title = localization.text(
+                    direction == .receiving
+                        ? "content_transfer.panel.text_received_title"
+                        : "content_transfer.panel.text_sent_title"
+                )
+                detail = localization.text(
+                    direction == .receiving
+                        ? "content_transfer.panel.text_received_detail"
+                        : "content_transfer.panel.text_sent_detail"
+                )
+            } else {
+                title = localization.text(
+                    direction == .receiving
+                        ? "content_transfer.panel.received_title"
+                        : "content_transfer.panel.sent_title"
+                )
+                detail = localization.text(
+                    direction == .receiving
+                        ? "content_transfer.panel.received_detail"
+                        : "content_transfer.panel.sent_detail"
+                )
+            }
+        case .failed:
+            tone = .failure
+            if snapshot.failure?.reason == .cancelled {
+                title = localization.text("content_transfer.status.stopped")
+            } else {
+                title = localization.text(
+                    direction == .receiving
+                        ? "content_transfer.status.receive_failed"
+                        : "content_transfer.status.send_failed"
+                )
+            }
+            detail = ContentTransferFailureCopy.reason(
+                snapshot.failure,
+                localization: localization
+            )
+        }
+
+        let ringAccessibilityLabel: String
+        if snapshot.phase == .resumable {
+            ringAccessibilityLabel = localization.text(
+                "content_transfer.hud.ring_paused"
+            )
+        } else if snapshot.phase == .finishing {
+            ringAccessibilityLabel = localization.text(
+                direction == .receiving
+                    ? "content_transfer.hud.ring_finishing_receive"
+                    : "content_transfer.hud.ring_finishing_send"
+            )
+        } else {
+            ringAccessibilityLabel = localization.text(
+                "content_transfer.hud.ring_active"
+            )
+        }
+
+        return ContentTransferPresentation(
+            phase: snapshot.phase,
+            direction: direction,
+            tone: tone,
+            title: title,
+            detail: detail,
+            sendTitle: sendTitle,
+            sendDetail: sendDetail,
+            fraction: fraction,
+            retention: retention,
+            isPaused: snapshot.phase == .resumable,
+            isFinishing: snapshot.phase == .finishing,
+            isHUDVisible: snapshot.isTransferActive
+                || snapshot.phase == .resumable,
+            canSend: isPhoneConnected && snapshot.canStartSending,
+            canStop: snapshot.isCancellable,
+            canResume: canResume,
+            canDiscard: canDiscard,
+            ringAccessibilityLabel: ringAccessibilityLabel
+        )
+    }
+
+    private static func retentionDateText(
+        _ date: Date,
+        localization: LocalizationStore
+    ) -> String {
+        var style = Date.FormatStyle()
+            .month(.abbreviated)
+            .day()
+            .locale(localization.locale)
+        style.timeZone = .current
+        return date.formatted(style)
+    }
+}
+
+enum ContentTransferRingStyle: Equatable {
+    case active
+    case paused
+    case finishing
+    case success
+    case failure
+
+    var color: Color {
+        switch self {
+        case .active, .finishing: return Color(red: 0.18, green: 0.43, blue: 0.84)
+        case .paused: return Color(red: 0.72, green: 0.46, blue: 0.12)
+        case .success: return .green
+        case .failure: return .red
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .active: return "arrow.left.arrow.right"
+        case .paused: return "pause.fill"
+        case .finishing: return "checkmark"
+        case .success: return "checkmark"
+        case .failure: return "exclamationmark"
+        }
+    }
+}
+
+struct ContentTransferRing: View {
+    let fraction: Double?
+    let style: ContentTransferRingStyle
+    let size: CGFloat
+    let accessibilityLabel: String
+
+    var body: some View {
+        Group {
+            if style == .success || style == .failure {
+                ZStack {
+                    Circle().fill(style.color)
+                    Image(systemName: style.symbolName)
+                        .font(.system(size: size * 0.46, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            } else {
+                let progress = CGFloat(
+                    style == .finishing
+                        ? 1
+                        : min(1, max(0, fraction ?? 0))
+                )
+                let lineWidth = max(2.6, size * 0.1)
+                ZStack {
+                    Circle()
+                        .stroke(style.color.opacity(0.16), lineWidth: lineWidth)
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(
+                            style.color,
+                            style: StrokeStyle(
+                                lineWidth: lineWidth,
+                                lineCap: .round
+                            )
+                        )
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: style.symbolName)
+                        .font(.system(size: size * 0.4, weight: .semibold))
+                        .foregroundStyle(style.color)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(Text(accessibilityLabel))
+    }
 }
 
 enum ContentTransferBadgeRenderer {
@@ -90,38 +553,58 @@ enum ContentTransferBadgeRenderer {
 
         switch phase {
         case .succeeded:
-            drawSymbol(
+            drawFilledSymbol(
                 "checkmark",
                 in: rect,
                 background: .systemGreen,
                 foreground: .white
             )
         case .failed:
-            drawSymbol(
+            drawFilledSymbol(
                 "exclamationmark",
                 in: rect,
                 background: .systemRed,
                 foreground: .white
             )
-        case .preparing, .sending, .receiving, .finishing:
-            let progress = min(1, max(0, fraction ?? 0))
-            let background = NSBezierPath(ovalIn: rect)
-            NSColor.systemBlue.withAlphaComponent(0.18).setStroke()
-            background.lineWidth = lineWidth
-            background.stroke()
-
-            let progressPath = NSBezierPath()
-            progressPath.appendArc(
-                withCenter: NSPoint(x: rect.midX, y: rect.midY),
-                radius: rect.width / 2,
-                startAngle: 90,
-                endAngle: 90 - progress * 360,
-                clockwise: true
+        case .resumable:
+            drawRing(
+                in: rect,
+                fraction: fraction ?? 0,
+                color: .systemOrange,
+                lineWidth: lineWidth
             )
-            progressPath.lineWidth = lineWidth
-            progressPath.lineCapStyle = .round
-            NSColor.systemBlue.setStroke()
-            progressPath.stroke()
+            drawCenteredSymbol(
+                "pause.fill",
+                in: rect,
+                color: .systemOrange,
+                relativeSize: 0.34
+            )
+        case .preparing, .sending, .receiving:
+            drawRing(
+                in: rect,
+                fraction: fraction ?? 0,
+                color: .systemBlue,
+                lineWidth: lineWidth
+            )
+            drawCenteredSymbol(
+                "arrow.left.arrow.right",
+                in: rect,
+                color: .systemBlue,
+                relativeSize: 0.34
+            )
+        case .finishing:
+            drawRing(
+                in: rect,
+                fraction: 1,
+                color: .systemBlue,
+                lineWidth: lineWidth
+            )
+            drawCenteredSymbol(
+                "checkmark",
+                in: rect,
+                color: .systemBlue,
+                relativeSize: 0.4
+            )
         case .unavailable, .ready:
             let path = NSBezierPath(ovalIn: rect)
             path.lineWidth = lineWidth
@@ -131,7 +614,34 @@ enum ContentTransferBadgeRenderer {
         return image
     }
 
-    private static func drawSymbol(
+    private static func drawRing(
+        in rect: NSRect,
+        fraction: Double,
+        color: NSColor,
+        lineWidth: CGFloat
+    ) {
+        let progress = min(1, max(0, fraction))
+        let background = NSBezierPath(ovalIn: rect)
+        color.withAlphaComponent(0.18).setStroke()
+        background.lineWidth = lineWidth
+        background.stroke()
+
+        guard progress > 0 else { return }
+        let progressPath = NSBezierPath()
+        progressPath.appendArc(
+            withCenter: NSPoint(x: rect.midX, y: rect.midY),
+            radius: rect.width / 2,
+            startAngle: 90,
+            endAngle: 90 - progress * 360,
+            clockwise: true
+        )
+        progressPath.lineWidth = lineWidth
+        progressPath.lineCapStyle = .round
+        color.setStroke()
+        progressPath.stroke()
+    }
+
+    private static func drawFilledSymbol(
         _ symbolName: String,
         in rect: NSRect,
         background: NSColor,
@@ -140,9 +650,22 @@ enum ContentTransferBadgeRenderer {
         let circle = NSBezierPath(ovalIn: rect)
         background.setFill()
         circle.fill()
+        drawCenteredSymbol(
+            symbolName,
+            in: rect,
+            color: foreground,
+            relativeSize: 0.54
+        )
+    }
 
+    private static func drawCenteredSymbol(
+        _ symbolName: String,
+        in rect: NSRect,
+        color: NSColor,
+        relativeSize: CGFloat
+    ) {
         let configuration = NSImage.SymbolConfiguration(
-            paletteColors: [foreground]
+            paletteColors: [color]
         )
         guard let symbol = NSImage(
             systemSymbolName: symbolName,
@@ -150,7 +673,7 @@ enum ContentTransferBadgeRenderer {
         )?.withSymbolConfiguration(configuration) else {
             return
         }
-        let symbolSize = rect.width * 0.54
+        let symbolSize = rect.width * relativeSize
         let symbolRect = NSRect(
             x: rect.midX - symbolSize / 2,
             y: rect.midY - symbolSize / 2,
@@ -172,38 +695,86 @@ final class ContentTransferNotificationController:
     @unchecked Sendable
 {
     private static let identifier = "sayall.content-transfer"
-    private static let activeCategoryIdentifier =
-        "sayall.content-transfer.active"
-    private static let finishingCategoryIdentifier =
-        "sayall.content-transfer.finishing"
     private static let terminalCategoryIdentifier =
         "sayall.content-transfer.terminal"
+    private static let resumableSendReadyCategoryIdentifier =
+        "sayall.content-transfer.resumable.send.ready"
+    private static let resumableSendWaitingCategoryIdentifier =
+        "sayall.content-transfer.resumable.send.waiting"
+    private static let resumableReceiveCategoryIdentifier =
+        "sayall.content-transfer.resumable.receive"
+    private static let receiveSuccessCategoryIdentifier =
+        "sayall.content-transfer.receive-success"
     private static let openDetailsActionIdentifier =
         "sayall.content-transfer.open-details"
-    private static let stopActionIdentifier =
-        "sayall.content-transfer.stop"
-    private static let maximumCachedAttachments = 8
+    private static let revealInFinderActionIdentifier =
+        "sayall.content-transfer.reveal-in-finder"
+    private static let resumeActionIdentifier =
+        "sayall.content-transfer.resume"
+    private static let discardActionIdentifier =
+        "sayall.content-transfer.discard"
+
     private let center = UNUserNotificationCenter.current()
     private let lock = NSLock()
     private var authorizationPromptInFlight = false
     private var pendingAuthorizationCompletions: [(Bool) -> Void] = []
     private var authorizationState: AuthorizationState = .unknown
     private var authorizationGeneration: UInt64 = 0
-    private var lastSignature: String?
-    private var lastDeliveredSignature: String?
-    private var latestSnapshot: PhoneContentTransferSnapshot?
-    private var latestCopy: NotificationCopy?
+    private var generation: UInt64 = 0
+    private var latestPayload: Payload?
+    private var lastDeliveredPayload: Payload?
     private var localizedCategoryLanguage: String?
-    private var deliveryScheduled = false
-    private var deliveryGeneration: UInt64 = 0
     var onOpenDetails: (() -> Void)?
-    var onCancel: (() -> Void)?
+    var onRevealInFinder: (() -> Void)?
+    var onResume: (() -> Void)?
+    var onDiscard: (() -> Void)?
 
     private enum AuthorizationState {
         case unknown
         case checking
         case allowed
         case denied
+    }
+
+    struct Payload: Equatable {
+        enum Category: Equatable {
+            case terminal
+            case receiveSuccess
+            case resumableSendReady
+            case resumableSendWaiting
+            case resumableReceive
+
+            var identifier: String {
+                switch self {
+                case .terminal:
+                    return ContentTransferNotificationController
+                        .terminalCategoryIdentifier
+                case .receiveSuccess:
+                    return ContentTransferNotificationController
+                        .receiveSuccessCategoryIdentifier
+                case .resumableSendReady:
+                    return ContentTransferNotificationController
+                        .resumableSendReadyCategoryIdentifier
+                case .resumableSendWaiting:
+                    return ContentTransferNotificationController
+                        .resumableSendWaitingCategoryIdentifier
+                case .resumableReceive:
+                    return ContentTransferNotificationController
+                        .resumableReceiveCategoryIdentifier
+                }
+            }
+        }
+
+        let signature: String
+        let deliveryKey: String
+        let title: String
+        let body: String
+        let category: Category
+        let hasSound: Bool
+
+        var deliveryFingerprint: String {
+            deliveryKey
+        }
     }
 
     override init() {
@@ -219,57 +790,144 @@ final class ContentTransferNotificationController:
 
     func update(
         _ snapshot: PhoneContentTransferSnapshot,
+        isPhoneConnected: Bool,
         localization: LocalizationStore
     ) {
         registerCategoryIfNeeded(localization: localization)
-        guard Self.isVisible(snapshot) else {
+        guard let payload = Self.payload(
+            for: snapshot,
+            isPhoneConnected: isPhoneConnected,
+            localization: localization
+        ) else {
+            let hadDeliveredNotification: Bool
             lock.lock()
-            let wasVisible = lastSignature != nil || latestSnapshot != nil
-            lastSignature = nil
-            lastDeliveredSignature = nil
-            latestSnapshot = nil
-            latestCopy = nil
+            generation &+= 1
+            latestPayload = nil
+            hadDeliveredNotification = lastDeliveredPayload != nil
+            lastDeliveredPayload = nil
             authorizationState = .unknown
             authorizationGeneration &+= 1
             lock.unlock()
-            guard wasVisible else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.deliveryScheduled = false
-                self.deliveryGeneration &+= 1
-                self.center.removeDeliveredNotifications(
-                    withIdentifiers: [Self.identifier]
-                )
-                self.center.removePendingNotificationRequests(
-                    withIdentifiers: [Self.identifier]
-                )
+            if hadDeliveredNotification {
+                DispatchQueue.main.async { [weak self] in
+                    self?.clearDelivered()
+                }
             }
             return
         }
 
-        let copy = Self.copy(for: snapshot, localization: localization)
-        let signature = Self.signature(for: snapshot)
+        let currentGeneration: UInt64
         lock.lock()
-        let shouldUpdate = lastSignature != signature
-        if shouldUpdate {
-            let previousPhase = latestSnapshot?.phase
-            if snapshot.isTransferActive,
-               previousPhase == nil
-                || previousPhase == .succeeded
-                || previousPhase == .failed {
-                authorizationState = .unknown
-                authorizationGeneration &+= 1
-            }
-            lastSignature = signature
-            latestSnapshot = snapshot
-            latestCopy = copy
+        guard latestPayload != payload else {
+            lock.unlock()
+            return
         }
+        generation &+= 1
+        currentGeneration = generation
+        latestPayload = payload
+        let shouldDeliver = Self.shouldDeliver(
+            incoming: payload,
+            lastDelivered: lastDeliveredPayload
+        )
         lock.unlock()
-        guard shouldUpdate else { return }
+        guard shouldDeliver else { return }
+        scheduleDelivery(payload, generation: currentGeneration)
+    }
 
-        DispatchQueue.main.async { [weak self] in
-            self?.scheduleDeliveryOnMain()
+    static func shouldDeliver(
+        incoming: Payload,
+        lastDelivered: Payload?
+    ) -> Bool {
+        lastDelivered?.deliveryFingerprint != incoming.deliveryFingerprint
+    }
+
+    private func scheduleDelivery(
+        _ payload: Payload,
+        generation currentGeneration: UInt64
+    ) {
+        lock.lock()
+        guard generation == currentGeneration,
+              latestPayload == payload
+        else {
+            lock.unlock()
+            return
         }
+        let state = authorizationState
+        if state == .unknown {
+            authorizationState = .checking
+            authorizationGeneration &+= 1
+        }
+        let authGeneration = authorizationGeneration
+        lock.unlock()
+
+        switch state {
+        case .denied:
+            return
+        case .allowed:
+            deliver(payload, generation: currentGeneration)
+        case .unknown, .checking:
+            requestAuthorizationIfNeeded { [weak self] granted in
+                guard let self else { return }
+                self.lock.lock()
+                let isCurrent = self.generation == currentGeneration
+                    && self.latestPayload == payload
+                    && self.authorizationGeneration == authGeneration
+                if isCurrent {
+                    self.authorizationState = granted ? .allowed : .denied
+                }
+                self.lock.unlock()
+                guard isCurrent, granted else { return }
+                DispatchQueue.main.async { [weak self] in
+                    self?.scheduleDelivery(
+                        payload,
+                        generation: currentGeneration
+                    )
+                }
+            }
+        }
+    }
+
+    private func deliver(
+        _ payload: Payload,
+        generation currentGeneration: UInt64
+    ) {
+        lock.lock()
+        guard generation == currentGeneration,
+              latestPayload == payload,
+              authorizationState == .allowed,
+              Self.shouldDeliver(
+                  incoming: payload,
+                  lastDelivered: lastDeliveredPayload
+              )
+        else {
+            lock.unlock()
+            return
+        }
+        lastDeliveredPayload = payload
+        lock.unlock()
+
+        let content = UNMutableNotificationContent()
+        content.title = payload.title
+        content.body = payload.body
+        content.sound = payload.hasSound ? .default : nil
+        content.threadIdentifier = "sayall.content-transfer"
+        content.categoryIdentifier = payload.category.identifier
+        content.userInfo = ["sound": payload.hasSound]
+        let request = UNNotificationRequest(
+            identifier: Self.identifier,
+            content: content,
+            trigger: nil
+        )
+        center.add(request)
+    }
+
+    private func clearDelivered() {
+        center.removeDeliveredNotifications(
+            withIdentifiers: [Self.identifier]
+        )
+        center.removePendingNotificationRequests(
+            withIdentifiers: [Self.identifier]
+        )
     }
 
     private func requestAuthorizationIfNeeded(
@@ -310,118 +968,6 @@ final class ContentTransferNotificationController:
         }
     }
 
-    private func deliver(
-        _ snapshot: PhoneContentTransferSnapshot,
-        copy: NotificationCopy
-    ) {
-        let content = UNMutableNotificationContent()
-        content.title = copy.title
-        content.body = copy.body
-        content.sound = Self.isTerminal(snapshot) ? .default : nil
-        content.threadIdentifier = "sayall.content-transfer"
-        if Self.isTerminal(snapshot) {
-            content.categoryIdentifier = Self.terminalCategoryIdentifier
-        } else if snapshot.isCancellable {
-            content.categoryIdentifier = Self.activeCategoryIdentifier
-        } else {
-            content.categoryIdentifier = Self.finishingCategoryIdentifier
-        }
-        content.userInfo = ["terminal": Self.isTerminal(snapshot)]
-
-        if let attachment = makeAttachment(for: snapshot) {
-            content.attachments = [attachment]
-        }
-
-        let request = UNNotificationRequest(
-            identifier: Self.identifier,
-            content: content,
-            trigger: nil
-        )
-        center.add(request)
-    }
-
-    private func scheduleDeliveryOnMain() {
-        guard !deliveryScheduled else { return }
-        lock.lock()
-        guard latestSnapshot != nil,
-              lastSignature != nil,
-              lastSignature != lastDeliveredSignature
-        else {
-            lock.unlock()
-            return
-        }
-        let state = authorizationState
-        lock.unlock()
-
-        switch state {
-        case .denied, .checking:
-            return
-        case .unknown:
-            lock.lock()
-            guard latestSnapshot != nil,
-                  authorizationState == .unknown
-            else {
-                lock.unlock()
-                return
-            }
-            authorizationState = .checking
-            authorizationGeneration &+= 1
-            let generation = authorizationGeneration
-            lock.unlock()
-            requestAuthorizationIfNeeded { [weak self] granted in
-                guard let self else { return }
-                self.lock.lock()
-                let isCurrent = self.authorizationState == .checking
-                    && self.authorizationGeneration == generation
-                    && self.latestSnapshot != nil
-                if isCurrent {
-                    self.authorizationState = granted ? .allowed : .denied
-                }
-                self.lock.unlock()
-                guard isCurrent, granted else { return }
-                DispatchQueue.main.async { [weak self] in
-                    self?.scheduleDeliveryOnMain()
-                }
-            }
-        case .allowed:
-            let immediate: Bool
-            lock.lock()
-            immediate = latestSnapshot.map(Self.isTerminal) ?? false
-            lock.unlock()
-            deliveryScheduled = true
-            deliveryGeneration &+= 1
-            let generation = deliveryGeneration
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + (immediate ? 0 : 0.08)
-            ) { [weak self] in
-                guard let self,
-                      self.deliveryScheduled,
-                      self.deliveryGeneration == generation
-                else {
-                    return
-                }
-                self.deliveryScheduled = false
-                self.deliverLatestIfNeeded()
-            }
-        }
-    }
-
-    private func deliverLatestIfNeeded() {
-        lock.lock()
-        guard let snapshot = latestSnapshot,
-              let copy = latestCopy,
-              let signature = lastSignature,
-              signature != lastDeliveredSignature,
-              authorizationState == .allowed
-        else {
-            lock.unlock()
-            return
-        }
-        lastDeliveredSignature = signature
-        lock.unlock()
-        deliver(snapshot, copy: copy)
-    }
-
     private func registerCategoryIfNeeded(
         localization: LocalizationStore
     ) {
@@ -433,113 +979,61 @@ final class ContentTransferNotificationController:
         }
         lock.unlock()
         guard shouldRegister else { return }
-        let action = UNNotificationAction(
+
+        let openDetails = UNNotificationAction(
             identifier: Self.openDetailsActionIdentifier,
             title: localization.text("content_transfer.notification.open_details"),
             options: [.foreground]
         )
-        let stop = UNNotificationAction(
-            identifier: Self.stopActionIdentifier,
-            title: localization.text("content_transfer.notification.stop"),
+        let resume = UNNotificationAction(
+            identifier: Self.resumeActionIdentifier,
+            title: localization.text("content_transfer.notification.continue"),
+            options: []
+        )
+        let discard = UNNotificationAction(
+            identifier: Self.discardActionIdentifier,
+            title: localization.text("content_transfer.notification.discard"),
             options: [.destructive]
+        )
+        let revealInFinder = UNNotificationAction(
+            identifier: Self.revealInFinderActionIdentifier,
+            title: localization.text(
+                "content_transfer.notification.reveal_in_finder"
+            ),
+            options: [.foreground]
         )
         center.setNotificationCategories([
             UNNotificationCategory(
-                identifier: Self.activeCategoryIdentifier,
-                actions: [stop, action],
-                intentIdentifiers: [],
-                options: []
-            ),
-            UNNotificationCategory(
-                identifier: Self.finishingCategoryIdentifier,
-                actions: [action],
-                intentIdentifiers: [],
-                options: []
-            ),
-            UNNotificationCategory(
                 identifier: Self.terminalCategoryIdentifier,
-                actions: [action],
+                actions: [openDetails],
                 intentIdentifiers: [],
                 options: []
-            )
+            ),
+            UNNotificationCategory(
+                identifier: Self.receiveSuccessCategoryIdentifier,
+                actions: [revealInFinder],
+                intentIdentifiers: [],
+                options: []
+            ),
+            UNNotificationCategory(
+                identifier: Self.resumableSendReadyCategoryIdentifier,
+                actions: [discard, resume],
+                intentIdentifiers: [],
+                options: []
+            ),
+            UNNotificationCategory(
+                identifier: Self.resumableSendWaitingCategoryIdentifier,
+                actions: [discard],
+                intentIdentifiers: [],
+                options: []
+            ),
+            UNNotificationCategory(
+                identifier: Self.resumableReceiveCategoryIdentifier,
+                actions: [discard],
+                intentIdentifiers: [],
+                options: []
+            ),
         ])
-    }
-
-    private func makeAttachment(
-        for snapshot: PhoneContentTransferSnapshot
-    ) -> UNNotificationAttachment? {
-        guard let image = ContentTransferBadgeRenderer.image(
-            phase: snapshot.phase,
-            fraction: snapshot.fraction,
-            size: 128
-        ),
-        let tiff = image.tiffRepresentation,
-        let bitmap = NSBitmapImageRep(data: tiff),
-        let png = bitmap.representation(using: .png, properties: [:])
-        else {
-            return nil
-        }
-        let directory = Self.attachmentDirectory
-        do {
-            try FileManager.default.createDirectory(
-                at: directory,
-                withIntermediateDirectories: true
-            )
-            let url = directory.appendingPathComponent(
-                "\(Self.signature(for: snapshot)).png"
-            )
-            try png.write(to: url, options: .atomic)
-            pruneAttachments(in: directory, keeping: url)
-            return try UNNotificationAttachment(
-                identifier: "sayall-content-transfer",
-                url: url,
-                options: nil
-            )
-        } catch {
-            return nil
-        }
-    }
-
-    private static var attachmentDirectory: URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "SayAllContentTransferNotifications",
-                isDirectory: true
-            )
-    }
-
-    private func pruneAttachments(in directory: URL, keeping currentURL: URL) {
-        let keys: Set<URLResourceKey> = [
-            .contentModificationDateKey,
-            .isRegularFileKey,
-        ]
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: Array(keys),
-            options: [.skipsHiddenFiles]
-        ) else {
-            return
-        }
-        let sorted = files
-            .filter {
-                (try? $0.resourceValues(forKeys: keys).isRegularFile) == true
-            }
-            .sorted { lhs, rhs in
-                let leftDate = try? lhs.resourceValues(
-                    forKeys: keys
-                ).contentModificationDate
-                let rightDate = try? rhs.resourceValues(
-                    forKeys: keys
-                ).contentModificationDate
-                return (leftDate ?? .distantPast) > (rightDate ?? .distantPast)
-            }
-        let retained = Set(
-            [currentURL]
-                + Array(sorted.prefix(Self.maximumCachedAttachments - 1))
-        )
-        for file in sorted where !retained.contains(file) {
-            try? FileManager.default.removeItem(at: file)
-        }
     }
 
     func userNotificationCenter(
@@ -548,8 +1042,8 @@ final class ContentTransferNotificationController:
         withCompletionHandler completionHandler:
             @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        let isTerminal = notification.request.content.userInfo["terminal"] as? Bool == true
-        completionHandler(isTerminal ? [.banner, .list, .sound] : [.banner, .list])
+        let hasSound = notification.request.content.userInfo["sound"] as? Bool == true
+        completionHandler(hasSound ? [.banner, .list, .sound] : [.banner, .list])
     }
 
     func userNotificationCenter(
@@ -557,33 +1051,163 @@ final class ContentTransferNotificationController:
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if response.actionIdentifier == Self.openDetailsActionIdentifier
-            || response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+        switch response.actionIdentifier {
+        case Self.resumeActionIdentifier:
+            DispatchQueue.main.async { [weak self] in
+                self?.onResume?()
+            }
+        case Self.discardActionIdentifier:
+            DispatchQueue.main.async { [weak self] in
+                self?.onDiscard?()
+            }
+        case Self.openDetailsActionIdentifier,
+             UNNotificationDefaultActionIdentifier:
             DispatchQueue.main.async { [weak self] in
                 self?.onOpenDetails?()
             }
-        } else if response.actionIdentifier == Self.stopActionIdentifier {
+        case Self.revealInFinderActionIdentifier:
             DispatchQueue.main.async { [weak self] in
-                self?.onCancel?()
+                self?.onRevealInFinder?()
             }
+        default:
+            break
         }
         completionHandler()
     }
 
-    private static func isVisible(_ snapshot: PhoneContentTransferSnapshot) -> Bool {
+    static func payload(
+        for snapshot: PhoneContentTransferSnapshot,
+        isPhoneConnected: Bool,
+        localization: LocalizationStore
+    ) -> Payload? {
+        let presentation = ContentTransferPresentation.make(
+            snapshot: snapshot,
+            isPhoneConnected: isPhoneConnected,
+            localization: localization
+        )
         switch snapshot.phase {
-        case .preparing, .sending, .receiving, .finishing, .succeeded, .failed:
-            return true
-        case .unavailable, .ready:
-            return false
+        case .resumable:
+            if snapshot.direction == .receiving {
+                let body: String
+                if let retention = presentation.retention {
+                    body = String(
+                        format: localization.text(
+                            "content_transfer.notification.resume_receive_body"
+                        ),
+                        retention
+                    )
+                } else {
+                    body = localization.text(
+                        "content_transfer.notification.resume_receive_body_days"
+                    )
+                }
+                return Payload(
+                    signature: signature(for: snapshot),
+                    deliveryKey: resumableDeliveryKey(for: snapshot),
+                    title: localization.text(
+                        "content_transfer.notification.resume_receive_title"
+                    ),
+                    body: body,
+                    category: .resumableReceive,
+                    hasSound: false
+                )
+            }
+            let body: String
+            if presentation.canResume {
+                if let retention = presentation.retention {
+                    body = String(
+                        format: localization.text(
+                            "content_transfer.notification.resume_send_body"
+                        ),
+                        retention
+                    )
+                } else {
+                    body = localization.text(
+                        "content_transfer.notification.resume_send_body_days"
+                    )
+                }
+            } else {
+                body = localization.text(
+                    "content_transfer.notification.resume_waiting_body"
+                )
+            }
+            return Payload(
+                signature: signature(for: snapshot),
+                deliveryKey: resumableDeliveryKey(for: snapshot),
+                title: localization.text(
+                    "content_transfer.notification.resume_send_title"
+                ),
+                body: body,
+                category: presentation.canResume
+                    ? .resumableSendReady
+                    : .resumableSendWaiting,
+                hasSound: false
+            )
+        case .succeeded:
+            let title: String
+            let body: String
+            if snapshot.isTextOnly {
+                title = localization.text(
+                    snapshot.direction == .receiving
+                        ? "content_transfer.notification.text_to_mac"
+                        : "content_transfer.notification.text_to_iphone"
+                )
+                body = localization.text(
+                    snapshot.direction == .receiving
+                        ? "content_transfer.notification.text_from_iphone_body"
+                        : "content_transfer.notification.text_to_iphone_body"
+                )
+            } else {
+                title = localization.text(
+                    snapshot.direction == .receiving
+                        ? "content_transfer.notification.received"
+                        : "content_transfer.notification.sent"
+                )
+                body = localization.text(
+                    snapshot.direction == .receiving
+                        ? "content_transfer.notification.saved_to_mac"
+                        : "content_transfer.notification.saved_to_iphone"
+                )
+            }
+            return Payload(
+                signature: signature(for: snapshot),
+                deliveryKey: terminalDeliveryKey(for: snapshot),
+                title: title,
+                body: body,
+                category: !snapshot.isTextOnly
+                    && snapshot.direction == .receiving
+                    ? .receiveSuccess
+                    : .terminal,
+                hasSound: true
+            )
+        case .failed:
+            guard let failure = snapshot.failure,
+                  failure.reason != .cancelled
+            else {
+                return nil
+            }
+            return Payload(
+                signature: signature(for: snapshot),
+                deliveryKey: terminalDeliveryKey(for: snapshot),
+                title: localization.text(
+                    snapshot.direction == .receiving
+                        ? "content_transfer.notification.receive_failed"
+                        : "content_transfer.notification.send_failed"
+                ),
+                body: ContentTransferFailureCopy.notificationBody(
+                    failure,
+                    isTextOnly: snapshot.isTextOnly,
+                    localization: localization
+                ),
+                category: .terminal,
+                hasSound: true
+            )
+        case .unavailable, .ready, .preparing, .sending, .receiving, .finishing:
+            return nil
         }
     }
 
-    private static func isTerminal(_ snapshot: PhoneContentTransferSnapshot) -> Bool {
-        snapshot.phase == .succeeded || snapshot.phase == .failed
-    }
-
-    private static func signature(
+    static func signature(
         for snapshot: PhoneContentTransferSnapshot
     ) -> String {
         let direction = snapshot.direction?.rawValue ?? "none"
@@ -596,6 +1220,14 @@ final class ContentTransferNotificationController:
         let unsavedDigest = Self.digest(
             snapshot.failure?.unsavedFileNames.joined(separator: "\u{1f}") ?? ""
         )
+        let resumption = snapshot.resumption.map {
+            [
+                $0.transferId,
+                $0.fraction.map { String($0.bitPattern, radix: 16) } ?? "none",
+                String($0.expiresAt.timeIntervalSince1970),
+                String($0.canResume),
+            ].joined(separator: ":")
+        } ?? "none"
         return [
             snapshot.phase.rawValue,
             direction,
@@ -606,7 +1238,33 @@ final class ContentTransferNotificationController:
             unsavedDigest,
             String(snapshot.itemCount),
             String(snapshot.isTextOnly),
+            resumption,
         ].joined(separator: "-")
+    }
+
+    private static func resumableDeliveryKey(
+        for snapshot: PhoneContentTransferSnapshot
+    ) -> String {
+        [
+            snapshot.phase.rawValue,
+            snapshot.direction?.rawValue ?? "none",
+            snapshot.resumption?.transferId ?? "none",
+        ].joined(separator: "|")
+    }
+
+    private static func terminalDeliveryKey(
+        for snapshot: PhoneContentTransferSnapshot
+    ) -> String {
+        let unsavedNames = snapshot.failure?.unsavedFileNames ?? []
+        return [
+            snapshot.phase.rawValue,
+            snapshot.direction?.rawValue ?? "none",
+            snapshot.isTextOnly ? "text" : "files",
+            snapshot.failure?.reason.rawValue ?? "none",
+            String(snapshot.failure?.savedFileCount ?? 0),
+            String(unsavedNames.count),
+            digest(unsavedNames.joined(separator: "\u{1f}")),
+        ].joined(separator: "|")
     }
 
     private static func digest(_ value: String) -> String {
@@ -615,136 +1273,5 @@ final class ContentTransferNotificationController:
             .map { String(format: "%02x", $0) }
             .joined()
     }
-
-    private struct NotificationCopy {
-        let title: String
-        let body: String
-    }
-
-    private static func copy(
-        for snapshot: PhoneContentTransferSnapshot,
-        localization: LocalizationStore
-    ) -> NotificationCopy {
-        NotificationCopy(
-            title: title(for: snapshot, localization: localization),
-            body: body(for: snapshot, localization: localization)
-        )
-    }
-
-    private static func title(
-        for snapshot: PhoneContentTransferSnapshot,
-        localization: LocalizationStore
-    ) -> String {
-        switch snapshot.phase {
-        case .preparing:
-            return localization.text("content_transfer.notification.preparing")
-        case .sending:
-            return localization.text(
-                snapshot.isTextOnly
-                    ? "content_transfer.notification.sending_text"
-                    : "content_transfer.notification.sending"
-            )
-        case .receiving:
-            return localization.text(
-                snapshot.isTextOnly
-                    ? "content_transfer.notification.receiving_text"
-                    : "content_transfer.notification.receiving"
-            )
-        case .finishing:
-            return localization.text("content_transfer.notification.finishing")
-        case .succeeded:
-            if snapshot.isTextOnly {
-                return snapshot.direction == .receiving
-                    ? localization.text(
-                        "content_transfer.notification.text_to_mac"
-                    )
-                    : localization.text(
-                        "content_transfer.notification.text_to_iphone"
-                    )
-            }
-            return snapshot.direction == .receiving
-                ? localization.text("content_transfer.notification.received")
-                : localization.text("content_transfer.notification.sent")
-        case .failed:
-            return snapshot.direction == .receiving
-                ? localization.text(
-                    "content_transfer.notification.receive_failed"
-                )
-                : localization.text(
-                    "content_transfer.notification.send_failed"
-                )
-        case .unavailable, .ready:
-            return ""
-        }
-    }
-
-    private static func body(
-        for snapshot: PhoneContentTransferSnapshot,
-        localization: LocalizationStore
-    ) -> String {
-        switch snapshot.phase {
-        case .preparing, .sending, .receiving, .finishing:
-            return localization.text(
-                "content_transfer.notification.foreground"
-            )
-        case .succeeded:
-            if snapshot.isTextOnly {
-                return localization.text(
-                    "content_transfer.notification.text_private"
-                )
-            }
-            return snapshot.direction == .receiving
-                ? localization.text(
-                    "content_transfer.notification.saved_to_mac"
-                )
-                : localization.text(
-                    "content_transfer.notification.saved_to_iphone"
-                )
-        case .failed:
-            return failureDescription(snapshot, localization: localization)
-        case .unavailable, .ready:
-            return ""
-        }
-    }
-
-    private static func failureDescription(
-        _ snapshot: PhoneContentTransferSnapshot,
-        localization: LocalizationStore
-    ) -> String {
-        let reason = ContentTransferFailureCopy.reason(
-            snapshot.failure,
-            localization: localization
-        )
-        guard let failure = snapshot.failure else { return reason }
-        let saved = ContentTransferFailureCopy.savedCount(
-            failure,
-            isTextOnly: snapshot.isTextOnly,
-            localization: localization
-        )
-        guard !failure.unsavedFileNames.isEmpty else {
-            return [reason, saved].joined(separator: "\n")
-        }
-        let names = failure.unsavedFileNames
-            .prefix(2)
-            .map { notificationName($0) }
-            .joined(separator: "、")
-        let suffix = failure.unsavedFileNames.count > 2
-            ? String(
-                format: localization.text("content_transfer.unsaved_more"),
-                failure.unsavedFileNames.count - 2
-            )
-            : ""
-        let unsaved = String(
-            format: localization.text("content_transfer.unsaved"),
-            names + suffix
-        )
-        let details = localization.text("content_transfer.menu.open_details")
-        return [reason, saved, unsaved, details].joined(separator: "\n")
-    }
-
-    private static func notificationName(_ name: String) -> String {
-        let limit = 48
-        guard name.count > limit else { return name }
-        return String(name.prefix(limit - 1)) + "…"
-    }
 }
+#endif

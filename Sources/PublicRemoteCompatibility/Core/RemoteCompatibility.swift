@@ -70,6 +70,7 @@ public enum PhoneContentTransferPhase: String, Equatable, Sendable {
     case sending
     case receiving
     case finishing
+    case resumable
     case succeeded
     case failed
 }
@@ -89,6 +90,10 @@ public enum PhoneContentTransferFailureReason: String, Equatable, Sendable {
     case protocolError
     case timeout
     case receiptMissing
+    case resumeUnavailable
+    case unauthorized
+    case stale
+    case conflict
     case clipboardWriteFailed
     case receiptWriteFailed
 }
@@ -109,6 +114,31 @@ public struct PhoneContentTransferFailure: Equatable, Sendable {
     }
 }
 
+public struct PhoneContentTransferResumption: Equatable, Sendable {
+    public let transferId: String
+    public let direction: PhoneContentTransferDirection
+    public let fraction: Double?
+    public let itemCount: Int
+    public let expiresAt: Date
+    public let canResume: Bool
+
+    public init(
+        transferId: String,
+        direction: PhoneContentTransferDirection,
+        fraction: Double?,
+        itemCount: Int,
+        expiresAt: Date,
+        canResume: Bool
+    ) {
+        self.transferId = transferId
+        self.direction = direction
+        self.fraction = fraction.map { min(1, max(0, $0)) }
+        self.itemCount = max(0, itemCount)
+        self.expiresAt = expiresAt
+        self.canResume = canResume
+    }
+}
+
 public struct PhoneContentTransferSnapshot: Equatable, Sendable {
     public static let unavailable = PhoneContentTransferSnapshot(
         phase: .unavailable,
@@ -117,7 +147,8 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
         itemCount: 0,
         isTextOnly: false,
         failure: nil,
-        isPhoneReady: false
+        isPhoneReady: false,
+        resumption: nil
     )
 
     public let phase: PhoneContentTransferPhase
@@ -127,6 +158,7 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
     public let isTextOnly: Bool
     public let failure: PhoneContentTransferFailure?
     public let isPhoneReady: Bool
+    public let resumption: PhoneContentTransferResumption?
 
     public init(
         phase: PhoneContentTransferPhase,
@@ -135,15 +167,17 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
         itemCount: Int,
         isTextOnly: Bool,
         failure: PhoneContentTransferFailure?,
-        isPhoneReady: Bool = false
+        isPhoneReady: Bool = false,
+        resumption: PhoneContentTransferResumption? = nil
     ) {
         self.phase = phase
         self.direction = direction
-        self.fraction = fraction
-        self.itemCount = itemCount
+        self.fraction = fraction.map { min(1, max(0, $0)) }
+        self.itemCount = max(0, itemCount)
         self.isTextOnly = isTextOnly
         self.failure = failure
         self.isPhoneReady = isPhoneReady
+        self.resumption = resumption
     }
 
     public var canStartSending: Bool {
@@ -151,7 +185,7 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
         switch phase {
         case .ready, .succeeded, .failed:
             return true
-        case .unavailable, .preparing, .sending, .receiving, .finishing:
+        case .unavailable, .preparing, .sending, .receiving, .finishing, .resumable:
             return false
         }
     }
@@ -160,7 +194,7 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
         switch phase {
         case .preparing, .sending, .receiving, .finishing:
             return true
-        case .unavailable, .ready, .succeeded, .failed:
+        case .unavailable, .ready, .resumable, .succeeded, .failed:
             return false
         }
     }
@@ -169,7 +203,7 @@ public struct PhoneContentTransferSnapshot: Equatable, Sendable {
         switch phase {
         case .preparing, .sending, .receiving:
             return true
-        case .unavailable, .ready, .finishing, .succeeded, .failed:
+        case .unavailable, .ready, .finishing, .resumable, .succeeded, .failed:
             return false
         }
     }
@@ -227,7 +261,10 @@ public final class PhoneRemoteServer: @unchecked Sendable {
 
     private let logger: LogHandler
 
-    public init(logger: @escaping LogHandler = { _ in }) {
+    public init(
+        logger: @escaping LogHandler = { _ in },
+        serverIdentityKeyProvider _: (() -> Data?)? = nil
+    ) {
         self.logger = logger
     }
 
@@ -287,6 +324,10 @@ public final class PhoneRemoteServer: @unchecked Sendable {
     }
 
     public func cancelContentTransfer() {}
+
+    public func resumeContentTransfer() {}
+
+    public func discardContentTransferResume() {}
 }
 
 public final class WatchBluetoothRemoteServer: @unchecked Sendable {
