@@ -130,6 +130,158 @@ struct VoiceInputSettingsTests {
         }
     }
 
+    @Test func completedUserWithoutLegacyInputMethodMigratesToCurrentInputSourceOnUpdate() throws {
+        for (index, onboardingRaw) in [
+            OnboardingVoiceTool.other.rawValue,
+            OnboardingVoiceTool.vokie.rawValue,
+            OnboardingVoiceTool.typeless.rawValue,
+            OnboardingVoiceTool.unselected.rawValue
+        ].enumerated() {
+            let suiteName = "VoiceInputSettingsTests.currentSource.\(index).\(UUID().uuidString)"
+            let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
+            defaults.set(OnboardingStep.complete.rawValue, forKey: "onboarding.step")
+            defaults.set(1, forKey: "onboarding.completedVersion")
+            defaults.set(onboardingRaw, forKey: "onboarding.voiceTool")
+            defaults.set("581", forKey: "launch.lastLaunchedBuild")
+
+            let migrated = AppSettings(defaults: defaults)
+            #expect(!migrated.automaticInputSourceSwitchEnabled)
+            #expect(migrated.automaticInputSourceTargetID == nil)
+            let completedUpdate = migrated.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "650",
+                sparkleHadLaunchedBefore: false,
+                currentSelectableInputSourceID: { "com.example.input.current" }
+            )
+            #expect(completedUpdate)
+            #expect(migrated.automaticInputSourceSwitchEnabled)
+            #expect(migrated.automaticInputSourceTargetID == "com.example.input.current")
+            #expect(defaults.bool(forKey: "automaticInputSourceSwitchEnabled"))
+            #expect(defaults.string(forKey: "automaticInputSourceTargetID") == "com.example.input.current")
+            #expect(defaults.integer(forKey: "voiceInput.autoSwitchMigrationVersion") == 1)
+
+            migrated.automaticInputSourceSwitchEnabled = false
+            let reloaded = AppSettings(defaults: defaults)
+            _ = reloaded.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "650",
+                sparkleHadLaunchedBefore: false,
+                currentSelectableInputSourceID: { "com.example.input.later" }
+            )
+            #expect(!reloaded.automaticInputSourceSwitchEnabled)
+            #expect(reloaded.automaticInputSourceTargetID == "com.example.input.current")
+        }
+    }
+
+    @Test func legacyInputMethodMappingTakesPriorityOverCurrentInputSourceOnUpdate() throws {
+        let suiteName = "VoiceInputSettingsTests.currentSource.legacy.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(1, forKey: "onboarding.completedVersion")
+        defaults.set("581", forKey: "launch.lastLaunchedBuild")
+        defaults.set("weixin", forKey: "onboarding.voiceTool")
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.automaticInputSourceSwitchEnabled)
+        #expect(settings.automaticInputSourceTargetID == "com.tencent.inputmethod.wetype.pinyin")
+        _ = settings.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        )
+        #expect(settings.automaticInputSourceSwitchEnabled)
+        #expect(settings.automaticInputSourceTargetID == "com.tencent.inputmethod.wetype.pinyin")
+    }
+
+    @Test func freshInstallAndIncompleteOnboardingDoNotMigrateToCurrentInputSource() throws {
+        let freshSuite = "VoiceInputSettingsTests.currentSource.fresh.\(UUID().uuidString)"
+        let freshDefaults = try #require(TestUserDefaults(suiteName: freshSuite))
+        defer { freshDefaults.removePersistentDomain(forName: freshSuite) }
+        let fresh = AppSettings(defaults: freshDefaults)
+        #expect(!fresh.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        ))
+        #expect(!fresh.automaticInputSourceSwitchEnabled)
+        #expect(fresh.automaticInputSourceTargetID == nil)
+
+        fresh.completeOnboarding()
+        let freshAfterOnboarding = AppSettings(defaults: freshDefaults)
+        #expect(freshAfterOnboarding.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "651",
+            sparkleHadLaunchedBefore: true,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        ))
+        #expect(!freshAfterOnboarding.automaticInputSourceSwitchEnabled)
+        #expect(freshAfterOnboarding.automaticInputSourceTargetID == nil)
+
+        let incompleteSuite = "VoiceInputSettingsTests.currentSource.incomplete.\(UUID().uuidString)"
+        let incompleteDefaults = try #require(TestUserDefaults(suiteName: incompleteSuite))
+        defer { incompleteDefaults.removePersistentDomain(forName: incompleteSuite) }
+        incompleteDefaults.set("581", forKey: "launch.lastLaunchedBuild")
+        incompleteDefaults.set(OnboardingStep.audio.rawValue, forKey: "onboarding.step")
+        incompleteDefaults.set(OnboardingVoiceTool.typeless.rawValue, forKey: "onboarding.voiceTool")
+
+        let incomplete = AppSettings(defaults: incompleteDefaults)
+        #expect(incomplete.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        ))
+        #expect(!incomplete.isOnboardingComplete)
+        #expect(!incomplete.automaticInputSourceSwitchEnabled)
+        #expect(incomplete.automaticInputSourceTargetID == nil)
+    }
+
+    @Test func completedUserMigrationSkipsNonUpdateExplicitSettingsAndUnavailableCurrentSource() throws {
+        let explicitOffSuite = "VoiceInputSettingsTests.currentSource.explicitOff.\(UUID().uuidString)"
+        let explicitOffDefaults = try #require(TestUserDefaults(suiteName: explicitOffSuite))
+        defer { explicitOffDefaults.removePersistentDomain(forName: explicitOffSuite) }
+        explicitOffDefaults.set(1, forKey: "onboarding.completedVersion")
+        explicitOffDefaults.set("581", forKey: "launch.lastLaunchedBuild")
+        explicitOffDefaults.set(false, forKey: "automaticInputSourceSwitchEnabled")
+
+        let explicitOff = AppSettings(defaults: explicitOffDefaults)
+        _ = explicitOff.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        )
+        #expect(!explicitOff.automaticInputSourceSwitchEnabled)
+        #expect(explicitOff.automaticInputSourceTargetID == nil)
+
+        let nonUpdateSuite = "VoiceInputSettingsTests.currentSource.nonUpdate.\(UUID().uuidString)"
+        let nonUpdateDefaults = try #require(TestUserDefaults(suiteName: nonUpdateSuite))
+        defer { nonUpdateDefaults.removePersistentDomain(forName: nonUpdateSuite) }
+        nonUpdateDefaults.set(1, forKey: "onboarding.completedVersion")
+        nonUpdateDefaults.set("650", forKey: "launch.lastLaunchedBuild")
+
+        let nonUpdate = AppSettings(defaults: nonUpdateDefaults)
+        #expect(!nonUpdate.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { "com.example.input.current" }
+        ))
+        #expect(!nonUpdate.automaticInputSourceSwitchEnabled)
+        #expect(nonUpdate.automaticInputSourceTargetID == nil)
+
+        let unavailableSuite = "VoiceInputSettingsTests.currentSource.unavailable.\(UUID().uuidString)"
+        let unavailableDefaults = try #require(TestUserDefaults(suiteName: unavailableSuite))
+        defer { unavailableDefaults.removePersistentDomain(forName: unavailableSuite) }
+        unavailableDefaults.set(1, forKey: "onboarding.completedVersion")
+        unavailableDefaults.set("581", forKey: "launch.lastLaunchedBuild")
+
+        let unavailable = AppSettings(defaults: unavailableDefaults)
+        _ = unavailable.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "650",
+            sparkleHadLaunchedBefore: false,
+            currentSelectableInputSourceID: { nil }
+        )
+        #expect(unavailable.automaticInputSourceSwitchEnabled)
+        #expect(unavailable.automaticInputSourceTargetID == nil)
+        #expect(unavailableDefaults.integer(forKey: "voiceInput.autoSwitchMigrationVersion") == 1)
+    }
+
     @Test func loadingGenericToolDisablesPersistedFnTapMode() throws {
         let suiteName = "VoiceInputSettingsTests.fn-tap.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))

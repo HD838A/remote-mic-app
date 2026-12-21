@@ -344,6 +344,7 @@ private struct DailyUsageStatistics: Codable {
 final class AppSettings: ObservableObject {
     static let continuousRecordingExperimentAvailable = false
     static let currentOnboardingVersion = 1
+    static let currentAutomaticInputSourceSwitchMigrationVersion = 1
 
     private enum Keys {
         /// 历史键：只读取用于迁移，不再写入。
@@ -386,6 +387,7 @@ final class AppSettings: ObservableObject {
         static let voiceInputMode = "voiceInputMode"
         static let automaticInputSourceSwitchEnabled = "automaticInputSourceSwitchEnabled"
         static let automaticInputSourceTargetID = "automaticInputSourceTargetID"
+        static let automaticInputSourceSwitchMigrationVersion = "voiceInput.autoSwitchMigrationVersion"
         static let restorePreviousInputSourceEnabled = "restorePreviousInputSourceEnabled"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
@@ -3959,7 +3961,8 @@ final class AppSettings: ObservableObject {
 
     func recordLaunchAndDetectCompletedUpdate(
         currentBuild: String,
-        sparkleHadLaunchedBefore: Bool
+        sparkleHadLaunchedBefore: Bool,
+        currentSelectableInputSourceID: (() -> String?)? = nil
     ) -> Bool {
         let previousBuild = defaults.string(forKey: Keys.lastLaunchedBuild)
         let completedUpdate: Bool
@@ -3972,6 +3975,8 @@ final class AppSettings: ObservableObject {
         } else {
             completedUpdate = previousBuild == nil && sparkleHadLaunchedBefore
         }
+        let wasOnboardingCompleteBeforeLaunch =
+            defaults.integer(forKey: Keys.onboardingCompletedVersion) > 0
 
         if defaults.integer(forKey: Keys.onboardingMigrationVersion) < Self.currentOnboardingVersion {
             let hasPersistedOnboardingState =
@@ -4003,6 +4008,19 @@ final class AppSettings: ObservableObject {
                 completeOnboarding()
             }
             defaults.set(Self.currentOnboardingVersion, forKey: Keys.onboardingInstallStateMigrationVersion)
+        }
+
+        if defaults.integer(forKey: Keys.automaticInputSourceSwitchMigrationVersion)
+            < Self.currentAutomaticInputSourceSwitchMigrationVersion {
+            if completedUpdate, wasOnboardingCompleteBeforeLaunch {
+                migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
+                    currentSelectableInputSourceID: currentSelectableInputSourceID
+                )
+            }
+            defaults.set(
+                Self.currentAutomaticInputSourceSwitchMigrationVersion,
+                forKey: Keys.automaticInputSourceSwitchMigrationVersion
+            )
         }
 
         defaults.set(currentBuild, forKey: Keys.lastLaunchedBuild)
@@ -4940,6 +4958,34 @@ final class AppSettings: ObservableObject {
     private static func validatedInputSourceID(_ value: String?) -> String? {
         guard let value, !value.isEmpty, value.count <= 256 else { return nil }
         return value
+    }
+
+    private static func liveCurrentSelectableInputSourceID() -> String? {
+        guard let currentID = OnboardingInputSourceSwitcher.currentInputSourceID(),
+              !currentID.isEmpty,
+              SystemInputSourceCatalog.isSelectable(currentID) else { return nil }
+        return currentID
+    }
+
+    private func migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
+        currentSelectableInputSourceID: (() -> String?)?
+    ) {
+        guard defaults.object(forKey: Keys.automaticInputSourceSwitchEnabled) == nil,
+              (defaults.string(forKey: Keys.automaticInputSourceTargetID) ?? "").isEmpty else {
+            return
+        }
+        let currentID = Self.validatedInputSourceID(
+            (currentSelectableInputSourceID ?? Self.liveCurrentSelectableInputSourceID)()
+        )
+        automaticInputSourceSwitchEnabled = true
+        if let currentID {
+            automaticInputSourceTargetID = currentID
+        }
+        AppLogger.shared.write(
+            "VOICE INPUT auto_switch_migration phase=completed " +
+                "result=enabled source=current_input_source " +
+                "target_configured=\(currentID != nil)"
+        )
     }
 
     private func persistPreference(_ value: String, forKey key: String) {
