@@ -4415,6 +4415,11 @@ struct SettingsView: View {
                                     return
                                 }
                                 setMappingAction(action, for: button, trigger: trigger)
+                                if action == .toggleDarkMode {
+                                    // 用户正在 Mac 前时提前触发「自动化」授权，
+                                    // 避免远离 Mac 后首次按键才弹窗而无法授权。
+                                    model.requestSystemAppearanceAuthorization()
+                                }
                                 if action.isMouseMove {
                                     requestMouseHoldGuidanceScroll()
                                 }

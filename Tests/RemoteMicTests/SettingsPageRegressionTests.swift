@@ -1813,6 +1813,8 @@ struct SettingsPageRegressionTests {
             "requestWebRemoteSession()",
             "settings.clearTrustedPhoneIdentities()",
             "setMappingAction(action, for: button, trigger: trigger)",
+            "if action == .toggleDarkMode",
+            "model.requestSystemAppearanceAuthorization()",
             "setMappingShortcut(",
             "pickCustomApplicationProfile(",
             "recordCustomApplicationInput(profileID:",

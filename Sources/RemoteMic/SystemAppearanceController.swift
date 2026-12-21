@@ -12,6 +12,13 @@ enum SystemAppearanceToggleOutcome: Equatable, Sendable {
     }
 }
 
+enum SystemAppearanceAuthorizationOutcome: Equatable, Sendable {
+    case authorized(isDark: Bool)
+    case permissionDenied
+    case timedOut
+    case failed
+}
+
 struct SystemAppearanceCommandResult: Equatable, Sendable {
     let exitCode: Int32?
     let timedOut: Bool
@@ -42,12 +49,25 @@ enum SystemAppearanceController {
         _ operationID: String,
         _ completion: @escaping (SystemAppearanceToggleOutcome) -> Void
     ) -> Void
+    typealias AuthorizationRequest = (
+        _ operationID: String,
+        _ completion: @escaping (SystemAppearanceAuthorizationOutcome) -> Void
+    ) -> Void
 
     static let osascriptURL = URL(fileURLWithPath: "/usr/bin/osascript")
     static let toggleScript = """
     tell application "System Events"
         tell appearance preferences
             set dark mode to not dark mode
+            return dark mode
+        end tell
+    end tell
+    """
+    /// 只读查询：用于在设置页选择动作时提前触发「自动化」授权提示，
+    /// 不改变当前系统外观。
+    static let authorizationScript = """
+    tell application "System Events"
+        tell appearance preferences
             return dark mode
         end tell
     end tell
@@ -83,14 +103,7 @@ enum SystemAppearanceController {
         logger(
             "SYSTEM APPEARANCE operation_id=\(operationID) phase=requested action=toggle_dark_mode"
         )
-        let started = ProcessInfo.processInfo.systemUptime
-        queue.async {
-            let commandResult = runner(osascriptURL, ["-e", toggleScript], commandTimeout)
-            let elapsedMilliseconds = max(
-                0,
-                Int((ProcessInfo.processInfo.systemUptime - started) * 1_000)
-            )
-            let classified = classify(commandResult)
+        execute(script: toggleScript, runner: runner) { classified, elapsedMilliseconds in
             switch classified.outcome {
             case let .toggled(isDark):
                 logger(
@@ -122,9 +135,83 @@ enum SystemAppearanceController {
         }
     }
 
+    static func requestAuthorization(
+        operationID: String = UUID().uuidString,
+        completion: @escaping (SystemAppearanceAuthorizationOutcome) -> Void
+    ) {
+        requestAuthorization(
+            operationID: operationID,
+            runner: runCommand,
+            logger: { AppLogger.shared.write($0) },
+            completion: completion
+        )
+    }
+
+    static func requestAuthorization(
+        operationID: String = UUID().uuidString,
+        runner: @escaping CommandRunner,
+        logger: @escaping (String) -> Void = { _ in },
+        completion: @escaping (SystemAppearanceAuthorizationOutcome) -> Void
+    ) {
+        logger(
+            "SYSTEM APPEARANCE operation_id=\(operationID) phase=requested action=request_authorization"
+        )
+        execute(script: authorizationScript, runner: runner) { classified, elapsedMilliseconds in
+            let outcome: SystemAppearanceAuthorizationOutcome
+            switch classified.outcome {
+            case let .toggled(isDark):
+                outcome = .authorized(isDark: isDark)
+                logger(
+                    "SYSTEM APPEARANCE operation_id=\(operationID) phase=completed " +
+                        "result=authorized dark_mode=\(isDark) elapsed_ms=\(elapsedMilliseconds)"
+                )
+            case .permissionDenied:
+                outcome = .permissionDenied
+                logger(
+                    "SYSTEM APPEARANCE operation_id=\(operationID) phase=completed " +
+                        "result=failed reason=automation_denied error_domain=appleevents " +
+                        "error_code=\(permissionDeniedErrorCode) elapsed_ms=\(elapsedMilliseconds)"
+                )
+            case .timedOut:
+                outcome = .timedOut
+                logger(
+                    "SYSTEM APPEARANCE operation_id=\(operationID) phase=completed " +
+                        "result=timed_out reason=command_timeout " +
+                        "timeout_ms=\(Int(commandTimeout * 1_000)) elapsed_ms=\(elapsedMilliseconds)"
+                )
+            case .failed:
+                outcome = .failed
+                logger(
+                    "SYSTEM APPEARANCE operation_id=\(operationID) phase=completed " +
+                        "result=failed reason=\(classified.failureReason ?? "unknown") " +
+                        "elapsed_ms=\(elapsedMilliseconds)"
+                )
+            }
+            DispatchQueue.main.async {
+                completion(outcome)
+            }
+        }
+    }
+
     private struct Classification {
         let outcome: SystemAppearanceToggleOutcome
         let failureReason: String?
+    }
+
+    private static func execute(
+        script: String,
+        runner: @escaping CommandRunner,
+        completion: @escaping (Classification, Int) -> Void
+    ) {
+        let started = ProcessInfo.processInfo.systemUptime
+        queue.async {
+            let commandResult = runner(osascriptURL, ["-e", script], commandTimeout)
+            let elapsedMilliseconds = max(
+                0,
+                Int((ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            )
+            completion(classify(commandResult), elapsedMilliseconds)
+        }
     }
 
     private static func classify(_ result: SystemAppearanceCommandResult) -> Classification {

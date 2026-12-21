@@ -891,6 +891,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         @escaping (Bool) -> Void
     ) -> Bool
     private let appearanceToggle: SystemAppearanceController.Toggle
+    private let appearanceAuthorizationRequest: SystemAppearanceController.AuthorizationRequest
     private var pendingMacroFeedback: PendingMacroFeedback?
     private var macroFeedbackByOperation: [String: PendingMacroFeedback] = [:]
     private let customApplicationURLResolver: (String) -> URL?
@@ -1607,6 +1608,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         appearanceToggle: @escaping SystemAppearanceController.Toggle = { operationID, completion in
             SystemAppearanceController.toggle(operationID: operationID, completion: completion)
+        },
+        appearanceAuthorizationRequest: @escaping SystemAppearanceController.AuthorizationRequest = {
+            operationID, completion in
+            SystemAppearanceController.requestAuthorization(
+                operationID: operationID,
+                completion: completion
+            )
         }
     ) {
         self.settings = settings
@@ -1620,6 +1628,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.externalActionSender = externalActionSender
         self.customApplicationURLResolver = customApplicationURLResolver
         self.appearanceToggle = appearanceToggle
+        self.appearanceAuthorizationRequest = appearanceAuthorizationRequest
         super.init()
         macroFeature.onMacroExecutionEvent = { [weak self] operationID, phase, terminal, elapsed in
             self?.handleMacroFeedbackEvent(
@@ -6429,6 +6438,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             source: source,
             settings: settings
         )
+    }
+
+    /// 在设置页选中「切换深色模式」时提前触发系统「自动化」授权提示，
+    /// 避免用户远离 Mac 后首次按键才要求授权。
+    func requestSystemAppearanceAuthorization() {
+        appearanceAuthorizationRequest(UUID().uuidString) { _ in }
     }
 
     func openLogFolder() {

@@ -179,4 +179,24 @@ struct BridgeAppModelActionRegressionTests {
         #expect(ActionFeedbackCenter.shared.presentation?.context == "Action failed")
         ActionFeedbackCenter.shared.dismiss()
     }
+
+    @Test func selectingToggleDarkModeRequestsAutomationAuthorizationBeforeUse() throws {
+        let (settings, defaults, suiteName) = try makeSettings()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var requestedOperationID: String?
+        var toggleCalls = 0
+        let model = BridgeAppModel(
+            settings: settings,
+            appearanceToggle: { _, _ in toggleCalls += 1 },
+            appearanceAuthorizationRequest: { operationID, completion in
+                requestedOperationID = operationID
+                completion(.authorized(isDark: true))
+            }
+        )
+
+        model.requestSystemAppearanceAuthorization()
+
+        #expect(requestedOperationID?.isEmpty == false)
+        #expect(toggleCalls == 0)
+    }
 }

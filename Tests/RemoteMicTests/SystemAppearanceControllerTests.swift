@@ -50,6 +50,21 @@ struct SystemAppearanceControllerTests {
         }
     }
 
+    private static func requestAuthorization(
+        _ runner: @escaping SystemAppearanceController.CommandRunner,
+        operationID: String = "op-authorize",
+        logs: Locked<Invocation>
+    ) async -> SystemAppearanceAuthorizationOutcome {
+        await withCheckedContinuation { continuation in
+            SystemAppearanceController.requestAuthorization(
+                operationID: operationID,
+                runner: runner,
+                logger: { line in logs.withLock { $0.logs.append(line) } },
+                completion: { continuation.resume(returning: $0) }
+            )
+        }
+    }
+
     @Test func toggleRunsSystemEventsAppleScriptAndReportsDarkState() async {
         let invocation = Locked(Invocation())
         let outcome = await Self.toggle({ executableURL, arguments, timeout in
@@ -110,6 +125,84 @@ struct SystemAppearanceControllerTests {
             #expect(logs.contains("error_code=-1743"))
             #expect(!logs.contains("Not authorized"))
             #expect(!logs.contains("execution error"))
+        }
+    }
+
+    @Test func authorizationRequestUsesReadOnlyScriptAndReportsGranted() async {
+        let invocation = Locked(Invocation())
+        let outcome = await Self.requestAuthorization({ executableURL, arguments, timeout in
+            invocation.withLock {
+                $0.executableURL = executableURL
+                $0.arguments = arguments
+                $0.timeout = timeout
+            }
+            return Self.success("false\n")
+        }, operationID: "op-authorize-1", logs: invocation)
+
+        #expect(outcome == .authorized(isDark: false))
+        #expect(!SystemAppearanceController.authorizationScript.contains("set dark mode"))
+        #expect(SystemAppearanceController.authorizationScript.contains("return dark mode"))
+        invocation.withLock { state in
+            #expect(state.executableURL == URL(fileURLWithPath: "/usr/bin/osascript"))
+            #expect(state.arguments == ["-e", SystemAppearanceController.authorizationScript])
+            #expect(state.timeout == SystemAppearanceController.commandTimeout)
+            #expect(state.logs.count == 2)
+            #expect(state.logs[0].contains(
+                "SYSTEM APPEARANCE operation_id=op-authorize-1 phase=requested action=request_authorization"
+            ))
+            #expect(state.logs[1].contains(
+                "SYSTEM APPEARANCE operation_id=op-authorize-1 phase=completed result=authorized dark_mode=false"
+            ))
+        }
+    }
+
+    @Test func authorizationRequestClassifiesDenialTimeoutAndFailure() async {
+        let denied = Locked(Invocation())
+        let deniedOutcome = await Self.requestAuthorization({ _, _, _ in
+            SystemAppearanceCommandResult(
+                exitCode: 1,
+                timedOut: false,
+                standardOutput: "",
+                standardError: "execution error: Not authorized to send Apple events to System Events. (-1743)\n"
+            )
+        }, operationID: "op-authorize-denied", logs: denied)
+        #expect(deniedOutcome == .permissionDenied)
+        denied.withLock { state in
+            let logs = state.logs.joined(separator: "\n")
+            #expect(logs.contains("action=request_authorization"))
+            #expect(logs.contains("result=failed reason=automation_denied"))
+            #expect(logs.contains("error_code=-1743"))
+            #expect(!logs.contains("Not authorized"))
+        }
+
+        let timedOut = Locked(Invocation())
+        let timedOutOutcome = await Self.requestAuthorization({ _, _, _ in
+            SystemAppearanceCommandResult(
+                exitCode: nil,
+                timedOut: true,
+                standardOutput: "",
+                standardError: ""
+            )
+        }, operationID: "op-authorize-timeout", logs: timedOut)
+        #expect(timedOutOutcome == .timedOut)
+        timedOut.withLock { state in
+            #expect(state.logs.contains { $0.contains("result=timed_out reason=command_timeout") })
+        }
+
+        let failed = Locked(Invocation())
+        let failedOutcome = await Self.requestAuthorization({ _, _, _ in
+            SystemAppearanceCommandResult(
+                exitCode: 3,
+                timedOut: false,
+                standardOutput: "",
+                standardError: "private stderr text"
+            )
+        }, operationID: "op-authorize-failed", logs: failed)
+        #expect(failedOutcome == .failed)
+        failed.withLock { state in
+            let logs = state.logs.joined(separator: "\n")
+            #expect(logs.contains("result=failed reason=exit_nonzero exit_code=3"))
+            #expect(!logs.contains("private stderr text"))
         }
     }
 
