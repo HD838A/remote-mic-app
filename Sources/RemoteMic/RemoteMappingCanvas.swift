@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+import SayAllRemoteArtwork
+#endif
 
 enum RemoteMappingSide: Equatable {
     case left
@@ -436,31 +439,29 @@ struct RemoteMappingCanvas: View {
 }
 
 private enum MappingRemoteImageResource {
-    private static let images: [String: NSImage] = {
-        var images: [String: NSImage] = [:]
-        for entry in VoiceRemoteCatalog.entries {
-            guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-                forResource: entry.photoResource,
-                withExtension: "png"
-            ), let image = NSImage(contentsOf: url) else { continue }
-            images[entry.photoResource] = image
-        }
-        return images
-    }()
-
     static func image(for model: XiaomiRemoteModel?) -> NSImage? {
         let resourceName = VoiceRemoteCatalog.photoResource(for: model ?? .rc003)
             ?? "RC003-remote-photo"
-        return images[resourceName]
+        return RemoteArtworkHost.image(resourceName: resourceName)
     }
 }
 
 private struct MappingRemotePhoto: View {
     let model: XiaomiRemoteModel?
+    #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+    @ObservedObject private var artworkStore = RemoteArtworkStore.shared
+    #endif
+
+    private func artworkImage() -> NSImage? {
+        #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+        _ = artworkStore.revision
+        #endif
+        return MappingRemoteImageResource.image(for: model)
+    }
 
     var body: some View {
         Group {
-            if let photo = MappingRemoteImageResource.image(for: model) {
+            if let photo = artworkImage() {
                 Image(nsImage: photo)
                     .resizable()
                     .aspectRatio(contentMode: .fill)

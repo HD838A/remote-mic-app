@@ -100,6 +100,11 @@ let privateButtonProfilesEnabled = privateSwiftPMEnabled &&
 let chromecastPackagePath = ProcessInfo.processInfo.environment[
     "SAYALL_CHROMECAST_PACKAGE_PATH"
 ]
+let remoteArtworkPackagePath = ProcessInfo.processInfo.environment[
+    "SAYALL_REMOTE_ARTWORK_PACKAGE_PATH"
+]
+let privateRemoteArtworkEnabled = privateSwiftPMEnabled &&
+    ProcessInfo.processInfo.environment["SAYALL_ENABLE_REMOTE_ARTWORK"] == "1"
 let combinationActionsPackagePath = ProcessInfo.processInfo.environment[
     "SAYALL_COMBINATION_ACTIONS_PATH"
 ]
@@ -113,6 +118,7 @@ if privateSwiftPMEnabled {
         macRemotePackagePath,
         siriRemotePackagePath,
         chromecastPackagePath,
+        remoteArtworkPackagePath,
         privateArtifactPackagePath,
     ]
     if sourcePaths.contains(where: { !($0 ?? "").isEmpty }) {
@@ -176,6 +182,15 @@ if privateArtifactsAvailable {
 } else {
     siriTouchEnabledAvailable = siriRemoteEnabled
 }
+/// 远程图片组件从私有平台 2.29.0 起提供（SayAllRemoteArtwork 产品）。
+/// 旧构件不编译图片接入，宿主回退占位图；不得用文件是否存在判断契约边界。
+/// 发布时按下个实际版本核对该常量。
+let remoteArtworkSince: (Int, Int, Int) = (2, 29, 0)
+let remoteArtworkArtifactAvailable = privateArtifactsAvailable &&
+    (privatePlatformManifestVersion.map { $0 >= remoteArtworkSince } ?? false)
+let remoteArtworkEnabled = privateRemoteArtworkEnabled ||
+    !(remoteArtworkPackagePath ?? "").isEmpty ||
+    remoteArtworkArtifactAvailable
 let unifiedButtonConfigurationAvailable = privateSwiftPMEnabled || privateArtifactsAvailable || (combinationActionsPackagePath.map {
     FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0)
         .appendingPathComponent("Sources/SayAllMacroRemoteMic/UnifiedButtonConfiguration.swift").path)
@@ -379,6 +394,9 @@ if siriRemoteEnabled {
 if chromecastEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_CHROMECAST_ENABLED"))
 }
+if remoteArtworkEnabled {
+    remoteMicSwiftSettings.append(.define("SAYALL_REMOTE_ARTWORK_ENABLED"))
+}
 if macRemoteEnabled {
     remoteMicSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
 }
@@ -534,6 +552,9 @@ if siriRemoteEnabled {
 if chromecastEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_CHROMECAST_ENABLED"))
 }
+if remoteArtworkEnabled {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_REMOTE_ARTWORK_ENABLED"))
+}
 if macRemoteEnabled {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))
 }
@@ -596,6 +617,14 @@ if privateSwiftPMEnabled {
             .product(name: "SayAllChromecast", package: privatePlatformPackage)
         )
     }
+    if privateRemoteArtworkEnabled {
+        remoteMicDependencies.append(
+            .product(name: "SayAllRemoteArtwork", package: privatePlatformPackage)
+        )
+        remoteMicTestDependencies.append(
+            .product(name: "SayAllRemoteArtwork", package: privatePlatformPackage)
+        )
+    }
 }
 
 if let siriRemotePath = siriRemotePackagePath, !siriRemotePath.isEmpty,
@@ -630,6 +659,20 @@ if let chromecastPath = chromecastPackagePath, !chromecastPath.isEmpty,
     )
 }
 
+
+if let remoteArtworkPath = remoteArtworkPackagePath, !remoteArtworkPath.isEmpty,
+   !privateArtifactsAvailable {
+    let packageIdentity = URL(fileURLWithPath: remoteArtworkPath)
+        .lastPathComponent
+        .lowercased()
+    packageDependencies.append(.package(path: remoteArtworkPath))
+    remoteMicDependencies.append(
+        .product(name: "SayAllRemoteArtwork", package: packageIdentity)
+    )
+    remoteMicTestDependencies.append(
+        .product(name: "SayAllRemoteArtwork", package: packageIdentity)
+    )
+}
 
 if let combinationActionsPath = combinationActionsPackagePath, !combinationActionsPath.isEmpty {
     let packageIdentity = URL(fileURLWithPath: combinationActionsPath)
@@ -705,6 +748,10 @@ if let privateArtifactPackagePath, !privateArtifactPackagePath.isEmpty {
     remoteMicTestDependencies.append(.product(name: "SayAllChromecast", package: packageIdentity))
     remoteMicTestDependencies.append(.product(name: "SayAllMacRemoteCore", package: packageIdentity))
     remoteMicTestDependencies.append(.product(name: "SayAllMacRemoteUI", package: packageIdentity))
+    if remoteArtworkArtifactAvailable {
+        remoteMicDependencies.append(.product(name: "SayAllRemoteArtwork", package: packageIdentity))
+        remoteMicTestDependencies.append(.product(name: "SayAllRemoteArtwork", package: packageIdentity))
+    }
     remoteMicSwiftSettings.append(.define("SAYALL_SIRI_REMOTE_ENABLED"))
     remoteMicSwiftSettings.append(.define("SAYALL_CHROMECAST_ENABLED"))
     remoteMicSwiftSettings.append(.define("SAYALL_MAC_REMOTE_ENABLED"))

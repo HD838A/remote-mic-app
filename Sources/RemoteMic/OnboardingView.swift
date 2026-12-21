@@ -13,6 +13,10 @@ import SayAllSiriRemote
 import SayAllChromecast
 #endif
 
+#if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+import SayAllRemoteArtwork
+#endif
+
 private struct OnboardingInputMethodGuideStep: Identifiable {
     struct ScreenshotItem: Identifiable {
         let id: String
@@ -191,6 +195,9 @@ struct OnboardingView: View {
     @State private var isMembershipPresented = false
     @State private var isCommunityHelpPresented = false
     @ObservedObject private var settings: AppSettings
+    #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+    @ObservedObject private var artworkStore = RemoteArtworkStore.shared
+    #endif
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
     private let completeRuntimeReadyOverride: Bool?
@@ -4595,13 +4602,10 @@ struct OnboardingView: View {
     }
 
     private func bundledRemoteImage(resourceName: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: resourceName,
-            withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+        _ = artworkStore.revision
+        #endif
+        return RemoteArtworkHost.image(resourceName: resourceName)
     }
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {
