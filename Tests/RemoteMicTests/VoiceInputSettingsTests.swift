@@ -1037,6 +1037,77 @@ struct AutomaticInputSourceSettingsTests {
         #expect(!logSource.contains("currentInputSourceDisplayName"))
     }
 
+    @Test func switchHintCopyIsConditionalAndFollowsCurrentTriggerKey() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+
+        let copyStart = try #require(voiceSource.range(of: "private func switchHintCopy"))
+        let copyEnd = try #require(voiceSource.range(
+            of: "private func applyScreenshotFixtureIfNeeded",
+            range: copyStart.upperBound..<voiceSource.endIndex
+        ))
+        let copySource = voiceSource[copyStart.lowerBound..<copyEnd.lowerBound]
+        #expect(copySource.contains("let keyName = currentShortKeyName"))
+        #expect(copySource.components(separatedBy: "keyName").count - 1 == 9)
+        #expect(copySource.contains(
+            "format: localization.text(\"voice_input.switch_hint.target.text\"),\n                    previousName,\n                    keyName"
+        ))
+
+        let zhVokieText = "如果 Vokie 的语音快捷键也是「%@」，请改为其他按键或取消该快捷键；如果不同，无需修改。"
+        let zhTargetText = "如果「%@」的语音快捷键也是「%@」，请改为其他按键或取消该快捷键；如果不同，无需修改。"
+        #expect(zh.contains("\"voice_input.switch_hint.vokie.title\" = \"检查 Vokie 的语音快捷键\";"))
+        #expect(zh.contains("\"voice_input.switch_hint.vokie.text\" = \"\(zhVokieText)\";"))
+        #expect(
+            String(format: zhVokieText, "左 Option")
+                == "如果 Vokie 的语音快捷键也是「左 Option」，请改为其他按键或取消该快捷键；如果不同，无需修改。"
+        )
+        #expect(zh.contains("\"voice_input.switch_hint.typeless.title\" = \"检查 Typeless 的语音快捷键\";"))
+        #expect(zh.contains("\"voice_input.switch_hint.other.title\" = \"检查之前工具的语音快捷键\";"))
+        #expect(zh.contains("\"voice_input.switch_hint.target.title\" = \"检查「%@」的语音快捷键\";"))
+        #expect(zh.contains("\"voice_input.switch_hint.target.text\" = \"\(zhTargetText)\";"))
+        #expect(
+            String(format: zhTargetText, "来源 A", "Fn")
+                == "如果「来源 A」的语音快捷键也是「Fn」，请改为其他按键或取消该快捷键；如果不同，无需修改。"
+        )
+        #expect(!zh.contains("先关闭 Vokie"))
+        #expect(!zh.contains("先关闭 Typeless"))
+        #expect(!zh.contains("先取消之前工具"))
+
+        let enVokieText = "If Vokie also uses %@ to start voice input, change it to another key or turn it off; if it uses a different shortcut, no change is needed."
+        let enTargetText = "If “%@” also uses %@ to start voice input, change it to another key or turn it off; if it uses a different shortcut, no change is needed."
+        #expect(en.contains("\"voice_input.switch_hint.vokie.title\" = \"Check Vokie's voice shortcut\";"))
+        #expect(en.contains("\"voice_input.switch_hint.vokie.text\" = \"\(enVokieText)\";"))
+        #expect(
+            String(format: enVokieText, "Left Option")
+                == "If Vokie also uses Left Option to start voice input, change it to another key or turn it off; if it uses a different shortcut, no change is needed."
+        )
+        #expect(en.contains("\"voice_input.switch_hint.typeless.title\" = \"Check Typeless's voice shortcut\";"))
+        #expect(en.contains("\"voice_input.switch_hint.other.title\" = \"Check the previous tool's voice shortcut\";"))
+        #expect(en.contains("\"voice_input.switch_hint.target.title\" = \"Check the voice shortcut for “%@”\";"))
+        #expect(en.contains("\"voice_input.switch_hint.target.text\" = \"\(enTargetText)\";"))
+        #expect(
+            String(format: enTargetText, "Source A", "Fn")
+                == "If “Source A” also uses Fn to start voice input, change it to another key or turn it off; if it uses a different shortcut, no change is needed."
+        )
+        #expect(!en.contains("Turn off Vokie's Fn shortcut first"))
+        #expect(!en.contains("Turn off Typeless's Fn shortcut first"))
+        #expect(!en.contains("Clear the Fn shortcut from the previous tool first"))
+    }
+
     @Test func automaticSwitchLabelAndDynamicShortcutHintFollowSelection() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
