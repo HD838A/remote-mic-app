@@ -53,6 +53,14 @@ enum SystemInputSourceCatalog {
         source(withID: id) != nil
     }
 
+    static func currentSelectableInputSourceID() -> String? {
+        let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        guard let id = stringProperty(kTISPropertyInputSourceID, from: current),
+              !id.isEmpty,
+              isSelectable(id) else { return nil }
+        return id
+    }
+
     private static func stringProperty(
         _ key: CFString,
         from source: TISInputSource

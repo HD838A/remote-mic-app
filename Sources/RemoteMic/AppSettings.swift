@@ -4960,13 +4960,6 @@ final class AppSettings: ObservableObject {
         return value
     }
 
-    private static func liveCurrentSelectableInputSourceID() -> String? {
-        guard let currentID = OnboardingInputSourceSwitcher.currentInputSourceID(),
-              !currentID.isEmpty,
-              SystemInputSourceCatalog.isSelectable(currentID) else { return nil }
-        return currentID
-    }
-
     private func migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
         currentSelectableInputSourceID: (() -> String?)?
     ) {
@@ -4975,7 +4968,8 @@ final class AppSettings: ObservableObject {
             return
         }
         let currentID = Self.validatedInputSourceID(
-            (currentSelectableInputSourceID ?? Self.liveCurrentSelectableInputSourceID)()
+            (currentSelectableInputSourceID
+                ?? SystemInputSourceCatalog.currentSelectableInputSourceID)()
         )
         automaticInputSourceSwitchEnabled = true
         if let currentID {
