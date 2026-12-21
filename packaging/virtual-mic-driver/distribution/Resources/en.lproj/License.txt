@@ -1,9 +1,9 @@
 Privacy policy
-Updated: 2026-12-04
+Updated: 2026-12-18
 
 Scope
 
-This policy applies to SayAll for macOS and Windows, the SayAll iPhone and Apple Watch apps, the SayAll mini program, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
+This policy applies to SayAll for macOS and Windows, the SayAll iPhone and Apple Watch apps, the SayAll mini program, the SayAll Android app distributed through Google Play, and the sayall.app and getsayall.com websites. It explains what information we process, why we process it, how we store and protect it, and how you can manage it.
 
 Who we are
 
@@ -37,11 +37,25 @@ On first connection, both sides show the same verification code, and the install
 
 On-device diagnostic logs on iPhone and Apple Watch contain only network paths, connection duration, and connection status; they do not contain audio, button content, device names, IP addresses, verification codes, or keys, and you can export or delete them at any time. Apple Watch diagnostic logs are privacy-filtered and passed only to the paired iPhone through system channels.
 
+Android app distributed through Google Play
+
+The SayAll Android app distributed through Google Play is intended for users aged 18 and older and provides computer control only. It does not include an account, membership, payment, remote-control features for Android devices, or an accessibility service. It does not request location, contacts, media files, or telephony permissions. It does not use advertising, analytics, crash reporting, or other telemetry, and the app itself does not connect to SayAll servers for updates or any other purpose.
+
+On supported Android versions, the app requests local-network permission to find and connect to SayAll computers on the same network. It uses local-network access only for local discovery and direct connections, not for internet relay. When you use local-network discovery, the app sends discovery requests and receives computer names, local IP addresses, and ports from computers advertising SayAll on the same network. This data stays in memory, except local network addresses recorded in local logs. When the app connects to a SayAll computer, it sends the app's device name, a temporary session public key, an installation public key and signature, and any QR invitation data to that computer. This initial pairing request is sent before the encrypted session starts. The installation private key is kept in Android Keystore. The phone and computer show the same verification code, and you approve the phone on the computer. The computer stores the device name and installation public-key fingerprint so later connections can be approved automatically. You can clear trusted devices on the computer; this does not disconnect active sessions, and the next connection requires approval. Uninstalling the app removes the installation key.
+
+After the session key is established, the app uses X25519 and HKDF-SHA256 to derive the session key and ChaCha20-Poly1305 to encrypt commands and voice. It sends them directly to the approved computer over the local network. The phone sends button, trackpad, and app-launcher commands and voice audio to that computer. The computer returns its temporary session public key, computer name, platform, app version, capabilities, button titles, connection status, app list, and control results or error details to the app. These data stay between the phone and that computer and are not sent through a relay or to SayAll servers. The app keeps the computer's app list in memory only.
+
+The microphone is used only when you use the voice feature. Audio is captured as 16 kHz mono PCM, processed in memory, and streamed to the approved computer; the app does not save recordings. If you deny microphone permission, you can still use buttons and the trackpad. The camera is optional and used only to scan a computer connection QR code. The app decodes the code on the device with ZXing and does not save or upload camera images. If you deny camera permission, you can still find computers on the local network.
+
+The app stores settings and diagnostic logs in app-private storage. The logs are plain text. They may include the app and Android versions, device manufacturer and model, display size, orientation and density, permission status, settings summaries, local-network addresses, and connection, voice, and error events. They do not include audio, camera images, QR codes, invitation tokens, or cryptographic keys. The app deletes logs older than 7 days at each app start and when a log file reaches its size limit. Logs are not uploaded automatically; they leave the app only when you choose to share them through Android's system share sheet, and the app you select receives the file. Clearing app storage or uninstalling the app deletes settings and logs. The app opens websites only when you choose a link.
+
 Membership and payments
 
 We process your membership email, WeChat account identifier (mini program only), orders, payment results, and membership status to sign you in, process purchases, verify refunds, and restore membership. We use verification codes only to verify your email address. WeChat or Apple processes payments, and we do not receive bank card information. Membership data and usage statistics are stored separately; statistical reports do not contain membership identity.
 
 To enforce the six-computer device limit for an account, the Mac and Windows clients read the machine identifier on the device when they establish an installation session, including an anonymous session, compute an irreversible hash on the device, and send the hash to the membership service. The service hashes it again with a key under a separate domain and stores only the final result; it does not store the raw machine identifier. This identifier is used only to merge installations on the same computer and count devices. It is not used for advertising, profiling, or cross-account tracking.
+
+The SayAll Android app distributed through Google Play does not offer accounts, membership, or payments, and does not process membership or payment information.
 
 Usage statistics
 
@@ -49,9 +63,13 @@ The personal center (Statistics page) shows button presses, voice duration, and 
 
 The report ID only deduplicates the same upload and cannot be used to look up a user. We use these values only for aggregate statistics, not for billing, rewards, advertising profiles, or personal profiles. The statistics are enabled by default. You can turn off “Share anonymous usage data” in the app’s Settings → Feedback. Turning it off stops future uploads and clears unsent reports on the device; local personal statistics and diagnostic logs are unaffected. Uninstalling the app stops future uploads, and aggregate values already produced are not rolled back. Cloud service providers still process connection IPs and routine request logs for transmission and security.
 
+The SayAll Android app distributed through Google Play does not have this usage statistics feature and does not upload usage data.
+
 Diagnostics and error records
 
-The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. Client diagnostic logs are encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
+The mini program keeps necessary request results, payment errors, and operation records to investigate faults and verify transactions. Mini program diagnostic logs are encrypted on the device, and masked events are sent to the diagnostic service only when you choose "Send Diagnostics". Public diagnostic events do not contain voice content, Reflections text, verification codes, sign-in keys, device identity, or free text. Do not send sensitive information in issue reports.
+
+The SayAll Android app distributed through Google Play keeps plain-text local diagnostic logs as described above. It does not automatically send logs to a diagnostic service.
 
 Website visits
 
@@ -59,7 +77,7 @@ The website does not require registration. To improve pages and download entry p
 
 Purposes and legal bases
 
-We process information to provide voice input, device connection, and membership services; complete payments, refunds, and entitlement restoration; investigate faults and protect security; understand overall product usage and improve features; and comply with legal obligations. Our bases include your consent, performance of a contract to which you are a party, compliance with legal obligations, and protection of your or others' legitimate rights. Where processing relies on consent, you can withdraw it as described in this policy; withdrawal does not affect processing already carried out.
+We process information to provide voice input, device connection, and membership services; complete payments, refunds, and entitlement restoration; investigate faults and protect security; understand overall product usage and improve features; and comply with legal obligations. Our bases include your consent, performance of a contract to which you are a party, compliance with legal obligations, and protection of your or others' legitimate rights. Where processing relies on consent, you can withdraw it as described in this policy; withdrawal does not affect processing already carried out. For the SayAll Android app distributed through Google Play, these purposes apply only to local processing and direct local-network connections described above.
 
 Cookies and similar technologies
 
@@ -67,7 +85,7 @@ The website does not use advertising cookies or cross-site tracking cookies. The
 
 Third-party services and sharing
 
-We do not sell your personal information or use it for advertising profiles. We use the following third parties to provide and measure the service:
+We do not sell your personal information or use it for advertising profiles. The SayAll Android app distributed through Google Play does not use the following third-party services and does not include advertising, analytics, or crash-reporting SDKs. For the other products and the website, we use the following third parties to provide and measure the service:
 
 Cloud service providers: provide the website, downloads, statistics, and membership services; process connection IPs and request metadata.
 
@@ -87,7 +105,9 @@ Storage location and retention
 
 Local recordings and Reflections text are stored on your Mac until you delete them in Reflections or uninstall the app; button and connection settings are stored on the device until you uninstall the app. Recordings and Reflections are off by default.
 
-Local encrypted diagnostic logs and public diagnostic events are kept on the device only and cleaned up automatically when they expire.
+Mac and mini program encrypted diagnostic logs and public diagnostic events are kept on the device only and cleaned up automatically when they expire.
+
+The SayAll Android app distributed through Google Play stores plain-text diagnostic logs in app-private storage. The app deletes logs older than 7 days at each app start and when a log file reaches its size limit. Clearing app storage or uninstalling the app deletes them.
 
 Membership, order, and payment records are kept for as long as needed to provide the service, process refunds, and comply with legal obligations; transaction records that we must retain by law are not deleted when you sign out. The machine identifier hash is kept in the membership service's installation record. Signing out or revoking a device binding does not delete it; it is deleted when the installation record is deleted or when we process your deletion request.
 
@@ -95,17 +115,17 @@ The statistics service clears deduplication records under its internal retention
 
 Anonymous website events are kept under the analytics service's retention policy, and we do not build personal browsing profiles. Support emails are kept for as long as needed to resolve the issue and comply with legal obligations.
 
-Our cloud providers may process membership, statistics, and website request data outside mainland China. Where cross-border transfer applies, we will provide notice, obtain consent, or take other steps required by applicable law. Local recordings, Reflections text, and encrypted logs are stored only on your Mac by default.
+Our cloud providers may process membership, statistics, and website request data outside mainland China. Where cross-border transfer applies, we will provide notice, obtain consent, or take other steps required by applicable law. Local recordings, Reflections text, and encrypted logs are stored only on your Mac by default. The SayAll Android app distributed through Google Play does not use these cloud services; its settings and plain-text logs stay on the device.
 
 Security
 
-We use HTTPS, access controls, least privilege, and allowlist validation to protect information. Mac recordings, Reflections files, and local queues use permissions readable only by the current user; diagnostic logs are encrypted on the device, and the app does not store the decryption private key. No internet transmission or storage is absolutely secure; please protect your device and account.
+We use HTTPS, access controls, least privilege, and allowlist validation to protect information. Mac recordings, Reflections files, and local queues use permissions readable only by the current user; Mac and mini program diagnostic logs are encrypted on the device, and the app does not store the decryption private key. The SayAll Android app distributed through Google Play stores settings and plain-text diagnostic logs in app-private storage and does not additionally encrypt those local files. Its voice and control traffic is encrypted between the phone and the approved computer. No internet transmission or storage is absolutely secure; please protect your device and account.
 
 If a personal information security incident occurs, we will activate our emergency response as required by law and notify you, as appropriate, of the incident, its possible impact, the measures taken, and steps you can take to protect yourself.
 
 Your rights
 
-You can request access to, a copy of, correction of, or deletion of your personal information, withdraw consent, or file a complaint. You can delete local text and recordings in Reflections, sign out on the membership page, or revoke microphone, accessibility, and input monitoring permissions in macOS System Settings.
+You can request access to, a copy of, correction of, or deletion of your personal information, withdraw consent, or file a complaint. You can delete local text and recordings in Reflections, sign out on the membership page, or revoke microphone, accessibility, and input monitoring permissions in macOS System Settings. On the SayAll Android app distributed through Google Play, you can clear app storage or uninstall the app to delete local settings and logs, and revoke permissions in Android Settings. Uninstalling the app also removes the installation key used for pairing.
 
 Usage statistics keep aggregate values only and contain no records that identify a person; uninstalling the app stops future uploads, and aggregate values already produced are not rolled back.
 
@@ -113,7 +133,7 @@ To exercise these rights, contact support@sayall.app. We will respond after veri
 
 Children
 
-The product is not directed to children under 4. Children aged 4 to 13 should use it with the consent and guidance of a guardian. If a guardian believes a child provided information without consent, they can contact support@sayall.app, and we will handle it in accordance with the law.
+The SayAll Android app distributed through Google Play is intended for users aged 18 and older and is not directed to children. For the other SayAll products described in this policy, the product is not directed to children under 4, and children aged 4 to 13 should use it with the consent and guidance of a guardian. If a guardian believes a child provided information without consent, they can contact support@sayall.app, and we will handle it in accordance with the law.
 
 Policy updates
 
