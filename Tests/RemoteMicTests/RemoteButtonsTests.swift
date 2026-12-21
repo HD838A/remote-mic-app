@@ -1360,6 +1360,20 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.spaceRight.visualDisplayName(using: localization) == "⌃→")
         #expect(ButtonAction.lockScreen.visualDisplayName(using: localization) == "⌃⌘Q")
         #expect(ButtonAction.screenshot.visualDisplayName(using: localization) == "⇧⌘3")
+
+        #expect(ButtonAction.commandCopy.mappingShortcutHint(using: localization) == "⌘C")
+        #expect(ButtonAction.commandRedo.mappingShortcutHint(using: localization) == "⇧⌘Z")
+        #expect(ButtonAction.commandDelete.mappingShortcutHint(using: localization) == "⌘⌫")
+        #expect(ButtonAction.commandNextWindow.mappingShortcutHint(using: localization) == "⌘`")
+        #expect(ButtonAction.missionControl.mappingShortcutHint(using: localization) == "⌃↑")
+        #expect(ButtonAction.screenshot.mappingShortcutHint(using: localization) == "⇧⌘3")
+        for action in [
+            ButtonAction.escape, .returnKey, .commandReturn, .shiftReturn,
+            .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward,
+            .showDesktop, .appSwitcher, .scrollUp, .contextMenu, .volumeUp,
+        ] {
+            #expect(action.mappingShortcutHint(using: localization) == nil)
+        }
     }
 
     @Test func customShortcutPreservesRightCommandDeviceSide() {

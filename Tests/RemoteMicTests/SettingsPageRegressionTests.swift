@@ -3228,4 +3228,35 @@ struct SettingsPageRegressionTests {
         #expect(UpdateVersion.isNewer(candidate.displayVersion, than: "2.0.2"))
         #expect(Int(candidate.buildVersion)! > 320)
     }
+
+    @Test func mappingActionShortcutHintsUseCompactStyleWithoutChangingTileHeight() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let gridStart = try #require(source.range(of: "private func mappingActionGrid("))
+        let gridEnd = try #require(source.range(
+            of: "private func inputFocusActionControls(",
+            range: gridStart.upperBound..<source.endIndex
+        ))
+        let gridSource = source[gridStart.lowerBound..<gridEnd.lowerBound]
+        #expect(gridSource.contains("shortcutHint: action.mappingShortcutHint(using: localization)"))
+
+        let labelStart = try #require(source.range(of: "private func mappingActionLabel("))
+        let labelEnd = try #require(source.range(
+            of: "private func inlineShortcutEditor(",
+            range: labelStart.upperBound..<source.endIndex
+        ))
+        let labelSource = source[labelStart.lowerBound..<labelEnd.lowerBound]
+        #expect(labelSource.contains("shortcutHint: String? = nil"))
+        #expect(labelSource.contains("Text(shortcutHint)"))
+        #expect(labelSource.contains(".font(.system(size: 10, weight: .medium))"))
+        #expect(labelSource.contains(".fixedSize(horizontal: true, vertical: false)"))
+        #expect(labelSource.contains("minHeight: 34"))
+        #expect(!labelSource.contains("minimumScaleFactor"))
+    }
 }
