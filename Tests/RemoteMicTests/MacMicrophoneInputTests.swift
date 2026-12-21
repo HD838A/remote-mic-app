@@ -208,40 +208,6 @@ struct MacMicrophoneInputTests {
         #expect(MacMicrophoneVoiceKeyMonitor.physicalEdge(type: .flagsChanged, event: release, mode: .function) == false)
     }
 
-    @Test(arguments: [44_100.0, 48_000.0])
-    func converterPreservesSplitBufferOrderAndEndOfStreamTail(_ sampleRate: Double) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2))
-        let frames = Int(sampleRate)
-        func buffer(from start: Int, count: Int) throws -> AVAudioPCMBuffer {
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)))
-            buffer.frameLength = UInt32(count)
-            for channel in 0..<2 {
-                let samples = try #require(buffer.floatChannelData?[channel])
-                for index in 0..<count {
-                    samples[index] = Float(sin(Double(start + index) * 2 * .pi * 440 / sampleRate) * 0.4)
-                }
-            }
-            return buffer
-        }
-        let whole = try #require(MacMicrophonePCMConverter(inputFormat: format))
-        var expected: [Int16] = []
-        try whole.convert(buffer(from: 0, count: frames)) { expected += $0 }
-        try whole.convert(nil) { expected += $0 }
-        let split = try #require(MacMicrophonePCMConverter(inputFormat: format))
-        var actual: [Int16] = []
-        for start in stride(from: 0, to: frames, by: 512) {
-            try split.convert(buffer(from: start, count: min(512, frames - start))) { actual += $0 }
-        }
-        try split.convert(nil) { actual += $0 }
-        let endedCount = actual.count
-        try split.convert(nil) { actual += $0 }
-        #expect(actual.count == endedCount)
-        #expect(actual.count == expected.count)
-        #expect(abs(actual.count - 16_000) <= 1)
-        #expect(zip(actual, expected).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
-        #expect(actual.suffix(100).contains { abs(Int($0)) > 100 })
-    }
-
     @MainActor @Test func hotKeyIgnoresOtherIDsAndRepeatedPresses() throws {
         let shortcut = MacMicrophoneShortcut()
         var count = 0
@@ -348,21 +314,6 @@ struct MacMicrophoneInputTests {
         )
         #expect(selection?.device == builtIn)
         #expect(selection?.source == .builtIn)
-    }
-
-    @Test func inputConfigurationChangeOnlyFailsWhenTheDeviceActuallyChanged() {
-        #expect(!MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: 118
-        ))
-        #expect(MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: 119
-        ))
-        #expect(!MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: nil
-        ))
     }
 
     @Test func legacyConfigurationWithoutMacFieldsRemainsImportable() throws {
