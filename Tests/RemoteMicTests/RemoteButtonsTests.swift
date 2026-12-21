@@ -357,6 +357,7 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.spaceRight.category == .systemAndMedia)
         #expect(ButtonAction.lockScreen.category == .systemAndMedia)
         #expect(ButtonAction.screenshot.category == .systemAndMedia)
+        #expect(ButtonAction.toggleDarkMode.category == .systemAndMedia)
         #expect(ButtonAction.volumeUp.category == .systemAndMedia)
         #expect(ButtonAction.previousCommandLeft.category == .systemAndMedia)
         #expect(ButtonAction.nextCommandRight.category == .systemAndMedia)
@@ -428,6 +429,7 @@ struct RemoteButtonsTests {
         #expect(!ButtonAction.spaceRight.allowsRepeat)
         #expect(!ButtonAction.lockScreen.allowsRepeat)
         #expect(!ButtonAction.screenshot.allowsRepeat)
+        #expect(!ButtonAction.toggleDarkMode.allowsRepeat)
         #expect(!ButtonAction.previousCommandLeft.allowsRepeat)
         #expect(!ButtonAction.nextCommandRight.allowsRepeat)
         #expect(ButtonAction.arrowUp.allowsRepeat)
@@ -1360,6 +1362,8 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.spaceRight.visualDisplayName(using: localization) == "⌃→")
         #expect(ButtonAction.lockScreen.visualDisplayName(using: localization) == "⌃⌘Q")
         #expect(ButtonAction.screenshot.visualDisplayName(using: localization) == "⇧⌘3")
+        #expect(ButtonAction.toggleDarkMode.visualDisplayName(using: localization) == "Toggle Dark Mode")
+        #expect(ButtonAction.toggleDarkMode.detailedDisplayName(using: localization) == "Toggle Dark Mode")
 
         #expect(ButtonAction.commandCopy.mappingShortcutHint(using: localization) == "⌘C")
         #expect(ButtonAction.commandRedo.mappingShortcutHint(using: localization) == "⇧⌘Z")
@@ -1371,6 +1375,7 @@ struct RemoteButtonsTests {
             ButtonAction.escape, .returnKey, .commandReturn, .shiftReturn,
             .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward,
             .showDesktop, .appSwitcher, .scrollUp, .contextMenu, .volumeUp,
+            .toggleDarkMode,
         ] {
             #expect(action.mappingShortcutHint(using: localization) == nil)
         }
@@ -3551,6 +3556,71 @@ struct RemoteButtonsTests {
             completion: { deniedResults.append($0) }
         )
         #expect(deniedResults == [false])
+    }
+
+    @Test func toggleDarkModeKeepsItsNameCategoryAndBoundaries() throws {
+        let suiteName = "RemoteButtonsTests.toggleDarkMode.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+
+        #expect(ButtonAction.toggleDarkMode.rawValue == "toggleDarkMode")
+        #expect(ButtonAction.toggleDarkMode.category == .systemAndMedia)
+        #expect(!ButtonAction.toggleDarkMode.allowsRepeat)
+        #expect(!ButtonAction.toggleDarkMode.isAppInternal)
+        #expect(ButtonAction.toggleDarkMode.presetApplication == nil)
+        #expect(!ButtonAction.toggleDarkMode.requiresAccessibilityForAction)
+        #expect(ConfiguredButtonAction(action: .toggleDarkMode, shortcut: nil).showsActionSuccessFeedback)
+        #expect(ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .disabled,
+            experimentalContinuousRecordingEnabled: false
+        ).contains(.toggleDarkMode))
+
+        let chinese = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        chinese.select(.simplifiedChinese)
+        #expect(ButtonAction.toggleDarkMode.displayName(using: chinese) == "切换深色模式")
+
+        let english = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        english.select(.english)
+        #expect(ButtonAction.toggleDarkMode.displayName(using: english) == "Toggle Dark Mode")
+    }
+
+    @Test func toggleDarkModeUsesAppearanceToggleWithoutAccessibility() {
+        var completed: [Bool] = []
+        var operationID: String?
+        var toggleCalls = 0
+        let handled = KeyboardInjector.send(
+            .toggleDarkMode,
+            accessibilityTrusted: { false },
+            keyPoster: { _, _ in Issue.record("外观切换不应走键盘注入路径") },
+            appearanceToggle: { id, completion in
+                operationID = id
+                toggleCalls += 1
+                completion(.toggled(isDark: true))
+            },
+            completion: { completed.append($0) }
+        )
+        #expect(handled)
+        #expect(toggleCalls == 1)
+        #expect(operationID?.isEmpty == false)
+        #expect(completed == [true])
+
+        completed = []
+        let failedHandled = KeyboardInjector.send(
+            .toggleDarkMode,
+            accessibilityTrusted: { false },
+            appearanceToggle: { _, completion in completion(.permissionDenied) },
+            completion: { completed.append($0) }
+        )
+        #expect(failedHandled)
+        #expect(completed == [false])
     }
 
     @Test func customApplicationLaunchUsesTheSelectedProfileAndFocusStrategy() {

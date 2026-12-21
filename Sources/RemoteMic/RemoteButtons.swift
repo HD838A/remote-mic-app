@@ -1042,6 +1042,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     /// 注入方式与窗口手势一致（显式修饰键边沿）。
     case lockScreen
     case screenshot
+    /// 切换 macOS 系统浅色/深色外观。通过 System Events 的公开脚本接口执行，
+    /// 首次使用需要系统「自动化」授权，不经过键盘事件注入。
+    case toggleDarkMode
     case volumeUp
     case volumeDown
     case volumeMute
@@ -1124,6 +1127,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .spaceRight: return localization.text("action.space_right")
         case .lockScreen: return localization.text("action.lock_screen")
         case .screenshot: return localization.text("action.screenshot")
+        case .toggleDarkMode: return localization.text("action.toggle_dark_mode")
         case .volumeUp: return localization.text("action.system_volume_up")
         case .volumeDown: return localization.text("action.system_volume_down")
         case .volumeMute: return localization.text("action.system_mute")
@@ -1324,7 +1328,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
              .scrollToTop, .scrollToBottom, .deleteBackward:
             return .basicKeys
         case .showDesktop, .contextMenu, .appSwitcher, .missionControl, .applicationWindows,
-             .spaceLeft, .spaceRight, .lockScreen, .screenshot,
+             .spaceLeft, .spaceRight, .lockScreen, .screenshot, .toggleDarkMode,
              .volumeUp, .volumeDown, .volumeMute,
              .playPause, .previousCommandLeft, .nextCommandRight, .toggleLongRecording:
             return .systemAndMedia
@@ -1386,8 +1390,10 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             .spaceLeft,
             .spaceRight,
             // 锁屏与截屏都是一次性系统副作用：连发只会反复锁屏、或瞬间堆出十几张截图。
+            // 外观切换同样是单次切换，连发只会让系统外观来回闪烁。
             .lockScreen,
             .screenshot,
+            .toggleDarkMode,
             .previousCommandLeft,
             .nextCommandRight,
         ].contains(self) && presetApplication == nil && !isAppInternal

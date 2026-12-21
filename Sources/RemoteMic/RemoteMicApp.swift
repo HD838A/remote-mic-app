@@ -1251,6 +1251,12 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 ) else { return }
                 NSWorkspace.shared.open(url)
             },
+            openAutomationSettings: {
+                guard let url = URL(
+                    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+                ) else { return }
+                NSWorkspace.shared.open(url)
+            },
             reselectAction: { [weak self] in
                 self?.showSettingsWindow(initialSection: .mapping)
             }
