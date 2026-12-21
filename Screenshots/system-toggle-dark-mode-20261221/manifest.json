@@ -7,6 +7,8 @@
   "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
   "app_version": "2.1.0",
   "app_build": "643",
+  "latest_source_commit": "3259db031ccbb3a251358a6cb35f66386411b718",
+  "latest_app_build": "647",
   "build_mode": "public release build with ad-hoc signing; local UI evidence only, not a distributed candidate",
   "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
   "window_points": {
@@ -18,9 +20,11 @@
   "notes": [
     "Screenshots come from the production SettingsScreenshotRenderer mapping section using the production SettingsView with initialMappingEditingButton=ok, initialMappingActionFilter=systemAndMedia and isolated screenshot storage.",
     "The captured build was made from the working tree whose content matches commit afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d; Info.plist recorded HEAD 6a16952667af9ca7e26f9450e69e48d5592eb77c and SayAllSourceDirty=true.",
-    "All four screenshots show the new Toggle Dark Mode / 切换深色模式 tile at the end of the second row under System & Media without truncation or a shortcut hint.",
-    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values and external evidence URLs.",
-    "Screenshots only prove static layout and copy; real Automation permission prompts, system appearance changes and physical remote acceptance remain pending."
+    "All four action-picker screenshots show the new Toggle Dark Mode / 切换深色模式 tile at the end of the second row under System & Media without truncation or a shortcut hint.",
+    "The second batch comes from commit 3259db031ccbb3a251358a6cb35f66386411b718 (public local test bundle Build 647, SayAllSourceDirty=false) using REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=about in the production SettingsView with isolated screenshot storage.",
+    "All four permission-row screenshots show the fourth Automation / 自动化 row after Accessibility with complete title, description, enabled state and Open System Settings button; a transient pending state (待授权 + 请求权限) was also checked separately for alignment and copy.",
+    "On 2026-12-21 the user reported that real Automation authorization and system appearance switching work (build not specified). The permission-row click, denial recovery, system Settings jump and physical remote matrix remain pending.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values and external evidence URLs."
   ],
   "images": [
     {
@@ -34,6 +38,8 @@
       "language": "zh-Hans",
       "appearance": "light",
       "window_points": [1067, 760],
+      "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
+      "app_build": "643",
       "external_url": "https://github.com/user-attachments/assets/69967db4-8f7e-4ebd-a955-f36b5f890a7d"
     },
     {
@@ -47,6 +53,8 @@
       "language": "zh-Hans",
       "appearance": "dark",
       "window_points": [1067, 760],
+      "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
+      "app_build": "643",
       "external_url": "https://github.com/user-attachments/assets/fbb70c2f-72ac-48c6-9d47-ce433e0cca46"
     },
     {
@@ -60,6 +68,8 @@
       "language": "en",
       "appearance": "light",
       "window_points": [1067, 760],
+      "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
+      "app_build": "643",
       "external_url": "https://github.com/user-attachments/assets/c74c23b6-8ae2-456d-9f72-a741e0ac7748"
     },
     {
@@ -73,7 +83,69 @@
       "language": "en",
       "appearance": "dark",
       "window_points": [1067, 760],
+      "source_commit": "afcd3a1cbff3f2f081e88f5d527bd7c516f15e2d",
+      "app_build": "643",
       "external_url": "https://github.com/user-attachments/assets/51242f2f-052c-4241-ad2c-9d42eb093748"
+    },
+    {
+      "file": "screenshots/permission-row/zh-Hans-light/about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "2621c8a3fc5a9cededa790618facedb9fb47b24575b0c2992e533a0749598c1c",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "source_commit": "3259db031ccbb3a251358a6cb35f66386411b718",
+      "app_build": "647",
+      "external_url": "https://github.com/user-attachments/assets/43ced4a9-470b-469a-9dce-0b3f15315f31"
+    },
+    {
+      "file": "screenshots/permission-row/zh-Hans-dark/about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "6d9edd5ab54617d53460c0294e040dfb3abbed03c0c734026b3b0555e29bcfa7",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "source_commit": "3259db031ccbb3a251358a6cb35f66386411b718",
+      "app_build": "647",
+      "external_url": "https://github.com/user-attachments/assets/41a89c8a-aa15-47fd-b392-b2c62eae4dc2"
+    },
+    {
+      "file": "screenshots/permission-row/en-light/about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a903111567091793a841388ec80db6109bae4adc847fa807738e739bd1b4a0ed",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "source_commit": "3259db031ccbb3a251358a6cb35f66386411b718",
+      "app_build": "647",
+      "external_url": "https://github.com/user-attachments/assets/51a5c871-f6f7-40e6-820d-5a2440f4fc33"
+    },
+    {
+      "file": "screenshots/permission-row/en-dark/about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "14b52e2f99ec1168ebed2574d23ba8bd97651e650287dc981aa8b1d56ae1152b",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "source_commit": "3259db031ccbb3a251358a6cb35f66386411b718",
+      "app_build": "647",
+      "external_url": "https://github.com/user-attachments/assets/676ad550-3c34-4efb-822d-2781254622ac"
     }
   ]
 }
