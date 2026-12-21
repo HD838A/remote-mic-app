@@ -344,6 +344,7 @@ private struct DailyUsageStatistics: Codable {
 final class AppSettings: ObservableObject {
     static let continuousRecordingExperimentAvailable = false
     static let currentOnboardingVersion = 1
+    static let currentAutomaticInputSourceSwitchMigrationVersion = 1
 
     private enum Keys {
         /// 历史键：只读取用于迁移，不再写入。
@@ -386,6 +387,7 @@ final class AppSettings: ObservableObject {
         static let voiceInputMode = "voiceInputMode"
         static let automaticInputSourceSwitchEnabled = "automaticInputSourceSwitchEnabled"
         static let automaticInputSourceTargetID = "automaticInputSourceTargetID"
+        static let automaticInputSourceSwitchMigrationVersion = "voiceInput.autoSwitchMigrationVersion"
         static let restorePreviousInputSourceEnabled = "restorePreviousInputSourceEnabled"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
@@ -1560,12 +1562,14 @@ final class AppSettings: ObservableObject {
             corrupted: &corruptedKeys
         ) ?? .function
         voiceKeyMode = resolvedVoiceKeyMode
-        let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
+        let storedOnboardingVoiceTool = defaults.string(forKey: Keys.onboardingVoiceTool)
+        let onboarding = storedOnboardingVoiceTool
             .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
+        let storedVoiceInputTool = defaults.string(forKey: Keys.voiceInputTool)
         let resolvedVoiceInputTool: VoiceInputTool
         if defaults.object(forKey: Keys.voiceInputTool) == nil {
             resolvedVoiceInputTool = .initial(for: onboarding)
-        } else if let persisted = defaults.string(forKey: Keys.voiceInputTool),
+        } else if let persisted = storedVoiceInputTool,
                   let tool = VoiceInputTool(rawValue: persisted) {
             resolvedVoiceInputTool = tool.settingsPageResolution
         } else {
@@ -1578,13 +1582,33 @@ final class AppSettings: ObservableObject {
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .dictation
-        automaticInputSourceSwitchEnabled = defaults.bool(
+        let storedAutoSwitchEnabled = defaults.object(
+            forKey: Keys.automaticInputSourceSwitchEnabled
+        ) != nil
+        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
+        var resolvedAutomaticInputSourceSwitchEnabled = defaults.bool(
             forKey: Keys.automaticInputSourceSwitchEnabled
         )
-        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
-        automaticInputSourceTargetID = storedInputSourceID?.isEmpty == false
+        var resolvedInputSourceTargetID = storedInputSourceID?.isEmpty == false
             ? storedInputSourceID
             : nil
+        if !storedAutoSwitchEnabled,
+           resolvedInputSourceTargetID == nil,
+           let legacyInputSourceID = Self.legacyAutomaticInputSourceTargetID(
+               storedVoiceInputTool: storedVoiceInputTool,
+               storedOnboardingVoiceTool: storedOnboardingVoiceTool
+           ) {
+            resolvedAutomaticInputSourceSwitchEnabled = true
+            resolvedInputSourceTargetID = legacyInputSourceID
+            defaults.set(true, forKey: Keys.automaticInputSourceSwitchEnabled)
+            defaults.set(legacyInputSourceID, forKey: Keys.automaticInputSourceTargetID)
+            AppLogger.shared.write(
+                "VOICE INPUT auto_switch_migration phase=completed " +
+                    "result=enabled source=legacy_input_method"
+            )
+        }
+        automaticInputSourceSwitchEnabled = resolvedAutomaticInputSourceSwitchEnabled
+        automaticInputSourceTargetID = resolvedInputSourceTargetID
         restorePreviousInputSourceEnabled = defaults.object(
             forKey: Keys.restorePreviousInputSourceEnabled
         ) == nil || defaults.bool(forKey: Keys.restorePreviousInputSourceEnabled)
@@ -3937,7 +3961,8 @@ final class AppSettings: ObservableObject {
 
     func recordLaunchAndDetectCompletedUpdate(
         currentBuild: String,
-        sparkleHadLaunchedBefore: Bool
+        sparkleHadLaunchedBefore: Bool,
+        currentSelectableInputSourceID: (() -> String?)? = nil
     ) -> Bool {
         let previousBuild = defaults.string(forKey: Keys.lastLaunchedBuild)
         let completedUpdate: Bool
@@ -3950,6 +3975,8 @@ final class AppSettings: ObservableObject {
         } else {
             completedUpdate = previousBuild == nil && sparkleHadLaunchedBefore
         }
+        let wasOnboardingCompleteBeforeLaunch =
+            defaults.integer(forKey: Keys.onboardingCompletedVersion) > 0
 
         if defaults.integer(forKey: Keys.onboardingMigrationVersion) < Self.currentOnboardingVersion {
             let hasPersistedOnboardingState =
@@ -3981,6 +4008,19 @@ final class AppSettings: ObservableObject {
                 completeOnboarding()
             }
             defaults.set(Self.currentOnboardingVersion, forKey: Keys.onboardingInstallStateMigrationVersion)
+        }
+
+        if defaults.integer(forKey: Keys.automaticInputSourceSwitchMigrationVersion)
+            < Self.currentAutomaticInputSourceSwitchMigrationVersion {
+            if completedUpdate, wasOnboardingCompleteBeforeLaunch {
+                migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
+                    currentSelectableInputSourceID: currentSelectableInputSourceID
+                )
+            }
+            defaults.set(
+                Self.currentAutomaticInputSourceSwitchMigrationVersion,
+                forKey: Keys.automaticInputSourceSwitchMigrationVersion
+            )
         }
 
         defaults.set(currentBuild, forKey: Keys.lastLaunchedBuild)
@@ -4904,9 +4944,42 @@ final class AppSettings: ObservableObject {
         return nil
     }
 
+    private static func legacyAutomaticInputSourceTargetID(
+        storedVoiceInputTool: String?,
+        storedOnboardingVoiceTool: String?
+    ) -> String? {
+        if let storedVoiceInputTool {
+            return VoiceInputTool(rawValue: storedVoiceInputTool)?.legacyInputSourceID
+        }
+        guard let storedOnboardingVoiceTool else { return nil }
+        return VoiceInputTool(rawValue: storedOnboardingVoiceTool)?.legacyInputSourceID
+    }
+
     private static func validatedInputSourceID(_ value: String?) -> String? {
         guard let value, !value.isEmpty, value.count <= 256 else { return nil }
         return value
+    }
+
+    private func migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
+        currentSelectableInputSourceID: (() -> String?)?
+    ) {
+        guard defaults.object(forKey: Keys.automaticInputSourceSwitchEnabled) == nil,
+              (defaults.string(forKey: Keys.automaticInputSourceTargetID) ?? "").isEmpty else {
+            return
+        }
+        let currentID = Self.validatedInputSourceID(
+            (currentSelectableInputSourceID
+                ?? SystemInputSourceCatalog.currentSelectableInputSourceID)()
+        )
+        automaticInputSourceSwitchEnabled = true
+        if let currentID {
+            automaticInputSourceTargetID = currentID
+        }
+        AppLogger.shared.write(
+            "VOICE INPUT auto_switch_migration phase=completed " +
+                "result=enabled source=current_input_source " +
+                "target_configured=\(currentID != nil)"
+        )
     }
 
     private func persistPreference(_ value: String, forKey key: String) {

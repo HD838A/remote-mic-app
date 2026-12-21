@@ -31,6 +31,17 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// System input-source IDs for removed input-method tools. Used only when
+    /// migrating an existing user's saved selection into automatic switching.
+    var legacyInputSourceID: String? {
+        switch self {
+        case .doubao: "com.bytedance.inputmethod.doubaoime.pinyin"
+        case .weixin: "com.tencent.inputmethod.wetype.pinyin"
+        case .chatterfly: "com.tencent.inputmethod.chatterfly.pinyin"
+        case .vokie, .typeless, .qianwen, .other: nil
+        }
+    }
+
     var titleKey: String { "voice_input.tool.\(rawValue).title" }
     var detailKey: String { "voice_input.tool.\(rawValue).detail" }
 

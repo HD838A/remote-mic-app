@@ -3,7 +3,7 @@
 ## 适用范围
 
 - 适用版本或分支：包含「语音输入」设置页的候选构建。
-- 覆盖：新页导航、三列布局、语音输入工具 / Vokie / Typeless 顺序与能力摘要、已移除工具的旧值回退、第一步「官网」入口、Typeless 三个主模式（无自定义模块）、Vokie 按住引导、Typeless 专用 Fn 点按门控、语音键切换与触发键图标、自动切换输入法下拉列表与当前输入法完整显示（列表不显示「当前」标签）、自动切换卡「语音输入法」标签与底部动态快捷键提示（名称加粗）、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、工具/目标切换快捷键提示（条件文案随当前触发键更新、展开态无「我已关闭」、头部垂直居中）、公开 App 动作、配置导入导出。
+- 覆盖：新页导航、三列布局、语音输入工具 / Vokie / Typeless 顺序与能力摘要、已移除工具的旧值回退与旧版本升级后的自动切换迁移（含 2.0.22/2.0.23 无旧输入法记录的已完成老用户）、第一步「官网」入口、Typeless 三个主模式（无自定义模块）、Vokie 按住引导、Typeless 专用 Fn 点按门控、语音键切换与触发键图标、自动切换输入法下拉列表与当前输入法完整显示（列表不显示「当前」标签）、自动切换卡「语音输入法」标签与底部动态快捷键提示（名称加粗）、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、工具/目标切换快捷键提示（条件文案随当前触发键更新、展开态无「我已关闭」、头部垂直居中）、公开 App 动作、配置导入导出。
 - 不覆盖：其他 App 的私有配置、按 App 分语音工具、移动端语音语义、RC003 续录和蓝牙协议。
 
 ## 测试前准备
@@ -153,6 +153,27 @@
 
 失败判定：自动切换卡出现在 Typeless/Vokie、默认开启、目标行仍显示「目标输入法」、列表仍显示「当前」标签、底部提示缺失或按键/名称不随选择更新、未选目标或目标不可用时的回退文案错误、提示在关闭自动切换后消失、当前输入法名称被截断或省略、目标列表或提示中的名称未加粗、第三列标题仍为「照着做」、第三列仍显示通用名称「语音输入工具」或步骤正文仍为主要黑色、语音触发键区域仍显示「默认 Fn（地球）键」或五个触发键缺少图标、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、首次选择目标也弹提示、关闭开关后目标提示残留、当前输入法不更新或写入日志、出现自定义触发录入。
 
+## 旧版本升级迁移
+
+1. 在隔离测试偏好域准备旧版本配置：保存旧版本输入法的工具值，不写入自动切换开关和目标字段；分别覆盖旧版向导工具值和旧版语音输入页工具值。
+   - 预期：启动新版本并打开语音输入页后选中「语音输入工具」；自动切换输入法自动开启，「语音输入法」目标为旧选择对应的系统输入源（若该系统来源当前不可用则显示不可用提示）；「语音输入结束后恢复原输入法」默认勾选。
+   - 预期：日志出现 `VOICE INPUT auto_switch_migration phase=completed result=enabled source=legacy_input_method`，不记录旧输入法名称或系统输入源 ID。
+2. 模拟 2.0.22/2.0.23 升级：准备已完成引导的配置，只保存 `onboarding.voiceTool` 为 `unselected`、`other`、`vokie` 或 `typeless`，`onboarding.completedVersion` 大于 0，`launch.lastLaunchedBuild` 为旧构建号，不保存 `voiceInputTool`、自动切换开关或目标字段；使用更新后的构建号首次启动。
+   - 预期：自动切换输入法自动开启，「语音输入法」为启动时当前可选择的系统输入源，恢复选项默认勾选；日志出现 `VOICE INPUT auto_switch_migration phase=completed result=enabled source=current_input_source target_configured=true`，不记录输入源名称或 ID。
+   - 预期：已有旧输入法记录的配置仍以旧选择对应来源为目标，不被当前输入法覆盖。
+3. 模拟当前系统输入源无法识别或不可选择时，重复步骤 2。
+   - 预期：自动切换自动开启，目标保持未选择；日志为 `target_configured=false`；页面显示未选择目标的提示，不猜测目标。
+4. 用户关闭自动切换后重新进入页面并重启 App。
+   - 预期：自动切换保持关闭，目标输入源仍保留；不会再次自动开启或重写目标。
+5. 全新安装、未完成引导、同构建号重启、已保存过自动切换开关/目标字段，或迁移版本已记录的配置。
+   - 预期：不执行迁移，保持当前保存值或默认关闭/无目标；全新安装后续升级也不误触发。
+6. 导入带旧输入法工具值的旧配置文件；以及旧工具值无法映射到系统输入源的情况。
+   - 预期：工具回退为「语音输入工具」，不触发升级迁移，不开启自动切换，不猜测目标。
+7. 连续切换侧边栏页面后返回语音输入页。
+   - 预期：已开启的自动切换开关和已保存目标保持显示，不因页面切换恢复默认。
+
+失败判定：旧版本已选输入法未迁移、已完成老用户升级未使用当前输入法、目标映射错误、覆盖已保存的自动切换字段、用户关闭后再次自动开启、新安装/未完成引导/非升级启动/旧导入误触发迁移、无可用当前来源时猜测目标、日志泄漏输入法名称或系统输入源 ID、切页后开关或目标丢失。
+
 ## 切换快捷键提示
 
 1. 初次进入语音输入页，观察测试框下方。
@@ -216,7 +237,7 @@
 
 ## 自动化与真实环境边界
 
-- 自动化覆盖：工具/模式持久化、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、当前输入源完整换行展示、目标列表不显示「当前」标签、目标列表与动态提示名称加粗、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、五个语音触发键图标与默认提示移除、切换提示条件文案和当前触发键占位符替换、切换提示展示/展开/关闭记忆与头部垂直居中（展开态无「我已关闭」）、日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
+- 自动化覆盖：工具/模式持久化、旧版本输入法选择与已完成老用户无旧记录时的自动切换升级迁移及迁移后关闭不再开启、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、当前输入源完整换行展示、目标列表不显示「当前」标签、目标列表与动态提示名称加粗、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、五个语音触发键图标与默认提示移除、切换提示条件文案和当前触发键占位符替换、切换提示展示/展开/关闭记忆与头部垂直居中（展开态无「我已关闭」）、日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
 - 静态截图：使用生产 `SettingsScreenshotRenderer` 的 `SECTION=voiceInput`，至少覆盖中文浅色/深色（Typeless）、英文浅色（Typeless/Vokie）、语音输入工具的自动切换关闭/开启/目标不可用、长当前输入法名称换行、目标列表展开（无「当前」标签）、第三列标题与步骤颜色、底部动态快捷键提示与目标切换提示、目标切换提示中的非 Fn 触发键替换、展开态提示（无「我已关闭」、头部垂直居中）、五种语音触发键图标、工具切换提示、工具缺失、最小生产窗口 `1067 × 760` 和宽窗口 `1600 × 1200`；只证明静态 UI。
   - 夹具：`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none|all|typeless_missing|vokie_missing`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc003`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE=fn|left_command|right_command|left_option|right_option`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID=<system input source id>|none`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES="来源 A|来源 B|来源 C"`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_INDEX=0`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_NAME=<display name override>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_LIST_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TOOL=other|vokie|typeless`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TARGET=<previous target display name>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_SETTINGS_SCREENSHOT_APPEARANCE=light|dark`。
   - 截图夹具只用于脱敏离屏渲染：`INPUT_SOURCE_NAMES` 存在时，目标输入源列表、当前输入法行和切换提示使用中性名称「来源 A / 来源 B / 来源 C」，并默认将已保存目标设为 `screenshot.source.1`；正常启动不设置这些环境变量。截图仍需以 PR 附件或持久链接提供，图片字节不入库。

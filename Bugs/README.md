@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [老版本输入法选择升级后未迁移到自动切换输入法](./2026-12-21-legacy-input-method-auto-switch-migration.md)
 - [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)
 - [提交窗口内快速重启会话提前恢复原来源](./2026-12-19-rapid-voice-session-commit-window.md)
 - [Onboarding 语音测试等待文字窗口过短导致 Typeless 迟到文字仍判失败](./2026-12-19-onboarding-transcript-deadline.md)
