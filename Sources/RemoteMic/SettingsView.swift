@@ -100,6 +100,12 @@ enum SettingsPermissionAction: Equatable {
     }
 }
 
+enum SettingsAutomationAuthorizationResult: Equatable {
+    case granted
+    case denied
+    case refresh
+}
+
 struct SettingsDiagnosticSnapshot: Equatable {
     let appVersion: String
     let bluetoothGranted: Bool
@@ -331,6 +337,19 @@ enum SettingsPageBehavior {
             isGranted
                 ? .openSystemSettings(SystemAppearanceController.automationSettingsURL)
                 : .request
+        }
+    }
+
+    static func automationAuthorizationResult(
+        for outcome: SystemAppearanceAuthorizationOutcome
+    ) -> SettingsAutomationAuthorizationResult {
+        switch outcome {
+        case .authorized:
+            .granted
+        case .permissionDenied:
+            .denied
+        case .timedOut, .failed:
+            .refresh
         }
     }
 
@@ -856,6 +875,7 @@ struct SettingsView: View {
     @State private var inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
     @State private var automationPermission: SystemAppearanceAutomationStatus = .unknown
+    @State private var automationDeniedNoticeID: UUID?
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
     @State private var configurationStatus: ConfigurationStatus?
@@ -4422,9 +4442,9 @@ struct SettingsView: View {
                                 }
                                 setMappingAction(action, for: button, trigger: trigger)
                                 if action == .toggleDarkMode {
-                                    // 用户正在 Mac 前时提前触发「自动化」授权，
-                                    // 避免远离 Mac 后首次按键才弹窗而无法授权。
-                                    model.requestSystemAppearanceAuthorization()
+                                    // 用户正在 Mac 前时提前触发「自动化」授权；
+                                    // 若此前已拒绝/关闭开关，直接打开系统设置并提示恢复。
+                                    requestAutomationPermission()
                                 }
                                 if action.isMouseMove {
                                     requestMouseHoldGuidanceScroll()
@@ -8813,21 +8833,44 @@ struct SettingsView: View {
     private func refreshAutomationPermission() {
         SystemAppearanceController.fetchAutomationStatus { status in
             automationPermission = status
+            if status == .granted {
+                clearAutomationDeniedNotice()
+            }
         }
     }
 
     private func requestAutomationPermission() {
         model.requestSystemAppearanceAuthorization { outcome in
-            switch outcome {
-            case .authorized:
+            switch SettingsPageBehavior.automationAuthorizationResult(for: outcome) {
+            case .granted:
                 automationPermission = .granted
-            case .permissionDenied:
+                clearAutomationDeniedNotice()
+            case .denied:
                 automationPermission = .denied
-                openSettingsURL(SystemAppearanceController.automationSettingsURL)
-            case .timedOut, .failed:
+                presentAutomationPermissionDenied()
+            case .refresh:
                 refreshAutomationPermission()
             }
         }
+    }
+
+    private func presentAutomationPermissionDenied() {
+        openSettingsURL(SystemAppearanceController.automationSettingsURL)
+        let notice = Notice(
+            tier: .error,
+            title: localization.text("action_feedback.failure.automation_permission_denied.context"),
+            text: localization.text("permission.automation.denied_notice"),
+            dismissal: .manual,
+            position: .bottom
+        )
+        automationDeniedNoticeID = notice.id
+        NoticeCenter.shared.show(notice)
+    }
+
+    private func clearAutomationDeniedNotice() {
+        guard let noticeID = automationDeniedNoticeID else { return }
+        NoticeCenter.shared.dismiss(noticeID)
+        automationDeniedNoticeID = nil
     }
 
     private func setCustomMappingEnabled(_ enabled: Bool) {

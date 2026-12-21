@@ -704,6 +704,7 @@
 "permission.accessibility.description" = "把映射后的按键动作发送给当前应用";
 "permission.automation.title" = "自动化";
 "permission.automation.description" = "切换深色模式动作需要控制“系统事件”";
+"permission.automation.denied_notice" = "已在系统设置中打开“自动化”权限页，请允许“无线麦 SayAll”控制“系统事件”，返回后即可使用。";
 "permission.helper.product" = "无线麦 SayAll";
 "permission.helper.drag" = "拖我";
 "permission.helper.hint" = "拖入列表，或点 + 添加";

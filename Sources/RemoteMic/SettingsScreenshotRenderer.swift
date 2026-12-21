@@ -787,6 +787,14 @@ enum SettingsScreenshotRenderer {
                 title: localization.text("common_phrases.error.input_unavailable"),
                 dismissal: .manual
             ))
+        case "automation-permission-denied":
+            NoticeCenter.shared.show(Notice(
+                tier: .error,
+                title: localization.text("action_feedback.failure.automation_permission_denied.context"),
+                text: localization.text("permission.automation.denied_notice"),
+                dismissal: .manual,
+                position: .bottom
+            ))
         default:
             return
         }

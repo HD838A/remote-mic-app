@@ -426,6 +426,58 @@ struct SettingsPageRegressionTests {
         ).titleKey == "permission.action.open_settings")
     }
 
+    @Test func automationAuthorizationOutcomesRouteToGrantDeniedRecoveryOrRefresh() {
+        #expect(SettingsPageBehavior.automationAuthorizationResult(
+            for: .authorized(isDark: true)
+        ) == .granted)
+        #expect(SettingsPageBehavior.automationAuthorizationResult(
+            for: .authorized(isDark: false)
+        ) == .granted)
+        #expect(SettingsPageBehavior.automationAuthorizationResult(
+            for: .permissionDenied
+        ) == .denied)
+        #expect(SettingsPageBehavior.automationAuthorizationResult(
+            for: .timedOut
+        ) == .refresh)
+        #expect(SettingsPageBehavior.automationAuthorizationResult(
+            for: .failed
+        ) == .refresh)
+    }
+
+    @Test func toggleDarkModeCardRoutesDeniedAuthorizationToRecovery() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let cardStart = try #require(source.range(of: "if action == .toggleDarkMode"))
+        let cardEnd = try #require(
+            source.range(of: "if action.isMouseMove", range: cardStart.upperBound..<source.endIndex)
+        )
+        let cardHandler = source[cardStart.upperBound..<cardEnd.lowerBound]
+        #expect(cardHandler.contains("requestAutomationPermission()"))
+        #expect(!cardHandler.contains("model.requestSystemAppearanceAuthorization"))
+
+        let presenterStart = try #require(
+            source.range(of: "private func presentAutomationPermissionDenied()")
+        )
+        let presenterEnd = try #require(
+            source.range(
+                of: "private func clearAutomationDeniedNotice()",
+                range: presenterStart.upperBound..<source.endIndex
+            )
+        )
+        let presenter = source[presenterStart.upperBound..<presenterEnd.lowerBound]
+        #expect(presenter.contains(
+            "openSettingsURL(SystemAppearanceController.automationSettingsURL)"
+        ))
+        #expect(presenter.contains("\"permission.automation.denied_notice\""))
+        #expect(presenter.contains("dismissal: .manual"))
+    }
+
     @Test func diagnosticSummaryCopiesOnlyDeterministicSanitizedStatus() {
         let snapshot = SettingsDiagnosticSnapshot(
             appVersion: "1.9.22 (183)",
@@ -1818,9 +1870,10 @@ struct SettingsPageRegressionTests {
             "settings.clearTrustedPhoneIdentities()",
             "setMappingAction(action, for: button, trigger: trigger)",
             "if action == .toggleDarkMode",
-            "model.requestSystemAppearanceAuthorization()",
             "requestAutomationPermission()",
+            "SettingsPageBehavior.automationAuthorizationResult(for: outcome)",
             "permission.automation.title",
+            "permission.automation.denied_notice",
             "setMappingShortcut(",
             "pickCustomApplicationProfile(",
             "recordCustomApplicationInput(profileID:",
