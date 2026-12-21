@@ -193,6 +193,7 @@
 "action.space_right" = "Move Right a Space";
 "action.lock_screen" = "Lock Screen";
 "action.screenshot" = "Take Screenshot";
+"action.toggle_dark_mode" = "Toggle Dark Mode";
 "action.arrow_up" = "↑";
 "action.arrow_up_detail" = "Up arrow";
 "action.arrow_down_detail" = "Down arrow";
@@ -701,6 +702,9 @@
 "permission.action.open_settings" = "Open System Settings";
 "permission.accessibility.title" = "%{accessibility}";
 "permission.accessibility.description" = "Send mapped button actions to the current app";
+"permission.automation.title" = "Automation";
+"permission.automation.description" = "Control System Events to switch between light and dark appearance";
+"permission.automation.denied_notice" = "System Settings is open to Automation. Allow SayAll to control System Events, then return to use Toggle Dark Mode.";
 "permission.helper.product" = "SayAll";
 "permission.helper.drag" = "Drag me";
 "permission.helper.hint" = "Drag into the list, or click + to add";
@@ -1799,6 +1803,8 @@
 "action_feedback.timeout.detail" = "The target app didn’t respond in time. Try again, or check whether the app is stuck.";
 "action_feedback.failure.permission_denied.context" = "%{accessibility} permission is missing";
 "action_feedback.failure.permission_denied.detail" = "SayAll can’t send keys to other apps. Allow access, then press the button again.";
+"action_feedback.failure.automation_permission_denied.context" = "Automation permission is missing";
+"action_feedback.failure.automation_permission_denied.detail" = "SayAll needs permission to control System Events to switch appearance. Allow access, then press the button again.";
 "action_feedback.failure.target_missing.context" = "Target app not found";
 "action_feedback.failure.target_missing.detail" = "The app may have moved or been removed. Choose the action again.";
 "action_feedback.failure.target_unavailable.context" = "Target app isn’t running";

@@ -83,6 +83,7 @@ enum SettingsPermissionKind {
     case bluetooth
     case inputMonitoring
     case accessibility
+    case automation
 }
 
 enum SettingsPermissionAction: Equatable {
@@ -97,6 +98,12 @@ enum SettingsPermissionAction: Equatable {
             "permission.action.open_settings"
         }
     }
+}
+
+enum SettingsAutomationAuthorizationResult: Equatable {
+    case granted
+    case denied
+    case refresh
 }
 
 struct SettingsDiagnosticSnapshot: Equatable {
@@ -326,6 +333,23 @@ enum SettingsPageBehavior {
                     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
                 )
                 : .request
+        case .automation:
+            isGranted
+                ? .openSystemSettings(SystemAppearanceController.automationSettingsURL)
+                : .request
+        }
+    }
+
+    static func automationAuthorizationResult(
+        for outcome: SystemAppearanceAuthorizationOutcome
+    ) -> SettingsAutomationAuthorizationResult {
+        switch outcome {
+        case .authorized:
+            .granted
+        case .permissionDenied:
+            .denied
+        case .timedOut, .failed:
+            .refresh
         }
     }
 
@@ -850,6 +874,8 @@ struct SettingsView: View {
     @State private var bluetoothAuthorization = CBManager.authorization
     @State private var inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+    @State private var automationPermission: SystemAppearanceAutomationStatus = .unknown
+    @State private var automationDeniedNoticeID: UUID?
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
     @State private var configurationStatus: ConfigurationStatus?
@@ -4464,6 +4490,11 @@ struct SettingsView: View {
                                     return
                                 }
                                 setMappingAction(action, for: button, trigger: trigger)
+                                if action == .toggleDarkMode {
+                                    // 用户正在 Mac 前时提前触发「自动化」授权；
+                                    // 若此前已拒绝/关闭开关，直接打开系统设置并提示恢复。
+                                    requestAutomationPermission()
+                                }
                                 if action.isMouseMove {
                                     requestMouseHoldGuidanceScroll()
                                 }
@@ -7128,6 +7159,7 @@ struct SettingsView: View {
         case .volumeUp, .volumeDown, .volumeMute: return "speaker.wave.2"
         case .playPause, .previousCommandLeft, .nextCommandRight: return "play.circle"
         case .toggleLongRecording: return "record.circle"
+        case .toggleDarkMode: return "circle.lefthalf.filled"
         default: return "keyboard"
         }
     }
@@ -7475,6 +7507,10 @@ struct SettingsView: View {
             for: .accessibility,
             isGranted: accessibilityGranted
         )
+        let automationAction = SettingsPageBehavior.permissionAction(
+            for: .automation,
+            isGranted: automationPermission == .granted
+        )
 
         return VStack(alignment: .leading, spacing: 0) {
             Text("settings.permissions.title")
@@ -7519,6 +7555,20 @@ struct SettingsView: View {
             ) {
                 performPermissionAction(accessibilityAction) {
                     model.requestAccessibilityPermission()
+                }
+            }
+
+            Divider().padding(.leading, 48)
+
+            permissionRow(
+                symbol: "gearshape.2",
+                title: localization.text("permission.automation.title"),
+                detail: localization.text("permission.automation.description"),
+                state: automationPermission == .granted ? .granted : .pending,
+                actionTitle: localization.text(automationAction.titleKey)
+            ) {
+                performPermissionAction(automationAction) {
+                    requestAutomationPermission()
                 }
             }
 
@@ -8826,6 +8876,50 @@ struct SettingsView: View {
         bluetoothAuthorization = CBManager.authorization
         inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
         accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        refreshAutomationPermission()
+    }
+
+    private func refreshAutomationPermission() {
+        SystemAppearanceController.fetchAutomationStatus { status in
+            automationPermission = status
+            if status == .granted {
+                clearAutomationDeniedNotice()
+            }
+        }
+    }
+
+    private func requestAutomationPermission() {
+        model.requestSystemAppearanceAuthorization { outcome in
+            switch SettingsPageBehavior.automationAuthorizationResult(for: outcome) {
+            case .granted:
+                automationPermission = .granted
+                clearAutomationDeniedNotice()
+            case .denied:
+                automationPermission = .denied
+                presentAutomationPermissionDenied()
+            case .refresh:
+                refreshAutomationPermission()
+            }
+        }
+    }
+
+    private func presentAutomationPermissionDenied() {
+        openSettingsURL(SystemAppearanceController.automationSettingsURL)
+        let notice = Notice(
+            tier: .error,
+            title: localization.text("action_feedback.failure.automation_permission_denied.context"),
+            text: localization.text("permission.automation.denied_notice"),
+            dismissal: .manual,
+            position: .bottom
+        )
+        automationDeniedNoticeID = notice.id
+        NoticeCenter.shared.show(notice)
+    }
+
+    private func clearAutomationDeniedNotice() {
+        guard let noticeID = automationDeniedNoticeID else { return }
+        NoticeCenter.shared.dismiss(noticeID)
+        automationDeniedNoticeID = nil
     }
 
     private func setCustomMappingEnabled(_ enabled: Bool) {

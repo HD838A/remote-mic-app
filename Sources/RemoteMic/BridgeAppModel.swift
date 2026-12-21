@@ -908,6 +908,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         Bool,
         @escaping (Bool) -> Void
     ) -> Bool
+    private let appearanceToggle: SystemAppearanceController.Toggle
+    private let appearanceAuthorizationRequest: SystemAppearanceController.AuthorizationRequest
     private var pendingMacroFeedback: PendingMacroFeedback?
     private var macroFeedbackByOperation: [String: PendingMacroFeedback] = [:]
     private let customApplicationURLResolver: (String) -> URL?
@@ -1621,6 +1623,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         customApplicationURLResolver: @escaping (String) -> URL? = {
             NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        },
+        appearanceToggle: @escaping SystemAppearanceController.Toggle = { operationID, completion in
+            SystemAppearanceController.toggle(operationID: operationID, completion: completion)
+        },
+        appearanceAuthorizationRequest: @escaping SystemAppearanceController.AuthorizationRequest = {
+            operationID, completion in
+            SystemAppearanceController.requestAuthorization(
+                operationID: operationID,
+                completion: completion
+            )
         }
     ) {
         self.settings = settings
@@ -1633,6 +1645,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.diagnosticLogUploader = diagnosticLogUploader
         self.externalActionSender = externalActionSender
         self.customApplicationURLResolver = customApplicationURLResolver
+        self.appearanceToggle = appearanceToggle
+        self.appearanceAuthorizationRequest = appearanceAuthorizationRequest
         super.init()
         macroFeature.onMacroExecutionEvent = { [weak self] operationID, phase, terminal, elapsed in
             self?.handleMacroFeedbackEvent(
@@ -6698,6 +6712,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
 
+    /// 在设置页选中「切换深色模式」时提前触发系统「自动化」授权提示，
+    /// 避免用户远离 Mac 后首次按键才要求授权。
+    func requestSystemAppearanceAuthorization(
+        completion: ((SystemAppearanceAuthorizationOutcome) -> Void)? = nil
+    ) {
+        appearanceAuthorizationRequest(UUID().uuidString) { outcome in
+            completion?(outcome)
+        }
+    }
+
     func openLogFolder() {
         NSWorkspace.shared.open(AppLogger.shared.logDirectoryURL)
     }
@@ -11364,6 +11388,20 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
             }
         }
+        if configured.action == .toggleDarkMode {
+            appearanceToggle(operationID) { outcome in
+                switch outcome {
+                case .toggled:
+                    report(.success)
+                case .permissionDenied:
+                    reportFailure(.automationPermissionDenied)
+                case .timedOut, .failed:
+                    // 命令超时为 60 秒（含首次授权等待），不复用 10 秒的聚焦超时文案。
+                    reportFailure(.executionFailed)
+                }
+            }
+            return true
+        }
         let requestID = settings.voiceFnTapModeEnabled
             ? VoiceInputDestinationIntent.resolve(
                 configured: configured,
@@ -11494,6 +11532,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
              .scrollToTop, .scrollToBottom:
             return .failure(.executionFailed)
         case .appSwitcher:
+            return .failure(.executionFailed)
+        case .toggleDarkMode:
             return .failure(.executionFailed)
         default:
             if configured.action.presetApplication != nil {

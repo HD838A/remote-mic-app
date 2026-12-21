@@ -193,6 +193,7 @@
 "action.space_right" = "向右切换桌面";
 "action.lock_screen" = "锁定屏幕";
 "action.screenshot" = "截屏";
+"action.toggle_dark_mode" = "切换深色模式";
 "action.arrow_up" = "↑";
 "action.arrow_up_detail" = "上方向键";
 "action.arrow_down_detail" = "下方向键";
@@ -701,6 +702,9 @@
 "permission.action.open_settings" = "打开系统设置";
 "permission.accessibility.title" = "%{accessibility}";
 "permission.accessibility.description" = "把映射后的按键动作发送给当前应用";
+"permission.automation.title" = "自动化";
+"permission.automation.description" = "切换深色模式动作需要控制“系统事件”";
+"permission.automation.denied_notice" = "已在系统设置中打开“自动化”权限页，请允许“无线麦 SayAll”控制“系统事件”，返回后即可使用。";
 "permission.helper.product" = "无线麦 SayAll";
 "permission.helper.drag" = "拖我";
 "permission.helper.hint" = "拖入列表，或点 + 添加";
@@ -1798,6 +1802,8 @@
 "action_feedback.timeout.detail" = "目标 App 没有在限定时间内响应。可以重试，或检查 App 是否卡住。";
 "action_feedback.failure.permission_denied.context" = "缺少%{accessibility}权限";
 "action_feedback.failure.permission_denied.detail" = "无线麦 SayAll 不能把按键发送到其他 App。允许后再按一次这个键。";
+"action_feedback.failure.automation_permission_denied.context" = "缺少自动化权限";
+"action_feedback.failure.automation_permission_denied.detail" = "无线麦 SayAll 需要控制“系统事件”才能切换外观。允许后再按一次这个键。";
 "action_feedback.failure.target_missing.context" = "找不到目标 App";
 "action_feedback.failure.target_missing.detail" = "App 可能已移动或卸载。重新选择后再试。";
 "action_feedback.failure.target_unavailable.context" = "目标 App 未运行";
