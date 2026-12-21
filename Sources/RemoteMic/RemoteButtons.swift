@@ -339,6 +339,26 @@ struct CustomKeyboardShortcut: Codable, Equatable {
             !modifierFlags.contains(.function)
     }
 
+    /// 多电脑共享「快速切换目标」的默认全局快捷键：⌃⌥⌘T。
+    static let hostRelayQuickSwitchDefault = CustomKeyboardShortcut(
+        keyCode: 17,
+        modifierFlags: [.control, .option, .command],
+        keyLabel: "T"
+    )
+
+    var isHostRelayQuickSwitchCombination: Bool {
+        isMacMicrophoneCombination
+    }
+
+    var hostRelayQuickSwitchLabel: String {
+        var result = ""
+        if modifierFlags.contains(.control) { result += "⌃" }
+        if modifierFlags.contains(.option) { result += "⌥" }
+        if modifierFlags.contains(.shift) { result += "⇧" }
+        if modifierFlags.contains(.command) { result += "⌘" }
+        return result + keyLabel
+    }
+
     var isRepeatableNavigationKey: Bool {
         modifierFlags.isEmpty && ([51, 123, 124, 125, 126] as [UInt16]).contains(keyCode)
     }

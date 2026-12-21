@@ -135,6 +135,7 @@ enum UsageEventSource: String, Codable, CaseIterable, Hashable {
     case bluetoothRemote = "bluetooth_remote"
     case nearbyPhone = "nearby_phone"
     case webRemote = "web_remote"
+    case hostRelay = "host_relay"
     case unknown
 
     init(from decoder: Decoder) throws {

@@ -12,6 +12,8 @@ enum MobileVoiceSource: Equatable {
     /// 云端手机遥控通道：微信小程序使用，网页版已下线但旧浏览器协议保持兼容。
     case web
     case macMicrophone
+    /// 局域网内另一台无线麦 SayAll 电脑转发的语音。
+    case hostRelay
 
     @discardableResult
     func updateVoiceTrigger(_ action: () -> Bool) -> Bool {
@@ -26,6 +28,7 @@ enum MobileVoiceSource: Equatable {
         case .nearbyWatch: return "watch"
         case .web: return "web"
         case .macMicrophone: return "mac_microphone"
+        case .hostRelay: return "host_relay"
         }
     }
 }
@@ -767,6 +770,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     let privateFeature: PrivateFeatureIntegration
     let macroFeature: MacroFeatureIntegration
     let membershipFeature: MembershipFeatureIntegration
+    let hostRelayFeature: HostRelayFeatureIntegration
     let loginItemService: LoginItemService
 
     @Published private(set) var connectionStatus = LocalizedMessage("bluetooth.status.initializing")
@@ -1008,7 +1012,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     })
 #if SAYALL_PHONE_POINTER_EVENTS
     private let phonePointerInjector = PhonePointerInjector()
+    private let hostRelayPointerInjector = PhonePointerInjector()
 #endif
+    private var hostRelayForwardingVoiceDeviceIdentifier: UUID?
+    private weak var hostRelayForwardingVoiceBridge: XiaomiBluetoothBridge?
+    private var hostRelayForwardingSiriVoice = false
+    private var hostRelayForwardedSiriVoiceStopping = false
     private let watchBluetoothServer = WatchBluetoothRemoteServer(logger: { message in
         AppLogger.shared.write(message)
     })
@@ -1621,6 +1630,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.privateFeature = privateFeature
         self.macroFeature = macroFeature
         self.membershipFeature = membershipFeature
+        self.hostRelayFeature = HostRelayFeatureIntegration(membershipFeature: membershipFeature)
         self.loginItemService = loginItemService
         self.transcriptArchiveStore = transcriptArchiveStore
         self.recordingAssetStore = recordingAssetStore
@@ -1630,6 +1640,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         self.appearanceToggle = appearanceToggle
         self.appearanceAuthorizationRequest = appearanceAuthorizationRequest
         super.init()
+        configureHostRelayFeature()
         macroFeature.onMacroExecutionEvent = { [weak self] operationID, phase, terminal, elapsed in
             self?.handleMacroFeedbackEvent(
                 operationID: operationID,
@@ -1764,6 +1775,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self.siriRemoteAudioStatus = status
             self.logSiriRemoteComponentState(trigger: "status")
             self.logRemoteCardStatusChanges()
+        }
+        siriRemoteFeature.onTouchOutput = { [weak self] feedback in
+            self?.hostRelayFeature.forwardTouchFeedback(feedback) ?? false
         }
         siriRemoteFeature.onTouchFeedback = { [weak self] feedback in
             guard let self else { return }
@@ -5930,6 +5944,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             ) == true
         }
         monitor.onRuntimeButton = { [weak self] profileID, button, phase, timestampMilliseconds in
+            if phase == .release,
+               let self,
+               self.hostRelayFeature.forwardButton(button, phase: .release) {
+                return true
+            }
             if self?.handleButtonGestureLearning(
                 phase,
                 button: button,
@@ -6052,6 +6071,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
             } else {
                 self.selectRemoteProfile(resolvedProfileID)
+            }
+            if self.hostRelayFeature.forwardButton(button, phase: .press) {
+                self.lastRemoteButtonPressProfileID = resolvedProfileID
+                self.lastRemoteButtonPress = button
+                return (resolvedProfileID, false)
             }
             self.lastRemoteButtonPressProfileID = resolvedProfileID
             self.lastRemoteButtonPress = button
@@ -7649,6 +7673,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 reason: "released"
             )
         }
+        if hostRelayFeature.forwardButton(button, phase: phase) {
+            return
+        }
         var buttons = appleRemoteActiveButtons[device, default: []]
         if phase == .press {
             buttons.insert(button)
@@ -8428,6 +8455,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write("APPLE REMOTE VOICE phase=rejected reason=mac_microphone_busy")
             return
         }
+        if hostRelayFeature.isForwardingToRemoteTarget {
+            beginSiriRemoteForwardedVoice(for: device)
+            return
+        }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         var shouldStartConfiguration = false
         if !outputReadyAtStart {
@@ -8612,6 +8643,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         for device: SiriRemoteDeviceIdentity,
         reason: String
     ) {
+        if hostRelayForwardingSiriVoice {
+            if appleRemoteVoiceDevices.remove(device) != nil,
+               appleRemoteVoiceDevices.isEmpty {
+                finishSiriRemoteForwardedVoice(reason: reason, notifyTarget: true)
+            }
+            return
+        }
         if pendingAppleRemoteVoiceStarts.contains(device) {
             if appleRemoteVoiceDevices.contains(device) {
                 pendingAppleRemoteVoiceStopRequested = true
@@ -8801,6 +8839,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func receiveAppleRemoteAudio(_ samples: [Int16]) {
+        if hostRelayForwardingSiriVoice || hostRelayForwardedSiriVoiceStopping {
+            if hostRelayForwardingSiriVoice, !samples.isEmpty {
+                _ = hostRelayFeature.forwardVoiceSamples(samples)
+            }
+            return
+        }
         guard (!appleRemoteVoiceDevices.isEmpty || appleRemoteVoiceStopping),
               !samples.isEmpty
         else { return }
@@ -9073,6 +9117,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     func bluetoothBridgeDidStartVoice(_ bridge: XiaomiBluetoothBridge) {
         guard let identifier = bridge.deviceIdentifier, let diagnostic = bridge.audioDiagnostics else { return }
+        if hostRelayFeature.forwardVoiceStart() {
+            hostRelayForwardingVoiceDeviceIdentifier = identifier
+            hostRelayForwardingVoiceBridge = bridge
+            AppLogger.shared.write("HOST RELAY voice_forwarding started")
+            return
+        }
         if macMicrophoneState.isActive {
             rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "mac_microphone_busy")
             return
@@ -9351,6 +9401,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     func bluetoothBridgeDidStopVoice(_ bridge: XiaomiBluetoothBridge) {
         guard let identifier = bridge.deviceIdentifier else { return }
+        if hostRelayForwardingVoiceDeviceIdentifier == identifier {
+            hostRelayForwardingVoiceDeviceIdentifier = nil
+            hostRelayForwardingVoiceBridge = nil
+            hostRelayFeature.forwardVoiceStop()
+            return
+        }
         guard let reason = bridge.lastVoiceStopReason else { return }
         if bluetoothVoiceStartupQueueOwner == identifier,
            bluetoothVoiceStartupQueue.stop(bridge.audioDiagnostics, reason: reason) {
@@ -9698,6 +9754,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didDecode samples: [Int16]) {
+        if let identifier = bridge.deviceIdentifier,
+           hostRelayForwardingVoiceDeviceIdentifier == identifier {
+            _ = hostRelayFeature.forwardVoiceSamples(samples)
+            return
+        }
         guard let identifier = bridge.deviceIdentifier else {
             bridge.audioDiagnostics?.reject(.identifier, samples: samples.count)
             return
@@ -10710,6 +10771,172 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         deviceName.range(of: "watch", options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
+    private func configureHostRelayFeature() {
+        hostRelayFeature.configureTargetCallbacks(
+            onButton: { [weak self] button, phase in
+                self?.handleHostRelayButton(button, phase: phase)
+            },
+            onButtonReset: { [weak self] in
+                self?.resetHostRelayTargetInput()
+            },
+            onVoiceStart: { [weak self] requestID, completion in
+                guard let self else {
+                    completion(.unavailable)
+                    return
+                }
+                self.requestHostRelayVoiceStart(requestID: requestID, completion: completion)
+            },
+            onVoiceStop: { [weak self] requestID in
+                self?.stopHostRelayVoice(requestID: requestID)
+            },
+            onAudio: { [weak self] samples in
+                self?.receiveHostRelayAudio(samples)
+            },
+            onPointer: { [weak self] event in
+                self?.handleHostRelayPointer(event) ?? .unavailable
+            }
+        )
+        hostRelayFeature.onForwardedVoiceStartFailed = { [weak self] result in
+            self?.handleHostRelayForwardedVoiceStartFailed(result)
+        }
+        hostRelayFeature.onForwardedVoiceInterrupted = { [weak self] in
+            self?.handleHostRelayForwardedVoiceInterrupted()
+        }
+    }
+
+    private func handleHostRelayButton(_ button: RemoteButton, phase: RemoteButtonPhase) {
+        if phase == .press {
+            observeMobileButton(button, source: .hostRelay)
+        }
+        _ = handleMobileButtonEvent(button, phase: phase, source: .hostRelay)
+    }
+
+    private func resetHostRelayTargetInput() {
+        resetMobileButtonGestures(source: .hostRelay)
+        #if SAYALL_PHONE_POINTER_EVENTS
+        hostRelayPointerInjector.releaseAll(reason: "host_relay_reset")
+        #endif
+    }
+
+    private func requestHostRelayVoiceStart(
+        requestID: UInt64,
+        completion: @escaping (RemoteVoiceStartResult) -> Void
+    ) {
+        _ = requestID
+        requestPhoneVoiceStart(source: .hostRelay) { result in
+            completion(result)
+        }
+    }
+
+    private func stopHostRelayVoice(requestID: UInt64) {
+        _ = requestID
+        stopPhoneVoice(source: .hostRelay)
+    }
+
+    private func receiveHostRelayAudio(_ samples: [Int16]) {
+        receivePhoneAudio(samples, source: .hostRelay)
+    }
+
+    private func handleHostRelayPointer(_ event: PhonePointerEvent) -> PhonePointerEventResult {
+        #if SAYALL_PHONE_POINTER_EVENTS
+        return hostRelayPointerInjector.handle(event)
+        #else
+        _ = event
+        return .unavailable
+        #endif
+    }
+
+    private func handleHostRelayForwardedVoiceStartFailed(_ result: RemoteVoiceStartResult) {
+        closeHostRelayForwardedVoice()
+        finishSiriRemoteForwardedVoice(reason: "voice_start_failed", notifyTarget: false)
+        AppLogger.shared.write("HOST RELAY forwarded_voice_start_failed result=\(result)")
+    }
+
+    private func handleHostRelayForwardedVoiceInterrupted() {
+        closeHostRelayForwardedVoice()
+        finishSiriRemoteForwardedVoice(reason: "voice_interrupted", notifyTarget: false)
+        AppLogger.shared.write("HOST RELAY forwarded_voice_interrupted")
+    }
+
+    private func closeHostRelayForwardedVoice() {
+        let bridge = hostRelayForwardingVoiceBridge
+        hostRelayForwardingVoiceDeviceIdentifier = nil
+        hostRelayForwardingVoiceBridge = nil
+        if let bridge {
+            _ = bridge.requestMicrophoneClose()
+        }
+    }
+
+    private func beginSiriRemoteForwardedVoice(for device: SiriRemoteDeviceIdentity) {
+        guard appleRemoteVoiceDevices.insert(device).inserted else { return }
+        if hostRelayForwardingSiriVoice {
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE phase=completed result=joined_active_session host_relay=true"
+            )
+            return
+        }
+        appleRemoteVoiceCaptureRetryWorkItem?.cancel()
+        appleRemoteVoiceCaptureRetryWorkItem = nil
+        appleRemoteVoiceCaptureRetryAttempt = 0
+        siriRemoteCursorFeedback.cancelInteraction(reason: "voice_started")
+        siriRemoteFeature.setVoiceTouchSuppressed(true)
+        hostRelayForwardingSiriVoice = true
+        hostRelayForwardedSiriVoiceStopping = false
+        appleRemoteVoiceStopping = false
+        appleRemoteVoiceStopOperation &+= 1
+        guard hostRelayFeature.forwardVoiceStart() else {
+            hostRelayForwardingSiriVoice = false
+            appleRemoteVoiceDevices.remove(device)
+            siriRemoteFeature.setVoiceTouchSuppressed(false)
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE phase=failed result=host_relay_voice_start_failed"
+            )
+            return
+        }
+        guard hostRelayForwardingSiriVoice else { return }
+        guard siriRemoteFeature.beginCapture() else {
+            hostRelayForwardingSiriVoice = false
+            appleRemoteVoiceDevices.remove(device)
+            siriRemoteFeature.setVoiceTouchSuppressed(false)
+            hostRelayFeature.forwardVoiceStop()
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE phase=pending result=host_relay_audio_capture_not_ready"
+            )
+            scheduleAppleRemoteVoiceCaptureRetry(for: device)
+            return
+        }
+        AppLogger.shared.write(
+            "APPLE REMOTE VOICE phase=started result=forwarded_to_host_relay"
+        )
+    }
+
+    private func finishSiriRemoteForwardedVoice(reason: String, notifyTarget: Bool) {
+        guard hostRelayForwardingSiriVoice else { return }
+        hostRelayForwardingSiriVoice = false
+        appleRemoteVoiceDevices.removeAll()
+        if notifyTarget {
+            hostRelayFeature.forwardVoiceStop()
+        }
+        appleRemoteVoiceStopping = true
+        hostRelayForwardedSiriVoiceStopping = true
+        appleRemoteVoiceStopOperation &+= 1
+        let stopOperation = appleRemoteVoiceStopOperation
+        siriRemoteFeature.stopCapture { [weak self] in
+            guard let self,
+                  self.appleRemoteVoiceStopping,
+                  self.appleRemoteVoiceStopOperation == stopOperation
+            else { return }
+            self.appleRemoteVoiceStopping = false
+            self.hostRelayForwardedSiriVoiceStopping = false
+            if !self.hostRelayForwardingSiriVoice {
+                self.siriRemoteFeature.setVoiceTouchSuppressed(false)
+            }
+        }
+        AppLogger.shared.write(
+            "APPLE REMOTE VOICE phase=completed result=forwarded_to_host_relay reason=\(reason)"
+        )
+    }
+
     private func performPhoneCommand(
         _ button: RemoteButton,
         source: UsageEventSource,
@@ -11369,6 +11596,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             // remote endpoints. Only the active endpoint has a voice session.
             phoneRemoteServer.notifyVoiceEnded(detail: detail)
             watchBluetoothServer.notifyVoiceEnded(detail: detail)
+        case .hostRelay:
+            break
         }
         stopPhoneVoice(source: source, reason: "target_\(interruption.rawValue)")
     }
@@ -11621,7 +11850,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         source: MobileVoiceSource,
         completion: @escaping (RemoteVoiceStartResult) -> Void
     ) {
-        guard (source == .web || source == .macMicrophone) || membershipFeature.canStartCompanionConnection else {
+        guard (source == .web || source == .macMicrophone || source == .hostRelay) || membershipFeature.canStartCompanionConnection else {
             disablePhoneRemoteConnection()
             completion(.unavailable)
             return
@@ -12207,7 +12436,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func receivePhoneAudio(_ samples: [Int16], source: MobileVoiceSource) {
-        guard (source == .web || source == .macMicrophone) || membershipFeature.canStartCompanionConnection else {
+        guard (source == .web || source == .macMicrophone || source == .hostRelay) || membershipFeature.canStartCompanionConnection else {
             disablePhoneRemoteConnection()
             return
         }
@@ -12316,6 +12545,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             phoneRemoteServer.notifyVoiceEnded(detail: detail)
             watchBluetoothServer.notifyVoiceEnded(detail: detail)
         case .macMicrophone:
+            break
+        case .hostRelay:
             break
         }
     }
@@ -12674,6 +12905,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         case .nearbyPhone, .nearbyWatch: return .nearbyPhone
         case .web: return .webRemote
         case .macMicrophone: return .unknown
+        case .hostRelay: return .hostRelay
         case nil: return .unknown
         }
     }
@@ -13687,6 +13919,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         phase: RemoteButtonPhase,
         profileID: UUID
     ) {
+        if hostRelayFeature.forwardButton(button, phase: phase) {
+            return
+        }
         let isSwitcherBinding = settings.action(for: button, profileID: profileID) == .appSwitcher
         if phase == .press && isSwitcherBinding {
             mousePointerMotion.stopAll(reason: "app_switcher")

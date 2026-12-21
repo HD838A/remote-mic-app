@@ -221,6 +221,24 @@ final class SiriRemoteFeatureIntegration {
     var onStatus: ((String) -> Void)?
     var onPowerSnapshot: ((SiriRemotePowerSnapshot) -> Void)?
     var onTouchFeedback: ((SiriRemoteTouchFeedbackKind) -> Void)?
+    var onTouchOutput: ((SiriRemoteTouchFeedbackKind) -> Bool)? {
+        didSet {
+            #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
+            feature.onTouchOutput = onTouchOutput.map { handler in
+                { feedback in
+                    switch feedback {
+                    case let .pointerMoved(deltaX, deltaY, speed):
+                        return handler(.pointerMoved(deltaX: deltaX, deltaY: deltaY, speed: speed))
+                    case let .scrolled(pixels, speed):
+                        return handler(.scrolled(pixels: pixels, speed: speed))
+                    case .clicked:
+                        return handler(.clicked)
+                    }
+                }
+            }
+            #endif
+        }
+    }
     var onContextualScroll: ((Double) -> Bool)?
     var onCenterTapConfirmation: ((SiriRemoteDeviceIdentity) -> Bool)?
 
