@@ -12,8 +12,20 @@ enum AppLinks {
     static let englishIOSAppStore = URL(
         string: "https://apps.apple.com/app/sayall/id6797208067"
     )!
+    static let androidDownload = URL(
+        string: "https://www.pgyer.com/sayall-android"
+    )!
+    static let mobileDownloadPage = URL(
+        string: "https://sayall.app/mobile/"
+    )!
+    static let androidGooglePlay = URL(
+        string: "https://play.google.com/store/apps/details?id=app.sayall.android"
+    )!
     static let feedback = URL(
         string: "https://my.sayall.app/api/guest-entry?source=mac"
+    )!
+    static let typelessWebsite = URL(
+        string: "https://www.typeless.com/?via=sayall"
     )!
     static let vokieWebsite = URL(string: "https://vokie.com/?utm_source=sayall.app")!
 

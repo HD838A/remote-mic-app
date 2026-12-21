@@ -112,6 +112,13 @@ enum SiriRemoteControl: String, CaseIterable, Equatable {
     case mute
     case power
 
+    var isOnTouchSurface: Bool {
+        switch self {
+        case .up, .down, .left, .right, .select: true
+        default: false
+        }
+    }
+
     var remoteButton: RemoteButton? {
         switch self {
         case .up: .up
@@ -355,6 +362,13 @@ final class SiriRemoteFeatureIntegration {
             return
         }
         feature.setTouchRoutingMode(privateMode)
+        #endif
+    }
+
+    /// 只开关苹果遥控器触摸面；实体按键、语音与手机触控板使用独立路径。
+    func setTouchEnabled(_ enabled: Bool) {
+        #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote) && SAYALL_SIRI_TOUCH_ENABLED
+        feature.setTouchEnabled(enabled)
         #endif
     }
 

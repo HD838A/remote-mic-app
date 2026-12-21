@@ -58,6 +58,60 @@ struct VoiceKeyModeTests {
         #expect(posted[1].2.isEmpty)
     }
 
+    @Test func modifierChordTriggerEmitsOnlyModifierEdges() {
+        var posted: [(CGKeyCode, CGEventType, CGEventFlags)] = []
+        let result = ShortcutEventSequence.send(
+            keyCode: 63,
+            modifiers: [.maskSecondaryFn, .maskShift],
+            hardwareFlags: { [] },
+            modifierState: ShortcutHardwareModifierState(),
+            eventPoster: { event in
+                posted.append((
+                    CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+                    event.type,
+                    event.flags
+                ))
+                return true
+            },
+            logger: { _ in },
+            emitPrimaryKey: false
+        )
+
+        #expect(result)
+        #expect(posted.map(\.0) == [56, 63, 63, 56])
+        #expect(posted.allSatisfy { $0.1 == .flagsChanged })
+    }
+
+    @Test func bridgeWiresTheCustomVoiceTriggerIntoTheFnTapSession() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let sessionStart = try #require(source.range(of: "private lazy var voiceFnTapSession"))
+        let sessionEnd = try #require(source.range(
+            of: "private lazy var transcriptCaptureCoordinator",
+            range: sessionStart.upperBound..<source.endIndex
+        ))
+        let sessionSource = source[sessionStart.lowerBound..<sessionEnd.lowerBound]
+        #expect(sessionSource.contains("performCustomTrigger:"))
+        #expect(sessionSource.contains("KeyboardInjector.sendVoiceTrigger(shortcut)"))
+
+        let setterStart = try #require(source.range(of: "func setVoiceTriggerShortcut("))
+        let setterEnd = try #require(source.range(
+            of: "private func enableVoiceFnTapMode()",
+            range: setterStart.upperBound..<source.endIndex
+        ))
+        let setterSource = source[setterStart.lowerBound..<setterEnd.lowerBound]
+        #expect(setterSource.contains("!isVoiceTriggerShortcutEditingBlocked"))
+        #expect(source.contains(
+            "isStreaming || voiceFnTapSession.requiresCleanupBeforeMapping"
+        ))
+    }
+
     @Test func functionVoiceKeySubmissionLogsBothEdgesAndFlags() {
         var logs: [String] = []
         let poster: KeyboardInjector.KeyStatePoster = { _, _, _ in true }
@@ -82,9 +136,51 @@ struct VoiceKeyModeTests {
         #expect(logs[0].contains("VOICE KEY fn_submit mode=fn edge=down"))
         #expect(logs[0].contains("result=submitted"))
         #expect(logs[0].contains("source=software synthetic=true"))
+        #expect(logs[0].contains("event_type="))
         #expect(logs[0].contains("event_flags=8388608"))
         #expect(logs[1].contains("VOICE KEY fn_submit mode=fn edge=up"))
         #expect(logs[1].contains("event_flags=0"))
+    }
+
+    @Test func softwareVoiceKeyCommitWindowCoversFnHoldAndEveryModifierMode() {
+        #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: true,
+            switchedInputSource: true,
+            restoresPrevious: true
+        ))
+        #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: false,
+            switchedInputSource: true,
+            restoresPrevious: true
+        ))
+        #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+            mode: .function,
+            softwareFnHoldRequested: true,
+            switchedInputSource: true,
+            restoresPrevious: false
+        ))
+        for mode in [VoiceKeyMode.leftCommand, .rightCommand, .leftOption, .rightOption] {
+            #expect(SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: true,
+                restoresPrevious: true
+            ))
+            #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: false,
+                restoresPrevious: true
+            ))
+            #expect(!SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
+                mode: mode,
+                softwareFnHoldRequested: false,
+                switchedInputSource: true,
+                restoresPrevious: false
+            ))
+        }
     }
 
     @Test func functionVoiceKeyRejectionNamesThePermissionBoundary() {

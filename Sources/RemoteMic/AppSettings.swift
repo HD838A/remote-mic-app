@@ -27,6 +27,32 @@ enum AppConfigurationError: Error {
 struct VoiceKeyConfigurationState: Equatable {
     let mode: VoiceKeyMode
     let fnTapModeEnabled: Bool
+    var voiceTriggerShortcut: CustomKeyboardShortcut?
+    var voiceInputTool: VoiceInputTool?
+    var voiceInputMode: VoiceInputMode?
+    var automaticInputSourceSwitchEnabled: Bool?
+    var automaticInputSourceTargetID: String?
+    var restorePreviousInputSourceEnabled: Bool?
+
+    init(
+        mode: VoiceKeyMode,
+        fnTapModeEnabled: Bool,
+        voiceTriggerShortcut: CustomKeyboardShortcut? = nil,
+        voiceInputTool: VoiceInputTool? = nil,
+        voiceInputMode: VoiceInputMode? = nil,
+        automaticInputSourceSwitchEnabled: Bool? = nil,
+        automaticInputSourceTargetID: String? = nil,
+        restorePreviousInputSourceEnabled: Bool? = nil
+    ) {
+        self.mode = mode
+        self.fnTapModeEnabled = fnTapModeEnabled
+        self.voiceTriggerShortcut = voiceTriggerShortcut
+        self.voiceInputTool = voiceInputTool
+        self.voiceInputMode = voiceInputMode
+        self.automaticInputSourceSwitchEnabled = automaticInputSourceSwitchEnabled
+        self.automaticInputSourceTargetID = automaticInputSourceTargetID
+        self.restorePreviousInputSourceEnabled = restorePreviousInputSourceEnabled
+    }
 }
 
 private struct OnboardingVoiceConfigurationSnapshot: Codable {
@@ -69,6 +95,12 @@ private struct PersonalizedConfiguration: Codable {
     let experimentalContinuousRecordingEnabled: Bool?
     let voiceFnTapModeEnabled: Bool?
     let voiceKeyMode: VoiceKeyMode?
+    let voiceTriggerShortcut: CustomKeyboardShortcut?
+    let voiceInputTool: String?
+    let voiceInputMode: String?
+    let automaticInputSourceSwitchEnabled: Bool?
+    let automaticInputSourceTargetID: String?
+    let restorePreviousInputSourceEnabled: Bool?
     let continuousRecordingPowerBindingBackup: ConfiguredButtonAction?
     /// 唯一的用户音量（百分比）。早期配置没有这个字段，导入时回退到 `gainDB`。
     let outputVolumePercent: Double?
@@ -349,8 +381,15 @@ final class AppSettings: ObservableObject {
         static let chromecastAllowSystemReservedKeys = "chromecast.allowSystemReservedKeys"
         static let chromecastSystemReservedExceptions = "chromecast.systemReservedExceptions"
         static let voiceKeyMode = "voiceKeyMode"
+        static let voiceTriggerShortcut = "voiceTriggerShortcut"
+        static let voiceInputTool = "voiceInputTool"
+        static let voiceInputMode = "voiceInputMode"
+        static let automaticInputSourceSwitchEnabled = "automaticInputSourceSwitchEnabled"
+        static let automaticInputSourceTargetID = "automaticInputSourceTargetID"
+        static let restorePreviousInputSourceEnabled = "restorePreviousInputSourceEnabled"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
         static let siriRemoteCursorFeedbackVisible = "siriRemote.cursorFeedbackVisible"
+        static let siriRemoteTouchEnabled = "siriRemote.touchEnabled"
         static let siriRemoteEnabled = "siriRemote.enabled"
         static let siriRemoteNeedsUserAction = "siriRemote.needsUserAction"
         static let chromecastEnabled = "chromecast.enabled"
@@ -379,6 +418,7 @@ final class AppSettings: ObservableObject {
         static let onboardingVerifiedVoiceBinding = "onboarding.verifiedVoiceBinding"
         static let onboardingStagedVoiceBinding = "onboarding.stagedVoiceBinding"
         static let onboardingTrialSnapshot = "onboarding.trialSnapshot"
+        static let onboardingRerunSnapshot = "onboarding.rerunSnapshot"
         static let onboardingSiriRemoteInitiallyEnabled = "onboarding.siriRemoteInitiallyEnabled"
         static let onboardingAgentConfigurationPending = "onboarding.agentConfigurationPending"
         static let onboardingMigrationVersion = "onboarding.migrationVersion"
@@ -892,6 +932,77 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Optional tap trigger used by point-toggle tools such as Typeless. It is
+    /// active only while the Fn tap mode is on and the voice key mode is Fn.
+    @Published var voiceTriggerShortcut: CustomKeyboardShortcut? {
+        didSet {
+            guard let shortcut = voiceTriggerShortcut,
+                  shortcut.isValidVoiceTriggerShortcut,
+                  let data = try? JSONEncoder().encode(shortcut)
+            else {
+                defaults.removeObject(forKey: Keys.voiceTriggerShortcut)
+                if voiceTriggerShortcut != nil { voiceTriggerShortcut = nil }
+                return
+            }
+            defaults.set(data, forKey: Keys.voiceTriggerShortcut)
+        }
+    }
+
+    @Published var voiceInputTool: VoiceInputTool {
+        didSet { persistPreference(voiceInputTool.rawValue, forKey: Keys.voiceInputTool) }
+    }
+
+    @Published var voiceInputMode: VoiceInputMode {
+        didSet { persistPreference(voiceInputMode.rawValue, forKey: Keys.voiceInputMode) }
+    }
+
+    @Published var automaticInputSourceSwitchEnabled: Bool {
+        didSet {
+            defaults.set(
+                automaticInputSourceSwitchEnabled,
+                forKey: Keys.automaticInputSourceSwitchEnabled
+            )
+        }
+    }
+
+    @Published var automaticInputSourceTargetID: String? {
+        didSet {
+            if let id = automaticInputSourceTargetID, !id.isEmpty {
+                defaults.set(id, forKey: Keys.automaticInputSourceTargetID)
+            } else {
+                defaults.removeObject(forKey: Keys.automaticInputSourceTargetID)
+                if automaticInputSourceTargetID != nil { automaticInputSourceTargetID = nil }
+            }
+        }
+    }
+
+    @Published var restorePreviousInputSourceEnabled: Bool {
+        didSet {
+            defaults.set(
+                restorePreviousInputSourceEnabled,
+                forKey: Keys.restorePreviousInputSourceEnabled
+            )
+        }
+    }
+
+    var effectiveVoiceInputTriggerPlan: VoiceInputTriggerPlan {
+        if voiceInputTool.requiresFunctionTap {
+            guard voiceKeyMode == .function, voiceFnTapModeEnabled else { return .hold }
+        }
+        return voiceInputTool.triggerPlan(
+            mode: voiceInputMode,
+            customShortcut: voiceTriggerShortcut
+        )
+    }
+
+    var effectiveVoiceTriggerShortcut: CustomKeyboardShortcut? {
+        effectiveVoiceInputTriggerPlan.startShortcut
+    }
+
+    var effectiveVoiceTriggerStopsWithFunctionKey: Bool {
+        effectiveVoiceInputTriggerPlan.stopsWithFunctionKey
+    }
+
     @Published var siriRemoteScrollArrowReversed: Bool {
         didSet {
             defaults.set(
@@ -907,6 +1018,16 @@ final class AppSettings: ObservableObject {
             defaults.set(
                 siriRemoteCursorFeedbackVisible,
                 forKey: Keys.siriRemoteCursorFeedbackVisible
+            )
+        }
+    }
+
+    /// 只控制苹果遥控器触摸面的移动、滚动和点击；实体按键、语音与其他触控入口不受影响。
+    @Published var siriRemoteTouchEnabled: Bool {
+        didSet {
+            defaults.set(
+                siriRemoteTouchEnabled,
+                forKey: Keys.siriRemoteTouchEnabled
             )
         }
     }
@@ -1105,6 +1226,26 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(onboardingPreferredGesture?.rawValue, forKey: Keys.onboardingPreferredGesture)
         }
+    }
+
+    /// 已进入过主页面的用户重新运行 Onboarding 时保存的正式状态。
+    /// 非空表示本次向导可以整体关闭并回到主页面；首次用户始终为 nil。
+    @Published private(set) var onboardingRerunSnapshot: OnboardingRerunSnapshot? {
+        didSet {
+            if let onboardingRerunSnapshot,
+               let data = try? JSONEncoder().encode(onboardingRerunSnapshot) {
+                defaults.set(data, forKey: Keys.onboardingRerunSnapshot)
+            } else {
+                defaults.removeObject(forKey: Keys.onboardingRerunSnapshot)
+            }
+        }
+    }
+
+    /// 本次关闭重跑向导后设置页应回到的位置；只影响当前进程，不持久化。
+    @Published private(set) var lastOnboardingExitDestination: OnboardingReturnDestination? = nil
+
+    var canCancelOnboardingRerun: Bool {
+        onboardingRerunSnapshot != nil
     }
 
     @Published private(set) var verifiedVoiceToolBinding: VoiceToolUserBinding? {
@@ -1412,18 +1553,63 @@ final class AppSettings: ObservableObject {
                 .split(separator: ",")
                 .map(String.init)
         )
-        voiceKeyMode = Self.decodeEnumPreference(
+        let resolvedVoiceKeyMode = Self.decodeEnumPreference(
             VoiceKeyMode.self,
             forKey: Keys.voiceKeyMode,
             from: defaults,
             corrupted: &corruptedKeys
         ) ?? .function
+        voiceKeyMode = resolvedVoiceKeyMode
+        let onboarding = defaults.string(forKey: Keys.onboardingVoiceTool)
+            .flatMap(OnboardingVoiceTool.init(rawValue:)) ?? .unselected
+        let resolvedVoiceInputTool: VoiceInputTool
+        if defaults.object(forKey: Keys.voiceInputTool) == nil {
+            resolvedVoiceInputTool = .initial(for: onboarding)
+        } else if let persisted = defaults.string(forKey: Keys.voiceInputTool),
+                  let tool = VoiceInputTool(rawValue: persisted) {
+            resolvedVoiceInputTool = tool.settingsPageResolution
+        } else {
+            resolvedVoiceInputTool = .other
+        }
+        voiceInputTool = resolvedVoiceInputTool
+        voiceInputMode = Self.decodeEnumPreference(
+            VoiceInputMode.self,
+            forKey: Keys.voiceInputMode,
+            from: defaults,
+            corrupted: &corruptedKeys
+        ) ?? .dictation
+        automaticInputSourceSwitchEnabled = defaults.bool(
+            forKey: Keys.automaticInputSourceSwitchEnabled
+        )
+        let storedInputSourceID = defaults.string(forKey: Keys.automaticInputSourceTargetID)
+        automaticInputSourceTargetID = storedInputSourceID?.isEmpty == false
+            ? storedInputSourceID
+            : nil
+        restorePreviousInputSourceEnabled = defaults.object(
+            forKey: Keys.restorePreviousInputSourceEnabled
+        ) == nil || defaults.bool(forKey: Keys.restorePreviousInputSourceEnabled)
+        let resolvedVoiceTriggerShortcut: CustomKeyboardShortcut?
+        if let data = defaults.data(forKey: Keys.voiceTriggerShortcut),
+           let shortcut = try? JSONDecoder().decode(CustomKeyboardShortcut.self, from: data),
+           shortcut.isValidVoiceTriggerShortcut {
+            resolvedVoiceTriggerShortcut = shortcut
+        } else {
+            defaults.removeObject(forKey: Keys.voiceTriggerShortcut)
+            resolvedVoiceTriggerShortcut = nil
+        }
+        voiceTriggerShortcut = resolvedVoiceTriggerShortcut
+        if !resolvedVoiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
+        }
         siriRemoteScrollArrowReversed = defaults.bool(
             forKey: Keys.siriRemoteScrollArrowReversed
         )
         siriRemoteCursorFeedbackVisible = defaults.object(
             forKey: Keys.siriRemoteCursorFeedbackVisible
         ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteCursorFeedbackVisible)
+        siriRemoteTouchEnabled = defaults.object(
+            forKey: Keys.siriRemoteTouchEnabled
+        ) == nil ? true : defaults.bool(forKey: Keys.siriRemoteTouchEnabled)
         siriRemoteEnabled = defaults.bool(forKey: Keys.siriRemoteEnabled)
         siriRemoteNeedsUserAction = defaults.bool(forKey: Keys.siriRemoteNeedsUserAction)
         // 首次运行默认开启：私有包只会被编入有该硬件的构建，让用户先找开关再测试没有意义。
@@ -1526,11 +1712,11 @@ final class AppSettings: ObservableObject {
             }()
         let persistedOnboardingVoiceTool = defaults.string(forKey: Keys.onboardingVoiceTool)
         if persistedOnboardingVoiceTool == "chatterfly" {
-            defaults.set(OnboardingVoiceTool.unselected.rawValue, forKey: Keys.onboardingVoiceTool)
-            AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=unselected")
+            defaults.set(OnboardingVoiceTool.other.rawValue, forKey: Keys.onboardingVoiceTool)
+            AppLogger.shared.write("ONBOARDING VOICE_TOOL migrated_from=chatterfly to=other")
         }
         onboardingVoiceTool = persistedOnboardingVoiceTool
-            .map { OnboardingVoiceTool(rawValue: $0) ?? ($0 == "chatterfly" ? .unselected : .other) }
+            .map { OnboardingVoiceTool(rawValue: $0) ?? .other }
             ?? .unselected
         onboardingVoiceBindingPreference = defaults.string(
             forKey: Keys.onboardingVoiceBindingPreference
@@ -1539,6 +1725,12 @@ final class AppSettings: ObservableObject {
             ?? .documentedDefault
         onboardingPreferredGesture = defaults.string(forKey: Keys.onboardingPreferredGesture)
             .flatMap(VoiceGestureMode.init(rawValue:))
+        onboardingRerunSnapshot = Self.decodeSetting(
+            OnboardingRerunSnapshot.self,
+            forKey: Keys.onboardingRerunSnapshot,
+            from: defaults,
+            corrupted: &corruptedKeys
+        )
         verifiedVoiceToolBinding = Self.decodeSetting(
             VoiceToolUserBinding.self,
             forKey: Keys.onboardingVerifiedVoiceBinding,
@@ -1945,9 +2137,20 @@ final class AppSettings: ObservableObject {
         guard onboardingVoiceTool != voiceTool else { return }
         discardOnboardingVoiceTrial()
         onboardingVoiceTool = voiceTool
+        if voiceTool != .unselected {
+            voiceInputTool = .initial(for: voiceTool)
+        }
         onboardingVoiceBindingPreference = .documentedDefault
         onboardingPreferredGesture = nil
         stagedVoiceToolBinding = nil
+    }
+
+    /// 首次进入向导或重跑时，默认选中「语音输入工具」；已有 Vokie/Typeless 正式选择保持不变。
+    func prepareOnboardingVoiceToolSelectionIfNeeded() {
+        guard onboardingVoiceTool == .unselected else { return }
+        let resolved = voiceInputTool.settingsPageResolution.onboardingTool ?? .other
+        setOnboardingVoiceTool(resolved)
+        AppLogger.shared.write("ONBOARDING VOICE_TOOL defaulted=\(resolved.rawValue)")
     }
 
     func setOnboardingVoiceBindingPreference(_ preference: OnboardingVoiceBindingPreference) {
@@ -2121,12 +2324,43 @@ final class AppSettings: ObservableObject {
         recordFirstUseEvent(.completed, step: .complete)
         onboardingStep = .complete
         onboardingCompletedVersion = Self.currentOnboardingVersion
+        onboardingRerunSnapshot = nil
+        lastOnboardingExitDestination = nil
         pendingOnboardingVoiceKeyMigration = nil
         defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
     }
 
-    func restartOnboarding() {
+    func restartOnboarding(returnDestination: OnboardingReturnDestination = .settings) {
+        let canReturnToMain = isOnboardingComplete
+        // 先丢弃可能残留的试用快照，确保重跑快照记录的是进入前的正式配置。
         discardOnboardingVoiceTrial()
+        if canReturnToMain {
+            onboardingRerunSnapshot = OnboardingRerunSnapshot(
+                completedVersion: onboardingCompletedVersion,
+                step: onboardingStep,
+                remoteAvailability: onboardingRemoteAvailability,
+                controlMethod: onboardingControlMethod,
+                controlSource: onboardingControlSource,
+                xiaomiRemoteModel: onboardingXiaomiRemoteModel,
+                appleRemoteGeneration: onboardingAppleRemoteGeneration,
+                voiceTool: onboardingVoiceTool,
+                voiceBindingPreference: onboardingVoiceBindingPreference,
+                preferredGesture: onboardingPreferredGesture,
+                verifiedVoiceBinding: verifiedVoiceToolBinding,
+                voiceKeyMode: voiceKeyMode,
+                voiceFnTapModeEnabled: voiceFnTapModeEnabled,
+                chromecastVoiceMode: chromecastVoiceMode,
+                selectedAudioDeviceUID: selectedAudioDeviceUID,
+                outputVolumePercent: outputVolumePercent,
+                customMappingEnabled: customMappingEnabled,
+                returnDestination: returnDestination,
+                voiceInputTool: voiceInputTool,
+                automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+                automaticInputSourceTargetID: automaticInputSourceTargetID,
+                restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled
+            )
+        }
+        lastOnboardingExitDestination = nil
         onboardingVoiceTool = .unselected
         onboardingRemoteAvailability = .unselected
         onboardingControlMethod = .unselected
@@ -2139,6 +2373,55 @@ final class AppSettings: ObservableObject {
         onboardingCompletedVersion = 0
         defaults.removeObject(forKey: Keys.firstUseStepStartedAt)
         defaults.removeObject(forKey: Keys.firstUseLastSignature)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=started result=reset " +
+                "return_destination=\(returnDestination.rawValue) can_exit=\(canReturnToMain)"
+        )
+    }
+
+    /// 关闭已进入过主页面的用户重新运行的向导，并恢复进入前的正式向导状态。
+    @discardableResult
+    func cancelOnboardingRerun() -> Bool {
+        guard let snapshot = onboardingRerunSnapshot else {
+            AppLogger.shared.write(
+                "ONBOARDING RERUN phase=ignored result=rejected reason=no_snapshot"
+            )
+            return false
+        }
+        discardOnboardingVoiceTrial()
+        onboardingVoiceTool = snapshot.voiceTool
+        onboardingRemoteAvailability = snapshot.remoteAvailability
+        onboardingControlMethod = snapshot.controlMethod
+        onboardingControlSource = snapshot.controlSource
+        onboardingXiaomiRemoteModel = snapshot.xiaomiRemoteModel
+        onboardingAppleRemoteGeneration = snapshot.appleRemoteGeneration
+        onboardingVoiceBindingPreference = snapshot.voiceBindingPreference
+        onboardingPreferredGesture = snapshot.preferredGesture
+        verifiedVoiceToolBinding = snapshot.verifiedVoiceBinding
+        voiceKeyMode = snapshot.voiceKeyMode
+        voiceFnTapModeEnabled = snapshot.voiceFnTapModeEnabled && snapshot.voiceKeyMode == .function
+        chromecastVoiceMode = snapshot.chromecastVoiceMode
+        selectedAudioDeviceUID = snapshot.selectedAudioDeviceUID
+        outputVolumePercent = snapshot.outputVolumePercent
+        customMappingEnabled = snapshot.customMappingEnabled
+        if let voiceInputTool = snapshot.voiceInputTool {
+            self.voiceInputTool = voiceInputTool
+        } else {
+            voiceInputTool = .initial(for: snapshot.voiceTool)
+        }
+        automaticInputSourceSwitchEnabled = snapshot.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = snapshot.automaticInputSourceTargetID
+        restorePreviousInputSourceEnabled = snapshot.restorePreviousInputSourceEnabled ?? true
+        lastOnboardingExitDestination = snapshot.returnDestination
+        onboardingCompletedVersion = snapshot.completedVersion
+        onboardingStep = snapshot.step
+        onboardingRerunSnapshot = nil
+        defaults.removeObject(forKey: Keys.onboardingSiriRemoteInitiallyEnabled)
+        AppLogger.shared.write(
+            "ONBOARDING RERUN phase=completed result=exited_to_main_surface " +
+                "reason=user_close return_destination=\(snapshot.returnDestination.rawValue)"
+        )
+        return true
     }
 
     /// Re-enters the real verification page without clearing the user's saved device,
@@ -3736,6 +4019,9 @@ final class AppSettings: ObservableObject {
             Keys.appIconIdentifier,
             Keys.voiceFnTapModeEnabled,
             Keys.voiceKeyMode,
+            Keys.voiceTriggerShortcut,
+            Keys.voiceInputTool,
+            Keys.voiceInputMode,
             Keys.totalButtonPressCount,
             Keys.totalVoiceDuration,
             Keys.dailyStatistics,
@@ -3799,6 +4085,14 @@ final class AppSettings: ObservableObject {
             experimentalContinuousRecordingEnabled: experimentalContinuousRecordingEnabled,
             voiceFnTapModeEnabled: voiceFnTapModeEnabled,
             voiceKeyMode: voiceKeyMode,
+            voiceTriggerShortcut: voiceTriggerShortcut?.isValidVoiceTriggerShortcut == true
+                ? voiceTriggerShortcut
+                : nil,
+            voiceInputTool: voiceInputTool.rawValue,
+            voiceInputMode: voiceInputMode.rawValue,
+            automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+            automaticInputSourceTargetID: automaticInputSourceTargetID,
+            restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled,
             continuousRecordingPowerBindingBackup: continuousRecordingPowerBindingBackup,
             outputVolumePercent: outputVolumePercent
         )
@@ -3886,6 +4180,14 @@ final class AppSettings: ObservableObject {
                   application.focusShortcut.map({ Self.validatedShortcut($0) == $0 }) ?? true
             else { throw AppConfigurationError.invalidValues }
         }
+        guard configuration.voiceTriggerShortcut.map({
+            Self.validatedShortcut($0) == $0 && $0.isValidVoiceTriggerShortcut
+        }) ?? true else { throw AppConfigurationError.invalidValues }
+        guard configuration.voiceInputTool.map({ VoiceInputTool(rawValue: $0) != nil }) ?? true,
+              configuration.voiceInputMode.map({ VoiceInputMode(rawValue: $0) != nil }) ?? true,
+              preferences.voiceInputTool.map({ VoiceInputTool(rawValue: $0) != nil }) ?? true,
+              preferences.voiceInputMode.map({ VoiceInputMode(rawValue: $0) != nil }) ?? true
+        else { throw AppConfigurationError.invalidValues }
         guard configuration.interactionSettings?.isWellFormed ?? true else { throw AppConfigurationError.invalidValues }
         guard Self.gestureTimingsAreWellFormed(configuration.buttonGestureTimingsByModel ?? [:])
         else { throw AppConfigurationError.invalidValues }
@@ -3931,12 +4233,15 @@ final class AppSettings: ObservableObject {
             chromecastEnabled: chromecastEnabled, chromecastVoiceMode: chromecastVoiceMode,
             siriRemoteScrollArrowReversed: siriRemoteScrollArrowReversed,
             siriRemoteCursorFeedbackVisible: siriRemoteCursorFeedbackVisible,
+            siriRemoteTouchEnabled: siriRemoteTouchEnabled,
             mouseCursorIndicatorEnabled: mouseCursorIndicatorEnabled,
             siriRemoteEnabled: siriRemoteEnabled, siriRemoteNeedsUserAction: siriRemoteNeedsUserAction,
             localTranscriptHistoryEnabled: localTranscriptHistoryEnabled,
             localOriginalAudioRecordingEnabled: localOriginalAudioRecordingEnabled,
             localTranscriptAllowedBundleIdentifiers: localTranscriptAllowedBundleIdentifiers,
-            voiceTool: onboardingVoiceTool)
+            voiceTool: onboardingVoiceTool,
+            voiceInputTool: voiceInputTool.rawValue,
+            voiceInputMode: voiceInputMode.rawValue)
     }
 
     static func validateConfigurationAction(_ data: Data) throws {
@@ -4041,7 +4346,18 @@ final class AppSettings: ObservableObject {
         if let value = c.openMainWindowAtLaunch { openMainWindowAtLaunch = value }
         if let value = c.checksForPreReleaseUpdates { checksForPreReleaseUpdates = value }
         voiceKeyMode = c.voiceKeyMode ?? .function
-        voiceFnTapModeEnabled = c.voiceFnTapModeEnabled ?? false
+        voiceFnTapModeEnabled = (c.voiceFnTapModeEnabled ?? false) && voiceKeyMode == .function
+        voiceTriggerShortcut = c.voiceTriggerShortcut.flatMap {
+            Self.validatedShortcut($0)
+        }.flatMap {
+            $0.isValidVoiceTriggerShortcut ? $0 : nil
+        }
+        if let raw = c.voiceInputTool, let tool = VoiceInputTool(rawValue: raw) {
+            voiceInputTool = tool.settingsPageResolution
+        }
+        if let raw = c.voiceInputMode, let mode = VoiceInputMode(rawValue: raw) {
+            voiceInputMode = mode
+        }
         applyContinuousRecordingExperimentState(enabled: c.experimentalContinuousRecordingEnabled ?? false,
             backup: c.continuousRecordingPowerBindingBackup)
         if let preferences {
@@ -4052,6 +4368,9 @@ final class AppSettings: ObservableObject {
             siriRemoteScrollArrowReversed = preferences.siriRemoteScrollArrowReversed
             if let visible = preferences.siriRemoteCursorFeedbackVisible {
                 siriRemoteCursorFeedbackVisible = visible
+            }
+            if let enabled = preferences.siriRemoteTouchEnabled {
+                siriRemoteTouchEnabled = enabled
             }
             if let indicator = preferences.mouseCursorIndicatorEnabled {
                 mouseCursorIndicatorEnabled = indicator
@@ -4067,6 +4386,18 @@ final class AppSettings: ObservableObject {
                     preferences.localTranscriptAllowedBundleIdentifiers ?? []
                 )
             if let voiceTool = preferences.voiceTool { onboardingVoiceTool = voiceTool }
+            if let raw = preferences.voiceInputTool, let tool = VoiceInputTool(rawValue: raw) {
+                voiceInputTool = tool.settingsPageResolution
+            }
+            if let raw = preferences.voiceInputMode, let mode = VoiceInputMode(rawValue: raw) {
+                voiceInputMode = mode
+            }
+        }
+        automaticInputSourceSwitchEnabled = c.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = Self.validatedInputSourceID(c.automaticInputSourceTargetID)
+        restorePreviousInputSourceEnabled = c.restorePreviousInputSourceEnabled ?? true
+        if !voiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
         }
         if let supplement, try configurationSupplementSnapshot?() != supplement {
             try configurationSupplementApply?(supplement)
@@ -4081,7 +4412,15 @@ final class AppSettings: ObservableObject {
     var voiceKeyConfigurationState: VoiceKeyConfigurationState {
         VoiceKeyConfigurationState(
             mode: voiceKeyMode,
-            fnTapModeEnabled: voiceFnTapModeEnabled && voiceKeyMode == .function
+            fnTapModeEnabled: voiceFnTapModeEnabled && voiceKeyMode == .function,
+            voiceTriggerShortcut: voiceTriggerShortcut?.isValidVoiceTriggerShortcut == true
+                ? voiceTriggerShortcut
+                : nil,
+            voiceInputTool: voiceInputTool,
+            voiceInputMode: voiceInputMode,
+            automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+            automaticInputSourceTargetID: automaticInputSourceTargetID,
+            restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled
         )
     }
 
@@ -4089,9 +4428,22 @@ final class AppSettings: ObservableObject {
         let configuration = try Self.validatedConfiguration(from: data)
         let mode = configuration.voiceKeyMode ?? .function
         let fnTapModeEnabled = (configuration.voiceFnTapModeEnabled ?? false) && mode == .function
+        let triggerShortcut = configuration.voiceTriggerShortcut.flatMap {
+            Self.validatedShortcut($0)
+        }.flatMap {
+            $0.isValidVoiceTriggerShortcut ? $0 : nil
+        }
         return VoiceKeyConfigurationState(
             mode: mode,
-            fnTapModeEnabled: fnTapModeEnabled
+            fnTapModeEnabled: fnTapModeEnabled,
+            voiceTriggerShortcut: triggerShortcut,
+            voiceInputTool: configuration.voiceInputTool.flatMap {
+                VoiceInputTool(rawValue: $0)?.settingsPageResolution
+            } ?? voiceInputTool,
+            voiceInputMode: configuration.voiceInputMode.flatMap(VoiceInputMode.init(rawValue:)) ?? voiceInputMode,
+            automaticInputSourceSwitchEnabled: configuration.automaticInputSourceSwitchEnabled ?? false,
+            automaticInputSourceTargetID: Self.validatedInputSourceID(configuration.automaticInputSourceTargetID),
+            restorePreviousInputSourceEnabled: configuration.restorePreviousInputSourceEnabled ?? true
         )
     }
 
@@ -4112,9 +4464,43 @@ final class AppSettings: ObservableObject {
         let importedMode = configuration.voiceKeyMode ?? .function
         let importedFnTapModeEnabled = (configuration.voiceFnTapModeEnabled ?? false) &&
             importedMode == .function
+        let importedVoiceTriggerShortcut: CustomKeyboardShortcut?
+        if let provided = configuration.voiceTriggerShortcut {
+            if let validated = Self.validatedShortcut(provided),
+               validated.isValidVoiceTriggerShortcut {
+                importedVoiceTriggerShortcut = validated
+            } else {
+                rejected.insert(Keys.voiceTriggerShortcut)
+                importedVoiceTriggerShortcut = nil
+            }
+        } else {
+            importedVoiceTriggerShortcut = nil
+        }
+        let importedVoiceInputTool: VoiceInputTool?
+        if let raw = configuration.voiceInputTool {
+            importedVoiceInputTool = VoiceInputTool(rawValue: raw)?.settingsPageResolution
+            if importedVoiceInputTool == nil { rejected.insert(Keys.voiceInputTool) }
+        } else {
+            importedVoiceInputTool = nil
+        }
+        let importedVoiceInputMode: VoiceInputMode?
+        if let raw = configuration.voiceInputMode {
+            importedVoiceInputMode = VoiceInputMode(rawValue: raw)
+            if importedVoiceInputMode == nil { rejected.insert(Keys.voiceInputMode) }
+        } else {
+            importedVoiceInputMode = nil
+        }
         let importedVoiceKeyConfiguration = VoiceKeyConfigurationState(
             mode: importedMode,
-            fnTapModeEnabled: importedFnTapModeEnabled
+            fnTapModeEnabled: importedFnTapModeEnabled,
+            voiceTriggerShortcut: importedVoiceTriggerShortcut,
+            voiceInputTool: importedVoiceInputTool,
+            voiceInputMode: importedVoiceInputMode,
+            automaticInputSourceSwitchEnabled: configuration.automaticInputSourceSwitchEnabled ?? false,
+            automaticInputSourceTargetID: Self.validatedInputSourceID(
+                configuration.automaticInputSourceTargetID
+            ),
+            restorePreviousInputSourceEnabled: configuration.restorePreviousInputSourceEnabled ?? true
         )
 
         let importedBindings = Dictionary(
@@ -4284,6 +4670,17 @@ final class AppSettings: ObservableObject {
         }
         voiceKeyMode = importedVoiceKeyConfiguration.mode
         voiceFnTapModeEnabled = importedVoiceKeyConfiguration.fnTapModeEnabled && voiceKeyMode == .function
+        voiceTriggerShortcut = importedVoiceKeyConfiguration.voiceTriggerShortcut
+        if let tool = importedVoiceKeyConfiguration.voiceInputTool { voiceInputTool = tool }
+        if let mode = importedVoiceKeyConfiguration.voiceInputMode { voiceInputMode = mode }
+        automaticInputSourceSwitchEnabled = importedVoiceKeyConfiguration.automaticInputSourceSwitchEnabled ?? false
+        automaticInputSourceTargetID = Self.validatedInputSourceID(
+            importedVoiceKeyConfiguration.automaticInputSourceTargetID
+        )
+        restorePreviousInputSourceEnabled = importedVoiceKeyConfiguration.restorePreviousInputSourceEnabled ?? true
+        if !voiceInputTool.requiresFunctionTap {
+            voiceFnTapModeEnabled = false
+        }
         applyContinuousRecordingExperimentState(
             enabled: configuration.experimentalContinuousRecordingEnabled ?? false,
             backup: importedRecordingBackup
@@ -4505,6 +4902,11 @@ final class AppSettings: ObservableObject {
             "SETTINGS decode_failed category=preference reason=unsupported_value"
         )
         return nil
+    }
+
+    private static func validatedInputSourceID(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value.count <= 256 else { return nil }
+        return value
     }
 
     private func persistPreference(_ value: String, forKey key: String) {

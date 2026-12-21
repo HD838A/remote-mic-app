@@ -1,0 +1,51 @@
+{
+  "batch": "voice-test-input-20261216",
+  "date": "2026-12-16",
+  "purpose": "语音输入页简化布局：移除切换交接模块和侧边栏数字；顶部测试框自动聚焦；工具状态卡位于步骤 3 且按钮统一为“打开 <工具名>”；步骤文案精简。",
+  "branch": "codex/voice-input-settings-20261212",
+  "sourceCommit": "c6e72433",
+  "sourceDirty": true,
+  "storage": "external-persistent-directory",
+  "storage_path": "/Users/andy/Pictures/SayAllEvidence/voice-input-settings-20261212/voice-test-evidence/",
+  "window_points": {
+    "width": 1067,
+    "height": 760
+  },
+  "pixel_size": {
+    "width": 2134,
+    "height": 1520
+  },
+  "renderer": "production SettingsScreenshotRenderer, voiceInput section, isolated settings, zh-Hans light",
+  "images": [
+    {
+      "file": "voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "9b2a1dc6af5258e852e4c9f1ef6c67a5f743efcd1195589bd85d566f80a5198f",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "语音输入工具，已连接遥控器，无交接卡"
+    },
+    {
+      "file": "tool-vokie-connected/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "1de0d5c93bad0ff9be1b76994355d1ce65514e55a7240725252c0a6311f44efe",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Vokie，按钮“打开 Vokie”，步骤精简"
+    },
+    {
+      "file": "tool-typeless-connected/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "b9e52c63721a1a03785932439d229625e0873d36be4d8c78107f48792b0effcd",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Typeless，按钮“打开 Typeless”，步骤精简"
+    }
+  ]
+}

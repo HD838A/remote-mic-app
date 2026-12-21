@@ -1,4 +1,5 @@
 import AppKit
+import SayAllMacRemoteCore
 import SwiftUI
 
 @MainActor
@@ -103,6 +104,13 @@ enum OnboardingScreenshotRenderer {
 
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = screenshotLanguage.appLanguage
+        // 模拟「已进入过主页面」的用户从设置页重新打开向导，才能核对整体关闭按钮。
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN"
+        ] == "1" {
+            settings.completeOnboarding()
+            settings.restartOnboarding(returnDestination: .settings)
+        }
         let requestedVoiceTool = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL"
         ].flatMap(OnboardingVoiceTool.init(rawValue:))
@@ -112,6 +120,22 @@ enum OnboardingScreenshotRenderer {
         let requestedGuideStep = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP"
         ].flatMap(Int.init)
+        let showsWaitingPhoneRemoteInvitation = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION"
+        ] == "waiting"
+        let phoneRemoteInvitationOverride: PhoneRemoteInvitation? =
+            showsWaitingPhoneRemoteInvitation
+            ? PhoneRemoteInvitation(
+                listenerID: "screenshot-listener",
+                invitationID: "screenshot-invitation",
+                token: "screenshot-token",
+                hosts: ["192.0.2.10"],
+                port: 5050,
+                expiresAt: Date(timeIntervalSince1970: 4_102_444_800)
+            )
+            : nil
+        let phoneRemoteStateOverride: PhoneRemoteSessionState? =
+            showsWaitingPhoneRemoteInvitation ? .idle : nil
         // 放大层是点击后才出现的状态，离屏渲染没有鼠标交互；用资源名直接注入，
         // 才能对「点击查看大图」的版式出图。资源名与 `Resources/Onboarding` 一致。
         let requestedGuideZoom = ProcessInfo.processInfo.environment[
@@ -132,6 +156,37 @@ enum OnboardingScreenshotRenderer {
         let allVoiceToolsUnavailable = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_ALL_VOICE_TOOLS_UNAVAILABLE"
         ] == "1"
+        let screenshotInputSourceNames: [(id: String, zh: String, en: String)] = [
+            ("com.example.input.baidu", "百度拼音", "Baidu Pinyin"),
+            ("com.example.input.doubao", "豆包输入法", "Doubao Input"),
+            ("com.example.input.qianwen", "千问输入法", "Qianwen Input"),
+            ("com.example.input.weixin", "微信输入法", "WeChat Input"),
+            ("com.apple.keylayout.ABC", "ABC", "ABC"),
+            ("com.example.input.chatterfly", "Chatterfly", "Chatterfly"),
+        ]
+        let inputSourceUsesEnglish: Bool = {
+            if case .english = screenshotLanguage { return true }
+            return false
+        }()
+        let screenshotInputSources = screenshotInputSourceNames.map {
+            SystemInputSource(
+                id: $0.id,
+                name: inputSourceUsesEnglish ? $0.en : $0.zh
+            )
+        }
+        let defaultCurrentInputSourceID = "com.example.input.doubao"
+        let requestedCurrentInputSourceID = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_CURRENT_INPUT_SOURCE_ID"
+        ] ?? defaultCurrentInputSourceID
+        let requestedAutoInputSourceMode = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE"
+        ]
+        let requestedAutoInputSourceID = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
+        ]
+        let expandedAutoInputSourceList = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_LIST"
+        ] == "expanded"
         let remoteInputDiagnostic = switch ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_INPUT"
         ] {
@@ -161,6 +216,34 @@ enum OnboardingScreenshotRenderer {
         }
         settings.setOnboardingVoiceTool(requestedVoiceTool ?? .other)
         settings.setOnboardingControlSource(controlSource)
+        switch requestedAutoInputSourceMode {
+        case "on":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+                ?? requestedCurrentInputSourceID
+        case "missing":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = nil
+        case "unavailable":
+            settings.automaticInputSourceSwitchEnabled = true
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+                ?? "com.example.input.unavailable"
+        case "off":
+            settings.automaticInputSourceSwitchEnabled = false
+            settings.automaticInputSourceTargetID = requestedAutoInputSourceID
+        default:
+            break
+        }
+        if let restoreSetting = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_RESTORE"
+        ] {
+            settings.restorePreviousInputSourceEnabled = restoreSetting != "off"
+        }
+        if let rawGesture = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_ONBOARDING_SCREENSHOT_PREFERRED_GESTURE"
+        ], let gesture = VoiceGestureMode(rawValue: rawGesture) {
+            settings.setOnboardingPreferredGesture(gesture)
+        }
         if let modelName = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL"
         ], let remoteModel = XiaomiRemoteModel(rawValue: modelName) {
@@ -257,9 +340,17 @@ enum OnboardingScreenshotRenderer {
                 ].map { $0 == "1" },
                 // 离屏渲染没有前台会话，周期权限刷新照常执行，保持与生产一致的状态。
                 permissionRefreshInForegroundOverride: true,
+                phoneRemoteInvitationOverride: phoneRemoteInvitationOverride,
+                phoneRemoteStateOverride: phoneRemoteStateOverride,
                 initialPhoneAppInstalled: ProcessInfo.processInfo.environment[
                     "REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_APP_INSTALLED"
-                ].map { $0 == "1" } ?? false
+                ].map { $0 == "1" } ?? false,
+                inputSourceSnapshotOverride: OnboardingInputSourceSnapshot(
+                    currentSourceID: requestedCurrentInputSourceID,
+                    selectableSources: screenshotInputSources
+                ),
+                initialInputSourceListExpanded: expandedAutoInputSourceList
+                    && settings.automaticInputSourceSwitchEnabled
             )
                 .environmentObject(localization)
                 .frame(width: 1020, height: 772)

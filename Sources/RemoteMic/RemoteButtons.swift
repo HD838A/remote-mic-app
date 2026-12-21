@@ -313,6 +313,26 @@ struct CustomKeyboardShortcut: Codable, Equatable {
         StandaloneKeyboardModifier.matching(self)
     }
 
+    /// A voice trigger must carry at least one modifier. A bare key would type
+    /// into the target app, so the settings and import paths reject it.
+    var isValidVoiceTriggerShortcut: Bool {
+        !modifierFlags.intersection(Self.supportedModifiers).isEmpty
+    }
+
+    var activeModifierCount: Int {
+        modifierFlags.intersection(Self.supportedModifiers).rawValue.nonzeroBitCount
+    }
+
+    /// A shortcut whose primary key is one of its own modifiers, for example
+    /// Fn + Shift. It has no separate key event; the trigger sends only the
+    /// modifier down/up sequence.
+    var isModifierChord: Bool {
+        guard let modifier = StandaloneKeyboardModifier.allCases.first(where: {
+            $0.keyCode == keyCode
+        }), modifierFlags.contains(modifier.modifierFlags) else { return false }
+        return modifierFlags != modifier.modifierFlags
+    }
+
     var isMacMicrophoneCombination: Bool {
         keyCode <= 127 && !StandaloneKeyboardModifier.allCases.contains(where: { $0.keyCode == keyCode }) &&
             !modifierFlags.intersection([.command, .control, .option]).isEmpty &&
@@ -376,6 +396,9 @@ struct CustomKeyboardShortcut: Codable, Equatable {
             )
         }
         if modifierFlags.contains(.function) { result += "fn " }
+        if isModifierChord {
+            return result.trimmingCharacters(in: .whitespaces)
+        }
         return result + localizedKeyLabel(using: localization)
     }
 
@@ -410,6 +433,9 @@ struct CustomKeyboardShortcut: Codable, Equatable {
             )
         }
         if modifierFlags.contains(.function) { result += "fn " }
+        if isModifierChord {
+            return result.trimmingCharacters(in: .whitespaces)
+        }
         return result + visualKeyLabel(using: localization)
     }
 
@@ -452,7 +478,9 @@ struct CustomKeyboardShortcut: Codable, Equatable {
             ))
         }
         if modifierFlags.contains(.function) { parts.append(localization.text("shortcut.modifier.function")) }
-        parts.append(detailedKeyLabel(using: localization))
+        if !isModifierChord {
+            parts.append(detailedKeyLabel(using: localization))
+        }
         return parts.joined(separator: " + ")
     }
 
@@ -1014,6 +1042,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     /// 注入方式与窗口手势一致（显式修饰键边沿）。
     case lockScreen
     case screenshot
+    /// 切换 macOS 系统浅色/深色外观。通过 System Events 的公开脚本接口执行，
+    /// 首次使用需要系统「自动化」授权，不经过键盘事件注入。
+    case toggleDarkMode
     case volumeUp
     case volumeDown
     case volumeMute
@@ -1096,6 +1127,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .spaceRight: return localization.text("action.space_right")
         case .lockScreen: return localization.text("action.lock_screen")
         case .screenshot: return localization.text("action.screenshot")
+        case .toggleDarkMode: return localization.text("action.toggle_dark_mode")
         case .volumeUp: return localization.text("action.system_volume_up")
         case .volumeDown: return localization.text("action.system_volume_down")
         case .volumeMute: return localization.text("action.system_mute")
@@ -1143,6 +1175,21 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return displayName(using: localization)
         }
         return compactShortcut?.detailedDisplayName(using: localization) ?? displayName(using: localization)
+    }
+
+    /// Compact shortcut shown at the trailing edge of an action picker tile.
+    ///
+    /// Key-name actions and the two semantic-only system actions stay unlabeled
+    /// so the shortcut hint never repeats the title.
+    func mappingShortcutHint(using localization: LocalizationStore) -> String? {
+        switch self {
+        case .escape, .returnKey, .commandReturn, .shiftReturn,
+             .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward,
+             .showDesktop, .appSwitcher:
+            return nil
+        default:
+            return compactShortcut?.visualDisplayName(using: localization)
+        }
     }
 
     private var compactShortcut: CustomKeyboardShortcut? {
@@ -1281,7 +1328,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
              .scrollToTop, .scrollToBottom, .deleteBackward:
             return .basicKeys
         case .showDesktop, .contextMenu, .appSwitcher, .missionControl, .applicationWindows,
-             .spaceLeft, .spaceRight, .lockScreen, .screenshot,
+             .spaceLeft, .spaceRight, .lockScreen, .screenshot, .toggleDarkMode,
              .volumeUp, .volumeDown, .volumeMute,
              .playPause, .previousCommandLeft, .nextCommandRight, .toggleLongRecording:
             return .systemAndMedia
@@ -1343,8 +1390,10 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             .spaceLeft,
             .spaceRight,
             // 锁屏与截屏都是一次性系统副作用：连发只会反复锁屏、或瞬间堆出十几张截图。
+            // 外观切换同样是单次切换，连发只会让系统外观来回闪烁。
             .lockScreen,
             .screenshot,
+            .toggleDarkMode,
             .previousCommandLeft,
             .nextCommandRight,
         ].contains(self) && presetApplication == nil && !isAppInternal

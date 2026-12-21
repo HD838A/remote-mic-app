@@ -542,14 +542,173 @@ enum KeyboardInjector {
             flags
         )
         if mode == .function {
+            let eventType = Self.keyStateEventTypeName(
+                for: mode.keyCode,
+                isDown: isPressed
+            )
             logger(
                 "VOICE KEY fn_submit mode=fn edge=\(edge) " +
                     "result=\(submitted ? "submitted" : "failed") source=software " +
-                    "synthetic=true event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
+                    "synthetic=true event_type=\(eventType) " +
+                    "event_flags=\(ShortcutEventSequence.diagnosticFlags(flags)) " +
                     "target_response=unknown"
             )
         }
         return submitted
+    }
+
+    /// Sends one voice-trigger transaction. A pure modifier chord such as
+    /// Fn + Shift has no separate primary key, so only its modifier edges are
+    /// emitted; every other shortcut goes through the normal key sequence.
+    @discardableResult
+    static func sendVoiceTrigger(
+        _ shortcut: CustomKeyboardShortcut,
+        accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
+        eventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
+        logger: (String) -> Void = AppLogger.shared.write
+    ) -> Bool {
+        if shortcut.isModifierChord {
+            guard accessibilityTrusted() else { return false }
+            return ShortcutEventSequence.send(
+                keyCode: CGKeyCode(shortcut.keyCode),
+                modifiers: shortcut.cgEventFlags,
+                hardwareFlags: { CGEventSource.flagsState(.hidSystemState) },
+                eventPoster: eventPoster,
+                logger: logger,
+                emitPrimaryKey: false,
+                functionFirst: shortcut.modifierFlags.contains(.function)
+            )
+        }
+        return send(
+            .customShortcut,
+            shortcut: shortcut,
+            accessibilityTrusted: accessibilityTrusted,
+            shortcutEventPoster: eventPoster,
+            shortcutFunctionFirst: shortcut.modifierFlags.contains(.function),
+            logger: logger
+        )
+    }
+
+    /// Holds or releases one custom voice trigger. Unlike `sendVoiceTrigger`,
+    /// the primary key stays down until the remote voice key is released.
+    @discardableResult
+    static func setVoiceTriggerPressed(
+        _ shortcut: CustomKeyboardShortcut,
+        isPressed: Bool,
+        accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
+        eventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
+        logger: (String) -> Void = AppLogger.shared.write
+    ) -> Bool {
+        guard accessibilityTrusted() else { return false }
+        guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+
+        let requested = shortcut.cgEventFlags
+        let families: [(flag: CGEventFlags, left: StandaloneKeyboardModifier, right: StandaloneKeyboardModifier?)] = [
+            (.maskSecondaryFn, .function, nil),
+            (.maskControl, .leftControl, .rightControl),
+            (.maskAlternate, .leftOption, .rightOption),
+            (.maskShift, .leftShift, .rightShift),
+            (.maskCommand, .leftCommand, .rightCommand),
+        ]
+        let modifiers: [(flag: CGEventFlags, keyCode: CGKeyCode, deviceBit: CGEventFlags)] =
+            families.compactMap { family in
+                guard requested.contains(family.flag) else { return nil }
+                let modifier: StandaloneKeyboardModifier
+                if let right = family.right, requested.contains(right.deviceFlag) {
+                    modifier = right
+                } else {
+                    modifier = family.left
+                }
+                return (family.flag, CGKeyCode(modifier.keyCode), modifier.deviceFlag)
+            }
+
+        var flags: CGEventFlags = []
+        var eventIndex = 0
+
+        func post(_ keyCode: CGKeyCode, down: Bool, flags: CGEventFlags, modifier: Bool) -> Bool {
+            eventIndex += 1
+            guard let event = CGEvent(
+                keyboardEventSource: source,
+                virtualKey: keyCode,
+                keyDown: down
+            ) else { return false }
+            if modifier { event.type = .flagsChanged }
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+            return eventPoster(event)
+        }
+
+        func logEdge(failed: Bool) {
+            logger(
+                "VOICE CUSTOM TRIGGER edge=\(isPressed ? "down" : "up") " +
+                    "events=\(eventIndex) result=\(failed ? "failed" : "submitted") " +
+                    "target_response=unknown"
+            )
+        }
+
+        if let standalone = shortcut.standaloneModifier {
+            let standaloneFlags = isPressed
+                ? requested.union(standalone.deviceFlag)
+                : []
+            let submitted = post(
+                CGKeyCode(standalone.keyCode),
+                down: isPressed,
+                flags: standaloneFlags,
+                modifier: true
+            )
+            logEdge(failed: !submitted)
+            return submitted
+        }
+
+        let usesPrimaryKey = !shortcut.isModifierChord
+        if isPressed {
+            var postedModifiers: [(flag: CGEventFlags, keyCode: CGKeyCode, deviceBit: CGEventFlags)] = []
+            for modifier in modifiers {
+                flags.insert(modifier.flag)
+                flags.insert(modifier.deviceBit)
+                guard post(modifier.keyCode, down: true, flags: flags, modifier: true) else {
+                    for posted in postedModifiers.reversed() {
+                        flags.remove(posted.flag)
+                        flags.remove(posted.deviceBit)
+                        _ = post(posted.keyCode, down: false, flags: flags, modifier: true)
+                    }
+                    logEdge(failed: true)
+                    return false
+                }
+                postedModifiers.append(modifier)
+            }
+            if usesPrimaryKey,
+               !post(CGKeyCode(shortcut.keyCode), down: true, flags: flags, modifier: false) {
+                for posted in postedModifiers.reversed() {
+                    flags.remove(posted.flag)
+                    flags.remove(posted.deviceBit)
+                    _ = post(posted.keyCode, down: false, flags: flags, modifier: true)
+                }
+                logEdge(failed: true)
+                return false
+            }
+            logEdge(failed: false)
+            return true
+        }
+
+        var failed = false
+        for modifier in modifiers {
+            flags.insert(modifier.flag)
+            flags.insert(modifier.deviceBit)
+        }
+        if usesPrimaryKey,
+           !post(CGKeyCode(shortcut.keyCode), down: false, flags: flags, modifier: false) {
+            failed = true
+        }
+        for modifier in modifiers.reversed() {
+            flags.remove(modifier.flag)
+            flags.remove(modifier.deviceBit)
+            if !post(modifier.keyCode, down: false, flags: flags, modifier: true) {
+                failed = true
+            }
+        }
+        logEdge(failed: failed)
+        return !failed
     }
 
     static func recordedShortcut(
@@ -602,6 +761,10 @@ enum KeyboardInjector {
         systemKeyPoster: SystemKeyPoster = postSystemKey,
         shortcutEventPoster: (CGEvent) -> Bool = ShortcutEventSequence.post,
         shortcutHardwareFlags: () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
+        shortcutFunctionFirst: Bool = false,
+        appearanceToggle: @escaping SystemAppearanceController.Toggle = { operationID, completion in
+            SystemAppearanceController.toggle(operationID: operationID, completion: completion)
+        },
         logger: (String) -> Void = { AppLogger.shared.write($0) },
         completion: ((Bool) -> Void)? = nil
     ) -> Bool {
@@ -658,6 +821,14 @@ enum KeyboardInjector {
                 completion?(false)
             }
             return started
+        }
+        if action == .toggleDarkMode {
+            // 外观切换走 System Events 的「自动化」权限，不经过键盘注入，
+            // 因此放在辅助功能门禁之前，也不占用按键事件线程。
+            appearanceToggle(UUID().uuidString) { outcome in
+                completion?(outcome.didToggle)
+            }
+            return true
         }
         if action == .customShortcut, shortcut == nil {
             AppLogger.shared.write("SHORTCUT ACTION ignored reason=not_configured")
@@ -845,11 +1016,15 @@ enum KeyboardInjector {
                     keyCode: CGKeyCode(shortcut.keyCode),
                     modifiers: eventFlags,
                     hardwareFlags: shortcutHardwareFlags,
-                    eventPoster: shortcutEventPoster
+                    eventPoster: shortcutEventPoster,
+                    logger: logger,
+                    functionFirst: shortcutFunctionFirst
                 ))
             }
         case .focusInput:
             break
+        case .toggleDarkMode:
+            break // Handled before the accessibility gate by the system appearance controller.
         case .openCustomApplication:
             break
         case .toggleLongRecording, .openCommonPhrases:
@@ -2668,6 +2843,20 @@ enum KeyboardInjector {
         up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+    }
+
+    /// Reports the event type that the same CoreGraphics construction would
+    /// produce on this macOS version, without posting a second event.
+    static func keyStateEventTypeName(for code: CGKeyCode, isDown: Bool) -> String {
+        guard let source = CGEventSource(stateID: .hidSystemState),
+              let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+        else { return "unknown" }
+        switch event.type {
+        case .flagsChanged: return "flags_changed"
+        case .keyDown: return "key_down"
+        case .keyUp: return "key_up"
+        default: return "other"
+        }
     }
 
     static func postKeyState(

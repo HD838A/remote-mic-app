@@ -2,6 +2,185 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 小米遥控器型号识别暂停恢复（2026-12-19）
+
+适用版本为包含本修改的 `main` 或对应候选；起点 `origin/main` 为 `ef1a49f6ad76720cb6863cbce2b33e580446e760`。影响分类：恢复时机与 Onboarding 型号确认，不改变页面布局、文案或步骤顺序。
+
+### 验证步骤
+
+1. 准备未完成 Onboarding 的测试偏好域，选择小米 RC003（或 RC001）并进入遥控器步骤；让遥控器保持关机或远离，等待 3 次自动 `BLE CONNECTING` 超时并出现 `BLE RECOVERY_WINDOW ... result=paused attempts=3`。
+2. 打开遥控器并按下系统已配对的普通键，等待日志出现 `HID CONNECTED` 与 `SETTINGS REMOTE_IDENTITY phase=completed result=linked reason=hid_fingerprint_match`、`BLE IDENTITY ... model=unknown`。确认此时仍出现 `BLE RECOVERY phase=skipped trigger=automatic reason=budget_paused source=bridge_start`。
+3. 在“正在识别 小米蓝牙遥控器 2 Pro”页面再按普通键；也可以返回上一步再进入遥控器步骤。
+4. 检查日志并观察页面：应出现 `ONBOARDING XIAOMI_IDENTITY recovery=requested reason=pending_model_identity`，随后出现 `BLE RECOVERY_WINDOW ... manual=true`、`BLE CONNECTING`、`BLE MODEL identified=rc003 modelNumber=RC003` 与 `BLE READY`；暂存按键应按所选型号结算，页面不再停留在“正在识别”。
+5. 让遥控器在手动恢复窗口内仍不可达，确认只产生一次手动握手、失败后至少 5 秒内连续按键不重复发起；确认语音会话进行中不会触发该恢复。
+6. 在已识别型号的正常设备上退出并重进遥控器步骤，确认不出现多余的 `ONBOARDING XIAOMI_IDENTITY recovery=requested` 或手动恢复窗口。
+
+预期：未知型号档案绑定 BLE identifier 后，显式按键或重进步骤能触发一次 manual 有界重连并最终读取 DIS 型号；不重置自动失败历史、不循环重连、不改变已知型号设备行为。
+失败：仍持续输出 `pending_model_identity` 且无 `ONBOARDING XIAOMI_IDENTITY`；触发后没有 `BLE CONNECTING` / `BLE MODEL`；连续按键绕过冷却并发多个恢复；语音会话被中断或已知型号设备触发恢复。
+
+### 自动化与真实环境边界
+
+- `OnboardingFlowTests` 覆盖 `OnboardingXiaomiIdentityRecoveryPolicy` 的型号、BLE identifier、连接状态、忙碌、冷却、语音会话与空型号分支，并通过源码接线断言检查三处 Onboarding 调用及 `connectBluetoothIdentifier(identifier, manual: true)`。
+- 自动化只证明策略与接线；真实 CoreBluetooth 超时、系统 HID 与 BLE 连接顺序、RC001/RC003 首次配对、忽略设备后重配对和实际页面推进仍需现场验收。
+
+### 本轮结果（2026-12-19）
+
+- 自动化：定向 `OnboardingFlowTests` 154 项通过；公开模式完整 `swift test --disable-keychain` 1945 项 / 135 个 suite 通过；临时移除 pendingIdentity 恢复调用后接线用例 1 项断言失败，恢复后通过。
+- 静态检查：`git diff --check`、`verify-repository-governance.sh origin/main`、`check-repository-boundaries.sh` 通过。
+- 真实设备与未覆盖边界：上述自动化只验证策略与接线；真实 CoreBluetooth 握手超时、系统 HID 与 BLE 连接顺序、RC001 / RC003 首次配对、忽略设备后重配对及真实页面推进仍待现场验收。
+
+## Onboarding 视觉样式统一与自动切换输入法卡片调整（2026-12-18）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-style-unification-20261218`。影响分类为共享布局、视觉样式与局部交互变化：九页 Onboarding 统一页面间距、卡片内边距/圆角、选中描边和左侧图标徽标；完成状态改为右侧绿色勾选，不再把左侧图标改成绿色；音频页和完成页只保留一张恢复卡；“语音输入工具”、自动切换输入法、Vokie 和已安装的 Typeless 四张卡片统一收窄至 `300pt` 列宽，自动切换输入法卡片紧邻放在“语音输入工具”卡片下方，目标输入法列表改为无分割线的浮层，最多同屏显示 6 项，点击窗口内其他任意区域或按 Esc 收起；语音测试页音量标签显式跟随应用语言。步骤顺序、门禁、持久化、语音键生命周期、系统输入法切换实现和日志内容不变。
+
+### 验证步骤
+
+1. 在 `1020 × 772` 使用生产离屏入口生成中英文、浅色和深色完整九页流程。预期：页头标题与说明间距 `6pt`、主要区域 `14pt`、同组卡片 `10pt`、卡片内边距 `12pt`、卡片圆角 `12pt`、选中描边 `1.5pt`；左侧信息图标统一为 `32 × 32pt` 圆角方底（强调色前景与 `10%` 强调色底），警告/恢复卡为橙色，错误状态为红色；完成状态只在右侧显示绿色勾选；设备照片、步骤编号与紧凑进度格保持原有角色。中文最终字号不小于 12pt，九页均无裁切、重叠或页面内部滚动。
+2. 进入语音工具页默认态。预期：“语音输入工具”、自动切换输入法、Vokie 和已安装的 Typeless 四张卡片左右边缘完全对齐，共用 `300pt` 列宽；自动切换输入法卡片紧贴“语音输入工具”卡片下方；Vokie 和已安装的 Typeless 位于其后；关闭状态目标行显示“开启后可选择 / Enable to choose”，不被截断。
+3. 分别打开自动切换、制造缺少目标和目标不可用，检查工具选择页与语音测试页。预期：警告显示在同一张自动切换卡或语音测试配置卡内，样式与恢复警告一致；目标按钮在不可用时显示简短“不可用 / Unavailable”，不出现省略号截断；两页仍阻止继续。
+4. 在开启状态点击目标行展开列表。预期：列表以浮层向下覆盖 Vokie/Typeless 等下方卡片，不使用行间分割线；最多同屏显示 6 项，第 7 项起在列表内部滚动；展开列表、关闭开关或警告叠加都不推动下方卡片和底部导航；选择某项后立即更新并收起；点击窗口内目标按钮和列表以外的任意区域（另一栏、页脚、空白处、其他卡片）或按 Esc 收起。
+5. 选择 Vokie 或 Typeless。预期：自动切换卡片和展开列表消失；重新选择“语音输入工具”后卡片恢复且列表保持收起。
+6. 进入无已选设备的音频页与语音测试页。预期：音频页只显示一张带“重新检查设备”“复制设置诊断”的橙色恢复卡，不再同时出现内容重复的中性摘要卡；设备已选且就绪时仍显示中性状态卡；语音测试页的恢复信息留在状态行内；完成页运行环境变化时只显示一张带“修复受影响项目”的恢复卡。
+7. 检查语音测试页底部增益卡。预期：标题显示当前应用语言的“音量 / Volume”，不出现本地化键名；增益说明、滑块与百分比完整可见，不越过底部导航；与连接页仍使用同一个 `OutputVolumeSlider` 和同一份音量设置。
+8. 在真实窗口用鼠标和键盘复验：展开列表后分别点击左栏空白、右栏、页脚、其他工具卡和窗口外区域，确认除目标按钮与列表内部外任意位置都能关闭列表；按 Esc 也能收起；点击整张卡片不同区域触发对应动作；回到真实自动切换旅程，确认本次仅改界面布局和展示文案，不改变系统输入法切换时机、音频尾音或恢复设置。
+
+失败判定：任一页面使用不同卡片圆角/内边距或左侧图标颜色规则；完成态仍改变左侧图标颜色；四张工具卡片宽度不一致、仍拉满左栏或自动切换卡片不在“语音输入工具”正下方；目标列表仍有行间分割线、展开后推动下方卡片或底部导航、超过 6 项不滚动；英文短文案在 `300pt` 列宽下截断或警告状态裁切下方卡片；不可用目标仍省略号截断；同一页面同时出现重复摘要卡与恢复卡；语音测试页显示本地化键名、裁切增益卡或依赖页面内部滚动；中文小于 12pt；浅色/深色对比不一致；点击窗口内其他区域或按 Esc 无法收起列表；真实开关、门禁或输入法切换逻辑被改变，均判定失败。
+
+### 自动化与真实环境边界
+
+- 自动化覆盖视觉 token、页头与图标徽标接入、四张卡片共用 `300pt` 列宽、自动切换卡位置、无分割线目标列表、窗口级鼠标监听与 Esc 收起、音频/完成页恢复卡去重、语音测试音量标题本地化和既有输入法切换门禁。
+- 生产离屏截图只证明 `1020 × 772` 静态布局、文案、浅色/深色外观和截图夹具中的 6 个合成输入法；不读取或修改本机系统输入法。真实窗口鼠标点击/Esc、VoiceOver、TCC 权限、蓝牙遥控器、虚拟音频设备和第三方语音工具文字上屏仍须在真实环境验收。
+- 本轮不修改输入法切换、音频或语音键运行时日志链路；现有脱敏日志边界保持不变。
+
+### 本轮结果（2026-12-18）
+
+- 构建与测试：合并最新 `origin/main` `b073b8159997f42803402eb96bea863ce824ee77` 后，`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过；定向 `OnboardingFlowTests`、`LocalizationTests` 167 项 / 3 个 suite 通过；完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 1936 项 / 135 个 suite 通过；`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项通过。合并前后语音工具、权限和音频截图 SHA-256 一致。
+- 静态检查：`verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh`、`plutil -lint`、`git diff --check` 通过。`verify-english-copy.py` 仍报告仓库既有 44 项问题，本次新增和修改的行不在其内。
+- 截图：生产离屏入口在 `1020 × 772` 生成 72 张 PNG（`2040 × 1600`）：中英文、浅色/深色完整九页流程 36 张，Vokie 选中态 4 张，自动切换开启、缺少目标、目标不可用各 8 张（工具页与语音测试页），目标列表展开 4 张，展开且目标不可用 4 张。逐张检查四张工具/自动切换卡片均为 `300pt` 同宽、文字无截断、警告状态下下方卡片不被裁切、展开 6 个输入法时列表浮层覆盖下方卡片且无分割线；其他页面无裁切、无页面内部滚动。索引见 [`Screenshots/2026-12-18-onboarding-style-unification/manifest.json`](../Screenshots/2026-12-18-onboarding-style-unification/manifest.json)。
+- 真实设备与未覆盖边界：本改动为公开构建 ad-hoc 离屏证据，真实窗口鼠标点击/Esc 交互、真实系统输入法切换、RC003 语音、受支持虚拟音频和第三方文字上屏尚未在本轮重新验收；真实窗口外部点击收起由 `NSEvent` 本地监听实现，仍需现场点击复验。沿用上一节待完成的实机验收步骤，本改动保持候选，不宣称真实用户体验已全部通过。
+
+## 手机 App 下载页入口与关闭图标（2026-12-18）
+
+适用分支为 `feat/android-download-qr-20261218`，起点 `origin/main` 为 `f8b45c3a7d25c2a1bc6d3225a7c52cdf32c063cf`。影响分类：局部 UI、文案和辅助功能变化。首次使用向导手机 App 页下载态显示一张统一的手机 App 下载二维码，编码 `https://sayall.app/mobile/`，下方“打开 SayAll iOS 和 Android 下载页”按钮打开同一页面；设置页移动端行在标题后显示可点击的“下载 iOS 或 Android App”胶囊入口并打开同一页面，不再显示 App Store、Google Play 或复制按钮；可关闭重跑时右上角改为圆形灰色关闭图标。中文界面文案不使用 `/` 斜杠连接词语，统一改用“和”或自然中文表达；全 App 不再出现“不支持语音输入”或“Android 当前支持按键与触控”等旧能力限制文案。连接二维码、会员门禁、权限、音频、持久化和 Onboarding 步骤不变；个人中心分享卡、微信小程序连接码、支付和社区二维码不变。
+
+### 验证步骤
+
+1. 在 `1020 × 772` 生成向导手机 App 页下载态完整九页，覆盖中文、英文、浅色和深色（`CONTROL_SOURCE=apple_companion`）。预期：下载态显示“iOS 和 Android 下载二维码”徽标、一张 `220 × 220` 白底黑码二维码和“打开 SayAll iOS 和 Android 下载页”按钮；二维码下方不显示重复的“此二维码仅用于下载…”说明，也不显示旧的 Android 能力受限文案；不显示 App Store 徽章或第二张下载二维码。等待连接态只显示“手机 App 连接二维码”，不显示下载页二维码。
+2. 检查二维码载荷与打开按钮。预期：下载二维码只编码 `https://sayall.app/mobile/`，按钮打开同一地址；自动化校验 `AppLinks.mobileDownloadPage` 与 `MobileDownloadQRCode.payload()`，并实际解码生成图像。
+3. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，覆盖中英文、浅色和深色。预期：移动端第一行“无线麦 SayAll App”后显示可点击的“下载 iOS 或 Android App”胶囊入口，点击打开 `https://sayall.app/mobile/`；行内不显示“打开 App Store”“打开 Google Play”、复制按钮或复制下拉菜单；帮助文案不再写 Android 仅支持按键与触控；英文为 `Download iOS or Android App`，中文最终字号不小于 12pt，入口不截断、不挤压右侧状态和连接按钮。
+4. 在 `03-permissions`、`05-audio`、`07-voice-test`、`08-controls` 等复用手机 App 右栏的页面检查下载态布局。预期：单张下载二维码、打开按钮和可见状态卡完整显示，无截断、重叠、内部滚动或小于 12pt 的中文；英文布局不截断；中文文案不含 `/` 斜杠或“不支持语音输入”。
+5. 生成可关闭重跑状态截图（`REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1`，中英文、浅色/深色）。预期：首次用户不显示关闭入口；重跑时右上角只显示圆形灰色关闭图标，不使用带文字和边框的按钮，不遮挡阶段导航、进度条或页面内容；点击后返回主页面并恢复进入前配置。
+6. 使用 VoiceOver 逐个检查下载二维码、打开按钮、设置页下载入口和关闭图标。预期：下载二维码读出“iOS 和 Android 下载二维码”和仅用于下载、不能连接这台 Mac 的提示；打开按钮读出“打开 SayAll iOS 和 Android 下载页”；设置页入口读出“下载 iOS 或 Android App”并具备链接特征；关闭图标读出“关闭 / Close”；徽标不重复朗读。
+7. 使用真实手机相机或扫码工具核对下载二维码。页面上线前记录 `https://sayall.app/mobile/` 的实际可访问性，不把尚未上线本身判定为失败；上线后复验扫码、打开按钮和设置页入口都进入该下载页，不触发连接。同时回归手机 App 连接二维码、会员门禁和 Onboarding 原步骤。
+
+失败判定：下载态仍显示两张下载二维码、App Store 徽章、已删除的重复说明或旧 Android 能力限制文案；下载二维码未编码 `https://sayall.app/mobile/`、缺少打开按钮或按钮地址不一致；中文界面出现 `/` 斜杠或“不支持语音输入”；设置页仍显示 App Store、Google Play 或复制按钮，或下载入口地址错误；关闭入口仍为带文字按钮而不是圆形灰色图标；徽标/说明/VoiceOver 缺失或重复；布局截断或重叠；中文小于 12pt；或连接、会员和向导门禁回退，均不通过。
+
+### 自动化与真实环境边界
+
+- 自动化覆盖 URL 常量、`MobileDownloadQRCode` payload 与实际图像解码、共享中性组件、单一下载二维码和打开按钮接线、设置页下载入口及四按钮移除、双语文案、VoiceOver 标签、关闭图标样式与 Onboarding 回归。
+- 离屏截图只证明静态布局和文案；`https://sayall.app/mobile/` 页面可用性、真实扫码跳转、Android 真机安装、VoiceOver 实际朗读、连接和动态邀请必须在真实环境中验收。
+
+### 本轮结果
+
+- 自动化：`swift test --disable-keychain` 完整运行通过 1936 项测试 / 135 个 suite；随后将手势学习步骤计数改为无斜杠本地化文案，并再次运行定向 `QRCodeStyleTests`、`OnboardingFlowTests`、`LocalizationTests`、`SettingsPageRegressionTests` 262 项 / 5 个 suite 与 `SettingsPageRegressionTests`、`RemoteButtonInteractionTests`、`LocalizationTests` 150 项 / 4 个 suite 通过。`LocalizationTests` 新增断言锁定全部简体中文文案不含 `/` 且不出现旧限制文案；`OnboardingFlowTests` 锁定统一下载二维码、已删除的重复说明与能力说明、更新后的 Android 语音支持文案和圆形灰色关闭图标；`QRCodeStyleTests` 实际解码 `MobileDownloadQRCode` 生成图像得到 `https://sayall.app/mobile/`。
+- 构建与静态检查：私有平台 `2.24.0` 集成构建通过（Developer ID 本地测试，未公证，不是发布候选；`verify-app.sh` 通过）；`scripts/verify-localizations.sh`、`scripts/verify-repository-governance.sh`、`plutil -lint` 和 `git diff --check` 通过。
+- 截图：使用生产离屏入口生成并检查 76 张 PNG。设置页连接 4 张（`1067 × 760`，PNG `2134 × 1520`，中文/英文 × 浅色/深色）显示“下载 iOS 或 Android App”胶囊入口，帮助文案不含 Android 仅支持按键与触控的旧说明，无截断或重叠；向导下载态 36 张（`2040 × 1600`，完整九页 × 中文/英文 × 浅色/深色）在手机页显示“iOS 和 Android 下载二维码”徽标、`220 × 220` 二维码和“打开 SayAll iOS 和 Android 下载页”按钮，不显示重复的仅下载说明、旧能力限制文案、App Store 徽章或第二张下载二维码；控制来源页显示“手机和 Apple Watch App”和更新后的语音支持说明；可关闭重跑 36 张（`2040 × 1600`）显示右上角圆形灰色关闭图标且无遮挡。截图保存在仓库外 `/Users/andy/SayAllEvidence/android-download-qr-20261218/evidence`，待 PR 附件归档。
+- 未覆盖边界：`https://sayall.app/mobile/` 尚未上线，真实相机扫码跳转、Android 真机安装与真实语音输入、VoiceOver 实听、设置页链接真实打开和带私有邀请的连接态截图尚未验收；本轮不宣称真机或正式页面验收完成。
+
+## 二维码中性身份样式（2026-12-18）
+
+适用分支为 `feat/qr-code-styles-20261218`，起点 `origin/main` 为 `ec848c9dd40d88e82d927caa03df80197497b983`，已同步最新 `origin/main` `bd0fd0305fafd94fcde3947111bc4e2221a7834c`。影响分类：局部 UI、文案和辅助功能变化。设置页连接卡、向导手机 App 页和个人中心分享卡统一使用中性胶囊徽标、图标和简短说明；不改二维码内容、邀请格式、连接协议、会员门禁、权限、音频、持久化或 Onboarding 步骤。微信小程序连接码、支付二维码和社区二维码保持不变。
+
+### 验证步骤
+
+1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，展开手机 App 等待态，覆盖中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=connection` 生成生产视图截图。预期：二维码上方或文字列顶部显示中性胶囊徽标“手机 App 连接二维码”，标题为“用无线麦 SayAll App 连接这台 Mac”，说明写明仅用于连接这台 Mac、找不到时再扫描手机 App 连接二维码，短时有效并自动更新；`132 × 132` 二维码保持白底黑码和完整静区；没有截断、重叠或小于 12pt 的中文。
+2. 在 `1020 × 772` 生成向导手机 App 页的下载态和等待态，覆盖中文、英文、浅色和深色。等待态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting`。预期：下载态显示一张 `220 × 220` 的“iOS 和 Android 下载二维码”（编码 `https://sayall.app/mobile/`）和“打开 SayAll iOS 和 Android 下载页”按钮，不显示重复的下载说明或旧 Android 能力限制文案；等待态显示“手机 App 连接二维码”徽标、“用无线麦 SayAll App 扫码连接”、仅用于连接的说明和短时更新说明，二维码为 `220 × 220`。
+3. 在个人中心展开“分享无线麦 SayAll App”并检查中文、英文、浅色和深色。使用 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=statistics` 与 `REMOTE_MIC_SETTINGS_SCREENSHOT_EXPAND_SHARE=1` 生成截图。预期：收起按钮为“显示官网分享二维码”；展开卡片显示“官网分享二维码”徽标、标题“扫码打开官网，或复制链接”和“此二维码仅用于打开官网，不能连接这台 Mac”；`144 × 144` 二维码、完整官网链接、`utm_source=mac_share` 和复制按钮保持原有行为；`1067 × 760` 真实最小窗口和 `800 × 650` 压力截图都完整可读。
+4. 使用 VoiceOver 和键盘导航逐个检查三类二维码。预期：二维码读出“手机 App 连接二维码”“iOS 和 Android 下载二维码”“官网分享二维码”，并分别读出仅用于连接、下载、打开官网的提示；徽标不重复朗读，标题、说明和复制按钮仍可访问。
+5. 对三种样式分别检查二维码本体。预期：二维码始终为黑码白底，静区未被徽标、边框或颜色覆盖；不使用整体颜色或用户主题色区分用途。
+6. 使用真实手机相机或扫码工具核对三类二维码去向：手机 App 连接二维码进入当前动态邀请并可由 iOS 和 Android App 连接；下载页二维码只编码 `https://sayall.app/mobile/`，打开按钮使用同一地址（页面正式上线前记录可访问性，上线后复验下载页，不触发连接）；官网分享二维码只打开对应语言的官网链接并带 `utm_source=mac_share`。同时回归动态二维码刷新、取消等待、重新开启、iOS 和 Android 共用邀请、会员门禁和 Onboarding 原步骤。
+7. 确认微信小程序连接码、会员支付二维码、抖音和小红书社区二维码没有因本次修改改变样式或行为。
+
+失败判定：仍出现“下载码”“连接码”“官网分享码”“此码”等含糊简称；三类二维码没有独立图标与文字徽标，或通过整体颜色/主题色区分；二维码内容、链接、静区或白底被改动；徽标、说明或辅助功能标签缺失、重复朗读或被截断；中文小于 12pt；下载二维码与连接二维码仍能混淆用途；或连接、会员、向导门禁和既有二维码路径回退，均不通过。
+
+### 自动化与真实环境边界
+
+- 自动化覆盖共享组件、三类视图接线、中英文文案、辅助功能标签和截图夹具。
+- 离屏截图只证明静态布局、文案和外观；真实手机扫码、系统相机跳转、下载页打开、官网跳转、VoiceOver 实际朗读和动态邀请连接必须在真实设备上验收。
+- 本轮不改二维码 payload、连接逻辑或日志链路，因此不新增运行日志；失败时只记录 App 版本、语言、外观、窗口尺寸、页面和可见现象，不记录二维码原文、邀请 ID、令牌或 IP。
+
+### 本轮结果（2026-12-18）
+
+- 自动化：合并最新 `origin/main` 后执行 `swift test --disable-keychain`，1930 项测试 / 135 个 suite 通过；定向测试 `QRCodeStyleTests`、`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests`、`AppSharingTests` 共 264 项 / 6 个 suite 通过。覆盖共享中性组件、三类视图接线、中英文明确文案、禁用含糊简称、VoiceOver 标签/提示和设置页等待连接截图夹具。
+- 构建与静态检查：私有平台 `2.24.0` 集成构建通过（ad-hoc 本地证据，不是发布候选）；`verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh`、`plutil -lint` 与 `git diff --check` 通过。
+- 截图：在提交 `9c9492c77a7a4ef89e003e655eb1e3a3f42c01c3` 使用生产离屏入口生成并逐张检查 88 张 PNG。设置页 16 张：连接等待二维码 4 张（`1067 × 760`）、官网分享展开 4 张与折叠 4 张（`1067 × 760`）、官网分享 `800 × 650` 离屏压力 4 张；向导 72 张：下载态与等待连接态各 36 张（中英文、浅色/深色、九页完整流程）。设置页连接/分享与向导手机 App 右栏的徽标、标题、说明、官网链接、复制按钮、状态卡和页脚完整显示，无截断、重叠或小于 12pt 的中文；二维码保持黑码白底与静区。索引见 [`Screenshots/2026-12-18-qr-code-identity/manifest.json`](../Screenshots/2026-12-18-qr-code-identity/manifest.json)。`800 × 650` 仅用于离屏 harness 窄宽压力检查，不代表生产最小窗口验收。
+- 真实设备与未覆盖边界：真实手机相机扫码、系统相机跳转、下载页打开、官网跳转、VoiceOver 实际朗读和动态邀请连接尚未在真实设备上验收；本改动保持候选，需按上述验证步骤 2 与 6 在现场补充。
+
+## 语音输入工具选择与自动切换输入法（2026-12-18）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-voice-input-tool-20261218`。影响分类为流程、能力门禁、持久化与共享布局变化：语音工具页改为紧凑纵向卡片，顺序为“语音输入工具”、Vokie、已安装的 Typeless；首次进入默认选中“语音输入工具”。选择“语音输入工具”时只支持按住/松开，并显示当前系统输入法及复用正式设置/运行时的自动切换输入法卡片；自动切换配置无效时同时阻止工具选择页和语音测试页继续。
+
+### 验证步骤
+
+1. 清空 Onboarding 状态或全新安装后进入语音工具页。预期：依次显示“语音输入工具”、Vokie、已安装的 Typeless；首次进入默认选中“语音输入工具”；未安装 Typeless 时不显示该卡片。旧版 `chatterfly` 或无法识别的保存值回退到“语音输入工具”。
+2. 已完成用户从设置页重新运行向导并进入语音工具页。预期：已有 Vokie 或 Typeless 正式选择保持不变；选择其他工具后点击右上角“关闭”，进入前的正式语音工具、自动切换开关、目标输入法和恢复原输入法设置全部恢复。
+3. 在语音工具页分别选择“语音输入工具”、Vokie、Typeless。预期：“语音输入工具”不显示按住/按一次手势按钮，Vokie/Typeless 按当前控制来源显示可选手势：选择“语音输入工具”时显示当前系统输入法、自动切换输入法卡片和“语音输入结束后恢复原输入法”选项；选择 Vokie/Typeless 时自动切换卡片消失。
+4. 在“语音输入工具”下检查自动切换卡片。预期：默认关闭；关闭时目标行显示“开启后可选择”。打开开关且尚未设置目标时，如果当前输入法在可选项内，目标自动预填为当前输入法；点击目标行展开列表，选择后立即更新目标并收起列表；恢复原输入法默认勾选，可取消并恢复。
+5. 分别制造缺少目标、目标当前不可用和运行时确认失败。预期：工具选择页卡片内和语音测试页配置卡显示同一条警告；即使步骤与勾选全部完成，“继续”仍不可用。重新选择可用目标或关闭自动切换后警告消失，继续门禁恢复。
+6. 进入语音测试页检查确认项。预期：自动切换开启且配置有效时，第三条确认文案说明语音输入前会切换到目标输入法；配置无效时显示相同警告并阻止继续；切换工具、控制来源或解析后的手势后旧勾选失效。
+7. 检查实现边界。预期：向导直接复用现有 `BridgeAppModel` 自动切换设置入口、`SystemInputSourceCatalog`、`OnboardingInputSourceSwitcher` 和既有自动切换运行时，不新增向导专用切换状态机；日志不记录输入法 ID、名称或用户输入。
+8. 使用生产离屏入口在 `1020 × 772` 生成中英文、浅色/深色的完整九页流程，以及语音工具页的自动切换关闭、开启、展开列表、缺少目标、目标不可用和展开并带警告状态，另覆盖 Vokie 选中态。预期：所有页面完整显示，展开列表与警告叠加时仍不裁切底部导航、不依赖页面内部滚动；中文文字不小于 12pt；浅色/深色对比和视觉体系一致。
+9. 使用真实 RC003、受支持虚拟音频设备和“语音输入工具”完成一次真实旅程：在设置中开启自动切换并选择另一系统输入法，完成真实语音和文字上屏，确认语音开始前切换到目标输入法、音频完整、结束后按设置恢复原输入法；再覆盖极速按下/释放、连续会话、异常中断和返回重跑关闭。真实录音与输入法切换证据必须与静态截图分开记录。
+
+### 失败判定
+
+工具顺序或默认选择错误；未安装 Typeless 仍显示；重跑关闭未恢复工具或自动切换设置；语音输入工具仍提供按一次手势；Vokie/Typeless 显示自动切换卡片；开启自动切换后未预填当前可选输入法；目标无效时任一页面仍允许继续或两页警告不同；向导自建输入法切换状态机或读取第三方输入法私有数据；离屏页面出现裁切、内部滚动、低于 12pt 中文或浅深色不一致；日志包含输入法 ID、名称、路径或用户内容，均判定失败。
+
+### 真实环境与验证边界
+
+流程自动化与生产离屏截图只证明状态机、设置复用、门禁和静态布局。真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频设备、音频首尾完整性和第三方语音工具文字上屏必须在签名候选包上实机验收；真实设备验收完成前，本改动只能作为候选，不能宣称完整用户体验已通过。
+
+### 自动化与构建结果
+
+- 公开模式 `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
+- 定向测试 `OnboardingFlowTests`、`OnboardingVoicePairingPlanTests`、`LocalizationTests`：177 项 / 4 个 suite 通过。
+- 完整测试 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：1926 项 / 134 个 suite 通过。
+- 项目自检 `SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`：50 项通过；自检编译列表已纳入 `InputSourceCatalog.swift`，与新增 `OnboardingInputSourceSnapshot` 的类型依赖保持一致。
+- `verify-repository-governance.sh`、`check-repository-boundaries.sh`、`verify-localizations.sh` 与 `git diff --check` 通过。`verify-english-copy.py` 报告 44 项仓库既有文案问题，均不在本次新增或修改的行。
+
+### 截图与静态检查结果
+
+- 生产离屏入口在 `1020 × 772` 生成 72 张 PNG（2040 × 1600）：中英文、浅色/深色完整九页流程 36 张，Vokie 选中态 4 张，自动切换开启、缺少目标、目标不可用状态各 8 张（工具选择页与语音测试页），目标列表展开 4 张，目标列表展开且目标不可用 4 张。逐张检查无裁切、无内部滚动，目标列表展开叠加警告时底部导航完整，中文最终字号不小于 12pt。索引见 [`Screenshots/2026-12-18-onboarding-voice-input-tool/manifest.json`](../Screenshots/2026-12-18-onboarding-voice-input-tool/manifest.json)。
+- 截图使用合成输入法名称与 ID，只证明静态布局、警告和门禁文案；没有读取或修改本机系统输入法。
+
+### 真实设备验收结果
+
+- 尚未完成真实 RC003、受支持虚拟音频设备与第三方“语音输入工具”的系统输入法切换、音频首尾完整和文字上屏验收；本改动仍为候选，需在签名候选包上按验证步骤 9 执行。
+## Android App 共享连接入口（2026-12-11，历史记录）
+
+> 历史记录：本节描述的双平台商店按钮和双下载二维码已被 2026-12-18 的统一下载页入口取代，现行步骤见本手册顶部“手机 App 下载页入口与关闭图标（2026-12-18）”。
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/mobile-app-android-entry-20261211`。影响分类为局部 UI 与能力文案变化：设置页把 iOS 手机行合并为“无线麦 SayAll App”，增加 Android 入口和双平台复制操作；首次使用向导的手机 App 页增加 Android 下载入口与当前能力说明。步骤顺序、会员门禁、动态邀请格式、iOS/Watch 语音门禁和普通按键门禁不变。
+
+### 验证步骤
+
+1. 在 `1067 × 760` 生产最小窗口打开“连接与语音”，覆盖中文/英文、浅色/深色。预期：移动端仍为三行；第一行显示“无线麦 SayAll App”和 `iOS / Android` 标识；操作依次为“打开 App Store”、复制按钮、“打开 Google Play”、复制按钮，不出现复制下拉菜单。不得新增独立 Android 连接行。
+2. 检查英文 `Open App Store` / `Open Google Play`、平台标识和帮助文案。预期：四个按钮完整显示，不截断、不重叠，不挤压右侧状态和连接按钮；中文最终字号不小于 12pt。
+3. 分别打开两个商店入口并点击各自的复制按钮。预期：iOS 使用对应语言的 App Store 正式链接；设置页 Android 使用 `https://play.google.com/store/apps/details?id=app.sayall.android`，两个复制按钮分别复制对应商店链接。
+4. 使用生产离屏入口在 `1020 × 772` 分别生成下载降级态和等待连接态，覆盖中文/英文、浅色/深色。等待连接态设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_PHONE_REMOTE_INVITATION=waiting` 注入一次性测试邀请。预期：下载降级态保留 App Store 静态二维码和徽章；等待连接态只显示唯一动态连接二维码；两种状态都必须保留 Android 下载按钮，能力说明写明“按键与触控，暂不支持语音输入”。
+5. 检查会员门禁和动态二维码分支。预期：会员门禁先于二维码；用户开启手机连接后，iOS 与 Android 使用同一个 `PhoneRemoteInvitationQRCode.image(for:)` 动态邀请，不生成 Android 专用二维码；扫码说明同时提到 iOS 和 Android。
+6. 覆盖下载降级、等待、已连接、会员阻断和连接恢复状态。预期：下载入口、二维码和状态卡均不使用内部测试术语；静态 App Store 二维码不被描述为连接二维码。
+7. 使用真实 Android 真机执行 [AndroidAppConnection.md](AndroidAppConnection.md)：蒲公英安装、会员门禁、电脑页或扫码、首次批准、按键、触控、取消等待、断网重连和升级回归。
+8. 回归 iOS/Apple Watch 的自动发现、扫码、语音、文字上屏和完成门禁；Android 只能证明按键与触控，不能代替语音证据。
+
+失败判定：仍显示独立 Android 连接行；仍显示复制下拉菜单；任一链接或复制按钮缺失、复制到错误链接；英文按钮被截断；Android 被写成支持语音；向导出现第二个 Android 专用配对码；Android 证据可通过语音测试或完成页；或 iOS/Watch 原语音、二维码和会员门禁回退，均不通过。
+
+验证范围：自动化覆盖正式 URL、设置页合并行与四个按钮、向导双下载二维码、唯一动态二维码路径、平台中立文案和 Android 能力说明。生产截图只证明静态布局与文案；真实 Android 安装、会员、扫码、批准、按键、触控、断网恢复和升级仍须真机验收。
+
+本轮结果：`swift build --disable-keychain` 通过；`OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 237 项定向测试通过；最终完整 `swift test --disable-keychain` 1866 项 / 134 个 suite 通过。带固定私有 `2.22.3` 构件的集成构建通过，仅用于 UI 证据，使用 ad-hoc 签名，不代表发布候选。生产视图截图覆盖设置页 `1067 × 760` 和向导 `1020 × 772` 的中文/英文、浅色/深色：设置页 4 张 PNG 为 `2134 × 1520`，向导 40 张 PNG 为 `2040 × 1600`（36 张完整流程加 4 张等待动态二维码状态）；设置页第一行、两个下载按钮、复制菜单、动态二维码和 Android 下载入口均完整显示。完整 44 张证据的尺寸、SHA-256、附件 URL 和查看边界见 [`Screenshots/2026-12-11-mobile-app-android-entry/manifest.json`](../Screenshots/2026-12-11-mobile-app-android-entry/manifest.json)。等待态使用合成的短时邀请夹具，只证明静态布局；真实 Android 安装、会员权益、动态码扫码和共享连接现场验收仍待完成。
+
+2026-12-18 同步最新主线后的复核：合并 `origin/main` `b5fc545acf0bbfcb41f2e882ee627ef3d3d39e97`（合并提交 `a222c4d1beab1641d12cb1d52be337232a84aeae`），保留主线新增的关闭按钮、语音输入和文案句号规则。Code review 发现设置页同时显示右侧“连接”按钮时，英文 `Copy Link` 菜单会被挤压成纯图标；已将下载/复制操作行移到状态与连接按钮下方，中英文 `1067 × 760` 复验完整显示。公开 `swift build --disable-keychain` 通过；完整 `swift test --disable-keychain` 1850 项 / 130 个 suite 通过；布局修复后定向 `OnboardingFlowTests`、`SettingsPageRegressionTests`、`LocalizationTests` 共 252 项通过。原 44 张截图仍来自功能实现 Commit `e839e5ea`，受影响页面的文案未变，设置页操作行位置按 review 修复调整；真实 Android 与 iOS/Watch 现场验收仍待完成。
+
 ## 连接页右栏去重、遥控器放大、配对动画与文案收紧（2026-11-20）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `codex/onboarding-remote-pairing-animation-ui-20261121`。影响分类为局部 UI 与文案变化：连接页右栏移除与左栏重复的连接检查面板；小米实体遥控器图在 `1020 × 772` 窗口内由 `190 × 285 pt` 放大到 `300 × 450 pt`，苹果遥控器图由 `1.8× / 190 × 360 pt` 放大到 `2.5× / 300 × 450 pt`；小米遥控器尚未连接时 Home 与 Menu 同步呼吸，苹果遥控器尚未连接时返回与音量加同步呼吸；连接页文案去掉末尾句号。步骤顺序、连接判定、普通按键门禁、音频、持久化和语音键生命周期均不变。
@@ -683,15 +862,16 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 > 本手册中带具体版本、日期或旧分支名称的段落是历史复现与验证证据，不覆盖顶部适用范围、跨平台产品规范和当前 PR 的真实验证结果。
 
-## 正式 iOS 与小程序连接入口
+## 正式移动 App 与小程序连接入口
 
 本次分类为连接流程与能力变化。完整旅程门禁保留。
 
-1. 选择 iPhone，检查安装入口打开正式 App Store。中英文链接分别对应无线麦和 SayAll，不再使用 TestFlight。
-2. 选择微信小程序 SayAll，使用微信扫描动态小程序码。打开后自动连接，无数字验证码和 Mac 批准；本页不提供浏览器或固定码。
-3. 断网、取码超时、图片无效与码过期时，检查失败提示和重试。返回、关闭、退出续接、切换来源和服务环境时，旧码不得恢复旧连接。
-4. 连接状态仍由真实生产会话决定；普通按键、完整音频和第三方文字上屏门禁保持不变。其他来源在线不能代替小程序完成检查。
-5. 生成当前启用来源的完整生产流程截图。分别检查中英文、浅色和深色。截图只证明界面，不能代替微信、权限、音频或文字实测。
+1. 选择手机 App，检查 App Store 与 Android 下载入口分别打开正式页面。中英文 App Store 链接分别对应无线麦和 SayAll，不再使用 TestFlight；Android 使用既有蒲公英正式页面。
+2. 检查 iOS 自动发现和 Android“电脑”页选择；找不到 Mac 时，两个平台都使用同一个动态连接二维码。静态 App Store 二维码只用于下载 iOS App。
+3. 选择微信小程序 SayAll，使用微信扫描动态小程序码。打开后自动连接，无数字验证码和 Mac 批准；本页不提供浏览器或固定码。
+4. 断网、取码超时、图片无效与码过期时，检查失败提示和重试。返回、关闭、退出续接、切换来源和服务环境时，旧码不得恢复旧连接。
+5. 连接状态仍由真实生产会话决定；普通按键、完整音频和第三方文字上屏门禁保持不变。其他来源在线不能代替小程序完成检查。Android 只支持按键与触控，不得单独通过语音门禁。
+6. 生成当前启用来源的完整生产流程截图。分别检查中英文、浅色和深色。截图只证明界面，不能代替微信、Android、权限、音频或文字实测。
 
 自动化、构建、截图、部署和真实验收分别在 PR 记录。未执行的真实旅程必须标为待验证。
 
@@ -711,7 +891,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 ## 测试前准备
 
-1. 分别准备新安装 SayAll 和旧安装 MiRemoteV 2ch 的测试 Mac，并保留 BlackHole 2ch；保留蓝牙扬声器或其他普通输出设备，用于确认只有这些受支持虚拟设备可以通过向导。另按构建能力准备 RC003、苹果遥控器第 6 / 7 代、Chromecast 语音遥控器、iPhone、Apple Watch、可用 Safari 的手机，以及Typeless、Vokie 和至少一个其他语音工具。
+1. 分别准备新安装 SayAll 和旧安装 MiRemoteV 2ch 的测试 Mac，并保留 BlackHole 2ch；保留蓝牙扬声器或其他普通输出设备，用于确认只有这些受支持虚拟设备可以通过向导。另按构建能力准备 RC003、苹果遥控器第 6 / 7 代、Chromecast 语音遥控器、iPhone、安装蒲公英构建的 Android 手机、Apple Watch、可用 Safari 的手机，以及 Typeless、Vokie 和至少一个其他语音工具。
 2. 退出其他 Remote Mic 实例，备份需要保留的个性化设置。
 3. 使用独立测试账号或清除本 App 的 Onboarding 测试键，确保进入全新流程；不要删除用户正式配置。
 4. 打开 `~/Library/Logs/RemoteMic/runtime.log`，记录每个失败用例的大致时间。
@@ -746,12 +926,12 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 | --- | --- | --- | --- | --- | --- |
 | 欢迎 | 返回（首屏不显示）、开始设置 | 进入控制设备页；无旁路 | 导航顺序、持久化 | 需点击 | 无 |
 | 控制来源 | 小米、苹果第 6/7 代卡片 | 只显示当前 Package 支持的实体设备；卡片左侧和右栏使用真图 | Package 过滤、资源解析 | 需逐项点击 | 连接需真机 |
-| 控制来源 | 更多控制方式、Chromecast、iPhone/Watch、网页版 | 默认折叠；展开后才能选择当前构建支持的备用方式 | 折叠状态、Package 过滤 | 需逐项点击 | 连接需真机 |
+| 控制来源 | 更多控制方式、Chromecast、手机 App（iOS 和 Android）与 Watch、网页版 | 默认折叠；展开后才能选择当前构建支持的备用方式；iOS、Android 和小程序均支持语音输入 | 折叠状态、Package 过滤 | 需逐项点击 | 连接需真机 |
 | 控制来源 | 按住说话、按一次说话 | 只选择模式；不提前启动语音 | 支持模式门禁 | 需逐项点击 | 各硬件需真机 |
 | 输入工具 | 右栏步骤 1/2/3/4、Vokie 官网 | 每个工具均显示匹配步骤；Vokie 打开官方页面，浅色/深色使用对应截图 | 步骤路由、资源解析、URL 门禁 | 需逐项点击 | 第三方设置需真机 |
 | 权限 | 蓝牙、输入监控、辅助功能三整行 | 打开正确系统设置；授权后回到本页刷新 | 权限门禁 | 需点击 | TCC 状态需真机 |
-| 连接 | 打开蓝牙连接、重新连接、重新检测按键 | 打开对应入口或重新启动当前来源；实体遥控器、iPhone/Watch、网页版分别显示对应恢复说明，不因点击直接通过 | 恢复去重、来源映射 | 需点击 | 遥控器需真机 |
-| iPhone | 安装或打开 iOS App | 打开公开安装入口；连接状态仍由真实会话决定 | URL/连接门禁 | 需点击 | iPhone/Watch 需真机 |
+| 连接 | 打开蓝牙连接、重新连接、重新检测按键 | 打开对应入口或重新启动当前来源；实体遥控器、手机 App/Watch、网页版分别显示对应恢复说明，不因点击直接通过 | 恢复去重、来源映射 | 需点击 | 遥控器需真机 |
+| 手机 App | 点击“下载 iOS 或 Android App”打开统一下载页；向导下载态扫码下载；连接后扫码 | 打开同一 `https://sayall.app/mobile/` 页面；连接状态仍由真实会话决定；iOS、Android 和小程序均支持语音输入 | URL/连接门禁 | 需点击 | iPhone/Android/Watch 需真机 |
 | 网页 | 重新生成二维码 | 生成新二维码并保持当前页面 | WSS 状态机 | 需点击 | 手机浏览器需真机 |
 | 音频 | 每个 MiRemoteV 2ch/BlackHole 2ch 行 | 选中设备并刷新输出状态 | 支持设备过滤 | 需逐项点击 | 音频设备需真机 |
 | 音频 | 重新检查、安装指南 | 刷新设备列表或打开公开指南 | 恢复动作 | 需点击 | 驱动状态需真机 |
@@ -953,26 +1133,33 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 失败判定：没有区分独占错误、把 Karabiner 安装误判为正在占用、要求重启 App、仍显示权限错误，或关闭 “Modify events” 后无法恢复。
 
-## 用例 4C：iPhone App 与无 iPhone 网页版
+## 用例 4C：手机 App（iOS / Android）与无手机网页版
 
-### iPhone App
+### iOS App
 
-1. 选择“使用 iPhone App”，进入连接页并点击安装或打开 iOS App。
+1. 选择“使用手机 App”，进入连接页并检查 App Store 和 Android 下载入口。
 2. 完整构建确认右栏显示当前监听周期的动态配对二维码；公开构建确认右栏显示随包交付的 App Store 下载二维码（见“iPhone 右栏 App Store 下载二维码回归”）。保持 iOS App 在前台并扫描二维码，核对校验码并在 Mac 批准首次连接。
 3. 只连接不按键，确认不能继续；在 iPhone 遥控器按一个普通按键后才允许继续。
 4. 断开并重新连接，确认无需重启 Mac App；同时保持实体遥控器在线，确认实体按键不能代替 iPhone 通过。
 5. 拒绝 iPhone 相机权限或让二维码过期，确认 iPhone 仍自动使用 Nearby/Bonjour 发现，不要求开关 Wi-Fi 或重启手机。
 
-### 没有 iPhone 的网页版
+### Android App
+
+1. 从“下载 Android App”打开蒲公英正式页面并安装当前构建；记录 APK 版本。
+2. 在“电脑”页选择这台 Mac，或扫描与 iOS 共用的动态连接二维码；核对两位码并在 Mac 批准首次连接。
+3. 只连接不按键，确认不能继续；在 Android 按一个普通控制键后确认按键门禁；测试触控移动、单击、拖动和断线释放。
+4. 确认 Android 不出现语音入口，也不能完成语音测试或完成页；详细步骤见 [AndroidAppConnection.md](AndroidAppConnection.md)。
+
+### 没有手机的网页版
 
 1. 使用本地测试包前先确认 Bundle 已包含发布流程注入的 Web Relay 配置；选择“使用网页版”，确认右栏生成二维码；用手机 Safari 扫码，点击连接 Mac，并在 Mac 批准本次连接。
 2. 只建立网页连接不按键，确认不能继续；在网页版按一个普通按键后才允许继续。
 3. 关闭浏览器页面后重新生成二维码并重连，确认无需重启 Mac App。
-4. 同时保持 iPhone 或实体遥控器在线，确认它们的按键不能代替网页版通过。
+4. 同时保持手机 App 或实体遥控器在线，确认它们的按键不能代替网页版通过。
 
-预期结果：iPhone 优先使用二维码中的局域网地址直连当前 Mac 监听周期，失败时自动回退 Nearby/Bonjour；网页版使用真实 WSS 会话。连接和普通按键都来自当前所选方式。没有 iPhone 的用户不需要安装 App 即可继续，但不能跳过真实连接。
+预期结果：iOS 与 Android 使用同一个邀请格式；iOS 优先使用二维码中的局域网地址直连当前 Mac 监听周期，失败时自动回退 Nearby/Bonjour；Android 的端点选择与回退必须以真机结果为证据，不能由 Mac 源码推断；网页版使用真实 WSS 会话。连接和普通按键都来自当前所选方式。没有手机 App 的用户不需要安装 App 即可继续，但不能跳过真实连接。
 
-失败判定：iPhone 二维码无法生成或扫码失败后不再自动发现、页面要求必须有 iPhone、只显示已连接即可继续、其他来源按键误通过、首次批准无反馈、断连后只能重启恢复，或网页版另开 Sheet/Popover 才能完成主要步骤。
+失败判定：Android 无法解析共享二维码、出现第二套配对码、Android 被写成支持语音；iOS 二维码无法生成或扫码失败后不再自动发现；页面要求必须有 iPhone；只显示已连接即可继续；其他来源按键误通过；首次批准无反馈；断连后只能重启恢复；或网页版另开 Sheet/Popover 才能完成主要步骤，均不通过。
 
 ## 用例 5：音频回环设备选择
 
@@ -1017,11 +1204,11 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 19. 对Typeless 和其他工具重复第 14–16 步；若任一工具无法继续，记录故障时间和 `runtime.log`。日志允许记录无线麦自身 PID 以区分实例，但不得包含输入事件来源 PID、键码、输入文字或前台 App。
 20. 使用“活动监视器”记录无线麦进程 CPU，在语音测试页可见、完成向导后的设置页可见、设置窗口打开后再关闭三种状态下，各执行一次至少 30 秒的连续真实语音。
 21. 分别记录三种状态的平均 CPU、峰值 CPU、音频批次数、样本数和 `enqueue_failures`；如果仍持续接近占满一个 CPU 核心，再采集同一时段的 Time Profiler 调用树。
-22. 完成一次“开始、PCM、松开结束均正常但没有文字”的会话，确认松开后的 3 秒等待窗口内不显示终态失败；窗口结束后只出现一个原因，不再依次出现 `voice.no_samples → voice.session_not_ended → voice.no_transcript`。
+22. 完成一次“开始、PCM、松开结束均正常但没有文字”的会话，确认松开后的 10 秒等待窗口内不显示终态失败；窗口结束后只出现一个原因，不再依次出现 `voice.no_samples → voice.session_not_ended → voice.no_transcript`。
 23. 在每个 Onboarding 步骤进入、通过、阻断、重试、恢复和完成时检查 `runtime.log` 已实时出现对应的 `ONBOARDING STEP` 或 `ONBOARDING EVENT`；再复制 Onboarding 诊断，确认剪贴板和日志都包含同一份 `diagnostic_schema=3` 摘要。日志中应出现 `ONBOARDING DIAGNOSTICS BEGIN`、逐行 `FIELD` 和 `END`，当前 attempt 包含 App/Build/系统完整身份、`voice_attempt`、`voice_trigger_path`、输入框焦点丢失次数/维度/恢复/截止状态、首样本延迟、会话时长、文字等待时长，以及 `voice_audio_generation`、音频路线、收到/调度/实际播放/中断/pending 样本、入队失败、所选/实际设备稳定类型和绑定状态。
-24. 制造一次中间瞬时失焦但三秒截止前已恢复的会话，确认不会被归类为 `voice.input_target_focus_lost`；截止时仍失焦才允许使用该失败码。
+24. 制造一次中间瞬时失焦但十秒截止前已恢复的会话，确认不会被归类为 `voice.input_target_focus_lost`；截止时仍失焦才允许使用该失败码。
 25. 制造一次 SayAll 音频完整送达、焦点稳定但没有文字的会话，确认日志为 `voice.external_tool_no_commit`、`voice_probable_cause_confirmed=false`、`voice_external_tool_microphone_observable=false`，并把 `microphone_matches_selected_device` 列为首个检查项。
-26. 制造入队失败、实际设备绑定错误、播放中断和截止时仍 pending，分别确认归类为 `voice.audio_delivery_failed`，且不会被第三方工具失败覆盖；正常排空中的 pending 不得在三秒截止前提前失败。
+26. 制造入队失败、实际设备绑定错误、播放中断和截止时仍 pending，分别确认归类为 `voice.audio_delivery_failed`，且不会被第三方工具失败覆盖；正常排空中的 pending 不得在十秒截止前提前失败。
 27. 快速连续执行两次语音，确认第二次的 `voice_audio_generation` 不同，上一会话迟到的播放完成/中断数量不会进入第二次。
 
 预期结果：首次进入、从其他 App 返回以及点击重试后，原生 `NSTextView` 都由当前窗口确认成为 `firstResponder`；无需额外点击即可让所选语音工具写入文字。只有当前所选来源的会话开始、PCM 样本数量大于零、松开后会话结束、所选 MiRemoteV 2ch 或 BlackHole 2ch 有效、单次 attempt 进入 `passed` 且文字由语音工具写入时才允许继续。进行中的正常阶段不写失败历史，每次 attempt 只产生一个 `passed` 或 `failed` 终态。每次会话的首个非空音频批次即可点亮样本检查，后续批次不会造成约 60 Hz 的整棵设置视图无效化；连续语音期间进程 CPU 不应再持续接近占满一个核心。只有确认来自 HID 系统且无用户进程来源的物理 `keyDown` 会标记手动输入。合成、combined/private、未知来源或缺少 CGEvent 的文字全部 fail-open。无线麦不读取第三方语音工具内部状态，也不记录音频内容、输入框文字或长度、输入事件来源 PID、键码、蓝牙地址、设备 UID 或前台 App。
@@ -1063,8 +1250,8 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 ## 用例 8：布局、语言与稳定功能回归
 
 - [ ] 中文与英文在 `1020 × 772` 下逐页检查，无文字或按钮裁切，无意外窗口尺寸变化。
-- [ ] 英文工具卡使用 Vokie、Typeless 和 Other Voice App。
-- [ ] 使用生产离屏入口分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans` 与 `en`，两种语言均生成浅色、深色的适用页面集合；重点检查连接页恢复操作、输入工具卡与四个步骤、语音测试确认卡、输入框、增益滑块和底部导航全部可见。
+- [ ] 英文工具卡使用 Voice Input Tool、Vokie 和 Typeless。
+- [ ] 使用生产离屏入口分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans` 与 `en`，两种语言均生成浅色、深色的适用页面集合；重点检查连接页恢复操作、输入工具卡与四个步骤、自动切换输入法卡片（关闭、开启、展开列表、缺少目标、目标不可用）、语音测试确认卡、输入框、增益滑块和底部导航全部可见。
 - [ ] 逐页检查普通用户可见的标题、正文、状态卡、按钮、提示、错误信息和帮助文案，只描述当前状态、实际影响与下一步操作，不出现“待真机验证”“需要兼容性验收”“待回归”“自动化/CI 已通过”“候选实现”“开发中”“验证中”等研发、测试或内部验收用语。
 - [ ] 未完成真实环境验收的能力未显示为支持、推荐或可正常使用；已经公开但当前不可用的能力只显示用户能理解的“暂不支持”“暂时无法使用”及可执行的替代方案或后续操作，技术原因码和验收状态仅保留在日志、复制诊断和内部验证证据中。
 - [ ] 按下方生产页面与场景清单检查本次适用的完整或定向集合，确认没有遗漏、重复或多余文件。正常状态页面在 `1020 × 772` 下完整可见；右栏视觉内容统一下移，底部提示、继续按钮和主要修复动作不得裁切。
@@ -1115,6 +1302,8 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 | 工具附加状态 | 五种工具、右栏四步、可观察的安装/运行状态、Fn 占用、Vokie partial/failed；只用生产入口支持的状态注入，不能把不支持的注入写为通过 |
 | 来源附加状态 | 更多方式折叠/展开、连接恢复、误按语音键、Siri 组件已安装/未安装、会员试用完成提示及当前变更影响的状态 |
 
+`apple_companion` 的静态下载态同时覆盖 App Store 二维码、Android 下载入口和 Android 当前仅支持按键与触控的说明；动态连接态使用 iOS/Android 共用的邀请，不新增第二个 Android 二维码状态。
+
 基础数量为各启用来源的页面数总和 × 语言数 × 外观数。附加状态单独列出并去重，不混入基础数量。完整验证覆盖整张矩阵；定向验证在 PR 列出受影响单元和排除理由，并核对完整清单未改变。逐文件记录格式、像素尺寸、SHA-256、Commit、来源、语言、外观和状态。
 
 规则调整本身不代表重新完成产品验收。下方带日期的截图记录只证明当时 Commit 和环境。
@@ -1125,8 +1314,8 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 2. 使用生产隐藏入口构建一次 App，并通过 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark` 生成截图；第 2 页为 `02-control-source.png`，第 6 页为 `06-voice-tool.png`。
 3. 公开构建设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，按生产页面清单生成适用语言和外观集合；需要指定小米型号真机图时设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003`。
 4. 包含 Siri 的截图构建用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED=1|0` 注入系统 helper 组件存在/缺失；组件缺失不得隐藏来源，只影响语音测试页的“安装组件”状态。可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
-5. 对输入工具页额外覆盖Typeless、Vokie、其他工具，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
-6. 分别覆盖五个输入工具，确认固定排序、单行卡片标题、Fn staged 配置和右栏步骤无裁切。
+5. 对输入工具页额外覆盖“语音输入工具”、Typeless、Vokie，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。“语音输入工具”另覆盖 `REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE=off|on|missing|unavailable`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_LIST=expanded` 和 `REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_RESTORE=off`，检查展开目标列表与警告同时出现时仍不裁切。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
+6. 分别覆盖当前可见工具，确认固定排序、单行卡片标题、Fn staged 配置和右栏步骤无裁切。
 7. 对旧正式配置设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_KEY_MODE=left_command|right_command|right_option`，确认重新运行不会在欢迎或工具选择时立即覆盖；旧 Fn-only 迁移提示不得再被当作现行配置规则。
 8. 逐张用图像查看工具检查窗口 chrome、标题、导航、状态卡、右栏、裁切、对比度和中文字号，并在执行前后核对用户正式 Onboarding 进度未变化。
    - 连接失败卡必须完整显示在底部导航上方；重点检查 Chromecast 浅色/深色 `04-remote.png`。
@@ -1540,7 +1729,7 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 1. 进入权限页，点击「输入监控」。预期：系统设置打开，拖动卡在列表下方，真实 app 图标和文件名完整，左边缘对齐列表，不覆盖权限行和 `+ / −`。
 2. 把卡片拖入列表。预期：出现 40 × 40 拖影；松手后显示检查中/等待授权。
 3. 系统密码或 Touch ID 弹窗出现。预期：卡片隐藏，弹窗完整可操作；取消后卡片重新出现，完成授权后自动关闭。
-4. 点击「辅助功能（新名称：设备控制和数据访问）」。预期：长列表外侧显示同一张卡片，优先右侧，空间不足时左侧或安全区，不覆盖任何权限行。
+4. 点击「辅助功能」（macOS 27.0–27.2 显示为「设备控制和数据访问」，macOS 27.3 及以后显示为「系统与 App 保护覆盖」）。预期：macOS 27.2 及更早版本在长列表外侧显示拖动卡，优先右侧，空间不足时左侧或安全区，不覆盖任何权限行；macOS 27.3 及以后显示“系统与 App 保护覆盖”的分步引导卡，见 [`PermissionDragHelper.md`](PermissionDragHelper.md)。
 5. 关闭系统设置，或在设置页「打开系统设置」。预期：卡片关闭；设置页复用同一动作，不新增按钮、不写设置。
 6. 已授权后再次点击权限行。预期：系统设置仍可打开，但不显示拖动卡。
 7. 浅色/深色、中文/英文、主屏/副屏各重复一次。预期：系统语义色、强调色、文字和布局正确；中文不小于 12 pt，英文不截断。
@@ -1564,3 +1753,123 @@ iPhone / Apple Watch 连接要会员（与小程序路径一致）。做法：
 
 - 单元测试和离屏截图只证明布局计算、资源/文案和接线；真实权限、真实拖动、Touch ID/密码、系统设置窗口、多显示器和正式签名 TCC 仍须现场验收。
 - 正式签名升级后的权限连续性按发布流程和 `MacPreviewPermissionContinuity.md` 单独验证；ad-hoc 测试副本不能替代。
+
+## 2026-12-16 移动来源按一次工具自动启用 Fn 点按
+
+适用分支：`fix/mobile-voice-fn-tap-20261216`。本次修改 Onboarding 配对计划与提示显示条件：iPhone / Apple Watch 与微信小程序只上报语音会话开始/停止，不直接驱动目标 App 的 Fn 点按；选择 Typeless/Vokie 等按一次工具时，`OnboardingVoicePairingPlan` 自动启用 Fn 点按转换；来源本身支持按一次手势时不再显示“遥控器只能按住”。不修改页面布局、来源可见性或真实语音链路。产品规则同步到 [`PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 与 [`platform-macos.md`](../feature/first-run-onboarding/platform-macos.md)。
+
+### 验证分类
+
+流程/能力门禁变化（配对计划与提示条件）。受影响范围：移动来源（iPhone / Apple Watch、微信小程序）× Typeless / Vokie / 其他工具的按一次与按住选择；未改变权限、连接、音频或持久化协议。
+
+### 自动化
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'OnboardingVoicePairingPlanTests|OnboardingFlowTests'`：145 项、2 个套件通过。新增 `mobileSourcesEnableFnTapForToggleBindingsWithoutNativeFnDrive`、`mobileToggleToolPairingStagesFnTapForBothMobileSources`，并断言移动来源提示条件。
+- 公开完整测试运行 1833 项 / 130 个套件；`releaseControlPlaneFixtureHasExecutableRegressionCoverage` 的发布控制面 Python 计时断言在并发 Release 构建负载下失败（19.8s > 15s），其余 1832 项通过；空载单独重跑该用例通过（299.5s）。该用例不涉及 Onboarding，但完整公开测试尚未在空载下一次整体通过。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过；`verify-repository-governance.sh origin/main` 与 `check-repository-boundaries.sh` 通过。
+
+### 离屏截图
+
+- 使用公开兼容构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口，设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion|web_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless`、中英、浅深，生成 2 来源 × 2 语言 × 2 外观 × 9 页 = 72 张 PNG，全部 `2040 × 1600`。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-16-onboarding-mobile-fn-tap/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-mobile-fn-tap-20261216/full`；组合 SHA-256 `37be620c03f01fc1d277b2faf682ad66ea7ad5191d889681c13560a22aa7da8c`。
+- 已逐张检查 8 张 `07-voice-test.png`：显示“按一下语音键开始说话，再按一下结束”/英文对应文案，不显示“遥控器只能按住”；抽查 `06-voice-tool`、`09-complete` 无裁切、重叠或中文字号问题。
+- 公开兼容构建限制：不包含移动来源私有控制来源，`02-control-source` 仅显示小米来源；Web 来源右栏为公开占位（显示“下一步生成二维码”）。完整私有构建的来源卡、真实连接和真实语音/文字验收待完成。
+
+### 构建与真实环境边界
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装和 ad-hoc 签名通过。
+- 未执行真实 iPhone / Apple Watch / 微信小程序 / Android App 连接、真实音频、Typeless / Vokie 文字上屏和完整私有构建；离屏截图与单元测试不能替代这些现场验收。
+
+## 2026-12-17 语音测试手势提示与重跑整体关闭
+
+适用分支：`fix/onboarding-gesture-close-20261217`。本次包含两项同属 Onboarding 的修改：
+
+1. 修复语音测试页在只能按住的遥控器（小米、苹果）配按一次工具时，顶部把工具侧手势显示成“按一下语音键开始说话，再按一下结束”的错误；顶部和失败恢复提示改为控制设备的实际操作手势，第一条勾选继续确认工具侧设置。
+2. 已进入过主页面的用户从设置页“重新运行设置向导”或连接页“添加新设备”重新运行 Onboarding 时，顶部右上角显示“关闭”按钮；关闭后恢复进入前的正式配置并回到对应设置或连接页。首次用户不显示该按钮。
+3. 全路径审计补齐语音测试、手势选择、重启恢复和完成页门禁：Typeless/Vokie/其他工具都必须完成配置核对；手势变化使旧勾选失效；只显示来源与工具都支持的手势；旧不兼容绑定回退文档默认计划，显式新选择优先于旧手势；重启停在语音测试页时重新暂存配对计划；只有单次 `passed` attempt 的非手动文字才点亮“文字已经出现”；完成页再次核对 SayAll 语音配置。
+
+影响分类：流程/能力变化（新增整体关闭路径、持久化重跑快照、语音测试与完成页门禁、手势选择和重启恢复）和受影响页面文案变化。产品规则同步到 [`PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md)、[`platform-macos.md`](../feature/first-run-onboarding/platform-macos.md) 与 [`design-qa.md`](../design-qa.md)。
+
+### 验证步骤
+
+1. 首次安装或未完成 Onboarding 的用户进入欢迎页和语音测试页。预期：顶部没有关闭入口；未完成时调用重跑接口也不会出现关闭能力。
+2. 已完成并进入主页面的用户从“设置 → 重新运行设置向导”进入 Onboarding。预期：从欢迎页到完成页，顶部右上角持续显示圆形灰色关闭图标（无文字、无按钮边框）；点击后回到设置页，恢复进入前的语音工具、控制来源、语音键、Fn 点按、小米型号和手势配置；不写入新的完成事件。
+3. 已完成用户从“连接 → 添加新设备”进入 Onboarding 后点击“关闭”。预期：回到连接页；配置恢复和步骤 2 一致。
+4. 在重跑中改变语音工具、控制来源，进入语音测试暂存 Fn 点按配置，并通过语音测试点击“继续”（覆盖正式 verified Binding）后再点击“关闭”。预期：正式语音键、Fn 点按、Chromecast 模式、已验证 Binding、小米型号选择、语音工具、音频设备选择、输出音量、自定义映射开关和用户按键映射恢复到重跑前；重跑中临时启用的苹果遥控器恢复为进入前状态。
+5. 重跑过程中退出并重新启动 App。预期：仍显示保存的 Onboarding 页面，顶部仍有“关闭”按钮；关闭后仍能恢复进入前配置和对应返回页面。
+6. 重跑中正常走完全部步骤。预期：正常提交新配置并清除关闭入口；之后再次从设置或连接页重跑时重新出现关闭按钮。
+7. 小米遥控器 + Typeless 进入语音测试页。预期：顶部显示“按住语音键说话，说完松开”/“Hold the voice button while speaking, then release it”；第一条勾选确认 Typeless 为“按一下开始，再按一下结束”；下方显示“遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选‘按一下’”。
+8. 小米遥控器 + 其他语音工具 + 已保存“按一次”绑定进入语音测试页。预期：顶部仍显示按住；第一条勾选仍为工具侧按一下；桥接小字保留。
+9. 小米遥控器 + 其他语音工具 + 默认按住配置进入语音测试页。预期：顶部显示按住；第一条勾选为“按住说话”或“长按模式”快捷键设为 Fn；不显示桥接小字。
+10. 小米遥控器 + Typeless 触发语音未开始/未结束恢复提示。预期：提示按按住/松开描述，不出现“按一下开始、再按一下结束”。
+11. 支持按一次的来源（iPhone / Apple Watch、Web）配合按一次工具。预期：顶部继续显示“按一下语音键开始说话，再按一下结束”，不显示“遥控器只能按住”。
+12. 中文、英文、浅色、深色下检查 `1020 × 772` 窗口。预期：圆形灰色关闭图标位于顶部右上角，不显示文字或带边框按钮样式，不遮挡阶段导航、进度条、红黄绿窗口按钮或页面内容；中文最终显示字号不小于 12pt；页面无裁切或内部滚动。
+13. 分别在 iPhone / Apple Watch、网页版来源下选择 Typeless 和 Vokie。预期：Typeless 不显示“按住/按一次”按钮；Vokie 显示两个按钮，点击切换后手势高亮与配对计划一致；未选择控制来源时不显示手势按钮。
+14. 在语音测试页分别测试 Typeless、Vokie 和其他语音工具：不勾选第一条语音工具确认、第二条麦克风确认，其他工具不勾选输入法确认，或 SayAll 语音配置/音频输出/工具运行状态不满足时，“继续”不可用且页面状态与未满足项一致。用手动键盘输入文字不能让“文字已经出现”通过。
+15. 构造一次语音会话，确认在单次 attempt 未进入 `passed` 前“文字已经出现”不点亮；文字先于松键出现且音频随后排空时，排空完成后应立即通过；若十秒截止已记为失败，迟到文字不得重新点亮通过。
+16. 在语音测试页暂存计划后强制退出并重启 App；预期仍停在语音测试页，重新进入时会暂存当前配对计划，真实测试通过后提交 verified Binding；从普通按键页返回语音测试页也保留可提交状态。重跑中执行相同操作后点击“关闭”，仍恢复进入前配置。
+17. 重跑时先保留旧 verified Binding（如 Vokie 按一次），再在工具页显式改选按住；预期配对计划和语音测试提示切换到新选择；若旧 Binding 与当前工具/来源不兼容（如 Typeless + 按住），预期回退到文档默认计划而不是空计划。仅在真实测试通过后更新 verified Binding。
+18. 在完成页前模拟 SayAll 自身语音键配置与当前配对计划不一致，并分别模拟权限、连接、音频能力退化。预期：完成页阻止继续；能力退化时“修复受影响项目”分别回到权限、遥控器或音频页，能力正常而语音配置异常时回到语音测试页。
+
+### 失败判定
+
+- 只支持按住的遥控器上，语音测试页顶部或恢复提示再次出现“按一下语音键开始说话，再按一下结束”或“按一下开始”，判定失败。
+- 桥接场景缺少“遥控器只能按住”换算说明，或把工具侧按一下勾选误删，判定失败。
+- 首次用户出现关闭入口，或任何用户能从关闭入口进入未完成的主页面，判定失败。
+- 关闭后没有恢复重跑前的语音工具、控制来源、语音键、Fn 点按或小米型号，或错误写入完成事件，判定失败。
+- 从设置页或连接页重跑后关闭没有回到对应页面，或重跑中启用的苹果遥控器未恢复进入前状态，判定失败。
+- 关闭入口仍为带文字或边框的按钮、不是圆形灰色图标，遮挡顶部导航、进度条、窗口按钮或页面内容，或中文小于 12pt，判定失败。
+- Typeless 或未选择来源时仍显示无效手势按钮、手势切换后旧工具侧勾选未失效、显式新手势被旧 verified Binding 覆盖或旧不兼容 Binding 让配对计划为空，判定失败。
+- 未勾选核对卡、SayAll 配置异常、音频/工具未就绪或单次 attempt 未进入 `passed` 时“继续”可用，或失败后迟到文字仍点亮“文字已经出现”，判定失败。
+- 重启停在语音测试页后无 staged Binding 可提交，或完成页对 SayAll 语音配置异常仍允许完成，判定失败。
+
+### 自动化与构建结果
+
+- `swift build --disable-keychain`：通过。
+- `swift test --disable-keychain`：当前提交 1849 项 / 130 个套件通过。
+- `swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests|FirstUse|LocalizationTests'`：173 项、5 个套件通过。新增或更新 `holdOnlyRemoteShowsHoldInstructionWhileToolCheckboxStaysToggle`、`voiceTestCompletionRequiresConfigurationConfirmationForEveryTool`、`verifiedTranscriptRequiresPassedAttempt`、`changingResolvedVoiceGestureRequiresReconfirmingToolSetup`、`gestureChoicesOnlyShowModesSupportedByBothSourceAndTool`、`explicitPreferredGestureOverridesOlderVerifiedBindingGesture`、`incompatibleSavedBindingFallsBackToDocumentedOnboardingPlan`、`resumingAtVoiceTestRestagesPairingPlan`、`completionRequiresSayAllVoiceConfigurationStillReady`、`rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration`、`freshnessAndRelaunchRulesForRerunClose`、`rerunFromMainSurfaceShowsCloseButtonAndReturnsToMainSurface`、`voiceTestGestureCheckboxFollowsTheResolvedGesture` 和 `completedUpdateOpensPermissionRepairOnlyWhenARequiredPermissionIsMissing`。其中 `rerunFromMainSurfaceCanCloseAndRestoresSavedConfiguration` 覆盖重跑中已通过语音验证（覆盖正式 verified Binding 并删除试用快照）后关闭，仍恢复原 verified Binding、语音键、Fn 点按、Chromecast 模式、音频设备、输出音量、自定义映射开关和向导状态；全路径审计测试覆盖核对卡、单次 `passed` attempt、手势交集、显式手势优先、旧绑定回退、重启暂存和完成页复核。
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项自检通过（`RESULT passed=50 failed=0`）。
+- `bash scripts/verify-repository-governance.sh`：通过。
+- 合并最新主线 `2398963d` 后（合并提交 `d7aed6da`）：目标测试 173 项 / 5 个套件、`SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` 50 项和治理检查再次通过；该次主线合并只更新 2.1.0 发布元数据与 release 脚本。
+
+### 离屏截图
+
+- 使用公开构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口（`Sources/RemoteMic/OnboardingScreenshotRenderer.swift`），设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark`。
+- 重跑状态：`REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=other`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_PREFERRED_GESTURE=toggle`，共 2 语言 × 2 外观 × 9 页 = 36 张 PNG，全部 `2040 × 1600`。逐张通过 3×3 联系表检查窗口 chrome、阶段导航、右上角“关闭”按钮、状态卡、右栏、裁切、对比度和中文字号；另单独查看中文浅色与英文深色 `07-voice-test.png` 原图，确认顶部为按住提示，第一条勾选为工具侧按一下，桥接小字完整。
+- 定向核对 6 张：首次用户中文浅色/英文深色的欢迎页与语音测试页（均无关闭按钮，默认按住模式），以及重跑默认按住模式的中文浅色/英文深色语音测试页（有关闭按钮、按住提示、无桥接小字）。
+- 全路径审计补充 3 张（`focused/`，PNG，2040 × 1600）：`REMOTE_MIC_ONBOARDING_SCREENSHOT_RERUN_FROM_MAIN=1`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless|vokie`，分别生成中文浅色 Typeless、英文深色 Typeless 和中文浅色 Vokie 的 `06-voice-tool.png`。逐张查看确认：Typeless 不显示无效手势按钮；Vokie 显示“按住说话 / 按一次说话”；标题、导航、右栏、关闭按钮和中英文文字无裁切。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-17-onboarding-gesture-close/manifest.json)；原始字节保存在仓库外目录 `/Users/andy/SayAllEvidence/onboarding-gesture-close-20261217/`，共 45 张，组合 SHA-256 `ab875258dd28dc0ec677d7095af7d9c1a3ba81b818f605681dcd32285e5535bc`。新增 3 张已作为 `github-pr-media` 补充评论附件上传到 PR #1383（`issuecomment-7808317670`）。
+
+### 验证边界
+
+- 单元测试与离屏截图只证明状态恢复、门禁、按钮显隐、文案和静态布局。
+- 未在本轮执行真实小米遥控器按住/松开、真实 Typeless/其他语音工具文字上屏、真实设置页/连接页点击关闭后的窗口切换现场、苹果遥控器组件启用与会员权益现场；这些仍需签名候选包和真机验收。
+
+## 2026-12-19 语音测试文字等待窗口延长
+
+适用分支：`fix/onboarding-transcript-deadline-20261219`。基于最新 `origin/main` `8ac4e6a4`，把松开语音键后等待第三方工具提交文字的上限从 3 秒延长到 10 秒；不改变终态失败后迟到文字不得重新点亮通过的规则，不改界面布局、文案、移动 Fn 点按、音频排空或 HID 路径。
+
+### 验证分类
+
+流程/能力门禁变化（文字等待超时窗口）。受影响范围：Onboarding 语音测试页的所有控制来源和语音工具，重点是 Typeless 等出字超过 3 秒的第三方工具。
+
+### 自动化
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'OnboardingFlowTests|OnboardingVoicePairingPlanTests'`：163 项、2 个套件通过。
+- 新增 `voiceTranscriptDeadlineAllowsSlowTypelessTranscription`：断言 `FirstUseVoiceAttemptPolicy.transcriptDeadlineSeconds >= 10`，并确认 `OnboardingView` 使用该策略常量而不是硬编码 3 秒。
+- `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh`：50 项通过；`verify-repository-governance.sh origin/main` 与 `check-repository-boundaries.sh` 通过。
+- 证据与根因记录见 [`Bugs/2026-12-19-onboarding-transcript-deadline.md`](../Bugs/2026-12-19-onboarding-transcript-deadline.md)。
+
+### 构建与离屏截图
+
+- `SAYALL_PRIVATE_PLATFORM_MODE=public zsh scripts/build-app.sh`：Release 构建、资源组装与 ad-hoc 签名通过。
+- 使用公开构建 `dist/SayAll.app` 的生产 `OnboardingView` 隐藏离屏入口，设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=apple_companion|web_remote`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_TOOL=typeless`、中英、浅深，生成 2 来源 × 2 语言 × 2 外观 × 9 页共 72 张 PNG，全部 `2040 × 1600`。
+- 逐张检查 8 张受影响语音测试页 `07-voice-test.png`：最新主线样式下标题、顶部手势提示、核对卡、输入框、右侧实时检查和底部按钮无裁切或重叠。
+- 证据索引见 [`manifest.json`](../Screenshots/2026-12-19-onboarding-transcript-deadline/manifest.json)，原始字节在 `/Users/andy/SayAllEvidence/onboarding-transcript-deadline-20261219/full`，组合 SHA-256 `f1faa86a12047f9216fa98cdf9cac1353a55716ec8609a0e219285753bf3231f`。公开兼容构建不包含移动来源私有卡片，`02-control-source` 仅显示公开可用的小米来源，Web 来源右栏显示“下一步生成二维码”占位。
+
+### 真实环境边界
+
+- 本轮没有执行真实 Typeless 复测；用户反馈多次出字超过 3 秒，需用签名候选包确认文字在 3～10 秒内出现时“文字已经出现”自动勾选且“继续”可用。
+- 超过 10 秒仍无文字时仍按既有规则显示失败；迟到文字不得重新点亮通过。
+- 真实 iPhone、Apple Watch、微信小程序、Android App 连接、音频、Typeless / Vokie 文字上屏和完整私有构建仍未验收；离屏截图与单元测试不能替代现场验收。

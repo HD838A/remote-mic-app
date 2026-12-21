@@ -109,6 +109,7 @@ enum ScrollRegionInjector {
             return result
         }
 
+        let wheelUnit = ScrollRegionPreset.rule(for: bundleIdentifier)?.wheelUnit ?? .pixel
         let applicationElement = AXUIElementCreateApplication(application.processIdentifier)
         guard let window = focusedWindow(of: applicationElement) else {
             return ScrollPageResult(outcome: .regionUnavailable, verifiedMovement: nil)
@@ -120,7 +121,8 @@ enum ScrollRegionInjector {
         if let learnedTarget, !usesContainerMatching(role: learnedTarget.role) {
             return scrollRecordedRect(
                 learnedTarget, window: window, windowFrame: windowFrame,
-                direction: direction, step: step, verifyMovement: verifyMovement,
+                direction: direction, step: step, wheelUnit: wheelUnit,
+                verifyMovement: verifyMovement,
                 isValidTarget: makeTargetValidator(
                     window: window, expectedFrame: windowFrame,
                     processIdentifier: application.processIdentifier
@@ -159,6 +161,7 @@ enum ScrollRegionInjector {
             if preset.placement == .windowRect {
                 return scrollRect(
                     windowFrame, window: window, direction: direction, step: step,
+                    wheelUnit: wheelUnit,
                     verifyMovement: verifyMovement, isValidTarget: isValidTarget
                 )
             }
@@ -173,6 +176,7 @@ enum ScrollRegionInjector {
             guard let found = ScrollRegionRule.presetCandidateIndex(in: containers.map(\.descriptor)) else {
                 return scrollRect(
                     windowFrame, window: window, direction: direction, step: step,
+                    wheelUnit: wheelUnit,
                     verifyMovement: verifyMovement, isValidTarget: isValidTarget
                 )
             }
@@ -183,7 +187,7 @@ enum ScrollRegionInjector {
             : [:]
 
         // Native page actions have no half-page variant. Half page always uses
-        // the line-wheel path below, even when the target advertises a page action.
+        // the synthetic wheel path below, even when the target advertises a page action.
         if step == .full, axActions(candidate.element).contains("AXScrollUpByPage") {
             let action = direction == .up ? "AXScrollUpByPage" : "AXScrollDownByPage"
             if AXUIElementPerformAction(candidate.element, action as CFString) == .success {
@@ -201,13 +205,16 @@ enum ScrollRegionInjector {
         // No full-page action: scroll the recorded region by its visible height,
         // never by the window centre (S6).
         let center = CGPoint(x: candidate.descriptor.frame.midX, y: candidate.descriptor.frame.midY)
-        let lines = ScrollRegionRule.pageScrollLines(
+        let wheel = pageWheelParameters(
             regionHeight: Double(candidate.descriptor.frame.height),
-            step: step
+            step: step,
+            unit: wheelUnit
         )
         let outcome = runPageWheel(
             direction: direction,
-            totalLines: lines,
+            unit: wheelUnit,
+            totalAmount: wheel.total,
+            chunkAmount: wheel.chunk,
             at: center,
             isValidTarget: isValidTarget,
             waitForCompletion: verifyMovement
@@ -318,6 +325,7 @@ enum ScrollRegionInjector {
         windowFrame: CGRect,
         direction: ScrollPageDirection,
         step: ScrollPageStep,
+        wheelUnit: ScrollPageWheelUnit,
         verifyMovement: Bool,
         isValidTarget: @escaping () -> Bool
     ) -> ScrollPageResult {
@@ -333,7 +341,7 @@ enum ScrollRegionInjector {
             height: frame.height * windowFrame.height
         )
         return scrollRect(
-            rect, window: window, direction: direction, step: step,
+            rect, window: window, direction: direction, step: step, wheelUnit: wheelUnit,
             verifyMovement: verifyMovement, isValidTarget: isValidTarget
         )
     }
@@ -343,6 +351,7 @@ enum ScrollRegionInjector {
         window: AXUIElement,
         direction: ScrollPageDirection,
         step: ScrollPageStep,
+        wheelUnit: ScrollPageWheelUnit,
         verifyMovement: Bool,
         isValidTarget: @escaping () -> Bool
     ) -> ScrollPageResult {
@@ -350,10 +359,16 @@ enum ScrollRegionInjector {
             return ScrollPageResult(outcome: .regionUnavailable, verifiedMovement: nil)
         }
         let before = verifyMovement ? structuralSignature(in: window, region: rect) : [:]
-        let lines = ScrollRegionRule.pageScrollLines(regionHeight: Double(rect.height), step: step)
+        let wheel = pageWheelParameters(
+            regionHeight: Double(rect.height),
+            step: step,
+            unit: wheelUnit
+        )
         let outcome = runPageWheel(
             direction: direction,
-            totalLines: lines,
+            unit: wheelUnit,
+            totalAmount: wheel.total,
+            chunkAmount: wheel.chunk,
             at: CGPoint(x: rect.midX, y: rect.midY),
             isValidTarget: isValidTarget,
             waitForCompletion: verifyMovement
@@ -363,6 +378,21 @@ enum ScrollRegionInjector {
         }
         return finish(window: window, region: rect, before: before,
                       outcome: outcome, verifyMovement: verifyMovement)
+    }
+
+    private static func pageWheelParameters(
+        regionHeight: Double,
+        step: ScrollPageStep,
+        unit: ScrollPageWheelUnit
+    ) -> (total: Int32, chunk: Int32) {
+        switch unit {
+        case .pixel:
+            let total = ScrollRegionRule.pageScrollPixels(regionHeight: regionHeight, step: step)
+            return (total, min(ScrollRegionRule.pixelsPerChunk, total))
+        case .line:
+            let total = ScrollRegionRule.pageScrollLines(regionHeight: regionHeight, step: step)
+            return (total, min(ScrollRegionRule.linesPerChunk, total))
+        }
     }
 
     private static func finish(
@@ -574,7 +604,9 @@ enum ScrollRegionInjector {
     /// cancelled/superseded, or the caller only got a queue acknowledgement.
     private static func runPageWheel(
         direction: ScrollPageDirection,
-        totalLines: Int32,
+        unit: ScrollPageWheelUnit,
+        totalAmount: Int32,
+        chunkAmount: Int32,
         at point: CGPoint,
         isValidTarget: @escaping () -> Bool,
         waitForCompletion: Bool
@@ -583,7 +615,9 @@ enum ScrollRegionInjector {
         let delivered = LockedBool()
         guard enqueuePageWheel(
             direction: direction,
-            totalLines: totalLines,
+            unit: unit,
+            totalAmount: totalAmount,
+            chunkAmount: chunkAmount,
             at: point,
             isValidTarget: isValidTarget,
             completion: { success in
@@ -646,12 +680,14 @@ enum ScrollRegionInjector {
 
     private static func enqueuePageWheel(
         direction: ScrollPageDirection,
-        totalLines: Int32,
+        unit: ScrollPageWheelUnit,
+        totalAmount: Int32,
+        chunkAmount: Int32,
         at point: CGPoint,
         isValidTarget: @escaping () -> Bool,
         completion: @escaping (Bool) -> Void
     ) -> Bool {
-        let chunks = ScrollRegionRule.pageWheelChunks(totalLines: totalLines)
+        let chunks = ScrollRegionRule.wheelChunkCount(total: totalAmount, chunk: chunkAmount)
         guard chunks > 0 else { return false }
         pageStateLock.lock()
         pageGeneration += 1
@@ -659,8 +695,8 @@ enum ScrollRegionInjector {
         pageStateLock.unlock()
 
         AppLogger.shared.write(
-            "SCROLL PAGE wheel total_lines=\(totalLines) chunks=\(chunks) " +
-            "lines_per_chunk=\(ScrollRegionRule.linesPerChunk) " +
+            "SCROLL PAGE wheel unit=\(unit.logName) \(unit.totalLogField)=\(totalAmount) " +
+            "chunks=\(chunks) \(unit.chunkLogField)=\(chunkAmount) " +
             "interval_ms=\(Int(ScrollRegionRule.chunkInterval * 1000)) state=queued"
         )
         pageScrollQueue.async {
@@ -678,8 +714,12 @@ enum ScrollRegionInjector {
                     completion(false)
                     return
                 }
-                let lines = ScrollRegionRule.pageWheelLines(totalLines: totalLines, index: index)
-                guard postLineWheel(direction: direction, lines: lines, at: point) else {
+                let amount = ScrollRegionRule.wheelChunkAmount(
+                    total: totalAmount,
+                    chunk: chunkAmount,
+                    index: index
+                )
+                guard postWheel(direction: direction, unit: unit, amount: amount, at: point) else {
                     AppLogger.shared.write("SCROLL PAGE wheel aborted reason=event_failed sent=\(index)")
                     completion(false)
                     return
@@ -689,7 +729,8 @@ enum ScrollRegionInjector {
                 }
             }
             AppLogger.shared.write(
-                "SCROLL PAGE wheel completed chunks=\(chunks) total_lines=\(totalLines)"
+                "SCROLL PAGE wheel completed unit=\(unit.logName) chunks=\(chunks) " +
+                "\(unit.totalLogField)=\(totalAmount)"
             )
             completion(true)
         }
@@ -724,12 +765,22 @@ enum ScrollRegionInjector {
         return ScrollPageResult(outcome: .scrolledByPixelWheel, verifiedMovement: nil)
     }
 
-    private static func postLineWheel(direction: ScrollPageDirection, lines: Int32, at point: CGPoint) -> Bool {        guard let source = CGEventSource(stateID: .hidSystemState),
+    private static func postLineWheel(direction: ScrollPageDirection, lines: Int32, at point: CGPoint) -> Bool {
+        postWheel(direction: direction, unit: .line, amount: lines, at: point)
+    }
+
+    private static func postWheel(
+        direction: ScrollPageDirection,
+        unit: ScrollPageWheelUnit,
+        amount: Int32,
+        at point: CGPoint
+    ) -> Bool {
+        guard let source = CGEventSource(stateID: .hidSystemState),
               let event = CGEvent(
                   scrollWheelEvent2Source: source,
-                  units: .line,
+                  units: unit == .pixel ? .pixel : .line,
                   wheelCount: 1,
-                  wheel1: direction.wheelSign * lines,
+                  wheel1: direction.wheelSign * amount,
                   wheel2: 0,
                   wheel3: 0
               )

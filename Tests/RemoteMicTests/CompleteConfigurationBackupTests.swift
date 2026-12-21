@@ -36,8 +36,21 @@ struct CompleteConfigurationBackupTests {
         ])
         source.siriRemoteScrollArrowReversed = true
         source.siriRemoteCursorFeedbackVisible = false
+        source.siriRemoteTouchEnabled = false
         source.mouseCursorIndicatorEnabled = false
         source.chromecastSystemReservedExceptions = ["left", "right"]
+        source.voiceInputTool = .typeless
+        source.voiceKeyMode = .function
+        source.voiceFnTapModeEnabled = true
+        source.voiceInputMode = .custom
+        source.automaticInputSourceSwitchEnabled = true
+        source.automaticInputSourceTargetID = "com.apple.keylayout.ABC"
+        source.restorePreviousInputSourceEnabled = false
+        source.voiceTriggerShortcut = CustomKeyboardShortcut(
+            keyCode: 63,
+            modifierFlags: [.function, .shift],
+            keyLabel: "Fn"
+        )
         let data = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
             .encoded(version: "2.0.0", build: "255")
         let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -61,8 +74,17 @@ struct CompleteConfigurationBackupTests {
         #expect(destination.localTranscriptAllowedBundleIdentifiers == ["com.example.unused"])
         #expect(destination.siriRemoteScrollArrowReversed)
         #expect(!destination.siriRemoteCursorFeedbackVisible)
+        #expect(!destination.siriRemoteTouchEnabled)
         #expect(!destination.mouseCursorIndicatorEnabled)
         #expect(destination.chromecastSystemReservedExceptions == ["left", "right"])
+        #expect(destination.effectiveVoiceTriggerShortcut?.isModifierChord == true)
+        #expect(destination.voiceInputTool == .typeless)
+        #expect(destination.voiceInputMode == .custom)
+        #expect(destination.voiceFnTapModeEnabled)
+        #expect(destination.voiceTriggerShortcut == source.voiceTriggerShortcut)
+        #expect(destination.automaticInputSourceSwitchEnabled)
+        #expect(destination.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        #expect(!destination.restorePreviousInputSourceEnabled)
         destination.selectRemoteProfile(first)
         #expect(destination.buttonShortcuts[.home]?.keyCode == 8)
         destination.selectRemoteProfile(second)
@@ -71,6 +93,56 @@ struct CompleteConfigurationBackupTests {
         #expect(restarted.remoteDeviceProfiles == destination.remoteDeviceProfiles)
         #expect(restarted.unifiedBaseBindings == source.unifiedBaseBindings)
         #expect(restarted.customApplicationProfiles.map(\.id) == [app.id])
+        #expect(restarted.voiceTriggerShortcut == source.voiceTriggerShortcut)
+        #expect(restarted.voiceInputTool == .typeless)
+        #expect(restarted.voiceInputMode == .custom)
+        #expect(restarted.voiceFnTapModeEnabled)
+    }
+
+    @Test func restoringLegacyBackupDisablesFnTapForHoldTool() throws {
+        let (source, sourceDefaults, sourceName) = try settings()
+        defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
+        source.voiceInputTool = .other
+        source.voiceKeyMode = .function
+        source.voiceFnTapModeEnabled = true
+        var json = try #require(
+            JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any]
+        )
+        var configuration = try #require(json["configuration"] as? [String: Any])
+        configuration.removeValue(forKey: "voiceInputTool")
+        configuration.removeValue(forKey: "voiceInputMode")
+        configuration["voiceFnTapModeEnabled"] = true
+        json["configuration"] = configuration
+        if var preferences = json["preferences"] as? [String: Any] {
+            preferences.removeValue(forKey: "voiceInputTool")
+            preferences.removeValue(forKey: "voiceInputMode")
+            json["preferences"] = preferences
+        }
+        let (destination, targetDefaults, targetName) = try settings()
+        defer { targetDefaults.removePersistentDomain(forName: targetName) }
+        try destination.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: json))
+        #expect(destination.voiceInputTool == .other)
+        #expect(!destination.voiceFnTapModeEnabled)
+    }
+
+    @Test func restoringConfigurationWithoutPreferencesCarriesToolAndMode() throws {
+        let (source, sourceDefaults, sourceName) = try settings()
+        defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
+        source.voiceInputTool = .typeless
+        source.voiceInputMode = .translate
+        source.voiceKeyMode = .function
+        source.voiceFnTapModeEnabled = true
+        let (destination, targetDefaults, targetName) = try settings()
+        defer { targetDefaults.removePersistentDomain(forName: targetName) }
+        var envelope = try #require(
+            JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any]
+        )
+        envelope.removeValue(forKey: "preferences")
+        envelope["selectedRemoteProfileID"] = destination.selectedRemoteProfileID?.uuidString ?? ""
+        try destination.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: envelope))
+        #expect(destination.voiceInputTool == .typeless)
+        #expect(destination.voiceInputMode == .translate)
+        #expect(destination.voiceFnTapModeEnabled)
     }
 
     @Test func rejectsOtherPlatformsUnknownReadersAndOldAppsBeforeWriting() throws {
