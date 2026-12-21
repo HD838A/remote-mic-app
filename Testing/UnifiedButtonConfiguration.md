@@ -942,4 +942,4 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 
 设置页权限行补充（2026-12-21）：在「权限与隐私」新增第 4 项「自动化」，权限页显示签名、描述与两态操作；后台静默查询状态、不主动弹窗，System Events 未运行时静默启动后查询；请求权限返回拒绝时自动打开系统设置自动化权限页。该改动后的公开全量 `swift test --disable-keychain` 1971 项 / 137 suites 通过；权限行与拒绝恢复的真实窗口点击仍待现场验收。
 
-拒绝恢复补充（2026-12-21）：现场日志确认已关闭「系统事件」开关后点选「切换深色模式」卡片只得到 `error_code=-1743` 且原先静默忽略；现已改为与权限行共用恢复流程：拒绝时自动打开系统设置「自动化」权限页，并显示需手动关闭的「缺少自动化权限」提示；获得授权或返回后查询到已授权时自动关闭该提示。自动化结果分类与动作卡片接线由 `SettingsPageRegressionTests` 覆盖；改动后公开全量 `swift test --disable-keychain` 1973 项 / 137 suites 通过；真实点击与提示视觉仍待现场验收。
+拒绝恢复补充（2026-12-21）：现场日志确认已关闭「系统事件」开关后点选「切换深色模式」卡片只得到 `error_code=-1743` 且原先静默忽略；现已改为与权限行共用恢复流程：拒绝时自动打开系统设置「自动化」权限页，并显示需手动关闭的「缺少自动化权限」提示；获得授权或返回后查询到已授权时自动关闭该提示。自动化结果分类与动作卡片接线由 `SettingsPageRegressionTests` 覆盖；改动后公开全量 `swift test --disable-keychain` 1973 项 / 137 suites 通过；生产 `SettingsView` 的 `automation-permission-denied` 夹具在 Build 648 生成中英文浅深色四张 `1067 × 760` 提示截图并逐张查看，提示文字与关闭按钮完整无裁切；真实点击与提示自动关闭仍待现场验收。
