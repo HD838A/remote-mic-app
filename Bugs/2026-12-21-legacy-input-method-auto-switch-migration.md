@@ -10,16 +10,18 @@
 - 用户反馈：
   - 老用户升级后应打开自动切换输入法，「语音输入法」应为其升级前选择的输入法。
   - 另一个现场用户打开自动切换后，切换页面再返回时开关显示为关闭。
-- 用户提供的 2.1.0 (Build 649) 日志已按内部支持流程只读解密（不导出私钥、不输出用户内容）：
-  - 启动后的语音输入页事件 `VOICE INPUT source_catalog refresh trigger=appear count=4 target_configured=false target_available=none`，说明该会话没有保存自动切换目标。
-  - 该用户随后在 `11:42:03` 触发 `VOICE INPUT auto_switch enabled=true`，在 `11:42:05` 触发 `VOICE INPUT auto_target configured=true`，在 `11:42:16` 触发 `VOICE INPUT auto_switch enabled=false`。
-  - `auto_switch enabled=false` 之后 `target_configured=true` 仍保持；`11:42:45` 返回语音输入页时目标仍已保存。
+- 用户提供的 2.1.0 (Build 649) 会话日志已按内部支持流程只读解密（不导出私钥、不输出用户内容）：
+  - 会话初始状态为自动切换关闭、目标未配置。
+  - `seq=234` 出现 `VOICE INPUT auto_switch enabled=true`，即用户开启自动切换。
+  - `seq=237` 出现 `VOICE INPUT auto_target configured=true`，即设置目标。
+  - `seq=255` 出现 `VOICE INPUT auto_switch enabled=false`，即显式关闭自动切换。
+  - `seq=285` 返回语音输入页时目标仍为已配置状态；关闭状态按设计隐藏目标控件。
 - 截图确认：自动切换开关关闭，目标控件显示带锁的「开启后可选择」；目标并非未保存，而是关闭状态按设计隐藏。
 - 页面切换开关问题调查：
   - 代码中 `automaticInputSourceSwitchEnabled` 的运行时写入只有 `BridgeAppModel.swift:6285` 一处，UI 调用点只有设置页开关按钮和 Onboarding 开关。
   - `SettingsView` 切换侧边栏页面只重建 `selectedPage`，`settings` 对象和持久化值不变；`VoiceInputSettingsView` 没有在 `onDisappear` 重置自动切换。
-  - 使用生产 `SettingsView` 隔离配置交互模式真实点击开关、侧边栏页面并返回，开关保持开启；该日志中也未出现 Onboarding 日志。
-  - 因此该日志能确认 `11:42:16` 有一次显式关闭动作，但不能证明侧边栏页面切换会关闭开关；页面切换误触发或误触仍需用户录屏与同版本新日志复现。
+  - 使用生产 `SettingsView` 隔离配置交互模式真实点击开关、侧边栏页面并返回，开关保持开启。
+  - 因此该日志能确认 `seq=255` 有一次显式关闭动作，但不能证明侧边栏页面切换会关闭开关；页面切换误触发或误触仍需用户录屏与同版本新日志复现。
 
 ## 根因
 
