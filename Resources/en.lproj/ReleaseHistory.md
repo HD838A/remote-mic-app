@@ -2,8 +2,12 @@
 
 ## 2.1.0 (Pre-release)
 
-- Adds the dedicated Voice Input settings page, automatic input source switching for the Voice Input Tool, and custom Typeless voice triggers.
-- Adds the Toggle Dark Mode action to button mapping for switching the system appearance between light and dark.
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
 
 ## 2.0.23 (Pre-release)
 
