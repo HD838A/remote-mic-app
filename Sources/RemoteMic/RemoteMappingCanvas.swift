@@ -466,13 +466,8 @@ private struct MappingRemotePhoto: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.quaternary)
-                    .overlay {
-                        Text("remote.photo.missing")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                // 取图链已保证返回远程图/通用图/规范占位图；此处仅兜底空白。
+                Color.clear
             }
         }
     }

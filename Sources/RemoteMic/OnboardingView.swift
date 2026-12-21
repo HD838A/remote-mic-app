@@ -3540,7 +3540,9 @@ struct OnboardingView: View {
                         }
                     }
             } else {
-                remotePhotoPlaceholder
+                remotePhotoPlaceholder(
+                    slotName: RemoteArtworkHost.slotName(forResourceName: resourceName) ?? "rc003"
+                )
             }
         case .siriRemote:
             #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
@@ -3556,7 +3558,7 @@ struct OnboardingView: View {
                     height: settings.onboardingStep == .remote ? 450 : 360
                 )
             #else
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "siri_remote")
             #endif
         case .chromecastRemote:
             #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
@@ -3564,17 +3566,25 @@ struct OnboardingView: View {
                 .scaleEffect(1.8)
                 .frame(width: 190, height: 360)
             #else
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "chromecast")
             #endif
         case .placeholder:
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "rc003")
         }
     }
 
-    private var remotePhotoPlaceholder: some View {
-        Image(systemName: "appletvremote.gen4.fill")
-            .font(.system(size: 180))
-            .foregroundStyle(.secondary)
+    /// 图位规范占位图（虚线轮廓，与远程图同模板），替代 SF Symbol 占位。
+    private func remotePhotoPlaceholder(slotName: String) -> some View {
+        Group {
+            if let image = RemoteArtworkHost.placeholderImage(slotName: slotName) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: 180, height: 270)
     }
 
     private var controlMethodIllustration: some View {

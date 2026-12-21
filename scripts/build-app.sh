@@ -856,6 +856,16 @@ ditto --norsrc --noextattr --noqtn --noacl \
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/community-help-xiaohongshu-qr.png" \
   "$APP_DIR/Contents/Resources/community-help-xiaohongshu-qr.png"
+# 图位规范占位图（公开模式无私有组件时的四图位占位，与远程图同模板）
+for placeholder_png in \
+  rc001-placeholder.png \
+  rc003-placeholder.png \
+  siri_remote-placeholder.png \
+  chromecast-placeholder.png; do
+  ditto --norsrc --noextattr --noqtn --noacl \
+    "$ROOT/Resources/$placeholder_png" \
+    "$APP_DIR/Contents/Resources/$placeholder_png"
+done
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/Onboarding" \
   "$APP_DIR/Contents/Resources/Onboarding"
