@@ -50,4 +50,10 @@
 
 - 定向测试：`VoiceInputSettingsTests` 49 项/2 suites 通过，覆盖旧向导值与旧语音输入页值的迁移、优先级、只迁移一次、关闭后不重复开启、2.0.22/2.0.23 已完成老用户升级使用当前输入法、当前输入源不可用时目标留空、现代工具选择/已保存设置/非升级启动/未完成引导/全新安装后续升级不迁移。
 - 完整公开测试 1979 项/137 suites 通过；公开构建、仓库治理、仓库边界、本地化与 `git diff --check` 结果见 PR。
-- 真实升级边界：自动化使用隔离偏好域，不驱动真实旧版本安装升级；仍需在已安装 2.0.22/2.0.23 或旧输入法版本的 Mac 上安装候选包，确认自动切换开启、目标显示正确、真实语音会话切源与文字上屏正常。页面切换丢失开关如再次出现，需要复现录屏和对应新日志定位。
+- 真实旧版本升级实测（2026-12-21，隔离 bundle ID 与偏好域，不修改正式配置）：
+  - 下载公开 v2.0.22 (Build 561) 与 v2.0.23 (Build 581) 安装包，使用独立 bundle ID 的 ad-hoc 重签副本；先写入已完成引导的最小旧配置并运行旧版，让旧版自行写入 `launch.lastLaunchedBuild=561/581`，确认无自动切换字段与 `voiceInputTool`。
+  - 替换为 Build 651（`942f61e3`）启动后，两个版本均写入 `automaticInputSourceSwitchEnabled=1`、非空 `automaticInputSourceTargetID`（与公开 Text Input Source Services 读取的当前输入源一致）和 `voiceInput.autoSwitchMigrationVersion=1`，`voiceInputTool` 仍不存在；`runtime.log` 出现 `VOICE INPUT auto_switch_migration phase=completed result=enabled source=current_input_source target_configured=true`。
+  - 显式关闭自动切换后重启，开关保持关闭、目标保留，且不再出现迁移日志。
+  - 全新安装 Build 651 首次启动记录迁移版本但不开启自动切换；模拟完成引导后升级到 Build 652，仍不开启、不迁移。
+  - 实测期间临时退出正式 SayAll，测试完成后已重新启动正式 Build 651；真实正式偏好域未修改。
+- 现场验收边界：真实旧版本升级路径的配置迁移已用真实旧版/新版二进制实测；真实语音会话的输入源切换、恢复与文字上屏仍需在真实设备和目标输入法上验收。页面切换丢失开关如再次出现，需要复现录屏和对应新日志定位。
