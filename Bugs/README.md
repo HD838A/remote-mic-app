@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [HID 设备管理对象释放与设备接入回调竞争导致崩溃](./2026-12-22-hid-device-runloop-release-crash.md)
 - [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)
 - [老版本输入法选择升级后未迁移到自动切换输入法](./2026-12-21-legacy-input-method-auto-switch-migration.md)
 - [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)
@@ -284,6 +285,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-22 | [HID 设备管理对象释放与设备接入回调竞争导致崩溃](./2026-12-22-hid-device-runloop-release-crash.md) | 诊断与设计评审完成，待确认后实施（未改代码）：完整 `.ips` 逐帧确认 faulting thread `sayall.hid.reports` 停在 `CFRunLoopAddSource ← IOHIDDeviceScheduleWithRunLoop ← __IOHIDManagerDeviceAdded`，主线程同刻 `__IOHIDManagerExtRelease`，地址 `0x8`；根因是 IOHID 对象所有权跨线程分裂（回调在专用线程、生命周期在主线程，非 stop 顺序问题）。历史查证该根因方案从未尝试过。设计：报告线程单一所有权 + `HIDReportOwner` + 跨线程只传 descriptor/token + 有界 `performAndWait`；待评审确认 |
 | 2026-12-19 | [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md) | 候选修复：未知型号档案在 Onboarding 显式按键、BLE identity 绑定或重进步骤时按策略请求一次 manual 有界重连，以解除自动恢复预算暂停并读取 DIS 型号；不改恢复预算核心；定向 154 项、完整 1945 项 / 135 suite 通过，反向验证与治理/边界检查通过；真实 RC001/RC003 首次配对现场验收待完成 |
 | 2026-12-16 | [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md) | 候选修复：新增 `MobileVoiceInputSession`，iPhone/Apple Watch/微信小程序/Android App 的移动语音在 Fn 点按模式下按目标就绪→开始 Fn 点按→pre-roll/音频→自然排空→结束 Fn 点按执行；点按失败不改全局开关或 HID 映射，目标取消/开口失败会通知并结束当前会话，Fn 点按模式与实体遥控器互斥；关闭开关保留按住路径，Mac 麦克风不发送语音键；定向 136 项、更新套件 15 项、全量 1831 项通过（附带同步 main 既有 README 下载章节断言）；真实客户端与 Typeless 验收待完成 |
 | 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实语音工具与遥控器复测待完成 |
