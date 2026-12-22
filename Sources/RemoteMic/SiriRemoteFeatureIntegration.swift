@@ -51,14 +51,16 @@ enum SiriRemoteActivationPolicy {
             || (!installerReceiptPresent && !helperInstalled)
     }
 
-    /// A persisted "needs user action" flag must not block a silent startup
-    /// revalidation after onboarding: the helper may already have been updated
-    /// or authorized. Onboarding keeps its explicit recovery controls.
+    /// Existing startup behavior stays unchanged during onboarding: start
+    /// whenever there is no pending user action. After onboarding, also
+    /// revalidate a persisted "needs user action" flag silently because the
+    /// helper may already have been updated or authorized.
     static func shouldRevalidateAtStartup(
         enabled: Bool,
+        needsUserAction: Bool,
         onboardingComplete: Bool
     ) -> Bool {
-        enabled && onboardingComplete
+        enabled && (!needsUserAction || onboardingComplete)
     }
 
     /// Pressing the physical voice key after onboarding is an explicit user
@@ -75,6 +77,17 @@ enum SiriRemoteActivationPolicy {
 
     static func clearsNeedsUserAction(onStatus status: String) -> Bool {
         status == "ready"
+    }
+
+    /// Statuses emitted by a capture attempt while the audio client is still
+    /// preparing. They must not finish an in-flight silent start revalidation.
+    static func isCaptureNotReadyStatus(_ status: String) -> Bool {
+        [
+            "unavailable:helper_not_running",
+            "unavailable:helper_not_ready",
+            "unavailable:packet_stream_not_ready",
+            "unavailable:opus_decoder_missing",
+        ].contains(status)
     }
 }
 

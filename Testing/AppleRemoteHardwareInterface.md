@@ -276,8 +276,9 @@ ad-hoc 包可以用于不启动 HCI 语音链路的 UI/编译检查，但不能�
 | 已安装升级 | 在 receipt、HCI Helper 或 LaunchDaemon 已存在时打开新 `Install SayAll.pkg` | Siri Remote 可选组件自动勾选，用户仍可手动取消；`installer -showChoicesXML` 的 `choiceIsSelected=1` |
 | 已授权重启 | 退出并再次启动 App，重新开始一次音频会话 | 不重复弹管理员认证；PacketLogger 状态按 `preparing_hci → connecting → ready` 恢复 |
 | 等待状态静默复核 | 已启用且 `siriRemoteNeedsUserAction=true`，helper 已更新到当前版本后完全重启 App | 不弹系统窗口；日志出现 `SIRI REMOTE ACTIVATION phase=revalidate`、`packet_stream phase=ready` 与 `phase=recovered result=cleared source=ready`；卡片恢复可用，无需点击启用 |
-| 等待状态语音键恢复 | 已启用且音频未就绪时按 Siri 键 | 日志出现 `APPLE REMOTE VOICE phase=recovering` 与 `SIRI REMOTE ACTIVATION phase=requested source=voice_key`；助手可用时首按采集成功，缺授权时只请求一次系统授权 |
-| 语音采集等待期间就绪 | 语音键启动助手后，状态在固定重试间隔内变为 `ready` | 立即采集并记录 `retry_succeeded ... reason=audio_status_ready`；不等待下一次固定重试 |
+| 静默复核期间用户操作 | 静默复核进行中点击“重试”或按 Siri 键 | 先记录 `SIRI REMOTE ACTIVATION phase=deferred result=waiting_for_revalidation`；复核未通过后继续出现 `phase=requested source=...`，用户操作不丢失 |
+| 等待状态语音键恢复 | Onboarding 完成后，已启用且音频未就绪时按 Siri 键 | 日志出现 `APPLE REMOTE VOICE phase=recovering` 与 `SIRI REMOTE ACTIVATION phase=requested source=voice_key`；助手可用时首按采集成功，缺授权时只请求一次系统授权 |
+| 语音采集等待期间就绪 | 语音键仍按住时，状态在固定重试间隔内或预算耗尽后变为 `ready` | 立即采集并记录 `retry_succeeded ... reason=audio_status_ready`；不等待下一次固定重试；已松键时不得再启动采集 |
 | App 崩溃/强杀 | 在授权后强制结束 App，再重新启动 | helper 清理租约；全局 right 恢复；重启后第一次会话即可成功 |
 | helper 重启 | 重启 `AppleRemoteHCIService`，保持 App 不退出 | App 报告不可用并可重新准备；不遗留旧 HCI 配置或授权项 |
 | 安装升级 | 用新 PKG 覆盖旧版本 | 旧配置保留；授权项不会扩大到其他 Bundle ID；新版本可重新建立租约 |
