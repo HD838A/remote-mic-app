@@ -4551,19 +4551,19 @@ struct RemoteButtonsTests {
 
     @Test func HIDReportCallbacksRegisterNativeEventsBeforeAnyMainThreadHop() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"), encoding: .utf8)
         // 报告回调必须先在当前线程同步登记原生事件，再回主线程做解析、界面和动作。
         // 整条链路都排在主线程时，登记会落后系统原生音量事件 200 ms 以上。
         let reportStart = try #require(source.range(of: "fileprivate func handleReport("))
         let reportEnd = try #require(source.range(of: "private func prearmManagedNativeEvents("))
         let reportBody = source[reportStart.upperBound..<reportEnd.lowerBound]
         let registration = try #require(reportBody.range(of: "prearmManagedNativeEvents(from:"))
-        let hop = try #require(reportBody.range(of: "DispatchQueue.main.async"))
+        let hop = try #require(reportBody.range(of: "output.yield(.report("))
         #expect(registration.lowerBound < hop.lowerBound)
 
         // 登记函数本身不得再切线程，否则等于没有提前。
         let prearmStart = try #require(source.range(of: "private func prearmManagedNativeEvents("))
-        let prearmEnd = try #require(source.range(of: "private func handleReportOnMain("))
+        let prearmEnd = try #require(source.range(of: "fileprivate func reportCallbackRejected("))
         let prearmBody = source[prearmStart.upperBound..<prearmEnd.lowerBound]
         #expect(!prearmBody.contains("DispatchQueue"))
 
@@ -4800,7 +4800,7 @@ struct RemoteButtonsTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"),
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"),
             encoding: .utf8
         )
         #expect(!source.contains("path == .device || !hasDeviceCallback"))
@@ -4837,17 +4837,21 @@ struct RemoteButtonsTests {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"), encoding: .utf8)
         let start = try #require(source.range(of: "    func stop() {"))
-        let end = try #require(source.range(of: "    /// 设备匹配回调在 HID 报告线程上执行"))
+        let end = try #require(source.range(of: "    deinit { session?.cancel()"))
         let stopBody = source[start.upperBound..<end.lowerBound]
+        let cancel = try #require(stopBody.range(of: "session?.cancel()"))
+        let suppressorStop = try #require(stopBody.range(of: "eventSuppressor.stop()"))
+        #expect(cancel.lowerBound < suppressorStop.lowerBound)
 
-        // 共享 suppressor 不随本监视器关闭，因此「本会话已结束」必须在
-        // 关闭 manager、停用 run loop、关闭 suppressor 之前就成立。
-        let sessionEnd = try #require(stopBody.range(of: "prearmSession.end()"))
-        let unregister = try #require(stopBody.range(of: "IOHIDManagerUnscheduleFromRunLoop"))
+        let session = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"), encoding: .utf8
+        )
+        let sessionEnd = try #require(session.range(of: "prearmSession.end()"))
+        let unregister = try #require(session.range(of: "IOHIDManagerUnscheduleFromRunLoop"))
         #expect(sessionEnd.lowerBound < unregister.lowerBound)
-        if let suppressorStop = stopBody.range(of: "eventSuppressor.stop()") {
-            #expect(sessionEnd.lowerBound < suppressorStop.lowerBound)
-        }
+        #expect(!source.contains("IOHIDManagerClose("))
+        #expect(!source.contains("IOHIDDeviceOpen("))
+        #expect(!source.contains("passRetained(device)"))
     }
 
     @Test func prearmAndMainThreadShareOneEventLevelArmDecision() throws {
