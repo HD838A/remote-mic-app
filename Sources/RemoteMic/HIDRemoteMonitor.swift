@@ -4,28 +4,6 @@ import Foundation
 import IOKit.hid
 import IOKit.hidsystem
 
-private func hidDeviceMatched(
-    context: UnsafeMutableRawPointer?,
-    result: IOReturn,
-    sender: UnsafeMutableRawPointer?,
-    device: IOHIDDevice
-) {
-    guard let context else { return }
-    let monitor = Unmanaged<HIDRemoteMonitor>.fromOpaque(context).takeUnretainedValue()
-    monitor.deviceDidMatch(result: result, device: device)
-}
-
-private func hidDeviceRemoved(
-    context: UnsafeMutableRawPointer?,
-    result: IOReturn,
-    sender: UnsafeMutableRawPointer?,
-    device: IOHIDDevice
-) {
-    guard let context else { return }
-    let monitor = Unmanaged<HIDRemoteMonitor>.fromOpaque(context).takeUnretainedValue()
-    monitor.deviceDidRemove(device: device)
-}
-
 /// `IOHIDManagerRegisterInputReportWithTimeStampCallback` 交付的是 mach 绝对时间
 /// （tick，步长随架构变化），而本模块其余时间都按 `DispatchTime.uptimeNanoseconds`
 /// 记。这个换算让报告时刻可以和 `monotonicNow()` 直接比较。
@@ -113,100 +91,6 @@ struct HIDReportDeduplicationCache {
     private static func distance(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {
         lhs >= rhs ? lhs - rhs : rhs - lhs
     }
-}
-
-private func processHIDReportCallback(
-    context: UnsafeMutableRawPointer?,
-    result: IOReturn,
-    sender: UnsafeMutableRawPointer?,
-    reportID: UInt32,
-    report: UnsafeMutablePointer<UInt8>,
-    reportLength: CFIndex,
-    timeStamp: UInt64,
-    path: HIDReportCallbackPath
-) {
-    guard let context else { return }
-    let monitor = Unmanaged<HIDRemoteMonitor>.fromOpaque(context).takeUnretainedValue()
-    guard result == kIOReturnSuccess else {
-        monitor.reportCallbackRejected(
-            reason: "io_error",
-            result: result,
-            reportLength: reportLength,
-            path: path
-        )
-        return
-    }
-    guard let sender else {
-        monitor.reportCallbackRejected(
-            reason: "missing_sender",
-            result: result,
-            reportLength: reportLength,
-            path: path
-        )
-        return
-    }
-    guard reportLength > 0 else {
-        monitor.reportCallbackRejected(
-            reason: "empty_report",
-            result: result,
-            reportLength: reportLength,
-            path: path
-        )
-        return
-    }
-    let device = Unmanaged<IOHIDDevice>.fromOpaque(sender).takeUnretainedValue()
-    let data = Data(bytes: report, count: reportLength)
-    monitor.handleReport(
-        from: device,
-        reportID: reportID,
-        data: data,
-        timestampNanoseconds: HIDReportClock.uptimeNanoseconds(fromMachTime: timeStamp),
-        path: path
-    )
-}
-
-private func hidInputReportWithTimeStamp(
-    context: UnsafeMutableRawPointer?,
-    result: IOReturn,
-    sender: UnsafeMutableRawPointer?,
-    type: IOHIDReportType,
-    reportID: UInt32,
-    report: UnsafeMutablePointer<UInt8>,
-    reportLength: CFIndex,
-    timeStamp: UInt64
-) {
-    processHIDReportCallback(
-        context: context,
-        result: result,
-        sender: sender,
-        reportID: reportID,
-        report: report,
-        reportLength: reportLength,
-        timeStamp: timeStamp,
-        path: .manager
-    )
-}
-
-private func hidDeviceInputReportWithTimeStamp(
-    context: UnsafeMutableRawPointer?,
-    result: IOReturn,
-    sender: UnsafeMutableRawPointer?,
-    type: IOHIDReportType,
-    reportID: UInt32,
-    report: UnsafeMutablePointer<UInt8>,
-    reportLength: CFIndex,
-    timeStamp: UInt64
-) {
-    processHIDReportCallback(
-        context: context,
-        result: result,
-        sender: sender,
-        reportID: reportID,
-        report: report,
-        reportLength: reportLength,
-        timeStamp: timeStamp,
-        path: .device
-    )
 }
 
 enum HIDReportRoutingDecision: Equatable {
@@ -317,37 +201,9 @@ final class HIDRemoteMonitor {
         didSet { refreshPrearmRouting() }
     }
     private var backOnlyMode = false
-    private var manager: IOHIDManager?
-    private let reportRunLoop = HIDReportRunLoop()
-    private var scheduledReportRunLoop: CFRunLoop?
-    private struct DeviceReportRegistration {
-        let device: IOHIDDevice
-        let buffer: UnsafeMutablePointer<UInt8>
-        let length: CFIndex
-    }
-
-    private var deviceReportCallbackRunLoop: CFRunLoop?
-    private var deviceReportRegistrations: [DeviceReportRegistration] = []
-    private var deviceReportPointers = Set<UInt>()
-    private var retiredDeviceReportBuffers: [
-        (buffer: UnsafeMutablePointer<UInt8>, length: CFIndex)
-    ] = []
-    private let deviceReportLock = NSLock()
-    private let reportDeduplicationLock = NSLock()
-    private var reportDeduplicationCache = HIDReportDeduplicationCache()
-    private var pathHealth = HIDReportPathHealth()
-
-    /// macOS 27 can stop delivering manager-level reports after the native key
-    /// mapping is written. Per-device callbacks provide another path, so keep
-    /// both and deduplicate actual deliveries. Do not drop manager reports only
-    /// because a device callback is registered: registration does not prove
-    /// that the callback is still delivering.
-    private var usesDeviceReportCallback: Bool {
-        if #available(macOS 27, *) { return true }
-        return false
-    }
-    private var activeDevice: IOHIDDevice?
-    private var probedDevices: [IOHIDDevice] = []
+    private var session: HIDReportSession?
+    private var activeDeviceID: UInt?
+    private var probed = Set<UInt>()
     /// 同一次语音按住的按下与松开必须记在同一个来源档案上。
     /// 按住期间方向键可能把 monitor 纠正到另一台设备，不能因此把松开记到新档案。
     private var voicePressProfileID: UUID?
@@ -375,7 +231,7 @@ final class HIDRemoteMonitor {
     /// 若不做同一套判定，被排除的设备、非目标设备或映射已关闭时的报告也会
     /// 登记拦截，从而吞掉用户真实键盘的音量键。快照由主线程维护，报告线程
     /// 只读一份带锁的值。
-    private struct PrearmRouting {
+    struct PrearmRouting {
         var enabled = false
         var activeFingerprint: String?
         var targetFingerprint: String?
@@ -388,10 +244,6 @@ final class HIDRemoteMonitor {
         /// 权限状态由主线程与轮询线程更新，报告线程不查 TCC。
         var permissionsGranted = false
     }
-
-    /// 提前登记的会话门禁。共享 suppressor 不会随本监视器 `stop()` 关闭，
-    /// 所以「本监视器的会话是否仍然有效」必须由这里判断，见 `HIDPrearmSession`。
-    private let prearmSession = HIDPrearmSession<PrearmRouting>()
 
     private var activeUsages = Set<UInt16>()
     private var nativePassthroughUsages = Set<UInt16>()
@@ -667,53 +519,40 @@ final class HIDRemoteMonitor {
             )
         }
 
-        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        let matching = [
-            kIOHIDVendorIDKey as String: 0x2717,
-            kIOHIDProductIDKey as String: 0x32B8,
-        ] as CFDictionary
-        IOHIDManagerSetDeviceMatching(manager, matching)
+        let session = HIDReportSession(
+            eventSuppressor: eventSuppressor,
+            directionalNativeFallback: directionalNativeFallback,
+            diagnosticLogger: diagnosticLogger
+        )
+        self.session = session
+        session.prearmSession.begin(makePrearmRouting())
+        session.start()
+        // 同步发布初始状态。异步 open 返回时，BLE 可能已经收到了更新的设备就绪事件。
+        updateStatus(LocalizedMessage("button_mapping.status.waiting_for_device"))
+        // 单一消费者保持 match、第一份报告与松键的顺序。挂起期间主线程仍可停止会话。
+        Task { @MainActor [weak self] in
+            for await event in session.events {
+                guard let self, self.session === session else { return }
+                switch event {
+                case let .opened(result):
+                    self.managerDidOpen(result, inputGranted: inputGranted, accessibilityGranted: accessibilityGranted)
+                case let .matched(result, device):
+                    await self.deviceDidMatchOnMain(result: result, device: device, session: session)
+                case let .removed(id):
+                    self.deviceDidRemoveOnMain(id)
+                case let .report(device, reportID, data, timestamp, path):
+                    await self.handleReportOnMain(
+                        from: device, reportID: reportID, data: data,
+                        timestampNanoseconds: timestamp, path: path, session: session
+                    )
+                }
+            }
+        }
+    }
 
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        let usesDeviceReportCallback = self.usesDeviceReportCallback
-        IOHIDManagerRegisterDeviceMatchingCallback(manager, hidDeviceMatched, context)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, hidDeviceRemoved, context)
-        IOHIDManagerRegisterInputReportWithTimeStampCallback(
-            manager,
-            hidInputReportWithTimeStamp,
-            context
-        )
-        // 报告回调放到专用线程：主线程排队会让原生音量事件先于拦截登记生效。
-        // 线程无法就绪时退回主线程，保持原有可用性而不是直接失效。
-        let dedicatedReportRunLoop = self.reportRunLoop.start()
-        let reportRunLoop = dedicatedReportRunLoop ?? RunLoop.main.getCFRunLoop()
-        scheduledReportRunLoop = reportRunLoop
-        // 这一行决定现场日志能否区分「提前登记生效」与「报告仍在主线程排队」，
-        // 没有它就无法从日志判断本次修复是否真的运行在新路径上。
-        AppLogger.shared.write(
-            dedicatedReportRunLoop == nil
-                ? "HID REPORT runloop mode=main reason=dedicated_thread_unavailable"
-                : "HID REPORT runloop mode=dedicated thread=sayall.hid.reports"
-        )
-        AppLogger.shared.write(
-            "HID REPORT path=\(usesDeviceReportCallback ? "device+manager" : "manager")"
-        )
-        IOHIDManagerScheduleWithRunLoop(
-            manager,
-            reportRunLoop,
-            CFRunLoopMode.commonModes.rawValue
-        )
-
-        let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+    private func managerDidOpen(_ result: IOReturn, inputGranted: Bool, accessibilityGranted: Bool) {
         guard result == kIOReturnSuccess else {
-            IOHIDManagerUnscheduleFromRunLoop(
-                manager,
-                reportRunLoop,
-                CFRunLoopMode.commonModes.rawValue
-            )
-            scheduledReportRunLoop = nil
-            self.reportRunLoop.stop()
-            eventSuppressor.stop()
+            stop()
             let karabinerInstalled = karabinerElementsInstalled()
             if let exclusiveMessageKey = Self.deviceOpenFailureMessageKey(
                 result: result,
@@ -741,12 +580,7 @@ final class HIDRemoteMonitor {
             }
             return
         }
-        self.manager = manager
-        // 会话在此开启：此前的任何在途快照都属于上一次会话，不能登记；
-        // 之后的设备、位置与权限变化由 `refreshPrearmRouting()` 在会话内刷新。
-        prearmSession.begin(makePrearmRouting())
         startPermissionMonitor()
-        updateStatus(LocalizedMessage("button_mapping.status.waiting_for_device"))
         AppLogger.shared.write(
             "HID START mode=adaptive back_only=\(backOnlyMode) " +
                 "allowlist_configured=\(allowedLocationIDs != nil) " +
@@ -758,7 +592,12 @@ final class HIDRemoteMonitor {
     func stop() {
         // 先结束提前登记会话：共享 suppressor 不会在这里关闭，若不推进代数，
         // 已经在报告线程上读到旧快照的回调仍会写入吞键的陈旧记录。
-        prearmSession.end()
+        session?.cancel()
+        session = nil
+        activeDeviceID = nil
+        probed.removeAll()
+        deviceFingerprint = nil
+        activeDeviceIsSeized = false
         // 停止监视必须同时抬起任何仍被按住的键，否则它会一直留在系统里。
         buttonInteractions.cancelAll(reason: "monitor_stopped")
         permissionPollSubscription?.cancel()
@@ -766,220 +605,58 @@ final class HIDRemoteMonitor {
         resetInputState()
         nativeKeysNeutralized = false
         if ownsEventSuppressor { eventSuppressor.stop() }
-        unregisterAllDeviceReportCallbacks()
-        probedDevices.forEach {
-            IOHIDDeviceClose($0, IOOptionBits(kIOHIDOptionsTypeNone))
-        }
-        probedDevices.removeAll()
-        if let activeDevice {
-            IOHIDDeviceClose(activeDevice, IOOptionBits(kIOHIDOptionsTypeNone))
-            self.activeDevice = nil
-            deviceFingerprint = nil
-            activeDeviceIsSeized = false
-        }
-        if let manager {
-            IOHIDManagerUnscheduleFromRunLoop(
-                manager,
-                scheduledReportRunLoop ?? RunLoop.main.getCFRunLoop(),
-                CFRunLoopMode.commonModes.rawValue
-            )
-            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-            self.manager = nil
-        }
-        scheduledReportRunLoop = nil
-        if reportRunLoop.stop() {
-            releaseRetiredDeviceReportBuffers()
-        }
     }
 
-    deinit {
-        if reportRunLoop.stop(waitTimeout: 0.5) {
-            releaseRetiredDeviceReportBuffers()
-        }
-    }
+    deinit { session?.cancel() }
 
-    private static func deviceReportPointer(_ device: IOHIDDevice) -> UInt {
-        UInt(bitPattern: Unmanaged.passUnretained(device).toOpaque())
-    }
-
-    /// macOS 27 needs a per-device callback because the manager-level callback
-    /// stops delivering after the native key mapping is written. The manager
-    /// callback remains registered for devices that cannot be opened directly.
-    private func registerDeviceReportCallbackIfNeeded(_ device: IOHIDDevice) {
-        guard usesDeviceReportCallback else { return }
-        let pointer = Self.deviceReportPointer(device)
-        deviceReportLock.lock()
-        guard !deviceReportPointers.contains(pointer) else {
-            deviceReportLock.unlock()
-            return
-        }
-        deviceReportPointers.insert(pointer)
-        let runLoop = deviceReportCallbackRunLoop
-            ?? scheduledReportRunLoop
-            ?? RunLoop.main.getCFRunLoop()
-        deviceReportCallbackRunLoop = runLoop
-        let maxLength = (IOHIDDeviceGetProperty(
-            device,
-            kIOHIDMaxInputReportSizeKey as CFString
-        ) as? NSNumber)?.intValue ?? 4_096
-        let length = CFIndex(max(64, maxLength))
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Int(length))
-        buffer.initialize(repeating: 0, count: Int(length))
-        IOHIDDeviceRegisterInputReportWithTimeStampCallback(
-            device,
-            buffer,
-            length,
-            hidDeviceInputReportWithTimeStamp,
-            Unmanaged.passUnretained(self).toOpaque()
-        )
-        IOHIDDeviceScheduleWithRunLoop(
-            device,
-            runLoop,
-            CFRunLoopMode.commonModes.rawValue
-        )
-        deviceReportRegistrations.append(
-            DeviceReportRegistration(device: device, buffer: buffer, length: length)
-        )
-        deviceReportLock.unlock()
-        diagnosticLogger("HID REPORT device_callback registered path=device")
-    }
-
-    @discardableResult
-    private func unregisterDeviceReportCallback(_ device: IOHIDDevice) -> Bool {
-        let pointer = Self.deviceReportPointer(device)
-        deviceReportLock.lock()
-        guard let index = deviceReportRegistrations.firstIndex(where: {
-            Self.deviceReportPointer($0.device) == pointer
-        }) else {
-            deviceReportLock.unlock()
-            return false
-        }
-        let registration = deviceReportRegistrations[index]
-        deviceReportLock.unlock()
-        IOHIDDeviceRegisterInputReportWithTimeStampCallback(
-            registration.device,
-            registration.buffer,
-            registration.length,
-            nil,
-            nil
-        )
-        if let runLoop = deviceReportCallbackRunLoop {
-            IOHIDDeviceUnscheduleFromRunLoop(
-                registration.device,
-                runLoop,
-                CFRunLoopMode.commonModes.rawValue
-            )
-        }
-        deviceReportLock.lock()
-        if let currentIndex = deviceReportRegistrations.firstIndex(where: {
-            Self.deviceReportPointer($0.device) == pointer
-        }) {
-            let current = deviceReportRegistrations.remove(at: currentIndex)
-            deviceReportPointers.remove(pointer)
-            // The report thread may still be inside a callback. Keep the
-            // buffer alive until the run loop has stopped.
-            retiredDeviceReportBuffers.append((current.buffer, current.length))
-        }
-        deviceReportLock.unlock()
-        return true
-    }
-
-    private func unregisterAllDeviceReportCallbacks() {
-        deviceReportLock.lock()
-        let registrations = deviceReportRegistrations
-        deviceReportRegistrations.removeAll()
-        deviceReportLock.unlock()
-        for registration in registrations {
-            IOHIDDeviceRegisterInputReportWithTimeStampCallback(
-                registration.device,
-                registration.buffer,
-                registration.length,
-                nil,
-                nil
-            )
-            if let runLoop = deviceReportCallbackRunLoop {
-                IOHIDDeviceUnscheduleFromRunLoop(
-                    registration.device,
-                    runLoop,
-                    CFRunLoopMode.commonModes.rawValue
-                )
-            }
-        }
-        // Keep the device pointers until callbacks are unregistered so a
-        // manager report in flight during shutdown cannot run a second time.
-        deviceReportLock.lock()
-        for registration in registrations {
-            let pointer = Self.deviceReportPointer(registration.device)
-            deviceReportPointers.remove(pointer)
-            retiredDeviceReportBuffers.append((registration.buffer, registration.length))
-        }
-        deviceReportLock.unlock()
-        deviceReportCallbackRunLoop = nil
-    }
-
-    private func releaseRetiredDeviceReportBuffers() {
-        deviceReportLock.lock()
-        let buffers = retiredDeviceReportBuffers
-        retiredDeviceReportBuffers.removeAll()
-        deviceReportLock.unlock()
-        for entry in buffers {
-            entry.buffer.deinitialize(count: Int(entry.length))
-            entry.buffer.deallocate()
-        }
-    }
-
-    /// 设备匹配回调在 HID 报告线程上执行，设置、界面和状态必须回到主线程。
-    fileprivate func deviceDidMatch(result: IOReturn, device: IOHIDDevice) {
-        let retained = Unmanaged.passRetained(device)
-        DispatchQueue.main.async { [weak self] in
-            guard let self else {
-                retained.release()
-                return
-            }
-            self.deviceDidMatchOnMain(result: result, device: retained.takeRetainedValue())
-        }
-    }
-
-    private func deviceDidMatchOnMain(result: IOReturn, device: IOHIDDevice) {
+    @MainActor
+    private func deviceDidMatchOnMain(
+        result: IOReturn, device: HIDReportSession.Device, session: HIDReportSession
+    ) async {
         guard result == kIOReturnSuccess else {
             diagnosticLogger("HID DEVICE rejected reason=match_error result=\(result)")
             updateStatus(LocalizedMessage("button_mapping.error.device_open_failed"))
             return
         }
         guard Self.isLocationAllowed(
-            locationID: Self.locationID(for: device),
+            locationID: device.locationID,
             allowedLocationIDs: allowedLocationIDs
         ) else {
             diagnosticLogger(
                 "HID DEVICE rejected reason=unsafe_location " +
-                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "has_location=\(device.locationID != nil) " +
                     "allowlist_configured=\(allowedLocationIDs != nil)"
             )
             return
         }
         switch Self.deviceMatchDecision(
-            reportingFingerprint: Self.fingerprint(for: device),
+            reportingFingerprint: device.fingerprint,
             activeFingerprint: deviceFingerprint,
             targetFingerprint: targetFingerprint,
             excludedFingerprints: excludedFingerprints()
         ) {
         case let .activate(fingerprint):
             if backOnlyMode {
-                probeDevice(device)
+                await probeDevice(device, session: session)
             } else {
-                _ = activateDevice(device, fingerprint: fingerprint, allowManagerFallback: false)
+                _ = await activateDevice(device, fingerprint: fingerprint, allowManagerFallback: false, session: session)
             }
         case .probe:
-            probeDevice(device)
+            await probeDevice(device, session: session)
         case let .rejected(reason):
             diagnosticLogger("HID DEVICE rejected reason=\(reason)")
         }
     }
 
-    private func probeDevice(_ device: IOHIDDevice) {
-        guard !probedDevices.contains(where: { CFEqual($0, device) }) else { return }
-        guard prepareNativeKeyMapping() else { return }
-        let monitorResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+    @MainActor
+    private func probeDevice(_ device: HIDReportSession.Device, session: HIDReportSession) async {
+        guard !probed.contains(device.id), prepareNativeKeyMapping(), self.session === session else { return }
+        let outcome = await session.open(device.id, access: .probe)
+        guard self.session === session else { return }
+        guard case let .probed(monitorResult) = outcome else {
+            diagnosticLogger("HID DEVICE rejected reason=device_gone")
+            return
+        }
         guard monitorResult == kIOReturnSuccess else {
             let karabinerInstalled = karabinerElementsInstalled()
             updateStatus(Self.deviceOpenFailureMessage(
@@ -998,58 +675,49 @@ final class HIDRemoteMonitor {
             diagnosticLogger(
                 "HID DEVICE PROBE FAILED monitor=\(monitorResult) " +
                     "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
-                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "has_location=\(device.locationID != nil) " +
                     "permissions=\(permissionsGranted)"
             )
             return
         }
-        registerDeviceReportCallbackIfNeeded(device)
-        probedDevices.append(device)
+        probed.insert(device.id)
         diagnosticLogger("HID DEVICE probing mode=monitored")
     }
 
-    private func promoteProbedDevice(_ device: IOHIDDevice, fingerprint: String) -> Bool {
-        guard let selectedIndex = probedDevices.firstIndex(where: { CFEqual($0, device) }) else {
-            return false
-        }
-        guard prepareNativeKeyMapping() else { return false }
-        let selectedDevice = probedDevices.remove(at: selectedIndex)
-        probedDevices.forEach {
-            unregisterDeviceReportCallback($0)
-            IOHIDDeviceClose($0, IOOptionBits(kIOHIDOptionsTypeNone))
-        }
-        probedDevices.removeAll()
-        activeDevice = selectedDevice
-        deviceFingerprint = fingerprint
-        activeDeviceIsSeized = false
-        updateStatus(LocalizedMessage(
-            eventSuppressor.isRunning
-                ? "button_mapping.status.connected_fallback"
-                : "button_mapping.status.connected_system_actions_may_remain"
-        ))
-        AppLogger.shared.write("HID CONNECTED mode=probed")
-        return true
-    }
-
-    @discardableResult
+    @MainActor
     private func activateDevice(
-        _ device: IOHIDDevice,
+        _ device: HIDReportSession.Device,
         fingerprint: String,
-        allowManagerFallback: Bool
-    ) -> Bool {
+        allowManagerFallback: Bool,
+        session: HIDReportSession
+    ) async -> Bool {
         // Write the key mappings before the device is opened, in the launch order:
         // voice mapping first, ordinary keys second. After a wake or a reconnect the
         // HID service is new and starts with an empty effective key map. On Intel the
         // voice key stayed F5 after wake although the mapping was written again and
         // read back correct (issue #1294). The launch order is the one that works.
-        guard prepareNativeKeyMapping() else { return false }
-        let seizeResult = IOHIDDeviceOpen(
-            device,
-            IOOptionBits(kIOHIDOptionsTypeSeizeDevice)
-        )
-        if seizeResult == kIOReturnSuccess {
-            registerDeviceReportCallbackIfNeeded(device)
-            activeDevice = device
+        guard prepareNativeKeyMapping(), self.session === session else { return false }
+        let outcome = await session.open(device.id, access: .activate(allowManagerFallback: allowManagerFallback))
+        guard self.session === session else { return false }
+        if case .promoted = outcome {
+            probed.removeAll()
+            activeDeviceID = device.id
+            deviceFingerprint = fingerprint
+            activeDeviceIsSeized = false
+            updateStatus(LocalizedMessage(
+                eventSuppressor.isRunning
+                    ? "button_mapping.status.connected_fallback"
+                    : "button_mapping.status.connected_system_actions_may_remain"
+            ))
+            AppLogger.shared.write("HID CONNECTED mode=probed")
+            return true
+        }
+        guard case let .activated(seizeResult, monitor) = outcome else {
+            diagnosticLogger("HID DEVICE rejected reason=device_gone")
+            return false
+        }
+        guard let monitorResult = monitor else {
+            activeDeviceID = device.id
             deviceFingerprint = fingerprint
             activeDeviceIsSeized = true
             updateStatus(LocalizedMessage("button_mapping.status.connected"))
@@ -1057,7 +725,6 @@ final class HIDRemoteMonitor {
             return true
         }
 
-        let monitorResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         let karabinerInstalled = karabinerElementsInstalled()
         if let exclusiveMessageKey = Self.deviceOpenFailureMessageKey(
             result: monitorResult,
@@ -1080,17 +747,14 @@ final class HIDRemoteMonitor {
                 "HID DEVICE OPEN FAILED seize=\(seizeResult) monitor=\(monitorResult) " +
                     "seize_symbol=\(Self.ioReturnSymbol(seizeResult)) " +
                     "monitor_symbol=\(Self.ioReturnSymbol(monitorResult)) " +
-                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "has_location=\(device.locationID != nil) " +
                     "permissions=\(permissionsGranted) " +
                     "karabiner_installed=\(karabinerInstalled)"
             )
             return false
         }
 
-        if monitorResult == kIOReturnSuccess {
-            registerDeviceReportCallbackIfNeeded(device)
-        }
-        activeDevice = device
+        activeDeviceID = device.id
         deviceFingerprint = fingerprint
         activeDeviceIsSeized = false
         updateStatus(
@@ -1127,22 +791,9 @@ final class HIDRemoteMonitor {
         return true
     }
 
-    fileprivate func deviceDidRemove(device: IOHIDDevice) {
-        let retained = Unmanaged.passRetained(device)
-        DispatchQueue.main.async { [weak self] in
-            guard let self else {
-                retained.release()
-                return
-            }
-            self.deviceDidRemoveOnMain(device: retained.takeRetainedValue())
-        }
-    }
-
-    private func deviceDidRemoveOnMain(device: IOHIDDevice) {
-        if let activeDevice, CFEqual(activeDevice, device) {
-            unregisterDeviceReportCallback(activeDevice)
-            IOHIDDeviceClose(activeDevice, IOOptionBits(kIOHIDOptionsTypeNone))
-            self.activeDevice = nil
+    private func deviceDidRemoveOnMain(_ id: UInt) {
+        if activeDeviceID == id {
+            activeDeviceID = nil
             deviceFingerprint = nil
             resetInputState()
             nativeKeysNeutralized = false
@@ -1151,185 +802,7 @@ final class HIDRemoteMonitor {
             AppLogger.shared.write("HID DISCONNECTED")
             return
         }
-        guard let probeIndex = probedDevices.firstIndex(where: { CFEqual($0, device) }) else {
-            return
-        }
-        let probedDevice = probedDevices.remove(at: probeIndex)
-        unregisterDeviceReportCallback(probedDevice)
-        IOHIDDeviceClose(probedDevice, IOOptionBits(kIOHIDOptionsTypeNone))
-        diagnosticLogger("HID DEVICE probe_removed")
-    }
-
-    fileprivate func handleReport(
-        from device: IOHIDDevice,
-        reportID: UInt32,
-        data: Data,
-        timestampNanoseconds: UInt64? = nil,
-        path: HIDReportCallbackPath
-    ) {
-        // macOS 27 同时投递 manager 与 device 回调。按实际到达的报告去重：
-        // 注册成功但不再投递的通道不能阻止另一条通道继续工作。
-        let reportUptime = timestampNanoseconds ?? monotonicNow()
-        let diagnosticsNow = monotonicNow()
-        let devicePointer = Self.deviceReportPointer(device)
-        deviceReportLock.lock()
-        let hasDeviceCallback = deviceReportPointers.contains(devicePointer)
-        deviceReportLock.unlock()
-        // 只有已经为这个设备注册 device 回调的 monitor 才需要双路径去重和健康诊断。
-        // 其他 monitor 只走 manager 通道，不能把它们误报成 device_silent。
-        if path != .simulated, hasDeviceCallback {
-            let key = HIDReportDeduplicationKey(
-                devicePointer: devicePointer,
-                reportID: reportID,
-                data: data
-            )
-            reportDeduplicationLock.lock()
-            let duplicate = reportDeduplicationCache.shouldDrop(
-                key: key,
-                timestampNanoseconds: diagnosticsNow
-            )
-            reportDeduplicationLock.unlock()
-            recordPathReport(path: path, duplicate: duplicate, nowNanoseconds: diagnosticsNow)
-            if duplicate { return }
-        }
-        // 登记必须在本线程立刻完成：系统原生音量事件可能早于主线程处理报告。
-        prearmManagedNativeEvents(from: device, reportID: reportID, data: data)
-        // 报告时刻在进入主线程之前定下来：主线程一旦排队，处理时刻就不再代表
-        // 用户真正按下或松开的时间。
-        let retained = Unmanaged.passRetained(device)
-        DispatchQueue.main.async { [weak self] in
-            guard let self else {
-                retained.release()
-                return
-            }
-            self.handleReportOnMain(
-                from: retained.takeRetainedValue(),
-                reportID: reportID,
-                data: data,
-                timestampNanoseconds: reportUptime,
-                path: path
-            )
-        }
-    }
-
-    private func recordPathReport(
-        path: HIDReportCallbackPath,
-        duplicate: Bool,
-        nowNanoseconds: UInt64
-    ) {
-        let events = pathHealth.record(
-            path: path,
-            duplicate: duplicate,
-            nowNanoseconds: nowNanoseconds,
-            recoveryEnabled: usesDeviceReportCallback
-        )
-        for event in events {
-            switch event {
-            case .deviceDeliveryConfirmed:
-                diagnosticLogger("HID REPORT PATH device_delivery=confirmed")
-            case .deviceDeliveryRecovered:
-                diagnosticLogger("HID REPORT PATH device_delivery=recovered")
-            case .managerFallback:
-                diagnosticLogger("HID REPORT PATH fallback=manager reason=device_silent")
-            case let .window(window):
-                diagnosticLogger(
-                    "HID REPORT PATH WINDOW window_ms=\(window.windowMilliseconds) " +
-                        "device_reports=\(window.deviceReports) " +
-                        "manager_reports=\(window.managerReports) " +
-                        "duplicates=\(window.duplicateReports) " +
-                        "manager_fallback=\(window.fallbackReports) " +
-                        "device_healthy=\(window.deviceHealthy)"
-                )
-            case let .recoveryCandidate(attempt, managerReports):
-                diagnosticLogger(
-                    "HID REPORT PATH watchdog result=candidate reason=device_silent " +
-                        "attempt=\(attempt) manager_reports=\(managerReports)"
-                )
-                requestDeviceCallbackRecovery()
-            case let .recoveryExhausted(attempts):
-                diagnosticLogger(
-                    "HID REPORT PATH watchdog result=exhausted reason=device_silent " +
-                        "attempts=\(attempts)"
-                )
-            }
-        }
-    }
-
-    /// manager 仍在投递、device 连续两个窗口没有投递时，重挂一次 device 回调。
-    /// 退避与尝试上限由 `HIDReportPathHealth` 维护；即使重挂失败，manager 通道仍会继续处理报告。
-    private func requestDeviceCallbackRecovery() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.usesDeviceReportCallback, let device = self.activeDevice else {
-                self?.diagnosticLogger(
-                    "HID REPORT PATH watchdog result=unavailable reason=no_active_device"
-                )
-                return
-            }
-            let removed = self.unregisterDeviceReportCallback(device)
-            self.deviceReportCallbackRunLoop = nil
-            if removed {
-                self.registerDeviceReportCallbackIfNeeded(device)
-                self.diagnosticLogger(
-                    "HID REPORT PATH watchdog result=callback_reregistered reason=device_silent"
-                )
-            } else {
-                self.diagnosticLogger(
-                    "HID REPORT PATH watchdog result=skipped reason=registration_missing"
-                )
-            }
-        }
-    }
-
-    /// 只读取报告字节、设备属性与路由快照，不访问设置对象或界面，
-    /// 因此可以安全地运行在 HID 报告线程上。
-    ///
-    /// 提前登记必须与主线程使用同一套判定：被排除的指纹、非目标设备、
-    /// 位置不在白名单或映射已关闭时，主线程不会处理该报告，也就不允许
-    /// 提前登记拦截，否则会吞掉用户真实键盘的按键。
-    private func prearmManagedNativeEvents(from device: IOHIDDevice, reportID: UInt32, data: Data) {
-        guard eventSuppressor.acceptsPrearm else { return }
-        guard let ticket = prearmSession.current() else { return }
-        let routing = ticket.payload
-        guard routing.enabled else { return }
-        guard let usages = RemoteHIDReportParser.usages(reportID: reportID, data: data) else {
-            return
-        }
-        var events = Set<RemoteNativeEvent>()
-        for usage in usages {
-            guard let button = RemoteButton.usageMap[usage],
-                  Self.prearmsNativeEvent(
-                      for: button,
-                      seized: routing.deviceSeized,
-                      neutralized: routing.nativeKeysNeutralized,
-                      directionalFallback: directionalNativeFallback
-                  ) else { continue }
-            events.formUnion(button.nativeEvents)
-        }
-        guard !events.isEmpty else { return }
-        guard Self.isLocationAllowed(
-            locationID: Self.locationID(for: device),
-            allowedLocationIDs: routing.allowedLocationIDs
-        ) else { return }
-        guard case .accepted = Self.reportRoutingDecision(
-            reportingFingerprint: Self.fingerprint(for: device),
-            activeFingerprint: routing.activeFingerprint,
-            targetFingerprint: routing.targetFingerprint,
-            excludedFingerprints: routing.excludedFingerprints
-        ) else { return }
-        // 这两项与 `shouldArmNativeEvent` 同一判据：主线程不登记的事件，
-        // 报告线程也不能登记。否则映射已生效的机型会留下过期待匹配记录，
-        // 把用户真实键盘上的音量键吞掉一次。
-        guard Self.needsEventLevelArm(
-            seized: routing.deviceSeized,
-            neutralized: routing.nativeKeysNeutralized
-        ) else { return }
-        // 权限只读快照：报告线程不执行同步 TCC 查询。
-        guard routing.permissionsGranted else { return }
-        // 校验会话代数与写入必须在同一临界区内完成。共享 suppressor 不随本监视器
-        // `stop()` 关闭，若只在上面读过快照，`stop()` 之后回到这里仍会写入陈旧记录。
-        prearmSession.perform(ticket) { _ in
-            eventSuppressor.prearm(nativeEvents: events)
-        }
+        if probed.remove(id) != nil { diagnosticLogger("HID DEVICE probe_removed") }
     }
 
     /// 音量与 TV 是否仍需事件级拦截。主线程与报告线程共用，避免判据漂移。
@@ -1369,7 +842,7 @@ final class HIDRemoteMonitor {
     /// 由主线程在启用状态、允许位置、目标设备或排除列表变化时刷新，
     /// 供报告线程只读使用。会话未开启时是空操作，不会留下陈旧快照。
     private func refreshPrearmRouting() {
-        prearmSession.update(makePrearmRouting())
+        session?.prearmSession.update(makePrearmRouting())
     }
 
     /// 只读取主线程已经记录的状态：不做 TCC 查询、不触碰界面。
@@ -1386,35 +859,33 @@ final class HIDRemoteMonitor {
         return routing
     }
 
+    @MainActor
     private func handleReportOnMain(
-        from device: IOHIDDevice,
+        from device: HIDReportSession.Device,
         reportID: UInt32,
         data: Data,
         timestampNanoseconds: UInt64,
-        path: HIDReportCallbackPath
-    ) {
-        guard manager != nil else {
-            diagnosticLogger("HID REPORT rejected reason=monitor_inactive path=\(path.logName)")
-            return
-        }
+        path: HIDReportCallbackPath,
+        session: HIDReportSession
+    ) async {
         guard settings.customMappingEnabled || backOnlyMode else {
             diagnosticLogger("HID REPORT rejected reason=mapping_disabled path=\(path.logName)")
             return
         }
         guard Self.isLocationAllowed(
-            locationID: Self.locationID(for: device),
+            locationID: device.locationID,
             allowedLocationIDs: allowedLocationIDs
         ) else {
             diagnosticLogger(
                 "HID REPORT rejected reason=unsafe_location " +
                     "report_id=\(reportID) bytes=\(data.count) " +
-                    "has_location=\(Self.locationID(for: device) != nil) " +
+                    "has_location=\(device.locationID != nil) " +
                     "allowlist_configured=\(allowedLocationIDs != nil) path=\(path.logName)"
             )
             return
         }
         let routing = Self.reportRoutingDecision(
-            reportingFingerprint: Self.fingerprint(for: device),
+            reportingFingerprint: device.fingerprint,
             activeFingerprint: deviceFingerprint,
             targetFingerprint: targetFingerprint,
             excludedFingerprints: excludedFingerprints()
@@ -1450,17 +921,11 @@ final class HIDRemoteMonitor {
             discoveryUsages = nil
         }
         if deviceFingerprint == nil {
-            if !promoteProbedDevice(device, fingerprint: fingerprint) {
-                guard activateDevice(
-                    device,
-                    fingerprint: fingerprint,
-                    allowManagerFallback: true
-                ) else {
-                    diagnosticLogger(
-                        "HID REPORT rejected reason=device_activation_failed path=\(path.logName)"
-                    )
-                    return
-                }
+            guard await activateDevice(
+                device, fingerprint: fingerprint, allowManagerFallback: true, session: session
+            ) else {
+                diagnosticLogger("HID REPORT rejected reason=device_activation_failed path=\(path.logName)")
+                return
             }
         }
         guard runtimePermissionsAreValid() else {
@@ -1488,18 +953,6 @@ final class HIDRemoteMonitor {
                 path: path
             )
         }
-    }
-
-    fileprivate func reportCallbackRejected(
-        reason: String,
-        result: IOReturn,
-        reportLength: CFIndex,
-        path: HIDReportCallbackPath
-    ) {
-        diagnosticLogger(
-            "HID REPORT callback_rejected reason=\(reason) result=\(result) " +
-                "bytes=\(max(0, reportLength)) path=\(path.logName)"
-        )
     }
 
     @discardableResult
@@ -3147,8 +2600,8 @@ final class HIDRemoteMonitor {
     private func startPermissionMonitor() {
         permissionPollSubscription?.cancel()
         // 轮询结果同时充当报告线程的权限快照：报告线程不能再自行查 TCC。
-        permissionPollSubscription = permissionPoll.subscribe { [weak self] granted in
-            guard let self, self.manager != nil else { return }
+        permissionPollSubscription = permissionPoll.subscribe { [weak self, weak session] granted in
+            guard let self, let session, self.session === session else { return }
             self.permissionsGranted = granted
             if !granted {
                 self.releaseForRevokedPermissions()
