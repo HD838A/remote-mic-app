@@ -3128,7 +3128,8 @@ final class HIDRemoteMonitor {
         return !nativeKeysNeutralized
     }
 
-    private func prepareNativeKeyMapping() -> Bool {
+    @discardableResult
+    func prepareNativeKeyMapping(notifyOnFailure: Bool = true) -> Bool {
         nativeKeysNeutralized = false
         guard !backOnlyMode, let prepareNativeKeys else { return true }
         guard prepareNativeKeys() else {
@@ -3137,7 +3138,9 @@ final class HIDRemoteMonitor {
             // 设备匹配先于 HID 服务可枚举是重连时的常态：`RemoteNativeKeyMapper` 的
             // `prepare()` 因此写成「每次设备激活重新枚举」，但校验失败后没有任何重试，
             // 于是一次 `reason=no_service` 就让设备永久不被接管。
-            onNativeMappingVerificationFailed?()
+            if notifyOnFailure {
+                onNativeMappingVerificationFailed?()
+            }
             return false
         }
         nativeKeysNeutralized = true

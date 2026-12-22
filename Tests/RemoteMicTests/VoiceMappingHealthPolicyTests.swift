@@ -63,6 +63,13 @@ struct VoiceMappingHealthPolicyTests {
         ) == .proceed)
     }
 
+    @Test func nativeMappingRetryPolicyIsFiniteAndBounded() {
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 0) == 0.5)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 1) == 1.0)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 2) == 2.0)
+        #expect(VoiceMappingHealthPolicy.nativeMappingRetryDelay(forAttempt: 3) == nil)
+    }
+
     /// 语音进行中设备可能被再次激活（软件触发模式在语音开始时重建设备监视）。
     /// 这段时间内不得写语音映射，否则可能打断已按住的键。
     @Test func deviceActivationDoesNotWriteTheVoiceMappingWhileVoiceIsActive() throws {
@@ -112,5 +119,48 @@ struct VoiceMappingHealthPolicyTests {
         #expect(closure.contains("VoiceMappingHealthPolicy.voiceKeyIsActive("))
         #expect(closure.contains("self.voiceFunctionMapper.apply("))
         #expect(closure.contains("return self.remoteNativeKeyMapper.prepare()"))
+    }
+
+    /// 语音映射被重置后，唤醒恢复和语音健康修复只补回语音映射会让普通键原生中和
+    /// 一直缺失，表现为语音正常但 OK 等键退回遥控器默认行为。
+    @Test func mappingRecoveryAlsoRestoresOrdinaryKeyNeutralization() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        let wakeStart = try #require(source.range(of: "private func applyVoiceFunctionMappingAfterWake()"))
+        let wakeEnd = try #require(
+            source.range(of: "private var isVoiceUsageActive", range: wakeStart.upperBound..<source.endIndex)
+        )
+        let wakeBody = source[wakeStart.lowerBound..<wakeEnd.lowerBound]
+        let wakeApply = try #require(wakeBody.range(of: "voiceFunctionMapper.apply("))
+        let wakeNative = try #require(wakeBody.range(of: "reapplyNativeKeyMappings()"))
+        #expect(wakeBody.contains("if settings.customMappingEnabled"))
+        #expect(wakeApply.lowerBound < wakeNative.lowerBound)
+        #expect(wakeBody.contains("cancelNativeKeyMappingRepair(reason: \"verified\")"))
+
+        let repairStart = try #require(source.range(of: "private func performVoiceMappingRepair()"))
+        let repairEnd = try #require(
+            source.range(of: "private func cancelVoiceMappingRepair", range: repairStart.upperBound..<source.endIndex)
+        )
+        let repairBody = source[repairStart.lowerBound..<repairEnd.lowerBound]
+        let repairApply = try #require(repairBody.range(of: "voiceFunctionMapper.apply("))
+        let repairNative = try #require(repairBody.range(of: "reapplyNativeKeyMappings()"))
+        #expect(repairBody.contains("if settings.customMappingEnabled"))
+        #expect(repairApply.lowerBound < repairNative.lowerBound)
+        #expect(repairBody.contains("reapplyNativeKeyMappings()"))
+        #expect(repairBody.contains("scheduleNativeKeyMappingRepair()"))
+
+        #expect(source.contains("reapplyNativeKeyMappings()"))
+        #expect(source.contains("monitor.prepareNativeKeyMapping(notifyOnFailure: false) && result"))
+        #expect(!source.contains("monitor.prepareNativeKeyMapping() && result"))
+        #expect(source.contains("guard !monitors.isEmpty else { return !settings.customMappingEnabled }"))
+        #expect(source.contains("guard nativeMappingRepairWorkItem == nil else { return }"))
+        #expect(source.contains("HID NATIVE MAPPING recovery phase=exhausted attempts=\\(attempts)"))
     }
 }

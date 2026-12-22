@@ -13,6 +13,14 @@ enum VoiceMappingHealthPolicy {
     /// The next voice-key release starts a fresh check.
     static let maximumActiveDeferrals = 20
 
+    /// Retry ordinary HID mapping writes when the service is temporarily absent.
+    static let nativeMappingRetryDelays: [TimeInterval] = [0.5, 1.0, 2.0]
+
+    static func nativeMappingRetryDelay(forAttempt attempt: Int) -> TimeInterval? {
+        guard nativeMappingRetryDelays.indices.contains(attempt) else { return nil }
+        return nativeMappingRetryDelays[attempt]
+    }
+
     /// Fn long-press uses the physical F5→Fn mapping unless Fn tap or the
     /// automatic input-source switch needs software Fn hold. Fn tap, automatic
     /// Fn hold, and modifier modes neutralize the physical key and inject the
