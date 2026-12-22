@@ -627,7 +627,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .scrollUp,
             accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                posted.append((code, flags))
+                return true
+            },
             scrollPoster: { scrolled.append($0) }
         ))
         // 按上键看到更早的消息：正的行数把内容滚回对话开头。
@@ -638,7 +641,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .scrollDown,
             accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                posted.append((code, flags))
+                return true
+            },
             scrollPoster: { scrolled.append($0) }
         ))
         #expect(scrolled == [-KeyboardInjector.scrollLineCount])
@@ -1504,7 +1510,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: rightOption,
             accessibilityTrusted: { true },
-            keyPoster: { postedKeys.append(($0, $1)) },
+            keyPoster: { code, flags in
+                postedKeys.append((code, flags))
+                return true
+            },
             keyStatePoster: {
                 postedStates.append(($0, $1, $2))
                 return true
@@ -1556,7 +1565,10 @@ struct RemoteButtonsTests {
                 .customShortcut,
                 shortcut: shortcut,
                 accessibilityTrusted: { true },
-                keyPoster: { _, _ in Issue.record("Standalone modifiers must use paired states") },
+                keyPoster: { _, _ in
+                    Issue.record("Standalone modifiers must use paired states")
+                    return true
+                },
                 keyStatePoster: { code, isDown, flags in
                     posted.append((code, isDown, flags))
                     return true
@@ -3262,7 +3274,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: { true },
-            keyPoster: { posted = ($0, $1) },
+            keyPoster: { _, _ in
+                Issue.record("Custom shortcut must use the shared transaction")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.type == .keyDown {
                     posted = (CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
@@ -3284,7 +3299,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: singleKey,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("Bare shortcut must use the shared transaction") },
+            keyPoster: { _, _ in
+                Issue.record("Bare shortcut must use the shared transaction")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.type == .keyDown {
                     posted = (CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
@@ -3301,7 +3319,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: { false },
-            keyPoster: { posted = ($0, $1) }
+            keyPoster: { code, flags in
+                posted = (code, flags)
+                return true
+            }
         ))
         #expect(posted == nil)
     }
@@ -3332,14 +3353,36 @@ struct RemoteButtonsTests {
         ]
 
         for (action, keyCode, modifiers) in expected {
-            var posted: (CGKeyCode, CGEventFlags)?
+            var events: [ShortcutLifecycleTests.Edge] = []
             #expect(KeyboardInjector.send(
                 action,
                 accessibilityTrusted: { true },
-                keyPoster: { posted = ($0, $1) }
+                keyPoster: { _, _ in
+                    Issue.record("Built-in combinations must use the shared physical sequence")
+                    return true
+                },
+                shortcutEventPoster: { events.append(ShortcutLifecycleTests.Edge($0)); return true },
+                shortcutHardwareFlags: { [] }
             ))
-            #expect(posted?.0 == keyCode)
-            #expect(posted?.1 == modifiers)
+            let primary = events.filter { $0.type == .keyDown || $0.type == .keyUp }
+            #expect(primary.map(\.code) == [keyCode, keyCode])
+            #expect(primary.map(\.type) == [.keyDown, .keyUp])
+            #expect(primary.allSatisfy { $0.flags.contains(modifiers) })
+            let modifierCount = [
+                CGEventFlags.maskControl,
+                .maskAlternate,
+                .maskShift,
+                .maskCommand,
+                .maskSecondaryFn,
+            ].filter { modifiers.contains($0) }.count
+            #expect(events.count == modifierCount * 2 + 2)
+            #expect(events.prefix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(events.suffix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(
+                events.prefix(modifierCount).map(\.code) ==
+                    Array(events.suffix(modifierCount).map(\.code).reversed())
+            )
+            #expect(events.last?.flags.isEmpty == true)
         }
 
         var systemTypes: [Int32] = []
@@ -3372,6 +3415,7 @@ struct RemoteButtonsTests {
                 accessibilityTrusted: { true },
                 keyPoster: { _, _ in
                     Issue.record("\(action) 不应走单键注入路径")
+                    return true
                 },
                 keyStatePoster: { code, isDown, flags in
                     events.append((code, isDown, flags))
@@ -3394,7 +3438,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .lockScreen,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("锁屏不应走单键注入路径") },
+            keyPoster: { _, _ in
+                Issue.record("锁屏不应走单键注入路径")
+                return true
+            },
             keyStatePoster: { code, isDown, flags in
                 lockEvents.append((code, isDown, flags))
                 return true
@@ -3412,7 +3459,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .screenshot,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("截屏不应走单键注入路径") },
+            keyPoster: { _, _ in
+                Issue.record("截屏不应走单键注入路径")
+                return true
+            },
             keyStatePoster: { code, isDown, flags in
                 shotEvents.append((code, isDown, flags))
                 return true
@@ -3544,10 +3594,26 @@ struct RemoteButtonsTests {
         var keyResults: [Bool] = []
         _ = KeyboardInjector.send(
             .commandCopy,
-            keyPoster: { _, _ in true },
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in
+                Issue.record("Built-in copy must use the shared physical sequence")
+                return true
+            },
+            shortcutEventPoster: { _ in true },
+            shortcutHardwareFlags: { [] },
             completion: { keyResults.append($0) }
         )
         #expect(keyResults == [true])
+
+        var failedKeyResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            accessibilityTrusted: { true },
+            shortcutEventPoster: { $0.type != .keyDown },
+            shortcutHardwareFlags: { [] },
+            completion: { failedKeyResults.append($0) }
+        )
+        #expect(failedKeyResults == [false])
 
         var deniedResults: [Bool] = []
         _ = KeyboardInjector.send(
@@ -3621,6 +3687,81 @@ struct RemoteButtonsTests {
         )
         #expect(failedHandled)
         #expect(completed == [false])
+    }
+
+    @Test func keyPosterFailureReturnsFalseAndLogsStableReason() {
+        var results: [Bool] = []
+        var logs: [String] = []
+        let handled = KeyboardInjector.send(
+            .returnKey,
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in false },
+            logger: { logs.append($0) },
+            completion: { results.append($0) }
+        )
+        #expect(!handled)
+        #expect(results == [false])
+        #expect(logs == [
+            "KEYBOARD INJECT phase=completed result=failed reason=event_create_failed " +
+                "key_code=36 user_visible_result=unknown"
+        ])
+    }
+
+    @Test func postFlagsOnlyKeyRetriesWithDefaultSourceAfterIncompleteEventPair() throws {
+        var eventFactoryCalls = 0
+        var posted: [CGEvent] = []
+        let submitted = KeyboardInjector.postFlagsOnlyKey(
+            code: 36,
+            flags: [.maskCommand],
+            sourceCandidates: [nil, nil],
+            eventFactory: { source, code, isDown in
+                eventFactoryCalls += 1
+                // 首选事件源无法完整创建按键对，必须尝试下一个事件源。
+                if eventFactoryCalls == 1 { return nil }
+                return CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+            },
+            eventPoster: { posted.append($0) }
+        )
+        #expect(submitted)
+        #expect(eventFactoryCalls == 3)
+        #expect(posted.count == 2)
+        let down = try #require(posted.first)
+        let up = try #require(posted.last)
+        #expect(down.type == .keyDown)
+        #expect(up.type == .keyUp)
+        #expect(CGKeyCode(down.getIntegerValueField(.keyboardEventKeycode)) == 36)
+        #expect(CGKeyCode(up.getIntegerValueField(.keyboardEventKeycode)) == 36)
+        #expect(down.flags == [.maskCommand])
+        #expect(up.flags == [.maskCommand])
+        #expect(
+            down.getIntegerValueField(.eventSourceUserData)
+                == KeyboardInjector.syntheticEventMarker
+        )
+        #expect(
+            up.getIntegerValueField(.eventSourceUserData)
+                == KeyboardInjector.syntheticEventMarker
+        )
+    }
+
+    @Test func postFlagsOnlyKeyPostsNothingAndReturnsFalseWhenEverySourceFails() {
+        var eventFactoryCalls = 0
+        var posted = 0
+        let submitted = KeyboardInjector.postFlagsOnlyKey(
+            code: 36,
+            sourceCandidates: [nil, nil],
+            eventFactory: { _, _, isDown in
+                eventFactoryCalls += 1
+                // 首选事件源只创建出按下事件，不能向系统投递半对事件。
+                if eventFactoryCalls == 1, isDown {
+                    return CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true)
+                }
+                return nil
+            },
+            eventPoster: { _ in posted += 1 }
+        )
+        #expect(!submitted)
+        #expect(posted == 0)
+        #expect(eventFactoryCalls == 3)
     }
 
     @Test func customApplicationLaunchUsesTheSelectedProfileAndFocusStrategy() {
@@ -4712,7 +4853,7 @@ struct RemoteButtonsTests {
 
         // 两条路径必须调用同一个判定，避免报告线程比主线程多登记一次。
         let armStart = try #require(source.range(of: "private func shouldArmNativeEvent("))
-        let armEnd = try #require(source.range(of: "private func prepareNativeKeyMapping("))
+        let armEnd = try #require(source.range(of: "func prepareNativeKeyMapping("))
         let armBody = source[armStart.upperBound..<armEnd.lowerBound]
         #expect(armBody.contains("needsEventLevelArm("))
         #expect(!armBody.contains("!activeDeviceIsSeized || !nativeKeysNeutralized"))
