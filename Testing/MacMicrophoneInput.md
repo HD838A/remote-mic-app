@@ -42,6 +42,11 @@
 | 语音输入工具先按 Fn、SayAll 后启用 | 启用后按 Fn 仍必须触发；不能因语音输入工具已占用 Fn 而只显示待命。 |
 | 快速连按 20 次 | 每次一组 down/up；不丢第一次、不等待长按阈值、不出现第二次才成功。 |
 | 退出语音输入工具后按 Fn | 行为不变；“退出语音输入工具”不能作为通过条件。 |
+| 已待命，按小米蓝牙遥控器语音键 | 遥控器语音正常使用遥控器麦克风；备用麦克风不启动、不显示正在收音、不被禁用，保持待命；不混音。 |
+| 已待命，按过小米遥控器语音键后再按键盘 Fn | 备用麦克风仍能正常开始采集、收音和排空，不要求重新点击启用。 |
+| 已待命，遥控器语音进行中按键盘 Fn | 备用麦克风不启动，不混音；遥控器语音结束后按 Fn 可正常启动。 |
+| 键盘 Fn 收音结束后立即按小米遥控器语音键 | 备用麦克风让出并排空，遥控器语音正常启动；之后按 Fn 仍可用。 |
+| 遥控器语音键的 HID 边沿与 ATVV 到达顺序 | 分别覆盖 HID 先到和 ATVV 先到；两种顺序都必须保持遥控器语音正常、备用麦克风待命且不混音。 |
 
 ## 默认选择与系统默认输入
 
@@ -97,6 +102,8 @@
 ## 日志与验证记录
 
 通过 App 的日志入口收集本次测试日志。保留 `MAC MICROPHONE`、`MAC MICROPHONE CAPTURE`、`MAC MICROPHONE KEY_MONITOR`、`MAC MICROPHONE SHORTCUT`、相关 `MOBILE VOICE` 和 `AUDIO` 事件。备用麦克风路径不应额外产生 `VOICE FN TAP` 或合成语音按键。应先看到 `MAC MICROPHONE KEY_MONITOR phase=started ... tap=hid_head`（或回退为 `tap=session_head`），随后 `phase=armed capture_running=false`、真实按键的 `phase=voice_key`、`MAC MICROPHONE CAPTURE phase=started`、首次有效 PCM 和正常排空终态。只有 `phase=armed` 而没有 `phase=voice_key` 时，不能判定 Fn 监听通过。按 operation_id 与 voice_operation_id 对齐请求、权限、开始、首 PCM、采集停止、输出排空和最终终态。不要在公开记录中附用户语音、文字、身份、路径或凭据。
+
+遥控器语音键与备用麦克风互斥时，日志应能区分两种路径：设备语音优先时记录 `ATVV STREAM phase=deferred reason=mac_microphone_yield`，备用麦克风让出时记录 `MAC MICROPHONE operation_id=... phase=yielding reason=external_voice`，随后停止并排空并回到 `phase=armed`；已待命时收到被忽略的语音键边沿记录 `MAC MICROPHONE operation_id=... phase=ignored reason=busy entry=voice_key armed=true`，不得出现 `phase=completed result=failed reason=busy` 或禁用状态。
 
 音频引擎在启动阶段可能产生配置通知。若当前输入设备仍是所选设备，日志应记录 `MAC MICROPHONE CAPTURE phase=configuration_changed result=ignored`，会话应继续等待首个 PCM。只有日志确认当前设备变更时，才允许记录 `result=failed` 并结束会话。
 
@@ -169,3 +176,11 @@
 - 自动化：`swift test --disable-keychain --filter MacMicrophoneInputTests` 覆盖 `MacMicrophoneInputEligibilityPolicy` 和连续互通系统默认输入回退。
 - 待真实设备验收：连接 iPhone，确认下拉框不显示连续互通麦克风；保存过 837 的配置启动后回退到内置麦克风；内置麦克风、AirPods、USB 麦克风仍可选；真实文字上屏不受影响。
 - 本修复不改变连续互通麦克风在其他功能或系统默认输入中的可用性；只改变本功能的候选列表。
+
+## 2026-12-22 遥控器语音键与备用麦克风互斥修复
+
+- 现场反馈：启用备用麦克风后，按键盘 Fn 正常；下一次按小米蓝牙遥控器语音键后备用麦克风失效。
+- 原因：小米遥控器语音键通过 HID 映射产生 Fn 边沿，与 ATVV 语音并发；备用麦克风监听无法区分来源，遇到忙碌或采集冲突时被禁用。
+- 修复：已启用备用麦克风时，设备语音优先；备用麦克风停止或取消当前会话并排空后保持待命，再启动遥控器语音。已待命时遇到忙碌的语音键边沿只忽略本次边沿，不再禁用。
+- 自动化：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter MacMicrophoneInputTests` 32 项通过；完整测试 2006 项、138 个 suite 通过；构建和静态检查通过。
+- 待真机验收：真实小米遥控器语音键与键盘 Fn 的两种事件顺序、备用麦克风保持待命、不混音、后续 Fn 可用、第三方文字上屏。

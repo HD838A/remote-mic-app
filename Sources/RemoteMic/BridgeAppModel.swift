@@ -9317,6 +9317,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func bluetoothBridgeDidStartVoice(_ bridge: XiaomiBluetoothBridge) {
         guard let identifier = bridge.deviceIdentifier, let diagnostic = bridge.audioDiagnostics else { return }
         if macMicrophoneState.isActive {
+            if MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+                macMicrophoneEnabled: macMicrophoneEnabled,
+                state: macMicrophoneState
+            ), !mobileVoiceInputSession.usesFnTapForActiveSession {
+                deferBluetoothVoiceUntilMacMicrophoneYields(
+                    bridge,
+                    identifier: identifier,
+                    diagnostic: diagnostic
+                )
+                return
+            }
             rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "mac_microphone_busy")
             return
         }
@@ -9361,6 +9372,38 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             component: "voice", action: "session", phase: "rejected",
             result: "failed", reason: reason, source: "bluetooth", remoteModelFamily: "xiaomi"
         )
+    }
+
+    /// Device voice keeps its own microphone. An enabled fallback microphone
+    /// stops its current local session and returns to armed before this remote
+    /// stream starts, so the two audio paths never mix.
+    private func deferBluetoothVoiceUntilMacMicrophoneYields(
+        _ bridge: XiaomiBluetoothBridge,
+        identifier: UUID,
+        diagnostic: ATVVAudioDiagnostics
+    ) {
+        if let owner = activeBluetoothVoiceDeviceIdentifier ?? bluetoothVoiceStartupQueueOwner,
+           owner != identifier {
+            rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "another_session_active")
+            return
+        }
+        if bluetoothVoiceStartupQueueOwner == identifier,
+           bluetoothVoiceStartupQueue.entries.last?.diagnostic === diagnostic {
+            return
+        }
+        guard bluetoothVoiceStartupQueue.begin(diagnostic) else {
+            rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "startup_queue_full")
+            return
+        }
+        bluetoothVoiceStartupQueueOwner = identifier
+        diagnostic.awaitsOutputConfiguration = true
+        AppLogger.shared.write(
+            "ATVV STREAM phase=deferred reason=mac_microphone_yield operation_id=\(diagnostic.operationID)"
+        )
+        macMicrophoneSession.yieldToExternalVoice { [weak self, weak bridge] in
+            guard let self, let bridge else { return }
+            self.replayQueuedBluetoothVoice(bridge)
+        }
     }
 
     private func startBluetoothVoice(
