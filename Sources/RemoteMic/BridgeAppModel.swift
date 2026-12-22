@@ -1749,21 +1749,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.receiveAppleRemoteAudio(samples)
         }
         siriRemoteFeature.onStatus = { [weak self] status in
-            guard let self, self.settings.siriRemoteEnabled,
-                  !["ipc_ready", "capturing", "stopped"].contains(status) else { return }
-            if status.hasPrefix("unavailable:"), status.contains("authorization_") {
-                self.settings.siriRemoteNeedsUserAction = true
-                AppLogger.shared.write(
-                    "SIRI REMOTE AUDIO phase=failed result=needs_user_action reason=authorization_failed"
-                )
-            } else if status == "ready" {
-                AppLogger.shared.write(
-                    "SIRI REMOTE AUDIO phase=ready result=capture_available"
-                )
-            }
-            self.siriRemoteAudioStatus = status
-            self.logSiriRemoteComponentState(trigger: "status")
-            self.logRemoteCardStatusChanges()
+            self?.handleSiriRemoteAudioStatus(status)
         }
         siriRemoteFeature.onTouchFeedback = { [weak self] feedback in
             guard let self else { return }
@@ -2159,7 +2145,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         started = true
         startAudioSubsystem()
 #if SAYALL_SIRI_REMOTE_ENABLED
-        if settings.siriRemoteEnabled, !settings.siriRemoteNeedsUserAction {
+        if SiriRemoteActivationPolicy.shouldRevalidateAtStartup(
+            enabled: settings.siriRemoteEnabled,
+            onboardingComplete: settings.onboardingStep == .complete
+        ) {
+            if settings.siriRemoteNeedsUserAction {
+                AppLogger.shared.write(
+                    "SIRI REMOTE ACTIVATION phase=revalidate result=requested source=startup " +
+                        "needs_user_action=true audio_status=\(siriRemoteAudioStatus)"
+                )
+            }
             siriRemoteFeature.start()
         }
 #endif
@@ -5164,25 +5159,68 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #endif
     }
 
-    /// Call only from enable/retry controls, never from startup or device discovery.
-    func prepareSiriRemoteFromUserAction() {
+    /// Start the Siri Remote audio pipeline from an explicit user action.
+    /// Does not restart the HID adapter; callers that need it restart separately.
+    @discardableResult
+    private func startSiriRemoteAudioFromUserAction(source: String) -> Bool {
 #if SAYALL_SIRI_REMOTE_ENABLED
-        guard settings.siriRemoteEnabled else { return }
+        guard settings.siriRemoteEnabled else { return false }
         guard activePhysicalVoiceControlSource != .siriRemote || !isSiriRemoteHelperInstalled else {
             AppLogger.shared.write(
                 "SIRI REMOTE ACTIVATION phase=skipped reason=voice_session_active " +
                     "component_installed=true"
             )
-            return
+            return false
         }
         settings.siriRemoteNeedsUserAction = false
         if siriRemoteAudioStatus == "disabled" || siriRemoteAudioStatus.hasPrefix("unavailable:") {
             siriRemoteAudioStatus = "preparing_hci"
         }
-        AppLogger.shared.write("SIRI REMOTE ACTIVATION phase=requested source=user_action")
+        AppLogger.shared.write("SIRI REMOTE ACTIVATION phase=requested source=\(source)")
         siriRemoteFeature.start(userInitiated: true)
+        return true
+#else
+        return false
+#endif
+    }
+
+    /// Call only from enable/retry controls, never from startup or device discovery.
+    func prepareSiriRemoteFromUserAction() {
+#if SAYALL_SIRI_REMOTE_ENABLED
+        guard startSiriRemoteAudioFromUserAction(source: "user_action") else { return }
         siriRemoteFeature.restart(customMappingEnabled: settings.customMappingEnabled)
 #endif
+    }
+
+    /// Applies the normalized Siri Remote audio status to host state.
+    /// A ready pipeline clears a stale persisted authorization flag so an
+    /// already-updated helper can recover without another manual click.
+    func handleSiriRemoteAudioStatus(_ status: String) {
+        guard settings.siriRemoteEnabled,
+              !["ipc_ready", "capturing", "stopped"].contains(status) else { return }
+        let isReady = SiriRemoteActivationPolicy.clearsNeedsUserAction(onStatus: status)
+        if status.hasPrefix("unavailable:"), status.contains("authorization_") {
+            settings.siriRemoteNeedsUserAction = true
+            AppLogger.shared.write(
+                "SIRI REMOTE AUDIO phase=failed result=needs_user_action reason=authorization_failed"
+            )
+        } else if isReady {
+            if settings.siriRemoteNeedsUserAction {
+                settings.siriRemoteNeedsUserAction = false
+                AppLogger.shared.write(
+                    "SIRI REMOTE ACTIVATION phase=recovered result=cleared source=ready"
+                )
+            }
+            AppLogger.shared.write(
+                "SIRI REMOTE AUDIO phase=ready result=capture_available"
+            )
+        }
+        siriRemoteAudioStatus = status
+        if isReady {
+            retryPendingAppleRemoteVoiceCaptureIfNeeded()
+        }
+        logSiriRemoteComponentState(trigger: "status")
+        logRemoteCardStatusChanges()
     }
 
     /// 排一次原生键映射的恢复重试。
@@ -8428,6 +8466,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write("APPLE REMOTE VOICE phase=rejected reason=mac_microphone_busy")
             return
         }
+        if SiriRemoteActivationPolicy.shouldStartAudioForVoiceKey(
+            enabled: settings.siriRemoteEnabled,
+            onboardingComplete: settings.onboardingStep == .complete,
+            activationNeeded: siriRemoteActivationNeeded
+        ) {
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE phase=recovering result=start_requested " +
+                    "reason=siri_remote_activation_needed audio_status=\(siriRemoteAudioStatus)"
+            )
+            startSiriRemoteAudioFromUserAction(source: "voice_key")
+        }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         var shouldStartConfiguration = false
         if !outputReadyAtStart {
@@ -8708,23 +8757,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                   !self.appleRemoteVoiceStopping
             else { return }
             if self.siriRemoteFeature.beginCapture() {
-                AppLogger.shared.write(
-                    "APPLE REMOTE VOICE phase=started result=retry_succeeded " +
-                        "retry_attempt=\(attempt + 1) audio_source=apple_remote_microphone " +
-                        "route=MiRemoteV_2ch"
-                )
-                if let operationID = self.activeAppleRemoteVoiceOperationID {
-                    self.recordPublicDiagnosticEvent(
-                        operationID: operationID,
-                        component: "voice",
-                        action: "session",
-                        phase: "started",
-                        result: "accepted",
-                        reason: "voice_start_retry",
-                        source: "bluetooth",
-                        remoteModelFamily: "apple_remote"
-                    )
-                }
+                self.completeAppleRemoteVoiceCaptureRetry(attempt: attempt + 1)
                 return
             }
             AppLogger.shared.write(
@@ -8735,6 +8768,42 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         appleRemoteVoiceCaptureRetryWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + delays[attempt], execute: workItem)
+    }
+
+    private func retryPendingAppleRemoteVoiceCaptureIfNeeded() {
+        guard appleRemoteVoiceCaptureRetryWorkItem != nil,
+              !appleRemoteVoiceDevices.isEmpty,
+              !appleRemoteVoiceStopping
+        else { return }
+        guard siriRemoteFeature.beginCapture() else { return }
+        completeAppleRemoteVoiceCaptureRetry(
+            attempt: appleRemoteVoiceCaptureRetryAttempt,
+            reason: "audio_status_ready"
+        )
+    }
+
+    private func completeAppleRemoteVoiceCaptureRetry(attempt: Int, reason: String? = nil) {
+        appleRemoteVoiceCaptureRetryWorkItem?.cancel()
+        appleRemoteVoiceCaptureRetryWorkItem = nil
+        appleRemoteVoiceCaptureRetryAttempt = 0
+        let reasonField = reason.map { " reason=\($0)" } ?? ""
+        AppLogger.shared.write(
+            "APPLE REMOTE VOICE phase=started result=retry_succeeded " +
+                "retry_attempt=\(attempt) audio_source=apple_remote_microphone " +
+                "route=MiRemoteV_2ch\(reasonField)"
+        )
+        if let operationID = activeAppleRemoteVoiceOperationID {
+            recordPublicDiagnosticEvent(
+                operationID: operationID,
+                component: "voice",
+                action: "session",
+                phase: "started",
+                result: "accepted",
+                reason: "voice_start_retry",
+                source: "bluetooth",
+                remoteModelFamily: "apple_remote"
+            )
+        }
     }
 
     private func completeAppleRemoteVoiceStop(

@@ -2,6 +2,7 @@
 title: Apple Remote helper 升级验收
 subtitle: 无线麦SayAll.app App 更新路径候选
 template: doc
+theme: blueprint
 lang: zh
 date: 2026-10-04
 ---
@@ -9,7 +10,9 @@ date: 2026-10-04
 本候选让 App 更新包携带系统 helper 升级所需文件。
 苹果遥控器默认关闭。用户主动启用后才准备其服务。
 后台恢复不弹安装或音频授权窗口。
-组件缺失或过旧时，用户点击卡片内的启用或重试才请求授权。
+组件缺失或过旧时，只有用户点击卡片内的启用或重试、在向导中主动操作或按下语音键，才请求授权。
+2026-12-22 补充：Onboarding 完成后，已启用的苹果遥控器启动时静默复核 helper 版本与授权，复核通过时自动清除等待状态。
+
 此能力尚未完成真实 Sparkle、系统替换与实体音频验收。
 
 ## A 用户预期
@@ -17,11 +20,12 @@ date: 2026-10-04
 | 场景 | 预期结果 |
 | --- | --- |
 | 未启用的普通用户 | 启动、更新、重启、设备发现均不安装或启动 Siri 服务 |
-| 已安装旧 helper，更新 App | 启动保持静默；主动启用或重试时允许一次安装 |
+| 已安装旧 helper，更新 App | 启动保持静默；版本仍过旧时保留等待状态；主动启用、重试或按下语音键时允许一次安装 |
+| 已安装旧 helper 且已更新为新版本，重启 App | 启动静默复核；版本与授权已满足时自动恢复并清除等待状态，不弹窗，不需要点击启用 |
 | 安装完成后重启 App | 不再次请求同版本安装 |
 | 系统 helper 已是新版本 | 直接继续，不自动降级 |
 | 用户 Cancel | 保存等待状态，停止自动准备，不因连接重试新增窗口 |
-| Cancel 后完整重启 App | 保留等待状态；点击卡片内的重试才再试 |
+| Cancel 后完整重启 App | 保留等待状态；启动只做静默复核，不弹窗；点击重试或按下语音键才再次请求授权 |
 | 旧内测配置 | 设备档案和旧向导选择不自动开启；需要主动启用一次 |
 | 用户关闭功能 | 停止音频和 HID 服务；保留已安装组件及同意记录 |
 | 未接入私有 Siri 包 | 不携带升级副本，也不请求安装 |
@@ -42,6 +46,7 @@ App 必须核对实际运行的 helper，才能准备音频。
 | helper 信任与嵌入版本 | 签名 API 核对双方要求及版本 3，通过 |
 | 本轮遥控器卡片截图 | 中英文、浅深色、未启用、重试及多卡片，共 12 张；逐张检查通过 |
 | 上一轮 Onboarding 截图 | 180 张已校验尺寸与摘要；部分查看，未完成逐张验收 |
+| 2026-12-22 静默复核与语音键恢复 | 定向 8 项、完整公开 1951 项通过；未改动卡片布局，真实 helper 升级与实体语音仍待验收 |
 | 实际安装与 Sparkle | 尚未验收 |
 | 实体遥控器和最终文字 | 尚未验收 |
 
@@ -77,10 +82,11 @@ App 校验脚本检查两份文件相同、签名有效和元数据存在。
 7. 确认没有同版本安装或音频授权窗口。
 
 另测首次 Cancel：取消后等待 60 秒，并触发连接恢复。
-预期不新增窗口；完全重启后仍不弹窗。
-在苹果遥控器卡片内点击“重试”，才可以再次请求授权。
+预期不新增窗口；完全重启后仍不弹窗，启动只做静默复核。
+点击卡片内的“重试”或按下语音键，才可以再次请求授权。
+
 向导的重新连接及失败恢复也能主动重试。
-宿主保存等待用户操作的状态，重启后不自动准备音频。
+宿主保存等待用户操作的状态；复核未通过时保留等待状态。
 
 在未安装 helper 的环境中，主动启用后允许安装，无需另找 PKG。
 未启用时重复启动三次，系统 helper 必须仍未安装。
@@ -88,7 +94,22 @@ App 校验脚本检查两份文件相同、签名有效和元数据存在。
 关闭后再次开启，旧音频进程和连接的迟到回调不得改变新状态。
 
 系统 helper 已是新版本时，另测取消首次音频授权。
-取消后重启不得再弹；点击卡片内的重试可恢复。
+取消后重启不得再弹；点击卡片内的重试或按下语音键可恢复。
+
+已更新 helper 后，不点击任何按钮，完全退出并重启 App。
+确认日志出现启动复核、音频就绪和等待状态清除：
+`SIRI REMOTE ACTIVATION phase=revalidate result=requested source=startup`
+`APPLE REMOTE AUDIO packet_stream phase=ready result=authorized`
+`SIRI REMOTE ACTIVATION phase=recovered result=cleared source=ready`
+预期卡片不再显示“启用”，语音键首按即可进入采集；不得出现系统安装或音频授权窗口。
+
+保持等待状态并按下语音键。
+确认日志出现：
+`APPLE REMOTE VOICE phase=recovering result=start_requested reason=siri_remote_activation_needed`
+`SIRI REMOTE ACTIVATION phase=requested source=voice_key`
+助手可用时首按采集成功；助手在采集重试期间变为 `ready` 时，确认出现
+`APPLE REMOTE VOICE phase=started result=retry_succeeded reason=audio_status_ready`。
+仍缺授权时按系统流程请求一次授权，取消后保留等待状态。
 
 按键页只在遥控器卡片内显示启用或重试按钮；启用且可用时不显示停用按钮。
 卡片不增加授权说明文字。
@@ -110,8 +131,11 @@ RC001、RC003 的稳定语音路径必须保持原行为。
 重复安装窗口、旧 helper 仍在运行或没有声音，均判定失败。
 安装接口返回成功不能单独证明通过。
 仅看到 ready 也不能替代遥控器真实声音与最终文字。
+已更新 helper 后仍保留等待状态、仍需点击启用，或启动时出现系统授权窗口，均判定失败。
 
 核对 `APPLE REMOTE HCI upgrade` 的检查与最终结果。
 核对 helper 启动版本及音频授权链路。
+核对 `SIRI REMOTE ACTIVATION phase=revalidate`、`phase=recovered result=cleared source=ready` 和 `source=voice_key`。
+核对 `APPLE REMOTE VOICE phase=recovering` 与 `retry_succeeded ... reason=audio_status_ready`。
 收集同一时间段的脱敏日志，不提供密码或授权字节。
 本轮尚未改动本机系统 helper。

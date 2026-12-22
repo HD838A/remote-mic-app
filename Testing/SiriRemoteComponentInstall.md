@@ -51,8 +51,8 @@
 预期：
 
 - 取消后模块保留，按钮改为“重试”，并说明取消后不会自动重复弹窗。
-- 重新启动 App 后不自动弹出授权窗口。
-- 只有用户再次点击“重试”才重新请求授权。
+- 重新启动 App 后不自动弹出授权窗口；启动只做静默版本与授权复核。
+- 只有用户再次点击“重试”或按下苹果遥控器语音键才重新请求授权。
 - 重试成功后模块完全消失。
 
 失败判定：取消后自动反复弹窗；取消后模块消失但组件未安装；重试没有重新请求授权。
@@ -100,6 +100,36 @@
 
 失败判定：组件缺失仍显示“重新授权”、安装入口缺失或点击无反应、取消后入口消失、安装成功后仍显示组件缺失。
 
+## 用例 7：等待状态静默复核与自动恢复
+
+1. 在已启用苹果遥控器且 `siriRemoteNeedsUserAction=true` 的环境中，让已安装 helper 更新到当前版本（或先用旧 helper 制造等待状态，再完成 helper 更新）。
+2. 完全退出并重新启动 App，不点击“启用”或“重试”。
+3. 查看遥控器卡片和日志，再按一次 Siri 语音键。
+
+预期：
+
+- 启动不弹出系统安装或音频授权窗口。
+- 日志出现 `SIRI REMOTE ACTIVATION phase=revalidate result=requested source=startup`、`APPLE REMOTE AUDIO packet_stream phase=ready result=authorized` 和 `SIRI REMOTE ACTIVATION phase=recovered result=cleared source=ready`。
+- 卡片不再显示“启用”，语音链路恢复可用；语音键首按进入采集，不再只报 `unavailable:helper_not_running`。
+- helper 仍过旧或仍缺授权时，启动复核保持静默并保留“启用/重试”；卡片状态不伪报成功。
+
+失败判定：已更新 helper 后仍需点击“启用”才能恢复；启动弹出系统窗口；等待状态没有清除；语音键首按仍只返回 `helper_not_running`。
+
+## 用例 8：等待状态下的语音键恢复
+
+1. 保持 `siriRemoteNeedsUserAction=true` 或音频状态为 `unavailable:helper_not_running`，确认 Onboarding 已完成。
+2. 按一次 Siri 语音键，观察日志、系统窗口和卡片状态。
+3. 如出现系统授权窗口，分别执行取消和允许；再次按语音键确认恢复。
+
+预期：
+
+- 日志出现 `APPLE REMOTE VOICE phase=recovering result=start_requested reason=siri_remote_activation_needed` 和 `SIRI REMOTE ACTIVATION phase=requested source=voice_key`。
+- 助手已安装且授权有效时，启动音频服务并完成首按采集；助手在采集重试期间变为 `ready` 时出现 `APPLE REMOTE VOICE phase=started result=retry_succeeded ... reason=audio_status_ready`。
+- 仍缺授权时按系统流程请求一次授权；取消后保留等待状态，不循环弹窗；允许后音频恢复。
+- Onboarding 未完成时，语音键不触发新的授权恢复，仍使用页面的显式“重新授权/安装组件”入口。
+
+失败判定：语音键仍只重复 `audio_capture_not_ready` 且不启动助手；后台自动弹窗；取消后反复请求授权；助手已就绪但采集仍等待固定重试。
+
 ## 日志收集
 
 记录每个用例的开始/结束时间和对应日志。重点核对：
@@ -110,6 +140,11 @@
 
 无需要求用户执行 `test -x` 或检查系统路径；以上状态行和复制诊断摘要已经提供判断所需的信息。
 - `SIRI REMOTE ACTIVATION phase=changed enabled=true`
+- `SIRI REMOTE ACTIVATION phase=revalidate result=requested source=startup`
+- `SIRI REMOTE ACTIVATION phase=requested source=voice_key`
+- `SIRI REMOTE ACTIVATION phase=recovered result=cleared source=ready`
+- `APPLE REMOTE VOICE phase=recovering result=start_requested reason=siri_remote_activation_needed`
+- `APPLE REMOTE VOICE phase=started result=retry_succeeded ... reason=audio_status_ready`
 - `APPLE REMOTE HCI upgrade phase=checking`
 - `APPLE REMOTE HCI upgrade phase=ready result=installed_version_verified`
 - `SIRI REMOTE AUDIO phase=ready result=capture_available`
