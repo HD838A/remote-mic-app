@@ -50,6 +50,45 @@ enum SiriRemoteActivationPolicy {
         !enabled || needsUserAction || audioStatus.hasPrefix("unavailable:")
             || (!installerReceiptPresent && !helperInstalled)
     }
+
+    /// Existing startup behavior stays unchanged during onboarding: start
+    /// whenever there is no pending user action. After onboarding, also
+    /// revalidate a persisted "needs user action" flag silently because the
+    /// helper may already have been updated or authorized.
+    static func shouldRevalidateAtStartup(
+        enabled: Bool,
+        needsUserAction: Bool,
+        onboardingComplete: Bool
+    ) -> Bool {
+        enabled && (!needsUserAction || onboardingComplete)
+    }
+
+    /// Pressing the physical voice key after onboarding is an explicit user
+    /// action. Use it to start a missing helper or re-run a deferred
+    /// authorization once instead of asking the user to find the card's
+    /// enable button. Onboarding keeps its explicit recovery controls.
+    static func shouldStartAudioForVoiceKey(
+        enabled: Bool,
+        onboardingComplete: Bool,
+        activationNeeded: Bool
+    ) -> Bool {
+        enabled && onboardingComplete && activationNeeded
+    }
+
+    static func clearsNeedsUserAction(onStatus status: String) -> Bool {
+        status == "ready"
+    }
+
+    /// Statuses emitted by a capture attempt while the audio client is still
+    /// preparing. They must not finish an in-flight silent start revalidation.
+    static func isCaptureNotReadyStatus(_ status: String) -> Bool {
+        [
+            "unavailable:helper_not_running",
+            "unavailable:helper_not_ready",
+            "unavailable:packet_stream_not_ready",
+            "unavailable:opus_decoder_missing",
+        ].contains(status)
+    }
 }
 
 struct SiriRemoteDeviceIdentity: Hashable {
