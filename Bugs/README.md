@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [启用备用麦克风后按小米遥控器语音键导致备用麦克风失效](./2026-12-22-mac-microphone-remote-voice-key.md)
 - [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
 - [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)
 - [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)

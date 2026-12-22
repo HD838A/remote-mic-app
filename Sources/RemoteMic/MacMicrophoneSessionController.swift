@@ -47,6 +47,28 @@ enum MacMicrophoneSessionState: Equatable {
     }
 }
 
+enum MacMicrophoneBluetoothVoicePolicy {
+    /// Remote voice keeps its own microphone. An enabled fallback microphone
+    /// yields an in-flight local session and stays armed instead of blocking
+    /// the remote press.
+    static func shouldYieldToBluetoothVoice(
+        macMicrophoneEnabled: Bool,
+        state: MacMicrophoneSessionState
+    ) -> Bool {
+        macMicrophoneEnabled && state.isActive
+    }
+
+    /// A voice-key edge that arrives while another voice session owns the
+    /// output is ignored; an already armed fallback microphone stays armed.
+    static func shouldIgnoreVoiceKeyWhileBusy(
+        selectionOnly: Bool,
+        isEnabled: Bool,
+        state: MacMicrophoneSessionState
+    ) -> Bool {
+        !selectionOnly && isEnabled && state == .armed
+    }
+}
+
 /// One operation owns microphone permission, capture, and output drain.
 /// All dependencies deliver their callbacks on the main queue.
 final class MacMicrophoneSessionController {
@@ -74,6 +96,7 @@ final class MacMicrophoneSessionController {
     private var startedAt: TimeInterval = 0
     private var deadline: VoiceFnTapScheduledTask?
     private var terminalFailure: MacMicrophoneFailure?
+    private var externalVoiceCompletions: [() -> Void] = []
 
     init(
         isBusy: @escaping () -> Bool,
@@ -141,8 +164,41 @@ final class MacMicrophoneSessionController {
         }
     }
 
+    /// Lets a device voice session take over the output. The fallback
+    /// microphone keeps its enabled state and returns to armed after draining.
+    func yieldToExternalVoice(completion: @escaping () -> Void) {
+        switch state {
+        case .preparing, .recording:
+            externalVoiceCompletions.append(completion)
+            voiceKeyPressed = false
+            captureRequested = false
+            log("MAC MICROPHONE operation_id=\(operationID) phase=yielding reason=external_voice")
+            stop(reason: "external_voice")
+        case .stopping:
+            externalVoiceCompletions.append(completion)
+        case .idle, .armed, .failed:
+            completion()
+        }
+    }
+
+    private func completeExternalVoiceWaits() {
+        let completions = externalVoiceCompletions
+        externalVoiceCompletions.removeAll()
+        completions.forEach { $0() }
+    }
+
     private func beginPreparation(entry: String, selectionOnly: Bool) {
         guard !isBusy() else {
+            if MacMicrophoneBluetoothVoicePolicy.shouldIgnoreVoiceKeyWhileBusy(
+                selectionOnly: selectionOnly,
+                isEnabled: isEnabled,
+                state: state
+            ) {
+                voiceKeyPressed = false
+                captureRequested = false
+                log("MAC MICROPHONE operation_id=\(operationID) phase=ignored reason=busy entry=\(entry) armed=true")
+                return
+            }
             isEnabled = false
             captureRequested = false
             state = .failed(.busy)
@@ -194,11 +250,12 @@ final class MacMicrophoneSessionController {
         log("MAC MICROPHONE operation_id=\(operationID) phase=first_effective_pcm trigger_down_to_first_pcm_ms=\(elapsed) target_response=unknown")
     }
 
-    func stop(failure: MacMicrophoneFailure? = nil) {
+    func stop(failure: MacMicrophoneFailure? = nil, reason: String = "user_stop") {
         if failure != nil { isEnabled = false; captureRequested = false }
         if state == .armed, let failure {
             state = .failed(failure)
             finish()
+            completeExternalVoiceWaits()
             log("MAC MICROPHONE operation_id=\(operationID) phase=completed result=failed reason=\(failure.rawValue) capture_running=false")
             return
         }
@@ -206,7 +263,10 @@ final class MacMicrophoneSessionController {
             if terminalFailure == nil { terminalFailure = failure }
             return
         }
-        guard state == .preparing || state == .recording else { return }
+        guard state == .preparing || state == .recording else {
+            completeExternalVoiceWaits()
+            return
+        }
         captureRequested = false
         preparingSelection = false
         let operation = operationID
@@ -214,7 +274,7 @@ final class MacMicrophoneSessionController {
         deadline?.cancel()
         deadline = nil
         state = .stopping
-        log("MAC MICROPHONE operation_id=\(operation) phase=stopping reason=\(failure?.rawValue ?? "user_stop")")
+        log("MAC MICROPHONE operation_id=\(operation) phase=stopping reason=\(failure?.rawValue ?? reason)")
         // The capture barrier must finish before asking the player to drain.
         stopCapture { [weak self] in
             guard let self, self.operationID == operation, self.state == .stopping else { return }
@@ -225,7 +285,8 @@ final class MacMicrophoneSessionController {
                 if failure != nil { self.isEnabled = false; self.captureRequested = false }
                 self.state = failure.map(MacMicrophoneSessionState.failed) ?? (self.isEnabled ? .armed : .idle)
                 let elapsed = Int((ProcessInfo.processInfo.systemUptime - self.startedAt) * 1_000)
-                self.log("MAC MICROPHONE operation_id=\(operation) phase=completed result=\(failure == nil ? "stopped" : "failed") completion=\(normal && failure == nil ? "normal" : "forced") reason=\(failure?.rawValue ?? "user_stop") elapsed_ms=\(elapsed) target_response=unknown")
+                self.log("MAC MICROPHONE operation_id=\(operation) phase=completed result=\(failure == nil ? "stopped" : "failed") completion=\(normal && failure == nil ? "normal" : "forced") reason=\(failure?.rawValue ?? reason) elapsed_ms=\(elapsed) target_response=unknown")
+                self.completeExternalVoiceWaits()
                 if self.isEnabled, self.captureRequested {
                     self.beginPreparation(entry: "voice_key_after_drain", selectionOnly: false)
                 }
@@ -238,6 +299,7 @@ final class MacMicrophoneSessionController {
         isEnabled = false
         voiceKeyPressed = false
         captureRequested = false
+        externalVoiceCompletions.removeAll()
         let operation = operationID
         operationID &+= 1
         deadline?.cancel()

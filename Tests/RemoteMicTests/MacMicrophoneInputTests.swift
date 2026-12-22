@@ -105,6 +105,107 @@ struct MacMicrophoneInputTests {
         #expect(h.controller.state == .armed)
     }
 
+    @Test func armedVoiceKeyWhileBusyStaysArmedAndAllowsNextPress() {
+        let h = MacMicrophoneHarness(); h.arm()
+        h.events.removeAll()
+        h.busy = true
+        h.controller.handleVoiceKey(pressed: true, gesture: .hold)
+        #expect(h.controller.state == .armed)
+        #expect(h.controller.isEnabled)
+        #expect(h.events.isEmpty)
+        #expect(h.logs.contains { $0.contains("phase=ignored reason=busy entry=voice_key armed=true") })
+        h.controller.handleVoiceKey(pressed: false, gesture: .hold)
+        h.busy = false
+        h.controller.handleVoiceKey(pressed: true, gesture: .hold)
+        #expect(h.controller.state == .preparing)
+        #expect(h.controller.isEnabled)
+    }
+
+    @Test func yieldToExternalVoiceStopsActiveSessionAndReturnsToArmed() {
+        let h = MacMicrophoneHarness(); h.arm(); h.beginVoice()
+        #expect(h.controller.state == .recording)
+        var completions = 0
+        h.controller.yieldToExternalVoice { completions += 1 }
+        #expect(h.controller.state == .stopping)
+        #expect(h.controller.isEnabled)
+        #expect(h.logs.contains { $0.contains("phase=yielding reason=external_voice") })
+        h.stopCompletion?()
+        h.drainCompletion?(true)
+        #expect(h.controller.state == .armed)
+        #expect(h.controller.isEnabled)
+        #expect(completions == 1)
+        #expect(h.logs.contains { $0.contains("reason=external_voice") })
+    }
+
+    @Test func yieldToExternalVoiceWhileArmedCompletesWithoutStopping() {
+        let h = MacMicrophoneHarness(); h.arm()
+        var completions = 0
+        h.controller.yieldToExternalVoice { completions += 1 }
+        #expect(completions == 1)
+        #expect(h.controller.state == .armed)
+        #expect(h.controller.isEnabled)
+    }
+
+    @Test func yieldToExternalVoiceWhilePreparingCancelsAndReturnsToArmed() {
+        let h = MacMicrophoneHarness(); h.arm()
+        h.controller.handleVoiceKey(pressed: true, gesture: .hold)
+        #expect(h.controller.state == .preparing)
+        var completions = 0
+        h.controller.yieldToExternalVoice { completions += 1 }
+        #expect(h.controller.state == .stopping)
+        h.stopCompletion?()
+        h.drainCompletion?(true)
+        #expect(h.controller.state == .armed)
+        #expect(h.controller.isEnabled)
+        #expect(completions == 1)
+    }
+
+    @Test func bluetoothVoicePolicyPrioritizesRemoteVoiceOnlyWhenFallbackIsActive() {
+        #expect(MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+            macMicrophoneEnabled: true, state: .preparing))
+        #expect(MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+            macMicrophoneEnabled: true, state: .recording))
+        #expect(MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+            macMicrophoneEnabled: true, state: .stopping))
+        #expect(!MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+            macMicrophoneEnabled: true, state: .armed))
+        #expect(!MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice(
+            macMicrophoneEnabled: false, state: .recording))
+        #expect(MacMicrophoneBluetoothVoicePolicy.shouldIgnoreVoiceKeyWhileBusy(
+            selectionOnly: false, isEnabled: true, state: .armed))
+        #expect(!MacMicrophoneBluetoothVoicePolicy.shouldIgnoreVoiceKeyWhileBusy(
+            selectionOnly: true, isEnabled: true, state: .idle))
+        #expect(!MacMicrophoneBluetoothVoicePolicy.shouldIgnoreVoiceKeyWhileBusy(
+            selectionOnly: false, isEnabled: false, state: .armed))
+    }
+
+    @Test func bluetoothVoiceYieldsEnabledFallbackBeforeRejecting() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "func bluetoothBridgeDidStartVoice"))
+        let stop = try #require(source.range(
+            of: "func bluetoothBridgeDidStopVoice",
+            range: start.upperBound..<source.endIndex
+        ))
+        let startSource = source[start.lowerBound..<stop.lowerBound]
+        let yieldPolicy = try #require(startSource.range(
+            of: "MacMicrophoneBluetoothVoicePolicy.shouldYieldToBluetoothVoice"
+        ))
+        let busyReject = try #require(startSource.range(
+            of: "reason: \"mac_microphone_busy\""
+        ))
+        #expect(yieldPolicy.lowerBound < busyReject.lowerBound)
+        #expect(startSource.contains("bluetoothVoiceStartupQueue.begin(diagnostic)"))
+        #expect(startSource.contains("yieldToExternalVoice"))
+        #expect(startSource.contains("reason=mac_microphone_yield"))
+    }
+
     @Test(arguments: [MacMicrophoneFailure.permission, .accessibility, .inputMonitoring,
                       .inputUnavailable, .outputUnavailable, .targetUnavailable, .capture])
     func preparationFailureFinishesOnceAndDoesNotStartCapture(_ failure: MacMicrophoneFailure) {
