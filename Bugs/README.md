@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
 - [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)
 - [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)
 - [老版本输入法选择升级后未迁移到自动切换输入法](./2026-12-21-legacy-input-method-auto-switch-migration.md)
@@ -286,6 +287,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-22 | [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md) | 仅在托管运行器未接单时重跑公开作业，待线上事件验证 |
 | 2026-12-22 | [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md) | 候选修复。HID 会话在报告线程管理设备接入与释放，待 macOS 26、27 实机验收 |
 | 2026-12-19 | [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md) | 候选修复：未知型号档案在 Onboarding 显式按键、BLE identity 绑定或重进步骤时按策略请求一次 manual 有界重连，以解除自动恢复预算暂停并读取 DIS 型号；不改恢复预算核心；定向 154 项、完整 1945 项 / 135 suite 通过，反向验证与治理/边界检查通过；真实 RC001/RC003 首次配对现场验收待完成 |
 | 2026-12-16 | [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md) | 候选修复：新增 `MobileVoiceInputSession`，iPhone/Apple Watch/微信小程序/Android App 的移动语音在 Fn 点按模式下按目标就绪→开始 Fn 点按→pre-roll/音频→自然排空→结束 Fn 点按执行；点按失败不改全局开关或 HID 映射，目标取消/开口失败会通知并结束当前会话，Fn 点按模式与实体遥控器互斥；关闭开关保留按住路径，Mac 麦克风不发送语音键；定向 136 项、更新套件 15 项、全量 1831 项通过（附带同步 main 既有 README 下载章节断言）；真实客户端与 Typeless 验收待完成 |
