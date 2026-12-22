@@ -220,4 +220,3 @@ func performAndWait<T>(_ work: @escaping () -> T, timeout: TimeInterval = 2) -> 
 - 真实设备与 TCC 权限变化不在自动化覆盖范围。
 - 3 份历史崩溃（`RemoteMic-2026-12-16-231743.ips`、`RemoteMic-2026-12-21-124846.ips`、`RemoteMic-2026-12-21-164041.ips`）是另一个 bug：faulting thread 为音频队列线程，栈为 `objc_msgSend` → `AVAudioIOUnit::IOUnitPropertyListener`，异常为指针认证失败（PAC），与本 bug 无关，应单独记录。
 - 本次仅设计评审，未改动代码、未提交、未开 PR。
-
