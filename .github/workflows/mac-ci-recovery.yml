@@ -1,0 +1,56 @@
+name: macOS CI hosted runner recovery
+
+on:
+  workflow_run:
+    workflows: ["macOS CI"]
+    types: [completed]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/mac-ci-recovery.yml
+      - .github/workflows/mac-ci.yml
+      - scripts/recover-mac-ci.py
+      - scripts/test-mac-ci-recovery.py
+
+permissions: {}
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test-mac-ci-recovery.py
+
+  recover:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.path == '.github/workflows/mac-ci.yml' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: mac-ci-recovery-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # For workflow_run, github.sha points at the default branch. Never run PR code here.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/recover-mac-ci.py
+          sparse-checkout-cone-mode: false
+      - name: Retry only an unassigned hosted macOS job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/recover-mac-ci.py
