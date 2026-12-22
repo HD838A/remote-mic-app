@@ -3665,7 +3665,10 @@ struct RemoteButtonsTests {
         let handled = KeyboardInjector.send(
             .toggleDarkMode,
             accessibilityTrusted: { false },
-            keyPoster: { _, _ in Issue.record("外观切换不应走键盘注入路径") },
+            keyPoster: { _, _ in
+                Issue.record("外观切换不应走键盘注入路径")
+                return false
+            },
             appearanceToggle: { id, completion in
                 operationID = id
                 toggleCalls += 1

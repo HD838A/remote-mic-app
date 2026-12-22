@@ -483,6 +483,7 @@ struct BluetoothLifecycleTests {
             event: .screenDidWake,
             started: true,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: false
         ))
         // 睡眠期间的维护性暗唤醒不点亮屏幕：现场 5 小时里有 503 次 system_did_wake、
@@ -491,6 +492,7 @@ struct BluetoothLifecycleTests {
             event: .systemDidWake,
             started: true,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: true
         ))
         // 屏幕已经点亮时（合盖接外显）systemDidWake 仍然是有效触发。
@@ -498,30 +500,35 @@ struct BluetoothLifecycleTests {
             event: .systemDidWake,
             started: true,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .systemDidWake,
             started: false,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .screenDidWake,
             started: true,
             customMappingEnabled: false,
+            isSuspended: false,
             displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .systemWillSleep,
             started: true,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: false
         ))
         #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
             event: .screenDidSleep,
             started: true,
             customMappingEnabled: true,
+            isSuspended: false,
             displayAsleep: true
         ))
 
@@ -540,6 +547,45 @@ struct BluetoothLifecycleTests {
             forAttempt: -1,
             started: true
         ) == nil)
+    }
+
+    @Test func mappingRecoveryWaitsForUnlockAfterDisplayWake() {
+        let sequences: [[SystemAudioLifecycleEvent]] = [
+            [.sessionDidResignActive, .sessionDidBecomeActive],
+            [.sessionDidResignActive, .screenDidSleep, .screenDidWake, .sessionDidBecomeActive],
+            [.screenDidSleep, .sessionDidResignActive, .sessionDidBecomeActive, .screenDidWake],
+            [.sessionDidResignActive, .systemWillSleep, .screenDidSleep,
+             .systemDidWake, .screenDidWake, .sessionDidBecomeActive],
+        ]
+        for events in sequences {
+            var state = SystemAudioSuspensionState()
+            var scheduled: [SystemAudioLifecycleEvent] = []
+            for event in events {
+                state.apply(event)
+                if VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+                    event: event,
+                    started: true,
+                    customMappingEnabled: true,
+                    isSuspended: state.isSuspended,
+                    displayAsleep: state.reasons.contains(.screenSleeping)
+                ) {
+                    scheduled.append(event)
+                }
+            }
+            #expect(scheduled == Array(events.suffix(1)), "events=\(events)")
+        }
+    }
+
+    @Test func sessionActivationRequiresVisibleDisplayAndEnabledMapping() {
+        for (started, enabled, asleep) in [(true, true, true), (false, true, false), (true, false, false)] {
+            #expect(!VoiceFunctionMappingWakeRecoveryPolicy.shouldSchedule(
+                event: .sessionDidBecomeActive,
+                started: started,
+                customMappingEnabled: enabled,
+                isSuspended: false,
+                displayAsleep: asleep
+            ))
+        }
     }
 
     /// 唤醒补写必须接在系统生命周期入口上，且早于 `changed` 早退；

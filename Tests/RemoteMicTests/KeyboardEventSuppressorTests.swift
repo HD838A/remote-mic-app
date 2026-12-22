@@ -1256,6 +1256,41 @@ struct KeyboardEventSuppressorTests {
         monitor.disconnectSimulatedDevice()
     }
 
+    @Test func firstOKAfterMappingRetryUsesCustomActionAndLeavesKeyboardReturnAlone() throws {
+        let suite = "KeyboardEventSuppressorTests.unlock.\(UUID())"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { TestUserDefaults.cleanupForTesting(suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        settings.setAction(.commandSelectAll, for: .ok)
+        let profile = try #require(settings.selectedRemoteProfileID)
+        let suppressor = KeyboardEventSuppressor(logger: { _ in })
+        var actions: [ButtonAction] = []
+        var prepared = true
+        let monitor = HIDRemoteMonitor(
+            settings: settings, profileID: profile, eventSuppressor: suppressor, ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, configured in actions.append(configured.action); return true },
+            frontmostBundleIdentifier: { "com.example.editor" },
+            diagnosticLogger: { _ in }, prepareNativeKeys: { prepared }
+        )
+        try #require(monitor.connectSimulatedDevice(
+            fingerprint: "unlock", profileID: profile, isSeized: false
+        ))
+        defer { monitor.disconnectSimulatedDevice() }
+
+        prepared = false
+        #expect(!monitor.prepareNativeKeyMapping(notifyOnFailure: false))
+        prepared = true
+        try #require(monitor.prepareNativeKeyMapping(notifyOnFailure: false))
+        let press = Data([UInt8(RemoteButton.ok.hidUsage), 0, 0, 0, 0, 0])
+        monitor.handleSimulatedReport(reportID: 1, data: press)
+        monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: press.count))
+        #expect(actions == [.commandSelectAll])
+        let physicalReturn = try nativeEvent(.keyboard(keyCode: 36), down: true)
+        #expect(!suppressor.handle(type: physicalReturn.type, event: physicalReturn))
+    }
+
     @Test func nativeMappingRecoveryReapplyDoesNotTriggerDeviceRejectionCallback() throws {
         let suite = "KeyboardEventSuppressorTests.mappingRecoveryCallback.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suite))

@@ -1,12 +1,22 @@
 # 小米遥控器 OK 键偶发失效或回退默认行为：代码分析与修复
 
 - 时间：2026-12-20
-- 状态：已完成代码分析、状态同步与有限重试修复；自动化验证通过；等待报障用户完整 `runtime.log` 与真实设备复测，未关闭 issue #1394
+- 状态：已完成代码分析、状态同步与有限重试修复；自动化验证通过；待核对已上传的诊断与真实设备复测，未关闭 issue #1394
 - 影响范围：macOS 27.3；SayAll 2.0.22 / 2.0.23（两版相关代码一致）；小米蓝牙语音遥控器 RC001；语音正常，OK 键映射失效或回退到遥控器默认行为，重启 SayAll 后恢复
 - 功能点：RC001 普通按键 HID 上报、原生键中和、事件 tap 拦截、按钮动作解析、`KeyboardInjector` 注入
 - 关联 issue：[#1394](https://github.com/HD838A/remote-mic-app/issues/1394)；同类未关闭记录：[#1114](https://github.com/HD838A/remote-mic-app/issues/1114)；2026-12-20 已在 issue 评论请求补充完整日志与现象细节
 - 关联 PR：[#918](https://github.com/HD838A/remote-mic-app/pull/918)（普通组合键完整物理序列与失败上报）、[#1423](https://github.com/HD838A/remote-mic-app/pull/1423)（本记录与 HID 映射恢复）；集成分支 `fix/integrate-918-1423-20261220`
 - 简单描述：用户把 OK 键映射为 `returnKey` 后，语音输入正常，但 OK 键偶发无反应；另有反馈称 OK 键回退到遥控器默认行为、其他按钮正常。重启 SayAll 可恢复，配置未改。
+
+## 2026-12-22 补充 · 解锁后的映射恢复（#1425）
+
+[用户补充](https://github.com/HD838A/remote-mic-app/issues/1394#issuecomment-7912933502)确认故障前休眠过，OK 执行了原生动作，其他键正常。维护者另收到 2.1.0 锁屏后复现、重启应用恢复的反馈。两次诊断上传已在 issue 中说明，尚未取得原始日志进行时序核对。发布标签 `v2.1.0`（`a967783a`）未包含 #1425。
+
+- 修复前，`VoiceFunctionMappingWakeRecoveryPolicy` 只接受亮屏和可见的系统唤醒。先亮屏且会话仍挂起时，0.5 秒后的首次任务会因 `conditions_changed` 取消，稍后会话激活不会重新排程。仅会话重新激活也会漏掉补写。
+- 在同步主线的集成版本上，`mappingRecoveryWaitsForUnlockAfterDisplayWake` 四组通知顺序有三组失败。测试使用生产挂起状态和排程策略，未模拟真实系统通知的产生。
+- 现在直接在原策略中检查更新后的挂起状态。亮屏、会话激活或系统唤醒解除最后一个挂起原因时才允许排程，后两者须屏幕已亮。沿用已有任务去重和有限重试，再次挂起时取消待执行的普通键重试。唤醒任务同时检查原始语音键是否按住。
+- `firstOKAfterMappingRetryUsesCustomActionAndLeavesKeyboardReturnAlone` 用模拟 HID 报告检查恢复后首次 OK 只分发一次全选，且不拦截键盘 Return。该用例不证明系统已中和遥控器原生 Return。若系统没有发出可观察的恢复通知，或用户在首轮补写前按键，仍需实机确认。
+- 定向验证命令为 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --filter 'BluetoothLifecycleTests|VoiceMappingHealthPolicyTests|KeyboardEventSuppressorTests|RemoteButtonsTests|ShortcutLifecycleTests'`，5 个套件共 374 项通过。移除过滤条件后全量 137 个套件共 1995 项通过，测试前后没有新增测试偏好文件。公开模式下 `swift build --disable-keychain --disable-sandbox` 通过。实机步骤见[锁屏与解锁后首次 OK](../Testing/CustomShortcutLifecycle.md)。
 
 ## 现场证据与缺口
 
@@ -134,7 +144,7 @@ issue #1394 的现场信息：
 - 故障前后是否有休眠/唤醒、锁屏、蓝牙断开重连或档案切换。
 - 是否同时运行 Karabiner 等其他键鼠映射工具，或多份 SayAll / 旧测试包。
 
-## 验证
+## 2026-12-20 集成验证
 
 - 定向自动化：`VoiceMappingHealthPolicyTests`、`KeyboardEventSuppressorTests`、`RemoteButtonsTests`、`ShortcutLifecycleTests`，313 项 / 4 个套件通过。合并 #918 的物理组合键回归与 #1423 的状态同步、失败上报和重试策略回归。
 - 新增与合并回归：
@@ -147,11 +157,11 @@ issue #1394 的现场信息：
   - `nativeMappingRecoveryReapplyDoesNotTriggerDeviceRejectionCallback`：恢复重放只更新 monitor 状态，不触发设备验收失败回调；正常准备失败仍触发原有回调。
   - `nativeMappingRetryPolicyIsFiniteAndBounded`：重试间隔为 0.5、1、2 秒，超过次数停止。
 - 全量公开测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`，1966 项 / 136 个套件通过（集成分支 `fix/integrate-918-1423-20261220`，2026-12-20）。
-- 真实设备与现场验收：未完成。仍需报障用户的完整 `runtime.log` 与 RC001 / macOS 27.3 真机复测。
+- 真实设备与现场验收：未完成。仍需核对报障用户的完整日志并完成 RC001 / macOS 27.3 真机复测。
 
 ## 下一步
 
-1. 使用包含本修复的候选构建复测 issue #1394 与 2.0.22 / 2.0.23 的报障场景，并继续收集完整 `runtime.log`。
+1. 使用包含本修复的候选构建复测 issue #1394 与 2.0.22 / 2.0.23 的报障场景，并核对已上传的诊断记录。
 2. 若日志确认 H1 的剩余场景（系统丢弃合并表但属性回读仍一致、事件 tap 未登记等），再单独评估 OK 的事件级兜底及实体键盘 Return 同码窗口。
 3. 若 H3 或 H4 被日志确认，单独修复对应分支。
 4. 在真机与现场确认前不关闭 issue #1394，也不把本记录表述为已最终修复现场问题。

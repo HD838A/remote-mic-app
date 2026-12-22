@@ -176,19 +176,20 @@ enum VoiceFunctionMappingWakeRecoveryPolicy {
     /// 也没有用户操作。现场日志里一次 5 小时的睡眠有 503 次 `system_did_wake`、只有
     /// 12 次 `screen_did_wake`；只在系统唤醒上排程会让整夜产生上千次空写。
     ///
-    /// 因此以 `screenDidWake`（用户真正回到机器前）为准；`systemDidWake` 只在其发生
-    /// 时屏幕已经点亮（例如合盖接外显）才排程。
+    /// 亮屏可能早于会话激活。等最后一个挂起原因解除再排程，避免首轮补写
+    /// 在解锁前被取消。会话激活和系统唤醒都要排除屏幕仍关闭的情况。
     static func shouldSchedule(
         event: SystemAudioLifecycleEvent,
         started: Bool,
         customMappingEnabled: Bool,
+        isSuspended: Bool,
         displayAsleep: Bool
     ) -> Bool {
-        guard started, customMappingEnabled else { return false }
+        guard started, customMappingEnabled, !isSuspended else { return false }
         switch event {
         case .screenDidWake:
             return true
-        case .systemDidWake:
+        case .systemDidWake, .sessionDidBecomeActive:
             return !displayAsleep
         default:
             return false
@@ -4218,11 +4219,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             event: event,
             started: started,
             customMappingEnabled: settings.customMappingEnabled,
+            isSuspended: systemAudioSuspensionState.isSuspended,
             displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0
         ) {
             scheduleVoiceFunctionMappingWakeRecovery()
         } else if event.isSuspending {
             cancelVoiceFunctionMappingWakeRecovery(reason: event.rawValue)
+            cancelNativeKeyMappingRepair(reason: event.rawValue)
         }
         let selectedProfile = settings.selectedRemoteProfile
         let selectedRemoteConfigured = selectedProfile.map {
@@ -5467,7 +5470,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             // 语音进行中改写 `UserKeyMapping` 可能打断已经按住的 Fn；
             // 这一次按下也来不及补救，直接放弃整条补写链。
-            guard !self.isStreaming, !self.bluetoothVoiceActive, !self.voiceKeyLatch.isHeld else {
+            guard !VoiceMappingHealthPolicy.voiceKeyIsActive(
+                isStreaming: self.isStreaming,
+                bluetoothVoiceActive: self.bluetoothVoiceActive,
+                isVoiceKeyHeld: self.voiceKeyLatch.isHeld,
+                isVoiceUsageActive: self.isVoiceUsageActive
+            ) else {
                 self.cancelVoiceFunctionMappingWakeRecovery(reason: "voice_active")
                 return
             }
