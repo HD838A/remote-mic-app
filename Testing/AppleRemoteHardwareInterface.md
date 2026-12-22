@@ -275,10 +275,15 @@ ad-hoc 包可以用于不启动 HCI 语音链路的 UI/编译检查，但不能�
 | 首次安装 | 安装 `Install SayAll.pkg`，启动 App，首次进入 Apple Remote 音频 | Siri Remote 组件默认不选；用户主动选中后安装；仅出现一次标准管理员认证，不要求 PacketLogger 或 Apple 账号 |
 | 已安装升级 | 在 receipt、HCI Helper 或 LaunchDaemon 已存在时打开新 `Install SayAll.pkg` | Siri Remote 可选组件自动勾选，用户仍可手动取消；`installer -showChoicesXML` 的 `choiceIsSelected=1` |
 | 已授权重启 | 退出并再次启动 App，重新开始一次音频会话 | 不重复弹管理员认证；PacketLogger 状态按 `preparing_hci → connecting → ready` 恢复 |
+| 等待状态静默复核 | 已启用且 `siriRemoteNeedsUserAction=true`，helper 已更新到当前版本后完全重启 App | 不弹系统窗口；日志出现 `SIRI REMOTE ACTIVATION phase=revalidate`、`packet_stream phase=ready` 与 `phase=recovered result=cleared source=ready`；卡片恢复可用，无需点击启用 |
+| 等待状态语音键恢复 | 已启用且音频未就绪时按 Siri 键 | 日志出现 `APPLE REMOTE VOICE phase=recovering` 与 `SIRI REMOTE ACTIVATION phase=requested source=voice_key`；助手可用时首按采集成功，缺授权时只请求一次系统授权 |
+| 语音采集等待期间就绪 | 语音键启动助手后，状态在固定重试间隔内变为 `ready` | 立即采集并记录 `retry_succeeded ... reason=audio_status_ready`；不等待下一次固定重试 |
 | App 崩溃/强杀 | 在授权后强制结束 App，再重新启动 | helper 清理租约；全局 right 恢复；重启后第一次会话即可成功 |
 | helper 重启 | 重启 `AppleRemoteHCIService`，保持 App 不退出 | App 报告不可用并可重新准备；不遗留旧 HCI 配置或授权项 |
 | 安装升级 | 用新 PKG 覆盖旧版本 | 旧配置保留；授权项不会扩大到其他 Bundle ID；新版本可重新建立租约 |
 | 卸载 | 运行 `Uninstall SayAll.pkg` | App、helper、driver 移除；HCI plist/right 恢复安装前状态；创建的空 plist 只移入 Trash |
+
+等待状态复核与语音键恢复的详细步骤和日志见 [Siri Remote 组件安装模块](SiriRemoteComponentInstall.md) 用例 7、8，以及 [Apple Remote helper 升级验收](AppleRemoteHelperUpgrade.html)。Onboarding 未完成时仍只使用页面显式恢复入口。
 
 ## 用例一：识别与配对
 
