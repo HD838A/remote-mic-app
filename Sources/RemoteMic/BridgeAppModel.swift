@@ -5280,8 +5280,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return false
         }
         guard isUnavailable else { return false }
-        pendingSiriRemoteCompletedUpdateRecovery = false
         guard SiriRemoteActivationPolicy.requiresHelperUpgrade(status) else {
+            pendingSiriRemoteCompletedUpdateRecovery = false
             AppLogger.shared.write(
                 "SIRI REMOTE ACTIVATION phase=completed_update result=not_helper_upgrade " +
                     "status=\(status)"
@@ -5293,10 +5293,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         if siriRemoteSilentStartInFlight {
             if pendingSiriRemoteUserActionSource == nil {
+                pendingSiriRemoteCompletedUpdateRecovery = false
                 pendingSiriRemoteUserActionSource = "completed_update"
+            } else if pendingSiriRemoteUserActionSource != "voice_key" {
+                pendingSiriRemoteCompletedUpdateRecovery = false
             }
             return false
         }
+        pendingSiriRemoteCompletedUpdateRecovery = false
         return true
     }
 
@@ -5347,17 +5351,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private func finishSiriRemoteSilentStartIfNeeded(ready: Bool) {
         guard siriRemoteSilentStartInFlight else { return }
         siriRemoteSilentStartInFlight = false
+        let pendingUpdateRecovery = pendingSiriRemoteCompletedUpdateRecovery
+        guard !ready else {
+            pendingSiriRemoteCompletedUpdateRecovery = false
+            return
+        }
         guard let source = pendingSiriRemoteUserActionSource else { return }
         pendingSiriRemoteUserActionSource = nil
-        guard !ready else { return }
         if source == "voice_key",
            appleRemoteVoiceDevices.isEmpty || pendingAppleRemoteVoiceStopRequested {
             AppLogger.shared.write(
                 "SIRI REMOTE ACTIVATION phase=deferred result=dropped " +
                     "reason=voice_key_released source=voice_key"
             )
+            if pendingUpdateRecovery {
+                pendingSiriRemoteCompletedUpdateRecovery = false
+                AppLogger.shared.write(
+                    "SIRI REMOTE ACTIVATION phase=completed_update result=upgrade_requested"
+                )
+                performSiriRemoteUserInitiatedStart(source: "completed_update")
+            }
             return
         }
+        pendingSiriRemoteCompletedUpdateRecovery = false
         performSiriRemoteUserInitiatedStart(source: source)
     }
 

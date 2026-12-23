@@ -191,6 +191,21 @@ struct SiriRemoteActivationTests {
         #expect(helperSource.contains(
             "SIRI REMOTE ACTIVATION phase=completed_update result=upgrade_requested"
         ))
+
+        let finishStart = try #require(source.range(
+            of: "private func finishSiriRemoteSilentStartIfNeeded"
+        ))
+        let finishEnd = try #require(source.range(
+            of: "private func scheduleHIDMappingRecoveryIfNeeded",
+            range: finishStart.upperBound..<source.endIndex
+        ))
+        let finishSource = source[finishStart.lowerBound..<finishEnd.lowerBound]
+        #expect(finishSource.contains(
+            "let pendingUpdateRecovery = pendingSiriRemoteCompletedUpdateRecovery"
+        ))
+        #expect(finishSource.contains(
+            "performSiriRemoteUserInitiatedStart(source: \"completed_update\")"
+        ))
     }
 
     @Test @MainActor func readyStatusClearsStaleAuthorizationFlag() throws {

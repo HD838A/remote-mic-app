@@ -86,12 +86,14 @@ App 校验脚本检查两份文件相同、签名有效和元数据存在。
 3. 允许 Sparkle 重启 App，观察首次启动。
 4. 在管理员授权窗口分别执行取消和允许。
 5. 允许后核对 helper 版本、日志、卡片状态和真实语音。
+6. 另测静默复核期间按语音键并在复核失败前松开，确认更新恢复不丢失。
 
 预期：
 
 - 允许后日志出现 `SIRI REMOTE ACTIVATION phase=completed_update result=upgrade_requested`、`phase=requested source=completed_update`，随后 helper 升级并出现 `APPLE REMOTE AUDIO packet_stream phase=ready result=authorized`。
 - 卡片不再显示“启用/重试”，Siri 语音键首按即可进入采集。
 - 取消后卡片保留“启用/重试”，等待状态保留；不重复自动弹窗；再次点击重试或按语音键可恢复。
+- 静默复核期间语音键已松开时记录 `phase=deferred result=dropped reason=voice_key_released`，仍继续执行已排队的 `completed_update` 恢复，不丢失本次更新升级机会。
 - 如果更新前 helper 已是当前版本，启动静默通过，不出现管理员授权窗口。
 
 ### 用例 2：普通启动与重启
@@ -118,16 +120,18 @@ App 校验脚本检查两份文件相同、签名有效和元数据存在。
 - 语音键路径在助手已安装且授权有效时首按采集成功；缺授权时只请求一次系统授权；取消后保留等待状态。
 - 助手在采集重试期间或固定重试预算耗尽后变为 `ready` 时，确认出现 `APPLE REMOTE VOICE phase=started result=retry_succeeded reason=audio_status_ready`；用户已松键时不得再启动采集。
 
-### 用例 4：运行进程仍是旧版本
+### 用例 4：运行进程仍是旧版本或 helper 不可达
 
-1. 让磁盘 helper 已是 v4，但 launchd 仍运行旧 v3 进程。
+1. 让磁盘 helper 已是 v4，但 launchd 仍运行旧 v3 进程（或不提供运行版本查询）。
 2. 普通启动 App，观察状态。
 3. 点击启用/重试或按语音键，允许一次管理员授权。
+4. 另测 helper 不可达/超时后再次点击重试。
 
 预期：
 
-- 静默启动报告 `authorization_helper_upgrade_running_version_mismatch`，不弹管理员授权。
-- 用户授权路径记录 `APPLE REMOTE HCI upgrade phase=running_version_mismatch result=repair_requested` 与 `phase=repair_completed result=restarted`，旧进程退出并恢复。
+- 静默启动报告 `authorization_helper_upgrade_running_version_mismatch` 或 `authorization_helper_upgrade_running_version_unknown`，不弹管理员授权。
+- 用户授权路径记录 `APPLE REMOTE HCI upgrade phase=running_version_mismatch result=repair_requested` 或 `phase=running_version_unknown result=repair_requested`，随后出现 `phase=repair_completed result=restarted`，旧进程退出并恢复。
+- helper 不可达/超时后，用户授权路径记录 `phase=repair_requested reason=helper_unreachable` 并尝试一次修复。
 - 同一次准备不重复修复；修复失败后不循环弹窗，保留“重试”。
 
 ### 用例 5：首次安装与 Onboarding
