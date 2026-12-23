@@ -124,6 +124,9 @@ struct SiriRemoteActivationTests {
         #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
             "unavailable:hci_helper_interface_unavailable"
         ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:hci_helper_timed_out"
+        ))
         #expect(!SiriRemoteActivationPolicy.requiresHelperUpgrade(
             "unavailable:authorization_user_action_required"
         ))

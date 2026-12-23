@@ -92,6 +92,7 @@ enum SiriRemoteActivationPolicy {
             || status.contains("authorization_helper_repair_")
             || status.hasPrefix("unavailable:hci_helper_unreachable_")
             || status == "unavailable:hci_helper_interface_unavailable"
+            || status == "unavailable:hci_helper_timed_out"
     }
 
     static func clearsNeedsUserAction(onStatus status: String) -> Bool {
