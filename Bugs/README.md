@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md)
 - [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
 - [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)
 - [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)
@@ -287,6 +288,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-23 | [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md) | 候选修复：私有平台恢复用户授权 helper 安装与一次性运行版本修复，公开宿主在更新首次启动静默复核后排队一次恢复；私有平台新版本 pin、真实 Sparkle、管理员授权和实体语音待验收 |
 | 2026-12-22 | [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md) | 仅在托管运行器未接单时重跑公开作业，待线上事件验证 |
 | 2026-12-22 | [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md) | 候选修复。HID 会话在报告线程管理设备接入与释放，待 macOS 26、27 实机验收 |
 | 2026-12-19 | [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md) | 候选修复：未知型号档案在 Onboarding 显式按键、BLE identity 绑定或重进步骤时按策略请求一次 manual 有界重连，以解除自动恢复预算暂停并读取 DIS 型号；不改恢复预算核心；定向 154 项、完整 1945 项 / 135 suite 通过，反向验证与治理/边界检查通过；真实 RC001/RC003 首次配对现场验收待完成 |

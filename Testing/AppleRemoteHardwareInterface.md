@@ -274,6 +274,7 @@ ad-hoc 包可以用于不启动 HCI 语音链路的 UI/编译检查，但不能�
 |---|---|---|
 | 首次安装 | 安装 `Install SayAll.pkg`，启动 App，首次进入 Apple Remote 音频 | Siri Remote 组件默认不选；用户主动选中后安装；仅出现一次标准管理员认证，不要求 PacketLogger 或 Apple 账号 |
 | 已安装升级 | 在 receipt、HCI Helper 或 LaunchDaemon 已存在时打开新 `Install SayAll.pkg` | Siri Remote 可选组件自动勾选，用户仍可手动取消；`installer -showChoicesXML` 的 `choiceIsSelected=1` |
+| Sparkle 更新旧 helper | 已启用且已完成 Onboarding，旧 helper 环境下经真实 Sparkle 更新后首次启动 | 静默复核后只请求一次管理员安装授权；允许后 helper 升级并恢复语音，取消后保留等待状态且重启不自动重复弹窗 |
 | 已授权重启 | 退出并再次启动 App，重新开始一次音频会话 | 不重复弹管理员认证；PacketLogger 状态按 `preparing_hci → connecting → ready` 恢复 |
 | 等待状态静默复核 | 已启用且 `siriRemoteNeedsUserAction=true`，helper 已更新到当前版本后完全重启 App | 不弹系统窗口；日志出现 `SIRI REMOTE ACTIVATION phase=revalidate`、`packet_stream phase=ready` 与 `phase=recovered result=cleared source=ready`；卡片恢复可用，无需点击启用 |
 | 静默复核期间用户操作 | 静默复核进行中点击“重试”或按 Siri 键 | 先记录 `SIRI REMOTE ACTIVATION phase=deferred result=waiting_for_revalidation`；复核未通过后继续出现 `phase=requested source=...`，用户操作不丢失 |
@@ -284,7 +285,7 @@ ad-hoc 包可以用于不启动 HCI 语音链路的 UI/编译检查，但不能�
 | 安装升级 | 用新 PKG 覆盖旧版本 | 旧配置保留；授权项不会扩大到其他 Bundle ID；新版本可重新建立租约 |
 | 卸载 | 运行 `Uninstall SayAll.pkg` | App、helper、driver 移除；HCI plist/right 恢复安装前状态；创建的空 plist 只移入 Trash |
 
-等待状态复核与语音键恢复的详细步骤和日志见 [Siri Remote 组件安装模块](SiriRemoteComponentInstall.md) 用例 7、8，以及 [Apple Remote helper 升级验收](AppleRemoteHelperUpgrade.html)。Onboarding 未完成时仍只使用页面显式恢复入口。
+等待状态复核与语音键恢复的详细步骤和日志见 [Siri Remote 组件安装模块](SiriRemoteComponentInstall.md) 用例 7、8、9，以及 [Apple Remote helper 升级验收](AppleRemoteHelperUpgrade.html)。Onboarding 未完成时仍只使用页面显式恢复入口。
 
 ## 用例一：识别与配对
 

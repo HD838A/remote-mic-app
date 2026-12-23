@@ -1428,6 +1428,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var siriRemoteSilentStartInFlight = false
     private var siriRemoteAudioStartRequested = false
     private var pendingSiriRemoteUserActionSource: String?
+    private var pendingSiriRemoteCompletedUpdateRecovery = false
     private var appleRemoteAudioBatchCount = 0
     private var appleRemoteAudioSampleCount = 0
     private var appleRemoteAudioEnqueueFailureCount = 0
@@ -5236,6 +5237,69 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #endif
     }
 
+    /// After an app update (Sparkle or PKG), queue one user-initiated helper
+    /// recovery behind the silent startup validation. If the helper is already
+    /// current, the silent start succeeds and the queued recovery is discarded.
+    /// If the helper is outdated, the silent start fails and the queued
+    /// recovery installs or repairs it with administrator authorization.
+    func recoverSiriRemoteAfterCompletedUpdate() {
+#if SAYALL_SIRI_REMOTE_ENABLED
+        guard SiriRemoteActivationPolicy.shouldRecoverAfterCompletedUpdate(
+            enabled: settings.siriRemoteEnabled,
+            onboardingComplete: settings.onboardingStep == .complete
+        ) else { return }
+        pendingSiriRemoteCompletedUpdateRecovery = true
+        AppLogger.shared.write(
+            "SIRI REMOTE ACTIVATION phase=completed_update result=checking " +
+                "audio_status=\(siriRemoteAudioStatus)"
+        )
+        guard !siriRemoteSilentStartInFlight else { return }
+        if prepareCompletedUpdateRecoveryIfNeeded(
+            status: siriRemoteAudioStatus,
+            isReady: siriRemoteAudioStatus == "ready",
+            isUnavailable: siriRemoteAudioStatus.hasPrefix("unavailable:")
+        ) {
+            performSiriRemoteUserInitiatedStart(source: "completed_update")
+        }
+#endif
+    }
+
+    @discardableResult
+    private func prepareCompletedUpdateRecoveryIfNeeded(
+        status: String,
+        isReady: Bool,
+        isUnavailable: Bool
+    ) -> Bool {
+        guard pendingSiriRemoteCompletedUpdateRecovery else { return false }
+        guard !SiriRemoteActivationPolicy.isCaptureNotReadyStatus(status) else { return false }
+        if isReady {
+            pendingSiriRemoteCompletedUpdateRecovery = false
+            AppLogger.shared.write(
+                "SIRI REMOTE ACTIVATION phase=completed_update result=helper_current"
+            )
+            return false
+        }
+        guard isUnavailable else { return false }
+        pendingSiriRemoteCompletedUpdateRecovery = false
+        guard SiriRemoteActivationPolicy.requiresHelperUpgrade(status) else {
+            AppLogger.shared.write(
+                "SIRI REMOTE ACTIVATION phase=completed_update result=not_helper_upgrade " +
+                    "status=\(status)"
+            )
+            return false
+        }
+        AppLogger.shared.write(
+            "SIRI REMOTE ACTIVATION phase=completed_update result=upgrade_requested"
+        )
+        if siriRemoteSilentStartInFlight {
+            if pendingSiriRemoteUserActionSource == nil {
+                pendingSiriRemoteUserActionSource = "completed_update"
+            }
+            return false
+        }
+        return true
+    }
+
     /// Applies the normalized Siri Remote audio status to host state.
     /// A ready pipeline clears a stale persisted authorization flag so an
     /// already-updated helper can recover without another manual click.
@@ -5261,12 +5325,20 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         }
         siriRemoteAudioStatus = status
+        let shouldStartCompletedUpdateRecovery = prepareCompletedUpdateRecoveryIfNeeded(
+            status: status,
+            isReady: isReady,
+            isUnavailable: isUnavailable
+        )
         if isReady {
             retryPendingAppleRemoteVoiceCaptureIfNeeded()
         }
         if (isReady || isUnavailable),
            !SiriRemoteActivationPolicy.isCaptureNotReadyStatus(status) {
             finishSiriRemoteSilentStartIfNeeded(ready: isReady)
+        }
+        if shouldStartCompletedUpdateRecovery {
+            performSiriRemoteUserInitiatedStart(source: "completed_update")
         }
         logSiriRemoteComponentState(trigger: "status")
         logRemoteCardStatusChanges()
@@ -9130,6 +9202,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         siriRemoteSilentStartInFlight = false
         siriRemoteAudioStartRequested = false
         pendingSiriRemoteUserActionSource = nil
+        pendingSiriRemoteCompletedUpdateRecovery = false
         refreshBluetoothPresentation()
     }
 
