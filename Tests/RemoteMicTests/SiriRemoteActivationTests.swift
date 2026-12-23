@@ -93,6 +93,121 @@ struct SiriRemoteActivationTests {
         ))
     }
 
+    @Test func completedUpdateRecoveryTargetsOnlyOutdatedHelpers() {
+        #expect(SiriRemoteActivationPolicy.shouldRecoverAfterCompletedUpdate(
+            enabled: true,
+            onboardingComplete: true
+        ))
+        #expect(!SiriRemoteActivationPolicy.shouldRecoverAfterCompletedUpdate(
+            enabled: false,
+            onboardingComplete: true
+        ))
+        #expect(!SiriRemoteActivationPolicy.shouldRecoverAfterCompletedUpdate(
+            enabled: true,
+            onboardingComplete: false
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:authorization_helper_upgrade_version_mismatch"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:authorization_helper_upgrade_user_action_required"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:authorization_helper_upgrade_running_version_mismatch"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:authorization_helper_repair_failed"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:hci_helper_unreachable_4099"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:hci_helper_interface_unavailable"
+        ))
+        #expect(SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:hci_helper_timed_out"
+        ))
+        #expect(!SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:authorization_user_action_required"
+        ))
+        #expect(!SiriRemoteActivationPolicy.requiresHelperUpgrade(
+            "unavailable:helper_missing"
+        ))
+        #expect(!SiriRemoteActivationPolicy.requiresHelperUpgrade("ready"))
+    }
+
+    @Test func completedUpdateRecoveryIsWiredAfterStartupValidation() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let appSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteMicApp.swift"),
+            encoding: .utf8
+        )
+        let start = try #require(appSource.range(of: "model.startIfNeeded()"))
+        let recovery = try #require(appSource.range(
+            of: "model.recoverSiriRemoteAfterCompletedUpdate()"
+        ))
+        #expect(recovery.lowerBound > start.upperBound)
+
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let methodStart = try #require(source.range(
+            of: "func recoverSiriRemoteAfterCompletedUpdate()"
+        ))
+        let methodEnd = try #require(source.range(
+            of: "private func prepareCompletedUpdateRecoveryIfNeeded",
+            range: methodStart.upperBound..<source.endIndex
+        ))
+        let methodSource = source[methodStart.lowerBound..<methodEnd.lowerBound]
+        #expect(methodSource.contains(
+            "SiriRemoteActivationPolicy.shouldRecoverAfterCompletedUpdate("
+        ))
+        #expect(methodSource.contains("pendingSiriRemoteCompletedUpdateRecovery = true"))
+        #expect(methodSource.contains(
+            "performSiriRemoteUserInitiatedStart(source: \"completed_update\")"
+        ))
+
+        let helperStart = try #require(source.range(
+            of: "private func prepareCompletedUpdateRecoveryIfNeeded"
+        ))
+        let helperEnd = try #require(source.range(
+            of: "func handleSiriRemoteAudioStatus",
+            range: helperStart.upperBound..<source.endIndex
+        ))
+        let helperSource = source[helperStart.lowerBound..<helperEnd.lowerBound]
+        #expect(helperSource.contains(
+            "SiriRemoteActivationPolicy.requiresHelperUpgrade(status)"
+        ))
+        #expect(helperSource.contains(
+            "SiriRemoteActivationPolicy.isCaptureNotReadyStatus(status)"
+        ))
+        #expect(helperSource.contains(
+            "pendingSiriRemoteUserActionSource = \"completed_update\""
+        ))
+        #expect(helperSource.contains(
+            "SIRI REMOTE ACTIVATION phase=completed_update result=upgrade_requested"
+        ))
+
+        let finishStart = try #require(source.range(
+            of: "private func finishSiriRemoteSilentStartIfNeeded"
+        ))
+        let finishEnd = try #require(source.range(
+            of: "private func scheduleHIDMappingRecoveryIfNeeded",
+            range: finishStart.upperBound..<source.endIndex
+        ))
+        let finishSource = source[finishStart.lowerBound..<finishEnd.lowerBound]
+        #expect(finishSource.contains(
+            "let pendingUpdateRecovery = pendingSiriRemoteCompletedUpdateRecovery"
+        ))
+        #expect(finishSource.contains(
+            "performSiriRemoteUserInitiatedStart(source: \"completed_update\")"
+        ))
+    }
+
     @Test @MainActor func readyStatusClearsStaleAuthorizationFlag() throws {
         let suite = "SiriActivation.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suite))
