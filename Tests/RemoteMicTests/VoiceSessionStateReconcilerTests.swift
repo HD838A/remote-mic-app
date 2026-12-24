@@ -71,7 +71,7 @@ struct VoiceSessionStateReconcilerTests {
         ) == .sendStart)
         scheduler.fire(scheduler.firstActiveIndex(delay: 1.5)!)
 
-        #expect(harness.reconciler.state == .uncertain(identity("op1")))
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .start))
         #expect(harness.effects == [.startTimedOut(identity("op1"))])
         #expect(scheduler.activeCount == 0)
 
@@ -111,17 +111,21 @@ struct VoiceSessionStateReconcilerTests {
         #expect(harness.reconciler.state == .stopping(identity("op1")))
         scheduler.fire(scheduler.firstActiveIndex(delay: 1.5)!)
 
-        #expect(harness.reconciler.state == .uncertain(identity("op1")))
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .stop))
         #expect(harness.effects == [.stopTimedOut(identity("op1"))])
         #expect(scheduler.activeCount == 0)
 
-        // Uncertain 状态下复核仍活跃：恢复为 Recording，不能自动再次发送停止键。
+        // 停止超时后复核仍活跃：保持 Uncertain(stop)，不自动再发停止键；下一次用户按键重试停止。
         harness.applyActivity(activeSnapshot(), source: "coreaudio_recheck")
-        #expect(harness.reconciler.state == .recording(identity("op1")))
-        #expect(harness.effects.last == .recoveredActive(identity("op1")))
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .stop))
+        #expect(harness.effects.last == .stillActiveAfterStopTimeout(identity("op1")))
         #expect(scheduler.activeCount == 0)
 
-        // 用户再次结束且 CoreAudio 活跃：这时才再次允许发送停止键。
+        #expect(harness.reconciler.startSession(
+            operationID: "op2",
+            source: "chromecast",
+            canAdoptActive: true
+        ) == .retryStop)
         #expect(harness.reconciler.stopSession(operationID: "op1", source: "chromecast") == .sendStop)
     }
 
@@ -161,6 +165,24 @@ struct VoiceSessionStateReconcilerTests {
         harness.applyActivity(activeSnapshot())
         #expect(harness.reconciler.state == .externalActive)
         #expect(harness.effects.last == .externalStartObserved)
+    }
+
+    @Test func startWhileExternalStateIsStaleDoesNotAdoptInactiveSnapshot() {
+        let scheduler = VoiceSessionTestScheduler()
+        let harness = Harness(scheduler: scheduler, activity: activeSnapshot())
+        harness.applyActivity(activeSnapshot())
+        #expect(harness.reconciler.state == .externalActive)
+
+        let decision = harness.reconciler.startSession(
+            operationID: "op1",
+            source: "chromecast",
+            canAdoptActive: true,
+            activity: .idle
+        )
+
+        #expect(decision == .sendStart)
+        #expect(harness.reconciler.state == .starting(identity("op1")))
+        #expect(scheduler.activeCount == 1)
     }
 
     @Test func externalStartIsAdoptedAndNextStopEndsIt() {
@@ -210,6 +232,26 @@ struct VoiceSessionStateReconcilerTests {
         #expect(harness.effects == [.externalStopObserved(identity("op1"))])
     }
 
+    @Test func externalStopThenNewExternalStartDoesNotSendStop() {
+        let scheduler = VoiceSessionTestScheduler()
+        let harness = Harness(scheduler: scheduler, activity: activeSnapshot())
+        harness.reconciler.startSession(
+            operationID: "op1",
+            source: "chromecast",
+            canAdoptActive: true
+        )
+        harness.applyActivity(.idle)
+        harness.applyActivity(activeSnapshot())
+
+        #expect(harness.reconciler.state == .externalActive)
+        #expect(harness.reconciler.stopSession(
+            operationID: "op1",
+            source: "chromecast",
+            activity: activeSnapshot()
+        ) == .skipInactive)
+        #expect(harness.reconciler.state == .externalActive)
+    }
+
     @Test func staleOperationIdentifiersAreRejected() {
         let scheduler = VoiceSessionTestScheduler()
         let harness = Harness(scheduler: scheduler, activity: .idle)
@@ -226,9 +268,33 @@ struct VoiceSessionStateReconcilerTests {
         ) == .busy)
         #expect(harness.reconciler.stopSession(operationID: "op2", source: "mobile") == .ignored)
         #expect(harness.reconciler.state == .starting(identity("op1")))
+        #expect(scheduler.activeCount == 1)
     }
 
-    @Test func uncertainActiveAllowsNewOperationToAdopt() {
+    @Test func staleCallbacksDoNotCancelActiveStartTimeout() {
+        let scheduler = VoiceSessionTestScheduler()
+        let harness = Harness(scheduler: scheduler, activity: .idle)
+        harness.reconciler.startSession(
+            operationID: "op1",
+            source: "chromecast",
+            canAdoptActive: true
+        )
+
+        harness.reconciler.cancelSession(operationID: "op0", source: "chromecast")
+        harness.reconciler.abandonSession(
+            operationID: "op0",
+            source: "chromecast",
+            reason: "stale"
+        )
+        #expect(harness.reconciler.state == .starting(identity("op1")))
+        #expect(scheduler.activeCount == 1)
+
+        scheduler.fire(scheduler.firstActiveIndex(delay: 1.5)!)
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .start))
+        #expect(harness.effects == [.startTimedOut(identity("op1"))])
+    }
+
+    @Test func stopTimeoutRetriesStopInsteadOfAdoptingNewSession() {
         let scheduler = VoiceSessionTestScheduler()
         let harness = Harness(scheduler: scheduler, activity: .idle)
         harness.reconciler.startSession(
@@ -247,9 +313,10 @@ struct VoiceSessionStateReconcilerTests {
             canAdoptActive: true
         )
 
-        #expect(decision == .adoptActive)
-        #expect(harness.reconciler.state == .recording(identity("op2")))
-        #expect(harness.reconciler.stopSession(operationID: "op2", source: "chromecast") == .sendStop)
+        #expect(decision == .retryStop)
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .stop))
+        #expect(harness.reconciler.stopSession(operationID: "op1", source: "chromecast") == .sendStop)
+        #expect(harness.reconciler.state == .stopping(identity("op1")))
     }
 
     @Test func deviceMismatchIsReportedWithoutEnteringRecording() {
@@ -265,7 +332,9 @@ struct VoiceSessionStateReconcilerTests {
 
         #expect(harness.reconciler.state == .starting(identity("op1")))
         #expect(harness.effects == [.deviceMismatchObserved])
-        #expect(harness.logs.contains { $0.contains("phase=device_mismatch") })
+        #expect(harness.logs.contains {
+            $0.contains("phase=device_mismatch") && $0.contains("operation_id=op1")
+        })
     }
 
     @Test func stopDuringStartingWhileInactiveSkipsStopKey() {
@@ -288,7 +357,7 @@ struct VoiceSessionStateReconcilerTests {
         #expect(scheduler.activeCount == 0)
     }
 
-    @Test func holdStartAfterStopTimeoutCanRestartWhenActivityRecovered() {
+    @Test func stopTimeoutRetryClosesThenNewHoldStartWorks() {
         let scheduler = VoiceSessionTestScheduler()
         let harness = Harness(scheduler: scheduler, activity: activeSnapshot())
         harness.reconciler.startSession(
@@ -299,17 +368,26 @@ struct VoiceSessionStateReconcilerTests {
         #expect(harness.reconciler.stopSession(operationID: "op1", source: "chromecast") == .sendStop)
         scheduler.fire(scheduler.firstActiveIndex(delay: 1.5)!)
         harness.applyActivity(activeSnapshot())
-        #expect(harness.reconciler.state == .recording(identity("op1")))
+        #expect(harness.reconciler.state == .uncertain(identity("op1"), .stop))
 
-        let decision = harness.reconciler.startSession(
+        #expect(harness.reconciler.startSession(
             operationID: "op2",
             source: "chromecast",
             canAdoptActive: false
-        )
+        ) == .retryStop)
+        #expect(harness.reconciler.stopSession(operationID: "op1", source: "chromecast") == .sendStop)
+        harness.applyActivity(.idle)
+        #expect(harness.reconciler.state == .idle)
 
-        #expect(decision == .sendStart)
-        #expect(harness.reconciler.state == .recording(identity("op2")))
-        #expect(harness.effects.suffix(1) == [.startConfirmed(identity("op2"))])
+        #expect(harness.reconciler.startSession(
+            operationID: "op3",
+            source: "chromecast",
+            canAdoptActive: false
+        ) == .sendStart)
+        #expect(harness.reconciler.state == .starting(identity("op3")))
+        harness.applyActivity(activeSnapshot())
+        #expect(harness.reconciler.state == .recording(identity("op3")))
+        #expect(harness.effects.suffix(1) == [.startConfirmed(identity("op3"))])
     }
 
     @Test func newStartDuringStoppingSendsStartAndIgnoresOldActiveState() {
@@ -339,6 +417,35 @@ struct VoiceSessionStateReconcilerTests {
         harness.applyActivity(activeSnapshot())
         #expect(harness.reconciler.state == .recording(identity("op2")))
         #expect(harness.effects.suffix(1) == [.startConfirmed(identity("op2"))])
+    }
+
+    @Test func startTimeoutAfterNewStartDuringStoppingRecoversActive() {
+        let scheduler = VoiceSessionTestScheduler()
+        let harness = Harness(scheduler: scheduler, activity: activeSnapshot())
+        harness.reconciler.startSession(
+            operationID: "op1",
+            source: "chromecast",
+            canAdoptActive: true
+        )
+        #expect(harness.reconciler.stopSession(operationID: "op1", source: "chromecast") == .sendStop)
+        #expect(harness.reconciler.startSession(
+            operationID: "op2",
+            source: "chromecast",
+            canAdoptActive: true
+        ) == .sendStart)
+        #expect(harness.reconciler.state == .starting(identity("op2")))
+
+        scheduler.fire(scheduler.firstActiveIndex(delay: 1.5)!)
+        #expect(harness.reconciler.state == .uncertain(identity("op2"), .start))
+        harness.applyActivity(activeSnapshot(), source: "timeout_recheck")
+
+        #expect(harness.reconciler.state == .recording(identity("op2")))
+        #expect(harness.effects.suffix(1) == [.recoveredActive(identity("op2"))])
+        #expect(harness.reconciler.stopSession(
+            operationID: "op2",
+            source: "chromecast",
+            activity: activeSnapshot()
+        ) == .sendStop)
     }
 
     @Test func abandonReturnsActiveExternalRecordingToObservation() {

@@ -1448,6 +1448,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// 当前是否有活跃的 Chromecast 收音会话。
     private var chromecastVoiceActive = false
     private var chromecastVoiceStopping = false
+    private var chromecastUncertainRecheckInFlight = false
     private var pendingChromecastVoiceStart = false
     private var pendingChromecastVoiceAudio = CommandVoiceActivationAudioBuffer(
         maximumSampleCount: 32_000
@@ -1470,9 +1471,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var chromecastSilenceNotice: VoiceSilenceNoticeController?
     private var loggedChromecastAudioDevice = false
     /// 通用语音会话状态协调：以 SayAll 虚拟麦克风 UID 观察外部录音进程。
+    private var voiceInputActivityMonitoring = false
     private lazy var voiceInputActivityMonitor: VoiceInputDeviceActivityMonitor = {
         VoiceInputDeviceActivityMonitor(
-            provider: CoreAudioVoiceInputProcessProvider(),
+            provider: CoreAudioVoiceInputProcessProvider(
+                logger: { AppLogger.shared.write($0) }
+            ),
             onActivityChange: { [weak self] snapshot in
                 self?.handleVoiceInputActivityChange(snapshot)
             },
@@ -2173,8 +2177,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func startIfNeeded() {
         guard !started else { return }
         started = true
-        _ = voiceSessionReconciler
-        voiceInputActivityMonitor.start()
+        syncVoiceInputActivityMonitoring()
         startAudioSubsystem()
 #if SAYALL_SIRI_REMOTE_ENABLED
         if SiriRemoteActivationPolicy.shouldRevalidateAtStartup(
@@ -2286,8 +2289,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         macroFeature.stop()
         preferredInputSourceMonitor.stop()
         voiceTargetActivityMonitor.stop()
-        if started {
+        if voiceInputActivityMonitoring {
             voiceInputActivityMonitor.stop()
+            voiceInputActivityMonitoring = false
             voiceSessionReconciler.reset(reason: "app_stop")
         }
         transcriptCaptureCoordinator.cancel()
@@ -2338,6 +2342,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         chromecastVoiceActive = false
         isChromecastVoiceActive = false
         chromecastVoiceStopping = false
+        chromecastUncertainRecheckInFlight = false
         pendingChromecastVoiceStart = false
         pendingChromecastVoiceAudio.cancel()
         pendingChromecastVoiceStopReason = nil
@@ -13386,45 +13391,79 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     // MARK: - 通用语音会话状态协调
 
+    private func syncVoiceInputActivityMonitoring() {
+        guard ChromecastFeatureIntegration.isPackageIncluded,
+              started,
+              settings.chromecastEnabled
+        else {
+            if voiceInputActivityMonitoring {
+                voiceInputActivityMonitor.stop()
+                voiceInputActivityMonitoring = false
+                voiceSessionReconciler.reset(reason: "monitoring_stopped")
+            }
+            return
+        }
+        guard !voiceInputActivityMonitoring else { return }
+        _ = voiceSessionReconciler
+        voiceInputActivityMonitor.start()
+        voiceInputActivityMonitoring = true
+    }
+
     private func handleVoiceInputActivityChange(_ snapshot: VoiceInputActivitySnapshot) {
         voiceSessionReconciler.activityDidChange(snapshot, source: "coreaudio")
     }
 
-    /// 开始路径只在 `Uncertain` 边界同步重读 CoreAudio。
+    /// 开始路径只消费后台监听维护的最新样本，不在主线程做 CoreAudio HAL 查询。
     private func currentVoiceActivityForStartDecision() -> VoiceInputActivitySnapshot {
-        if case .uncertain = voiceSessionReconciler.state {
-            return voiceInputActivityMonitor.sampleNow()
-        }
-        return voiceInputActivityMonitor.latestObservedSnapshot
-    }
-
-    /// 停止前按方案 E2 重新读取 CoreAudio：只在确认活跃时发送停止键，
-    /// 避免工具已外部停止时再翻转一次。
-    private func currentVoiceActivityForStopDecision() -> VoiceInputActivitySnapshot {
-        voiceInputActivityMonitor.sampleNow()
+        voiceInputActivityMonitor.latestObservedSnapshot
     }
 
     private func handleVoiceSessionEffect(_ effect: VoiceSessionReconciliationEffect) {
         switch effect {
         case let .startTimedOut(identity):
             #if SAYALL_CHROMECAST_ENABLED
-            releaseChromecastVoiceKeyAfterStartTimeout(
-                operationID: identity.operationID,
-                source: identity.source
-            )
-            if identity.source == "chromecast",
-               activeChromecastVoiceOperationID == identity.operationID,
-               !chromecastVoiceStopping,
-               chromecastVoiceActive || pendingChromecastVoiceStart {
-                AppLogger.shared.write("CHROMECAST VOICE phase=ended result=start_timeout")
-                endChromecastVoice(reason: .cancelled("start_timeout"))
+            guard identity.source == "chromecast",
+                  activeChromecastVoiceOperationID == identity.operationID
+            else { break }
+            let applyTimeout: (VoiceInputActivitySnapshot) -> Void = { [weak self] snapshot in
+                guard let self else { return }
+                guard case let .uncertain(currentIdentity, .start) = self.voiceSessionReconciler.state,
+                      currentIdentity == identity
+                else { return }
+                if snapshot.targetDeviceActive {
+                    // 超时瞬间工具其实已经开始：恢复为 Recording，不能切断刚建立的录音。
+                    self.voiceSessionReconciler.activityDidChange(
+                        snapshot,
+                        source: "timeout_recheck"
+                    )
+                    return
+                }
+                self.releaseChromecastVoiceKeyAfterStartTimeout(
+                    operationID: identity.operationID,
+                    source: identity.source
+                )
+                if !self.chromecastVoiceStopping,
+                   self.chromecastVoiceActive || self.pendingChromecastVoiceStart {
+                    AppLogger.shared.write(
+                        "CHROMECAST VOICE phase=ended result=start_timeout " +
+                            "operation_id=\(identity.operationID)"
+                    )
+                    self.endChromecastVoice(reason: .cancelled("start_timeout"))
+                }
+            }
+            let latest = voiceInputActivityMonitor.latestObservedSnapshot
+            if latest.targetDeviceActive {
+                applyTimeout(latest)
+            } else {
+                voiceInputActivityMonitor.readActivityNow(completion: applyTimeout)
             }
             #endif
         case let .stopTimedOut(identity):
             #if SAYALL_CHROMECAST_ENABLED
             if identity.source == "chromecast" {
                 AppLogger.shared.write(
-                    "CHROMECAST VOICE phase=uncertain result=stop_timeout action=user_stop_again"
+                    "CHROMECAST VOICE phase=uncertain result=stop_timeout " +
+                        "operation_id=\(identity.operationID) action=user_stop_again"
                 )
             }
             #endif
@@ -13434,7 +13473,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                activeChromecastVoiceOperationID == identity.operationID,
                !chromecastVoiceStopping,
                chromecastVoiceActive || pendingChromecastVoiceStart {
-                AppLogger.shared.write("CHROMECAST VOICE phase=ended result=external_stop")
+                AppLogger.shared.write(
+                    "CHROMECAST VOICE phase=ended result=external_stop " +
+                        "operation_id=\(identity.operationID)"
+                )
                 endChromecastVoice(reason: .cancelled("external_stop"))
             }
             #endif
@@ -13444,14 +13486,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                activeChromecastVoiceOperationID == identity.operationID,
                !chromecastVoiceStopping,
                chromecastVoiceActive || pendingChromecastVoiceStart {
-                AppLogger.shared.write("CHROMECAST VOICE phase=ended result=tool_inactive")
+                AppLogger.shared.write(
+                    "CHROMECAST VOICE phase=ended result=tool_inactive " +
+                        "operation_id=\(identity.operationID)"
+                )
                 endChromecastVoice(reason: .cancelled("tool_inactive"))
             }
             #endif
         case .deviceMismatchObserved:
             #if SAYALL_CHROMECAST_ENABLED
             if chromecastVoiceActive || pendingChromecastVoiceStart {
-                AppLogger.shared.write("CHROMECAST VOICE phase=attention result=check_input_device")
+                let operationID = activeChromecastVoiceOperationID ?? "none"
+                AppLogger.shared.write(
+                    "CHROMECAST VOICE phase=attention result=check_input_device " +
+                        "operation_id=\(operationID)"
+                )
             }
             #endif
         default:
@@ -13468,6 +13517,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// 按设置页开关启停 Chromecast 运行时。幂等，可安全重复调用。
     private func syncChromecastRuntimeState() {
         guard started else { return }
+        syncVoiceInputActivityMonitoring()
         chromecastFeature.setVoiceMode(effectiveChromecastVoiceMode)
         // 映射总开关决定 HID 通道是否独占设备：它必须即时生效，否则界面上「已开启映射」
         // 而系统仍在消费这些按键，用户会以为映射没生效。
@@ -13584,12 +13634,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 owner: .chromecast
             ) else { return false }
         }
-        guard drive.startEvents.contains(.release) else { return true }
+        guard drive.startEvents.contains(.release) else {
+            AppLogger.shared.write(
+                "CHROMECAST VOICE fn_drive=hold phase=start_press result=submitted " +
+                    "operation_id=\(operationID)"
+            )
+            return true
+        }
         // 点按式：延迟一个按下时长后松开，把「长按」变成一次点按。
         // 不这样做的话 Fn 修饰位会在整个会话期间被按住，用户此时打字会变成 Fn 组合键。
         AppLogger.shared.write(
             "CHROMECAST VOICE fn_drive=taps phase=start_tap release_after_ms="
-                + "\(Int(Self.chromecastFunctionKeyTapDuration * 1_000))"
+                + "\(Int(Self.chromecastFunctionKeyTapDuration * 1_000)) " +
+                "operation_id=\(operationID)"
         )
         scheduleChromecastFunctionKeyTapRelease(operationID: operationID)
         return true
@@ -13604,9 +13661,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @discardableResult
     private func finishChromecastFunctionKeyDrive(sendStopPress: Bool) -> Bool {
         let drive = chromecastFunctionKeyDrive
+        let operationID = activeChromecastVoiceOperationID ?? "none"
         cancelChromecastFunctionKeyTapRelease()
+        let wasHeld = voiceKeyLatch.isHeld(by: .chromecast)
         // 先完成仍处于按下状态的开始短按（或按住模式的松开）。
-        if voiceKeyLatch.isHeld {
+        if wasHeld {
             _ = releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
         }
         if sendStopPress, drive.stopEvents.contains(.press) {
@@ -13616,11 +13675,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 owner: .chromecast
             )
             AppLogger.shared.write(
-                "CHROMECAST VOICE fn_drive=taps phase=stop_tap pressed=\(pressed)"
+                "CHROMECAST VOICE fn_drive=taps phase=stop_tap pressed=\(pressed) " +
+                    "operation_id=\(operationID)"
+            )
+        } else if sendStopPress, !wasHeld, drive.stopEvents.contains(.release) {
+            // 停止超时重试时按住式的键已经松开；先按下再松开，才能重新发送一次停止手势。
+            let pressed = updateVoiceKeyState(
+                streaming: true,
+                forceSoftware: true,
+                owner: .chromecast
+            )
+            AppLogger.shared.write(
+                "CHROMECAST VOICE fn_drive=hold phase=stop_retap pressed=\(pressed) " +
+                    "operation_id=\(operationID)"
             )
         } else if !sendStopPress, drive == .taps {
             AppLogger.shared.write(
-                "CHROMECAST VOICE fn_drive=taps phase=stop_skipped result=already_inactive"
+                "CHROMECAST VOICE fn_drive=taps phase=stop_skipped result=already_inactive " +
+                    "operation_id=\(operationID)"
             )
         }
         return releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
@@ -13631,9 +13703,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         source: String
     ) {
         guard source == "chromecast", activeChromecastVoiceOperationID == operationID else { return }
+        let hadPendingTapRelease = chromecastFunctionKeyTapRelease != nil
+        let ownedKey = voiceKeyLatch.isHeld(by: .chromecast)
         cancelChromecastFunctionKeyTapRelease()
-        _ = releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
-        AppLogger.shared.write("CHROMECAST VOICE phase=start_timeout result=modifier_released")
+        guard ownedKey || hadPendingTapRelease else {
+            AppLogger.shared.write(
+                "CHROMECAST VOICE phase=start_timeout result=not_held " +
+                    "operation_id=\(operationID)"
+            )
+            return
+        }
+        let released = releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
+        AppLogger.shared.write(
+            "CHROMECAST VOICE phase=start_timeout result=\(released ? "released" : "release_failed") " +
+                "operation_id=\(operationID)"
+        )
     }
 
     private func cancelChromecastFunctionKeyTapRelease() {
@@ -13648,12 +13732,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let work = DispatchWorkItem { [weak self] in
             guard let self,
                   self.chromecastFunctionKeyTapReleaseGeneration == generation,
-                  self.activeChromecastVoiceOperationID == operationID,
-                  self.chromecastVoiceActive || self.chromecastVoiceStopping
+                  self.activeChromecastVoiceOperationID == operationID
             else { return }
             self.chromecastFunctionKeyTapRelease = nil
             _ = self.releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
-            AppLogger.shared.write("CHROMECAST VOICE fn_drive=taps phase=start_released")
+            AppLogger.shared.write(
+                "CHROMECAST VOICE fn_drive=taps phase=start_released " +
+                    "operation_id=\(operationID)"
+            )
         }
         chromecastFunctionKeyTapRelease = work
         DispatchQueue.main.asyncAfter(
@@ -13728,43 +13814,130 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
-    private func beginChromecastVoice() {
+    private func isResumableChromecastVoiceSession() -> Bool {
+        guard let activeOperationID = activeChromecastVoiceOperationID,
+              case let .recording(identity) = voiceSessionReconciler.state
+        else { return false }
+        return identity.source == "chromecast" && identity.operationID == activeOperationID
+    }
+
+    private func abandonDrainingChromecastVoiceForNewSession() {
+        let operationID = activeChromecastVoiceOperationID ?? "none"
+        chromecastVoiceStopOperation &+= 1
+        chromecastVoiceStopping = false
+        chromecastVoiceActive = false
+        isChromecastVoiceActive = false
+        audioOutput.cancelPendingDrain()
+        activeChromecastVoiceOperationID = nil
+        activeChromecastVoiceStartedAt = nil
+        _ = finishChromecastFunctionKeyDrive(sendStopPress: false)
+        AppLogger.shared.write(
+            "CHROMECAST VOICE phase=restarted operation_id=\(operationID) " +
+                "reason=session_not_recording"
+        )
+    }
+
+    /// `Uncertain(start|stop)` 下再次按键时先在后台复核 CoreAudio，避免用旧样本误发开始或停止键。
+    /// 停止超时且仍活跃时只重试一次停止；已空闲或开始超时则回到正常开始路径并复用本次复核结果。
+    private func scheduleChromecastUncertainRecheckIfNeeded(hasFreshActivity: Bool) -> Bool {
+        guard !hasFreshActivity,
+              case let .uncertain(identity, _) = voiceSessionReconciler.state,
+              identity.source == "chromecast"
+        else { return false }
+        guard !chromecastUncertainRecheckInFlight else { return true }
+        chromecastUncertainRecheckInFlight = true
+        voiceInputActivityMonitor.readActivityNow { [weak self] activity in
+            guard let self else { return }
+            self.chromecastUncertainRecheckInFlight = false
+            guard self.started, !self.chromecastVoiceStopping else { return }
+            guard case let .uncertain(current, currentOrigin) = self.voiceSessionReconciler.state,
+                  current == identity
+            else {
+                if self.voiceSessionReconciler.state == .idle
+                    || self.voiceSessionReconciler.state == .externalActive {
+                    self.beginChromecastVoice(startActivityOverride: activity)
+                }
+                return
+            }
+            guard currentOrigin == .stop else {
+                self.beginChromecastVoice(startActivityOverride: activity)
+                return
+            }
+            let decision = self.voiceSessionReconciler.stopSession(
+                operationID: identity.operationID,
+                source: identity.source,
+                activity: activity
+            )
+            guard decision == .sendStop else {
+                self.beginChromecastVoice(startActivityOverride: activity)
+                return
+            }
+            let released = self.finishChromecastFunctionKeyDrive(sendStopPress: true)
+            AppLogger.shared.write(
+                "CHROMECAST VOICE phase=stop_retry " +
+                    "operation_id=\(identity.operationID) " +
+                    "result=\(released ? "sent" : "release_failed")"
+            )
+            // 本次按键只用于结束仍活跃的工具；让 Chromecast 包回到未收音状态，避免残留 latched。
+            DispatchQueue.main.async { [weak self] in
+                self?.chromecastFeature.notifyHostVoiceSessionEnded()
+            }
+        }
+        return true
+    }
+
+    private func beginChromecastVoice(startActivityOverride: VoiceInputActivitySnapshot? = nil) {
         guard !macMicrophoneState.isActive else {
-            AppLogger.shared.write("CHROMECAST VOICE phase=rejected reason=mac_microphone_busy")
+            AppLogger.shared.write(
+                "CHROMECAST VOICE phase=rejected reason=mac_microphone_busy " +
+                    "operation_id=\(activeChromecastVoiceOperationID ?? "none")"
+            )
             return
         }
         guard ChromecastFeatureIntegration.isPackageIncluded, settings.chromecastEnabled else {
             return
         }
+        guard !pendingChromecastVoiceStart else { return }
         if chromecastVoiceStopping {
-            // 快速再按：取消排空并续用同一会话，避免尾音被截断。
-            chromecastVoiceStopOperation &+= 1
-            chromecastVoiceStopping = false
-            chromecastVoiceActive = true
-            isChromecastVoiceActive = true
-            audioOutput.cancelPendingDrain()
-            if let operationID = activeChromecastVoiceOperationID {
-                recordPublicDiagnosticEvent(
-                    operationID: operationID,
-                    component: "voice",
-                    action: "session",
-                    phase: "started",
-                    result: "resumed",
-                    reason: "rapid_repress",
-                    source: "chromecast",
-                    remoteModelFamily: "chromecast"
+            if isResumableChromecastVoiceSession() {
+                // 快速再按：旧会话仍在录音，取消排空并续用，避免尾音被截断。
+                chromecastVoiceStopOperation &+= 1
+                chromecastVoiceStopping = false
+                chromecastVoiceActive = true
+                isChromecastVoiceActive = true
+                audioOutput.cancelPendingDrain()
+                let resumedOperationID = activeChromecastVoiceOperationID ?? "none"
+                if let operationID = activeChromecastVoiceOperationID {
+                    recordPublicDiagnosticEvent(
+                        operationID: operationID,
+                        component: "voice",
+                        action: "session",
+                        phase: "started",
+                        result: "resumed",
+                        reason: "rapid_repress",
+                        source: "chromecast",
+                        remoteModelFamily: "chromecast"
+                    )
+                }
+                AppLogger.shared.write(
+                    "CHROMECAST VOICE phase=resumed result=continued_session " +
+                        "reason=rapid_repress operation_id=\(resumedOperationID)"
                 )
+                return
             }
-            AppLogger.shared.write(
-                "CHROMECAST VOICE phase=resumed result=continued_session reason=rapid_repress"
-            )
-            return
+            if case let .starting(identity) = voiceSessionReconciler.state,
+               identity.operationID == activeChromecastVoiceOperationID {
+                voiceSessionReconciler.reset(reason: "restarted_during_start")
+            }
+            abandonDrainingChromecastVoiceForNewSession()
         }
-        guard !chromecastVoiceActive else { return }
+        if scheduleChromecastUncertainRecheckIfNeeded(
+            hasFreshActivity: startActivityOverride != nil
+        ) { return }
+        guard !chromecastVoiceActive || startActivityOverride != nil else { return }
         let outputReadyAtStart = audioOutput.isReadyForTestTone
         var shouldStartConfiguration = false
         if !outputReadyAtStart {
-            guard !pendingChromecastVoiceStart else { return }
             shouldStartConfiguration = true
             pendingChromecastVoiceStart = true
             pendingChromecastVoiceAudio.begin()
@@ -13781,7 +13954,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if outputReadyAtStart {
             guard ensureVirtualAudioOutputReady(reason: "chromecast_voice_start") else {
                 AppLogger.shared.write(
-                    "CHROMECAST VOICE phase=failed result=audio_output_unavailable route=MiRemoteV_2ch"
+                    "CHROMECAST VOICE phase=failed result=audio_output_unavailable " +
+                        "operation_id=\(operationID) route=MiRemoteV_2ch"
                 )
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -13804,16 +13978,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         activeChromecastVoiceOperationID = operationID
         activeChromecastVoiceStartedAt = Date()
         let drive = chromecastFunctionKeyDrive
-        let startActivity = currentVoiceActivityForStartDecision()
+        let startActivity = startActivityOverride ?? currentVoiceActivityForStartDecision()
         let startDecision = voiceSessionReconciler.startSession(
             operationID: operationID,
             source: "chromecast",
             canAdoptActive: drive.stopEvents.contains(.press),
             activity: startActivity
         )
-        if startDecision == .busy || startDecision == .ignored {
+        if startDecision == .busy || startDecision == .ignored || startDecision == .retryStop {
             clearChromecastVoiceStartState(shouldStartConfiguration: shouldStartConfiguration)
-            AppLogger.shared.write("CHROMECAST VOICE phase=rejected result=voice_session_busy")
+            AppLogger.shared.write(
+                "CHROMECAST VOICE phase=rejected result=voice_session_busy " +
+                    "operation_id=\(operationID)"
+            )
             recordPublicDiagnosticEvent(
                 operationID: operationID,
                 component: "voice",
@@ -13829,7 +14006,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if startDecision == .adoptActive {
             // 外部工具已经在使用 SayAll：采纳现有录音，不再发送开始快捷键。
             AppLogger.shared.write(
-                "CHROMECAST VOICE fn_drive=adopt phase=start_skipped result=target_already_active"
+                "CHROMECAST VOICE fn_drive=adopt phase=start_skipped " +
+                    "operation_id=\(operationID) result=target_already_active"
             )
         } else {
             guard beginChromecastFunctionKeyDrive(operationID: operationID) else {
@@ -13840,7 +14018,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 clearChromecastVoiceStartState(shouldStartConfiguration: shouldStartConfiguration)
                 AppLogger.shared.write(
-                    "CHROMECAST VOICE phase=failed result=voice_key_press_failed"
+                    "CHROMECAST VOICE phase=failed result=voice_key_press_failed " +
+                        "operation_id=\(operationID)"
                 )
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -13908,7 +14087,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         AppLogger.shared.write(
             "CHROMECAST VOICE phase=started result=triggered " +
-                "audio_source=chromecast_microphone route=MiRemoteV_2ch " +
+                "operation_id=\(operationID) audio_source=chromecast_microphone route=MiRemoteV_2ch " +
                 "mode=\(effectiveChromecastVoiceMode.rawValue)"
         )
         startChromecastSilenceMonitoring()
@@ -13917,20 +14096,22 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private func endChromecastVoice(reason: ChromecastVoiceEndReason) {
         // 会话一旦收尾，静默提示就没有意义了；后续若被「快速再按」续用，
         // beginChromecastVoice 会重新开始计时。
+        let operationID = activeChromecastVoiceOperationID ?? "none"
         stopChromecastSilenceMonitoring(closeNotice: true, reason: "session_ended")
         if pendingChromecastVoiceStart {
             pendingChromecastVoiceStopReason = reason
             if chromecastVoiceActive {
                 chromecastVoiceActive = false
                 isChromecastVoiceActive = false
+                _ = finishChromecastFunctionKeyDrive(sendStopPress: false)
                 AppLogger.shared.write(
                     "CHROMECAST VOICE phase=deferred result=pending_tail " +
-                        "reason=\(reason.logToken)"
+                        "operation_id=\(operationID) reason=\(reason.logToken)"
                 )
             } else {
                 AppLogger.shared.write(
                     "CHROMECAST VOICE phase=completed result=cancelled_before_audio_ready " +
-                        "reason=\(reason.logToken)"
+                        "operation_id=\(operationID) reason=\(reason.logToken)"
                 )
             }
             return
@@ -13941,7 +14122,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if chromecastVoiceStopping {
             AppLogger.shared.write(
                 "CHROMECAST VOICE phase=completed result=deferred_session_cancelled " +
-                    "reason=\(reason.logToken)"
+                    "operation_id=\(operationID) reason=\(reason.logToken)"
             )
             return
         }
@@ -13955,7 +14136,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             deliveryGeneration: deliveryGeneration
         )
         AppLogger.shared.write(
-            "CHROMECAST VOICE playback_stop phase=waiting_for_drain reason=\(reason.logToken) " +
+            "CHROMECAST VOICE playback_stop phase=waiting_for_drain " +
+                "operation_id=\(operationID) reason=\(reason.logToken) " +
                 "completion=\(reason.isNormal ? "normal" : "forced") " +
                 "pending_buffers=\(outputBeforeStop.pendingBuffers) " +
                 "pending_samples=\(outputBeforeStop.pendingSamples)"
@@ -13982,17 +14164,66 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         drainOutcome: VirtualAudioDrainOutcome
     ) {
         guard chromecastVoiceStopping, chromecastVoiceStopOperation == operation else { return }
-        let voiceOperationID = activeChromecastVoiceOperationID
-            ?? "chromecast_voice_\(chromecastVoiceOperationCounter)"
-        let stopActivity = currentVoiceActivityForStopDecision()
-        let stopDecision = voiceSessionReconciler.stopSession(
-            operationID: voiceOperationID,
-            source: "chromecast",
-            activity: stopActivity
-        )
-        let released = finishChromecastFunctionKeyDrive(
-            sendStopPress: stopDecision == .sendStop
-        )
+        guard let voiceOperationID = activeChromecastVoiceOperationID,
+              let stateIdentity = voiceSessionReconciler.state.identity,
+              stateIdentity.source == "chromecast",
+              stateIdentity.operationID == voiceOperationID
+        else {
+            AppLogger.shared.write(
+                "CHROMECAST VOICE phase=stop_skipped result=session_already_closed " +
+                    "operation_id=\(activeChromecastVoiceOperationID ?? "none") " +
+                    "reason=\(reason.logToken)"
+            )
+            finishChromecastVoiceStop(
+                operation: operation,
+                voiceOperationID: nil,
+                deliveryGeneration: deliveryGeneration,
+                reason: reason,
+                drainOutcome: drainOutcome,
+                sendStopPress: false
+            )
+            return
+        }
+        // 停止前异步复核 CoreAudio：只在确认仍活跃时发送停止键，
+        // 避免工具已外部停止时再翻转一次；读取在后台队列执行，不阻塞主线程。
+        voiceInputActivityMonitor.readActivityNow { [weak self] activity in
+            guard let self,
+                  self.chromecastVoiceStopping,
+                  self.chromecastVoiceStopOperation == operation
+            else { return }
+            let currentIdentity = self.voiceSessionReconciler.state.identity
+            let decision: VoiceSessionStopDecision
+            if currentIdentity?.source == "chromecast",
+               currentIdentity?.operationID == voiceOperationID {
+                decision = self.voiceSessionReconciler.stopSession(
+                    operationID: voiceOperationID,
+                    source: "chromecast",
+                    activity: activity
+                )
+            } else {
+                decision = .skipInactive
+            }
+            self.finishChromecastVoiceStop(
+                operation: operation,
+                voiceOperationID: voiceOperationID,
+                deliveryGeneration: deliveryGeneration,
+                reason: reason,
+                drainOutcome: drainOutcome,
+                sendStopPress: decision == .sendStop
+            )
+        }
+    }
+
+    private func finishChromecastVoiceStop(
+        operation: UInt64,
+        voiceOperationID: String?,
+        deliveryGeneration: Int,
+        reason: ChromecastVoiceEndReason,
+        drainOutcome: VirtualAudioDrainOutcome,
+        sendStopPress: Bool
+    ) {
+        guard chromecastVoiceStopping, chromecastVoiceStopOperation == operation else { return }
+        let released = finishChromecastFunctionKeyDrive(sendStopPress: sendStopPress)
         chromecastVoiceStopping = false
         _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
             generation: voiceInputSessionGeneration,
@@ -14012,13 +14243,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         AppLogger.shared.write(
             "CHROMECAST VOICE phase=completed result=\(released ? "stopped" : "release_failed") " +
+                "operation_id=\(voiceOperationID ?? activeChromecastVoiceOperationID ?? "none") " +
                 "reason=\(reason.logToken) audio_batches=\(chromecastAudioBatchCount) " +
                 "audio_samples=\(chromecastAudioSampleCount) " +
                 "enqueue_failures=\(chromecastAudioEnqueueFailureCount) route=MiRemoteV_2ch"
         )
-        if let operationID = activeChromecastVoiceOperationID {
+        if let voiceOperationID {
             recordVoiceSessionCompletion(
-                operationID: operationID,
+                operationID: voiceOperationID,
                 source: "chromecast",
                 remoteModelFamily: "chromecast",
                 startedAt: activeChromecastVoiceStartedAt,

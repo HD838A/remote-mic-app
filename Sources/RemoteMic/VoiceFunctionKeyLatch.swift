@@ -22,6 +22,10 @@ struct VoiceFunctionKeyLatch {
         !owners.isEmpty
     }
 
+    func isHeld(by owner: Owner) -> Bool {
+        owners.contains(owner)
+    }
+
     mutating func transition(
         streaming: Bool,
         owner: Owner

@@ -402,19 +402,23 @@ struct ChromecastIntegrationTests {
         #expect(modelSource.contains("voiceSessionReconciler.startSession("))
         #expect(modelSource.contains("voiceSessionReconciler.stopSession("))
         #expect(modelSource.contains("canAdoptActive: drive.stopEvents.contains(.press)"))
-        #expect(modelSource.contains("sendStopPress: stopDecision == .sendStop"))
+        #expect(modelSource.contains("sendStopPress: sendStopPress"))
+        #expect(modelSource.contains("scheduleChromecastUncertainRecheckIfNeeded"))
+        #expect(modelSource.contains("startActivityOverride: VoiceInputActivitySnapshot? = nil"))
         // 开始短按未松开时必须先完成松开，再执行停止短按。
-        #expect(modelSource.contains("if voiceKeyLatch.isHeld"))
+        #expect(modelSource.contains("voiceKeyLatch.isHeld(by: .chromecast)"))
         #expect(modelSource.contains("scheduleChromecastFunctionKeyTapRelease(operationID: operationID)"))
-        // 启动超时释放修饰键；外部停止与未确认空闲会收尾宿主会话。
+        // 启动超时先复核 CoreAudio，再释放修饰键/收尾；外部停止与未确认空闲会收尾宿主会话。
         #expect(modelSource.contains("releaseChromecastVoiceKeyAfterStartTimeout"))
-        #expect(modelSource.contains("phase=start_timeout result=modifier_released"))
+        #expect(modelSource.contains("phase=start_timeout result="))
         #expect(modelSource.contains("result=start_timeout"))
         #expect(modelSource.contains("result=external_stop"))
         #expect(modelSource.contains("phase=stop_skipped result=already_inactive"))
-        // CoreAudio 监听随应用生命周期启停。
+        // CoreAudio 监听随应用生命周期与 Chromecast 开关启停，读取不在主线程阻塞。
         #expect(modelSource.contains("voiceInputActivityMonitor.start()"))
         #expect(modelSource.contains("voiceInputActivityMonitor.stop()"))
+        #expect(modelSource.contains("voiceInputActivityMonitor.readActivityNow"))
+        #expect(!modelSource.contains("sampleNow()"))
     }
 
     @Test func productionVoiceReconciliationContainsNoThirdPartyTargets() throws {

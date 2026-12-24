@@ -5,12 +5,17 @@ struct VoiceSessionIdentity: Equatable {
     let source: String
 }
 
+enum VoiceSessionUncertainOrigin: Equatable {
+    case start
+    case stop
+}
+
 enum VoiceSessionState: Equatable {
     case idle
     case starting(VoiceSessionIdentity)
     case recording(VoiceSessionIdentity)
     case stopping(VoiceSessionIdentity)
-    case uncertain(VoiceSessionIdentity)
+    case uncertain(VoiceSessionIdentity, VoiceSessionUncertainOrigin)
     case externalActive
 
     var logToken: String {
@@ -27,7 +32,7 @@ enum VoiceSessionState: Equatable {
     var identity: VoiceSessionIdentity? {
         switch self {
         case let .starting(identity), let .recording(identity),
-             let .stopping(identity), let .uncertain(identity):
+             let .stopping(identity), let .uncertain(identity, _):
             return identity
         case .idle, .externalActive:
             return nil
@@ -38,6 +43,7 @@ enum VoiceSessionState: Equatable {
 enum VoiceSessionStartDecision: Equatable {
     case sendStart
     case adoptActive
+    case retryStop
     case busy
     case ignored
 
@@ -45,6 +51,7 @@ enum VoiceSessionStartDecision: Equatable {
         switch self {
         case .sendStart: return "send_start"
         case .adoptActive: return "adopt_active"
+        case .retryStop: return "retry_stop"
         case .busy: return "busy"
         case .ignored: return "ignored"
         }
@@ -77,6 +84,7 @@ enum VoiceSessionReconciliationEffect: Equatable {
     case externalEndObserved
     case recoveredActive(VoiceSessionIdentity)
     case recoveredIdle(VoiceSessionIdentity)
+    case stillActiveAfterStopTimeout(VoiceSessionIdentity)
     case deviceMismatchObserved
     case cancelled(VoiceSessionIdentity)
 }
@@ -102,7 +110,7 @@ struct VoiceSessionStateMachine {
             state = .starting(identity)
             return .sendStart
         case .externalActive:
-            if canAdoptActive {
+            if canAdoptActive, activity.targetDeviceActive {
                 state = .recording(identity)
                 return .adoptActive
             }
@@ -125,7 +133,15 @@ struct VoiceSessionStateMachine {
             // 旧超时回调带旧 operationID，不会改动新会话。
             state = .starting(identity)
             return .sendStart
-        case .uncertain:
+        case let .uncertain(existing, origin):
+            if origin == .stop {
+                if activity.targetDeviceActive {
+                    // 停止超时后宿主会话已结束，但工具仍在录音；下一次按键应重试结束，而不是开始新会话。
+                    return .retryStop
+                }
+                state = .starting(identity)
+                return .sendStart
+            }
             if activity.targetDeviceActive, canAdoptActive {
                 state = .recording(identity)
                 return .adoptActive
@@ -142,7 +158,7 @@ struct VoiceSessionStateMachine {
         switch state {
         case .stopping(let existing):
             return existing == identity ? .alreadyStopping : .ignored
-        case let .starting(existing), let .recording(existing), let .uncertain(existing):
+        case let .starting(existing), let .recording(existing), let .uncertain(existing, _):
             if existing != identity { return .ignored }
             if activity.targetDeviceActive {
                 state = .stopping(identity)
@@ -150,18 +166,8 @@ struct VoiceSessionStateMachine {
             }
             state = .idle
             return .skipInactive
-        case .externalActive:
-            if activity.targetDeviceActive {
-                state = .stopping(identity)
-                return .sendStop
-            }
-            state = .idle
-            return .skipInactive
-        case .idle:
-            if activity.targetDeviceActive {
-                state = .stopping(identity)
-                return .sendStop
-            }
+        case .externalActive, .idle:
+            // 没有匹配的宿主会话时不得关闭外部新开始的录音。
             return .skipInactive
         }
     }
@@ -193,10 +199,13 @@ struct VoiceSessionStateMachine {
         case let (.stopping(identity), false):
             state = .idle
             return [.stopConfirmed(identity)]
-        case let (.uncertain(identity), true):
+        case let (.uncertain(identity, origin), true):
+            if origin == .stop {
+                return [.stillActiveAfterStopTimeout(identity)]
+            }
             state = .recording(identity)
             return [.recoveredActive(identity)]
-        case let (.uncertain(identity), false):
+        case let (.uncertain(identity, _), false):
             state = .idle
             return [.recoveredIdle(identity)]
         }
@@ -204,13 +213,13 @@ struct VoiceSessionStateMachine {
 
     mutating func startTimedOut(identity: VoiceSessionIdentity) -> VoiceSessionReconciliationEffect? {
         guard state == .starting(identity) else { return nil }
-        state = .uncertain(identity)
+        state = .uncertain(identity, .start)
         return .startTimedOut(identity)
     }
 
     mutating func stopTimedOut(identity: VoiceSessionIdentity) -> VoiceSessionReconciliationEffect? {
         guard state == .stopping(identity) else { return nil }
-        state = .uncertain(identity)
+        state = .uncertain(identity, .stop)
         return .stopTimedOut(identity)
     }
 
@@ -248,8 +257,8 @@ final class VoiceSessionReconciler {
 
     init(
         activityProvider: @escaping ActivityProvider,
-        startTimeout: TimeInterval = 1.5,
-        stopTimeout: TimeInterval = 1.5,
+        startTimeout: TimeInterval = 2.0,
+        stopTimeout: TimeInterval = 2.5,
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         logger: @escaping (String) -> Void = { _ in }
     ) {
@@ -288,7 +297,7 @@ final class VoiceSessionReconciler {
             cancelStopTimeout()
         }
         if activity.otherDeviceActive, !activity.targetDeviceActive {
-            handle(.deviceMismatchObserved)
+            handle(.deviceMismatchObserved, identity: identity)
         }
         switch decision {
         case .sendStart:
@@ -310,6 +319,11 @@ final class VoiceSessionReconciler {
             logger(
                 "VOICE SESSION RECONCILE phase=adopted operation_id=\(operationID) " +
                     "source=\(source) result=existing_target_activity"
+            )
+        case .retryStop:
+            logger(
+                "VOICE SESSION RECONCILE phase=stop_retry_requested operation_id=\(operationID) " +
+                    "source=\(source) result=awaiting_stop_retry"
             )
         case .busy, .ignored:
             logger(
@@ -339,7 +353,9 @@ final class VoiceSessionReconciler {
             result: decision.logToken,
             activity: activity
         )
-        cancelStartTimeout()
+        if decision != .ignored {
+            cancelStartTimeout()
+        }
         switch decision {
         case .sendStop:
             scheduleStopTimeout(identity)
@@ -354,7 +370,7 @@ final class VoiceSessionReconciler {
                     "source=\(source) result=already_inactive"
             )
             if activity.otherDeviceActive, !activity.targetDeviceActive {
-                handle(.deviceMismatchObserved)
+                handle(.deviceMismatchObserved, identity: identity)
             }
         case .alreadyStopping, .ignored:
             break
@@ -391,24 +407,25 @@ final class VoiceSessionReconciler {
         }
         if snapshot.otherDeviceActive, !snapshot.targetDeviceActive,
            from != .idle, from != .externalActive {
-            handle(.deviceMismatchObserved)
+            handle(.deviceMismatchObserved, identity: from.identity ?? machine.state.identity)
         }
     }
 
     func cancelSession(operationID: String, source: String) {
         let identity = VoiceSessionIdentity(operationID: operationID, source: source)
-        cancelStartTimeout()
-        cancelStopTimeout()
         guard let effect = machine.cancel(identity: identity) else { return }
+        cancelStartTimeout()
         handle(effect)
     }
 
     /// 按键注入失败时结束本次宿主的启动尝试，但保留外部已存在的录音状态。
     func abandonSession(operationID: String, source: String, reason: String) {
+        let from = machine.state
+        guard from.identity == VoiceSessionIdentity(operationID: operationID, source: source) else {
+            return
+        }
         cancelStartTimeout()
         cancelStopTimeout()
-        let from = machine.state
-        guard from.identity?.operationID == operationID else { return }
         machine.reset()
         logger(
             "VOICE SESSION RECONCILE phase=abandoned from=\(from.logToken) to=idle " +
@@ -424,11 +441,13 @@ final class VoiceSessionReconciler {
         cancelStartTimeout()
         cancelStopTimeout()
         let from = machine.state
+        let fromIdentity = from.identity
         machine.reset()
         if from != .idle {
             logger(
                 "VOICE SESSION RECONCILE phase=reset from=\(from.logToken) to=idle " +
-                    "result=reset reason=\(reason)"
+                    "operation_id=\(fromIdentity?.operationID ?? "none") " +
+                    "source=\(fromIdentity?.source ?? "none") result=reset reason=\(reason)"
             )
         }
     }
@@ -441,7 +460,7 @@ final class VoiceSessionReconciler {
             guard let effect = self.machine.startTimedOut(identity: identity) else { return }
             let snapshot = self.activityProvider()
             if snapshot.otherDeviceActive, !snapshot.targetDeviceActive {
-                self.handle(.deviceMismatchObserved)
+                self.handle(.deviceMismatchObserved, identity: identity)
             }
             self.handle(effect)
         }
@@ -467,7 +486,10 @@ final class VoiceSessionReconciler {
         stopTimeoutTask = nil
     }
 
-    private func handle(_ effect: VoiceSessionReconciliationEffect) {
+    private func handle(
+        _ effect: VoiceSessionReconciliationEffect,
+        identity: VoiceSessionIdentity? = nil
+    ) {
         switch effect {
         case let .startConfirmed(identity):
             cancelStartTimeout()
@@ -514,9 +536,17 @@ final class VoiceSessionReconciler {
                 "VOICE SESSION RECONCILE phase=recovered " +
                     "operation_id=\(identity.operationID) source=\(identity.source) result=idle"
             )
+        case let .stillActiveAfterStopTimeout(identity):
+            cancelStopTimeout()
+            logger(
+                "VOICE SESSION RECONCILE phase=stop_unconfirmed " +
+                    "operation_id=\(identity.operationID) source=\(identity.source) result=still_active"
+            )
         case .deviceMismatchObserved:
+            let operationID = (identity ?? machine.state.identity)?.operationID ?? "none"
             logger(
                 "VOICE SESSION RECONCILE phase=device_mismatch " +
+                    "operation_id=\(operationID) " +
                     "result=other_device_active target_active=false"
             )
         case let .cancelled(identity):

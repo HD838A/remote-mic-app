@@ -26,6 +26,22 @@ struct VoiceInputActivityMonitorTests {
         #expect(snapshot.targetDeviceProcessCount == 1)
     }
 
+    @Test func classifierIgnoresOwnPIDIndependentlyOfBundleIdentifierAndRespectsPrefixBoundary() {
+        let snapshot = VoiceInputActivityClassifier.classify(
+            processes: [
+                process(pid: 100, bundle: "com.example.other", devices: ["SayAll"]),
+                process(pid: 103, bundle: "com.example.hostile", devices: ["SayAll"]),
+            ],
+            targetDeviceUID: "SayAll",
+            ownPID: 100,
+            ownBundleIdentifier: "com.example.host"
+        )
+
+        #expect(snapshot.targetDeviceActive)
+        #expect(snapshot.activeProcessCount == 1)
+        #expect(snapshot.targetDeviceProcessCount == 1)
+    }
+
     @Test func classifierMatchesHelperAndServiceProcessesByDeviceUID() {
         let snapshot = VoiceInputActivityClassifier.classify(
             processes: [
@@ -185,7 +201,7 @@ struct VoiceInputActivityMonitorTests {
         monitor.stop()
     }
 
-    @Test func monitorSampleNowDoesNotChangeEmittedState() {
+    @Test func readActivityNowDoesNotChangeEmittedState() {
         let provider = MockProcessProvider(processes: [])
         let scheduler = VoiceSessionTestScheduler()
         let monitor = makeMonitor(provider: provider, scheduler: scheduler)
@@ -193,14 +209,15 @@ struct VoiceInputActivityMonitorTests {
         monitor.start()
         provider.processes = [process(pid: 720, bundle: nil, devices: ["BuiltInMic"])]
 
-        let sample = monitor.sampleNow()
-        #expect(sample.otherDeviceActive)
-        #expect(!sample.targetDeviceActive)
+        var sample: VoiceInputActivitySnapshot?
+        monitor.readActivityNow { sample = $0 }
+        #expect(sample?.otherDeviceActive == true)
+        #expect(sample?.targetDeviceActive == false)
         #expect(monitor.currentSnapshot == .idle)
         monitor.stop()
     }
 
-    @Test func monitorStopIgnoresPendingCoreAudioCallbacks() {
+    @Test func monitorStopIgnoresLateCallbacksAndInFlightReads() {
         let provider = MockProcessProvider(processes: [])
         let scheduler = VoiceSessionTestScheduler()
         var emitted: [VoiceInputActivitySnapshot] = []
@@ -214,11 +231,16 @@ struct VoiceInputActivityMonitorTests {
         provider.processes = [process(pid: 730, bundle: nil, devices: ["SayAll"])]
         provider.notifyChange()
         monitor.stop()
-        provider.notifyChange()
+        provider.notifyLateChange()
         scheduler.fireAll()
-
         #expect(emitted == [.idle])
         #expect(!provider.isObserving)
+
+        provider.deferReads = true
+        monitor.start()
+        monitor.stop()
+        provider.completeHeldRead()
+        #expect(emitted == [.idle])
     }
 
     @Test func latestObservedSnapshotTreatsUnconfirmedActiveAsActive() {
@@ -236,7 +258,7 @@ struct VoiceInputActivityMonitorTests {
         monitor.stop()
     }
 
-    @Test func latestObservedSnapshotUsesUnconfirmedInactiveAndSampleNowReadsFreshState() {
+    @Test func latestObservedSnapshotUsesUnconfirmedInactiveAndReadActivityNowReadsFreshState() {
         let provider = MockProcessProvider(processes: [])
         let scheduler = VoiceSessionTestScheduler()
         let monitor = makeMonitor(provider: provider, scheduler: scheduler)
@@ -254,7 +276,9 @@ struct VoiceInputActivityMonitorTests {
 
         #expect(monitor.currentSnapshot.targetDeviceActive)
         #expect(!monitor.latestObservedSnapshot.targetDeviceActive)
-        #expect(!monitor.sampleNow().targetDeviceActive)
+        var sample: VoiceInputActivitySnapshot?
+        monitor.readActivityNow { sample = $0 }
+        #expect(sample?.targetDeviceActive == false)
         monitor.stop()
     }
 
@@ -293,20 +317,28 @@ struct VoiceInputActivityMonitorTests {
 
 final class MockProcessProvider: VoiceInputProcessProviding {
     var processes: [VoiceInputProcessActivity]
+    var deferReads = false
     private(set) var isObserving = false
     private var changeHandler: (() -> Void)?
+    private var lastChangeHandler: (() -> Void)?
+    private var heldReadCompletions: [([VoiceInputProcessActivity]) -> Void] = []
 
     init(processes: [VoiceInputProcessActivity]) {
         self.processes = processes
     }
 
-    func readProcesses() -> [VoiceInputProcessActivity] {
-        processes
+    func readProcesses(completion: @escaping ([VoiceInputProcessActivity]) -> Void) {
+        if deferReads {
+            heldReadCompletions.append(completion)
+        } else {
+            completion(processes)
+        }
     }
 
     func startObserving(onChange: @escaping () -> Void) {
         isObserving = true
         changeHandler = onChange
+        lastChangeHandler = onChange
     }
 
     func stopObserving() {
@@ -316,6 +348,16 @@ final class MockProcessProvider: VoiceInputProcessProviding {
 
     func notifyChange() {
         changeHandler?()
+    }
+
+    func notifyLateChange() {
+        lastChangeHandler?()
+    }
+
+    func completeHeldRead() {
+        guard !heldReadCompletions.isEmpty else { return }
+        let completion = heldReadCompletions.removeFirst()
+        completion(processes)
     }
 }
 

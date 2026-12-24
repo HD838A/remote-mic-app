@@ -70,7 +70,7 @@ enum VoiceInputActivityClassifier {
 }
 
 protocol VoiceInputProcessProviding: AnyObject {
-    func readProcesses() -> [VoiceInputProcessActivity]
+    func readProcesses(completion: @escaping ([VoiceInputProcessActivity]) -> Void)
     func startObserving(onChange: @escaping () -> Void)
     func stopObserving()
 }
@@ -99,33 +99,46 @@ final class CoreAudioVoiceInputProcessProvider: VoiceInputProcessProviding {
     }
 
     func startObserving(onChange: @escaping () -> Void) {
-        queue.sync {
-            guard !listening else { return }
-            listening = true
-            changeHandler = onChange
-            installProcessListListenerOnQueue()
-            refreshProcessListenersOnQueue()
+        queue.async { [weak self] in
+            guard let self, !self.listening else { return }
+            self.listening = true
+            self.changeHandler = onChange
+            self.installProcessListListenerOnQueue()
+            self.refreshProcessListenersOnQueue()
         }
     }
 
     func stopObserving() {
-        queue.sync {
-            guard listening else { return }
-            listening = false
-            refreshScheduled = false
-            changeHandler = nil
-            removeProcessListListenerOnQueue()
-            removeAllProcessListenersOnQueue()
+        queue.async { [weak self] in
+            guard let self, self.listening else { return }
+            self.listening = false
+            self.refreshScheduled = false
+            self.changeHandler = nil
+            self.removeProcessListListenerOnQueue()
+            self.removeAllProcessListenersOnQueue()
         }
     }
 
-    func readProcesses() -> [VoiceInputProcessActivity] {
+    func readProcesses(completion: @escaping ([VoiceInputProcessActivity]) -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            completion(self.readProcessesOnQueue())
+        }
+    }
+
+    private func readProcessesOnQueue() -> [VoiceInputProcessActivity] {
         let processObjects = Self.objectList(
             object: AudioObjectID(kAudioObjectSystemObject),
             selector: kAudioHardwarePropertyProcessObjectList,
             scope: kAudioObjectPropertyScopeGlobal
         )
         return processObjects.compactMap { processObject -> VoiceInputProcessActivity? in
+            let runningInput = (Self.uint32Property(
+                object: processObject,
+                selector: kAudioProcessPropertyIsRunningInput,
+                scope: kAudioObjectPropertyScopeGlobal
+            ) ?? 0) != 0
+            guard runningInput else { return nil }
             guard let pid = Self.pidProperty(processObject),
                   pid > 0
             else { return nil }
@@ -134,31 +147,21 @@ final class CoreAudioVoiceInputProcessProvider: VoiceInputProcessProviding {
                 selector: kAudioProcessPropertyBundleID,
                 scope: kAudioObjectPropertyScopeGlobal
             ).flatMap { $0.isEmpty ? nil : $0 }
-            let runningInput = (Self.uint32Property(
+            let deviceUIDs = Self.objectList(
                 object: processObject,
-                selector: kAudioProcessPropertyIsRunningInput,
-                scope: kAudioObjectPropertyScopeGlobal
-            ) ?? 0) != 0
-            let deviceUIDs: [String]
-            if runningInput {
-                deviceUIDs = Self.objectList(
-                    object: processObject,
-                    selector: kAudioProcessPropertyDevices,
-                    scope: kAudioObjectPropertyScopeInput
-                ).compactMap { deviceID in
-                    Self.stringProperty(
-                        object: deviceID,
-                        selector: kAudioDevicePropertyDeviceUID,
-                        scope: kAudioObjectPropertyScopeGlobal
-                    )
-                }.filter { !$0.isEmpty }
-            } else {
-                deviceUIDs = []
-            }
+                selector: kAudioProcessPropertyDevices,
+                scope: kAudioObjectPropertyScopeInput
+            ).compactMap { deviceID in
+                Self.stringProperty(
+                    object: deviceID,
+                    selector: kAudioDevicePropertyDeviceUID,
+                    scope: kAudioObjectPropertyScopeGlobal
+                )
+            }.filter { !$0.isEmpty }
             return VoiceInputProcessActivity(
                 pid: pid,
                 bundleIdentifier: bundleIdentifier,
-                isRunningInput: runningInput,
+                isRunningInput: true,
                 inputDeviceUIDs: deviceUIDs
             )
         }
@@ -383,6 +386,9 @@ final class VoiceInputDeviceActivityMonitor {
     private let logger: (String) -> Void
 
     private var running = false
+    private var readGeneration: UInt64 = 0
+    private var isReading = false
+    private var readRequestedWhileInFlight = false
     private var lastEmitted: VoiceInputActivitySnapshot?
     private var pending: VoiceInputActivitySnapshot?
     private var pendingCount = 0
@@ -397,22 +403,32 @@ final class VoiceInputDeviceActivityMonitor {
         pending ?? currentSnapshot
     }
 
-    /// 在 `Uncertain`、停止决策等需要即时复核的边界读取一次当前 CoreAudio 状态。
+    /// 在后台读取一次当前 CoreAudio 状态并在主队列回调，不阻塞调用线程。
     ///
-    /// 正常开始路径不调用此方法，避免把开始快捷键或首帧音频投递阻塞在 CoreAudio 校验上。
-    func sampleNow() -> VoiceInputActivitySnapshot {
-        VoiceInputActivityClassifier.classify(
-            processes: provider.readProcesses(),
-            targetDeviceUID: targetDeviceUID,
-            ownPID: ownPID,
-            ownBundleIdentifier: ownBundleIdentifier
-        )
+    /// 用于 `Uncertain` 等需要即时复核、且不能把主线程卡在 HAL 调用的边界。
+    func readActivityNow(completion: @escaping (VoiceInputActivitySnapshot) -> Void) {
+        let targetDeviceUID = targetDeviceUID
+        let ownPID = ownPID
+        let ownBundleIdentifier = ownBundleIdentifier
+        provider.readProcesses { processes in
+            let snapshot = VoiceInputActivityClassifier.classify(
+                processes: processes,
+                targetDeviceUID: targetDeviceUID,
+                ownPID: ownPID,
+                ownBundleIdentifier: ownBundleIdentifier
+            )
+            if Thread.isMainThread {
+                completion(snapshot)
+            } else {
+                DispatchQueue.main.async { completion(snapshot) }
+            }
+        }
     }
 
     init(
         provider: VoiceInputProcessProviding,
         targetDeviceUID: String = VirtualMicrophonePolicy.deviceUID,
-        pollInterval: TimeInterval = 0.3,
+        pollInterval: TimeInterval = 1.0,
         confirmationSamples: Int = 2,
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         ownPID: pid_t = getpid(),
@@ -434,6 +450,9 @@ final class VoiceInputDeviceActivityMonitor {
     func start() {
         guard !running else { return }
         running = true
+        readGeneration &+= 1
+        isReading = false
+        readRequestedWhileInFlight = false
         lastEmitted = nil
         pending = nil
         pendingCount = 0
@@ -448,13 +467,16 @@ final class VoiceInputDeviceActivityMonitor {
                 }
             }
         }
-        refresh()
+        requestRead()
         schedulePoll()
     }
 
     func stop() {
         guard running else { return }
         running = false
+        readGeneration &+= 1
+        isReading = false
+        readRequestedWhileInFlight = false
         pollTask?.cancel()
         pollTask = nil
         refreshTask?.cancel()
@@ -470,7 +492,7 @@ final class VoiceInputDeviceActivityMonitor {
         pollTask?.cancel()
         pollTask = schedule(pollInterval) { [weak self] in
             guard let self, self.running else { return }
-            self.refresh()
+            self.requestRead()
             self.schedulePoll()
         }
     }
@@ -480,18 +502,51 @@ final class VoiceInputDeviceActivityMonitor {
         refreshTask = schedule(0.03) { [weak self] in
             guard let self, self.running else { return }
             self.refreshTask = nil
-            self.refresh()
+            self.requestRead()
         }
     }
 
-    private func refresh() {
+    private func requestRead() {
         guard running else { return }
+        if isReading {
+            readRequestedWhileInFlight = true
+            return
+        }
+        isReading = true
+        let generation = readGeneration
+        provider.readProcesses { [weak self] processes in
+            guard let self else { return }
+            if Thread.isMainThread {
+                self.completeRead(processes: processes, generation: generation)
+            } else {
+                DispatchQueue.main.async { [weak self] in
+                    self?.completeRead(processes: processes, generation: generation)
+                }
+            }
+        }
+    }
+
+    private func completeRead(
+        processes: [VoiceInputProcessActivity],
+        generation: UInt64
+    ) {
+        guard running, readGeneration == generation else { return }
+        isReading = false
         let observed = VoiceInputActivityClassifier.classify(
-            processes: provider.readProcesses(),
+            processes: processes,
             targetDeviceUID: targetDeviceUID,
             ownPID: ownPID,
             ownBundleIdentifier: ownBundleIdentifier
         )
+        let needsFollowUp = readRequestedWhileInFlight
+        readRequestedWhileInFlight = false
+        processObserved(observed)
+        if needsFollowUp {
+            scheduleRefresh()
+        }
+    }
+
+    private func processObserved(_ observed: VoiceInputActivitySnapshot) {
         guard observed != lastEmitted else {
             pending = nil
             pendingCount = 0
