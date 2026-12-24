@@ -330,6 +330,7 @@ git diff --check
 | 仓库边界检查 | `scripts/check-repository-boundaries.sh` | PASS |
 | 本地化检查 | `scripts/verify-localizations.sh` | PASS（2 directories） |
 | 自检脚本列表与构建 | `scripts/test.sh --list` | PASS（exit 0） |
+| 独立自检 | `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` | PASS（50 passed / 0 failed） |
 | 差异格式检查 | `git diff --check` | PASS |
 | 真实 Chromecast 与输入工具验收 | 按本手册用例 1–14 | 待执行 |
 
