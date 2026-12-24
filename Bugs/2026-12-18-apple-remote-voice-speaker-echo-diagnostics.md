@@ -2,7 +2,7 @@
 
 ## 状态
 
-已完成现有日志复核和诊断增强，尚未定位根因；等待带新日志的版本复现。
+已完成现有日志复核和诊断增强。2026-12-24 另一台 Mac 的 `2.1.1 build 674` 日志已通过 `AUDIO ROUTE IO` 抓到实际蓝牙输出与 `CurrentDevice=SayAll` 不一致，根因与修复见 [默认输出设备重连后虚拟音频复用旧引擎](./2026-12-24-virtual-audio-follows-default-output.md)。
 
 ## 复现条件
 

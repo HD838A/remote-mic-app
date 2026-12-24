@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [默认输出设备重连后虚拟音频复用旧引擎并播放到蓝牙耳机](./2026-12-24-virtual-audio-follows-default-output.md)
 - [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md)
 - [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
 - [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)

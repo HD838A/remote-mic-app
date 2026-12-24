@@ -4560,6 +4560,26 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             guard self.shouldKeepVirtualAudioActive else {
                 self.refreshAudioDevices()
+                // Only invalidate an actually idle engine. `shouldKeepVirtualAudioActive`
+                // has narrower policy semantics; active voice sources (including
+                // Chromecast) must keep the existing recovery path.
+                let chromecastVoiceInFlight = self.chromecastVoiceActive ||
+                    self.chromecastVoiceStopping ||
+                    self.pendingChromecastVoiceStart
+                if VirtualAudioRecoveryPolicy.shouldInvalidateIdleAllocatedOutput(
+                    details: details,
+                    hasAllocatedOutputResources: self.audioOutput.hasAllocatedOutputResources,
+                    isStreaming: self.isStreaming,
+                    chromecastVoiceInFlight: chromecastVoiceInFlight
+                ) {
+                    self.audioOutput.invalidateReadinessForHardwareRouteChange()
+                    AppLogger.shared.write(
+                        "AUDIO RECOVERY invalidated reason=\(reason) detail=\(details) " +
+                            "action=release_idle_output state={\(self.audioOutput.diagnosticState())}"
+                    )
+                    self.releaseVirtualAudioOutputIfUnused(reason: "hardware_route_change")
+                    return
+                }
                 AppLogger.shared.write(
                     "AUDIO RECOVERY ignored reason=\(reason) detail=\(details) virtual_audio_inactive"
                 )
