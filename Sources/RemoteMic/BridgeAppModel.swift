@@ -1317,6 +1317,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var mobileVoiceAudioEnqueueFailureCount = 0
     private var mobileVoiceAudioSourceMismatchCount = 0
     private var mobileVoiceAudioSignalMetrics = WatchBluetoothAudioSignalMetrics()
+    private var loggedMobileVoiceAudioFirstBatch = false
     private var mobileVoiceOperationCounter: UInt64 = 0
     private var activeMobileVoiceOperationID: String?
     private var activeMobileVoiceStartedAt: Date?
@@ -10262,6 +10263,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "accepted=\(enqueued) first_batch_samples=\(samples.count) " +
                     "pending_buffers=\(audioOutput.pendingVoiceBufferCountForDiagnostics)"
             )
+            audioOutput.logRouteIODiagnostic(context: "reason=atvv_audio_first_batch")
         }
     }
 
@@ -11948,6 +11950,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         mobileVoiceAudioEnqueueFailureCount = 0
         mobileVoiceAudioSourceMismatchCount = 0
         mobileVoiceAudioSignalMetrics = WatchBluetoothAudioSignalMetrics()
+        loggedMobileVoiceAudioFirstBatch = false
         beginVoiceSessionIfNeeded()
         activeMobileVoiceOperationID = operationID
         activeMobileVoiceStartedAt = Date()
@@ -12619,6 +12622,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 : .virtualAudioDirect
         )
         recordVoiceAudioEnqueueOutcome(accepted: accepted, deliveryGeneration: deliveryGeneration)
+        if !loggedMobileVoiceAudioFirstBatch {
+            loggedMobileVoiceAudioFirstBatch = true
+            audioOutput.logRouteIODiagnostic(context: "reason=mobile_voice_audio_first_batch")
+        }
         if accepted {
             mobileVoiceAudioEnqueuedSampleCount += samples.count
         } else {
@@ -14255,6 +14262,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "route=virtual_audio device=MiRemoteV_2ch accepted=\(accepted) " +
                     "first_batch_samples=\(samples.count)"
             )
+            audioOutput.logRouteIODiagnostic(context: "reason=chromecast_audio_first_batch")
         }
     }
 
@@ -14282,6 +14290,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "route=virtual_audio device=MiRemoteV_2ch accepted=\(failures == 0) " +
                     "first_batch_samples=\(first.count)"
             )
+            audioOutput.logRouteIODiagnostic(context: "reason=chromecast_audio_first_batch")
         }
         AppLogger.shared.write(
             "CHROMECAST AUDIO preroll flushed batches=\(batches.count) " +
