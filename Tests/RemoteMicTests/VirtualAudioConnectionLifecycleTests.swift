@@ -827,6 +827,13 @@ struct VirtualAudioConnectionLifecycleTests {
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_start\")"))
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_audio_first_batch\")"))
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_stopped\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=atvv_audio_first_batch\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=chromecast_audio_first_batch\")"))
+        #expect(modelSource.components(separatedBy: "audioOutput.logRouteIODiagnostic(context: \"reason=chromecast_audio_first_batch\")").count - 1 == 2)
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=mobile_voice_audio_first_batch\")"))
+        #expect(modelSource.contains("private var loggedMobileVoiceAudioFirstBatch = false"))
+        #expect(modelSource.contains("loggedMobileVoiceAudioFirstBatch = false"))
+        #expect(modelSource.contains("loggedMobileVoiceAudioFirstBatch = true"))
     }
 
     @Test func idleHardwareRouteChangeInvalidatesAllocatedOutputBeforeNextVoice() throws {
