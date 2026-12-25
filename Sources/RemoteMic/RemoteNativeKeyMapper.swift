@@ -111,7 +111,10 @@ final class RemoteNativeKeyMapper {
         var attempted: [RemoteVoiceMappingService] = []
         for service in targets {
             let current = service.readMappings()
-            if matches(nativeMappings(in: current), desiredMappings) { continue }
+            // 回读只读取服务上保存的属性，不证明内核键盘过滤器的内存映射表仍然有效。
+            // HID 服务重建、重连或唤醒后，内存表会从空开始，而属性回读仍可能一致；
+            // 跳过写入会把“已回读”误当成“已生效”，普通键原生事件继续泄漏。
+            // 因此每次 prepare 都必须重新写入整张表，让内核重新建立投递映射。
             attempted.append(service)
             let desired = replacingNativeMappings(in: current, with: desiredMappings)
             let accepted = service.setMappings(desired)
