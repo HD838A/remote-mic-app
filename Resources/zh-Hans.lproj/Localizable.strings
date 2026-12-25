@@ -510,7 +510,6 @@
 "voice_input.auto_switch.title" = "自动切换输入法";
 "voice_input.auto_switch.current" = "当前输入法";
 "voice_input.auto_switch.current_unknown" = "未知输入法";
-"voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.target_label" = "语音输入法";
 "voice_input.auto_switch.shortcut_hint" = "**%@**按住说话快捷键需要是**%@**，且**%@**不能被其他应用使用";
 "voice_input.auto_switch.shortcut_hint_unavailable_target" = "所选语音输入法";
@@ -523,7 +522,6 @@
 "voice_input.auto_switch.ready" = "开始语音输入时自动切换";
 "voice_input.auto_switch.no_target" = "请选择需要自动切换的输入法";
 "voice_input.auto_switch.unavailable_hint" = "所选输入法当前不可用，请重新选择";
-"voice_input.auto_switch.failed_hint" = "未能确认目标输入法已选中，请重试";
 "voice_input.auto_switch.failed_hint_target_label" = "未能确认语音输入法已选中，请重试";
 "voice_input.auto_switch.empty" = "没有可用的系统输入法";
 "voice_input.switch_hint.show_steps" = "查看步骤";
@@ -1031,7 +1029,7 @@
 "onboarding.voice_tool.guide.title" = "按图完成语音工具设置";
 "onboarding.voice_tool.guide.detail" = "只显示当前工具需要的设置；无线麦 SayAll 不会自动修改第三方工具";
 "onboarding.voice_tool.guide.continue_hint" = "请先查看并点击右侧的每一步";
-"onboarding.voice_tool.guide.input_source_hint" = "请选择可用的目标输入法";
+"onboarding.voice_tool.guide.input_source_hint" = "请选择可用的语音输入法";
 "onboarding.voice_tool.guide.select_step" = "请点击上方步骤，查看对应设置说明";
 "onboarding.voice_tool.guide.zoom" = "点击查看大图";
 "onboarding.voice_tool.guide.open_vokie" = "需要打开 Vokie";
@@ -1225,7 +1223,7 @@
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@（尚未连接）";
 "onboarding.voice_test.configuration.other_hold_checkbox" = "我已把语音输入工具的“按住说话”或“长按模式”快捷键设为“Fn”";
 "onboarding.voice_test.configuration.input_method_checkbox" = "如果语音输入工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音";
-"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "语音输入前会自动切换到目标输入法；我已确认语音输入工具可以正常使用";
+"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "语音输入前会自动切换到语音输入法；我已确认语音输入工具可以正常使用";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "我已把%@设为“按住说话”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "我已把%@设为“按一下开始，再按一下结束”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选“按一下”";

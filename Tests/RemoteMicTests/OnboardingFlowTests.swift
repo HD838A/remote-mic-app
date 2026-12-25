@@ -2147,6 +2147,10 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("model.applyAutomaticInputSourceSwitchDefaultIfNeeded"))
         #expect(viewSource.contains("model.setAutomaticInputSourceTargetID"))
         #expect(viewSource.contains("model.setRestorePreviousInputSourceEnabled"))
+        #expect(viewSource.contains("voice_input.auto_switch.target_label"))
+        #expect(!viewSource.contains("voice_input.auto_switch.target\")"))
+        #expect(viewSource.contains("voice_input.auto_switch.failed_hint_target_label"))
+        #expect(!viewSource.contains("voice_input.auto_switch.failed_hint\")"))
         #expect(viewSource.contains("SystemInputSourceCatalog.selectableKeyboardSources()"))
         #expect(viewSource.contains("OnboardingInputSourceSwitcher.currentInputSourceID()"))
         #expect(viewSource.contains("automaticInputSourceConfigurationValid"))
@@ -2939,6 +2943,54 @@ struct OnboardingFlowTests {
         #expect(chinese.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(english.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(!chinese.contains("重新核对上面的语音输入方式、全局唤起和麦克风设置"))
+    }
+
+    @Test func onboardingAutoSwitchCopyUsesSharedVoiceInputSourceLabel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let chinese = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let english = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        // 两个页面必须引用同一个「语音输入法」标签与失败提示，不能再各自维护目标输入法文案。
+        for source in [viewSource, settingsSource] {
+            #expect(source.contains("voice_input.auto_switch.target_label"))
+            #expect(source.contains("voice_input.auto_switch.failed_hint_target_label"))
+            #expect(!source.contains("voice_input.auto_switch.target\")"))
+            #expect(!source.contains("voice_input.auto_switch.failed_hint\")"))
+        }
+        #expect(chinese.contains("\"voice_input.auto_switch.target_label\" = \"语音输入法\";"))
+        #expect(english.contains("\"voice_input.auto_switch.target_label\" = \"Voice input source\";"))
+        #expect(chinese.contains(
+            "\"onboarding.voice_tool.guide.input_source_hint\" = \"请选择可用的语音输入法\";"
+        ))
+        #expect(english.contains(
+            "\"onboarding.voice_tool.guide.input_source_hint\" = \"Choose an available voice input source\";"
+        ))
+        #expect(chinese.contains(
+            "\"onboarding.voice_test.configuration.input_method_auto_switch_checkbox\" = \"语音输入前会自动切换到语音输入法；我已确认语音输入工具可以正常使用\";"
+        ))
+        #expect(english.contains(
+            "\"onboarding.voice_test.configuration.input_method_auto_switch_checkbox\" = \"Auto-switch changes to the voice input source before voice input; I confirmed Voice Input Tool is ready to use\";"
+        ))
+        #expect(!chinese.contains("\"voice_input.auto_switch.target\""))
+        #expect(!english.contains("\"voice_input.auto_switch.target\""))
+        #expect(!chinese.contains("\"voice_input.auto_switch.failed_hint\""))
+        #expect(!english.contains("\"voice_input.auto_switch.failed_hint\""))
     }
 
     @Test func voiceTestDropsKeysNoViewEverRendered() throws {

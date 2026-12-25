@@ -510,7 +510,6 @@
 "voice_input.auto_switch.title" = "Switch Input Source Automatically";
 "voice_input.auto_switch.current" = "Current input source";
 "voice_input.auto_switch.current_unknown" = "Unknown input source";
-"voice_input.auto_switch.target" = "Target input source";
 "voice_input.auto_switch.target_label" = "Voice input source";
 "voice_input.auto_switch.shortcut_hint" = "**%@** hold-to-talk shortcut must be **%@**, and **%@** must not be used by other apps";
 "voice_input.auto_switch.shortcut_hint_unavailable_target" = "The selected voice input source";
@@ -523,7 +522,6 @@
 "voice_input.auto_switch.ready" = "Switches automatically when voice input starts";
 "voice_input.auto_switch.no_target" = "Choose the input source to switch to";
 "voice_input.auto_switch.unavailable_hint" = "Input source unavailable; choose another";
-"voice_input.auto_switch.failed_hint" = "Could not confirm the target input source; try again";
 "voice_input.auto_switch.failed_hint_target_label" = "Could not confirm the voice input source; try again";
 "voice_input.auto_switch.empty" = "No selectable system input source";
 "voice_input.switch_hint.show_steps" = "View steps";
@@ -1032,7 +1030,7 @@
 "onboarding.voice_tool.guide.title" = "Set up your voice app";
 "onboarding.voice_tool.guide.detail" = "Review every step for the selected app. SayAll never changes third-party settings";
 "onboarding.voice_tool.guide.continue_hint" = "Review and click each step on the right before continuing";
-"onboarding.voice_tool.guide.input_source_hint" = "Choose an available target input source";
+"onboarding.voice_tool.guide.input_source_hint" = "Choose an available voice input source";
 "onboarding.voice_tool.guide.select_step" = "Click a step above to view its setup instructions";
 "onboarding.voice_tool.guide.zoom" = "Click to enlarge";
 "onboarding.voice_tool.guide.open_vokie" = "Vokie needs to be open";
@@ -1226,7 +1224,7 @@
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@ (not connected)";
 "onboarding.voice_test.configuration.other_hold_checkbox" = "I set the “Hold to Talk” or “Long Press Mode” shortcut in Voice Input Tool to Fn";
 "onboarding.voice_test.configuration.input_method_checkbox" = "If Voice Input Tool is an input method, I need to switch to it, enable its global shortcut, or turn on global voice activation";
-"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "Auto-switch changes to the target input source before voice input; I confirmed Voice Input Tool is ready to use";
+"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "Auto-switch changes to the voice input source before voice input; I confirmed Voice Input Tool is ready to use";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "I set %@ to “Hold to Talk”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "I set %@ to “press once to start, press again to finish”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "This remote only supports hold-to-talk, so SayAll converts it into a single tap; keep “press once” selected in the voice app";

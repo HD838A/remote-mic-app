@@ -1528,7 +1528,7 @@ struct OnboardingView: View {
             }
 
             HStack(alignment: .center, spacing: 8) {
-                Text(verbatim: localization.text("voice_input.auto_switch.target"))
+                Text(verbatim: localization.text("voice_input.auto_switch.target_label"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
@@ -1565,7 +1565,7 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(blocked)
-                    .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
+                    .accessibilityLabel(localization.text("voice_input.auto_switch.target_label"))
                     .accessibilityValue(automaticInputSourceTargetDisplayText)
                     .accessibilityAddTraits(isInputSourceListExpanded ? .isSelected : [])
                     .background(
@@ -1741,7 +1741,7 @@ struct OnboardingView: View {
             return localization.text("voice_input.auto_switch.unavailable_hint")
         }
         if model.automaticInputSourceSwitchFailed {
-            return localization.text("voice_input.auto_switch.failed_hint")
+            return localization.text("voice_input.auto_switch.failed_hint_target_label")
         }
         return nil
     }

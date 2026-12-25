@@ -2,6 +2,27 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 自动切换输入法文案统一（2026-12-26）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `fix/onboarding-voice-input-label-20261226`，起点 `origin/main` 为 `9e608eb18904afa221d2a59f918d5c06f1e3f9c0`。影响分类：纯文案与本地化变化，不改变流程、能力门禁、持久化或共享布局。Onboarding 自动切换卡的“语音输入法”行标签与失败提示改为直接引用正式“语音输入”页的同一本地化键 `voice_input.auto_switch.target_label` / `voice_input.auto_switch.failed_hint_target_label`；缺失目标提示和语音测试页确认文案中的“目标输入法”统一改为“语音输入法”；移除旧键 `voice_input.auto_switch.target` 与 `voice_input.auto_switch.failed_hint`。
+
+### 验证步骤
+
+1. 在 `1020 × 772` 使用生产离屏入口生成语音工具页的未保存默认态、显式关闭和目标不可识别状态，覆盖中文/英文、浅色/深色。预期：自动切换卡的目标行标签为“语音输入法 / Voice input source”，与正式“语音输入”页一致；缺失目标时的底部提示为“请选择可用的语音输入法 / Choose an available voice input source”；页面无裁切或 `380pt` 列宽回退。
+2. 生成语音测试页的中英文、浅色/深色截图，检查第三条确认项。预期：中文显示“语音输入前会自动切换到语音输入法；我已确认语音输入工具可以正常使用”，英文显示“Auto-switch changes to the voice input source before voice input; I confirmed Voice Input Tool is ready to use”；配置无效时仍显示原警告并阻止继续。
+3. 检查 `Localizable.strings` 中英文键一致，且 Onboarding 与设置页均引用 `voice_input.auto_switch.target_label` 与 `voice_input.auto_switch.failed_hint_target_label`；旧文案和旧键不再出现在用户可见界面或 Onboarding 源码。
+
+失败判定：Onboarding 仍显示“目标输入法 / Target input source”，两个页面使用不同标签本地化键，英文文案未同步，语音测试确认项仍包含旧称呼，或截图出现裁切、布局变化、警告门禁变化，均判定失败。
+
+### 自动化与真实环境边界
+
+- 本轮结果见末尾“本轮结果（2026-12-26 文案统一）”。
+- 真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频设备和第三方语音工具文字上屏仍未在本轮重新验收；本改动保持候选。
+
+### 本轮结果（2026-12-26 文案统一）
+
+- 待验证。
+
 ## 自动切换输入法首次默认同步（2026-12-26）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `fix/voice-input-auto-switch-default-20261225`，起点 `origin/main` 为 `d22daae91e410e1d5633e33536ce5fed27b5be72`。影响分类：流程、持久化与共享状态变化，不改变页面布局、卡片宽度或页头。未显式保存自动切换开关或目标字段时，自动切换默认开启，目标默认使用启动或进入页面时当前可选择的系统输入法；旧输入法选择继续优先；显式关闭、已保存目标和导入配置保持不变。Onboarding 语音工具页与正式「语音输入」设置页调用同一 `BridgeAppModel` / `AppSettings` 首次默认入口。
@@ -13,7 +34,7 @@
 3. 关闭自动切换后退出并重新进入 Onboarding / 设置页并重启 App。预期：保持关闭和原目标，不自动重新开启；重新打开开关且目标为空时预填当前可选输入法。
 4. 准备旧版本选择具体输入法的配置（无自动切换字段）和已保存自动切换开关/目标/导入配置。预期：旧输入法目标优先并保持；显式关闭、已保存目标、导入缺失字段写入的关闭状态不被默认逻辑覆盖；不再要求已完成引导或构建号升级。
 5. 使用生产离屏入口在 `1020 × 772` 生成语音工具页在未保存默认态、显式关闭、缺少目标、目标不可用和 Vokie 选中态的中英文浅色/深色截图。预期：布局与 2026-12-25 的 `380pt` 基线一致，默认态开关开启并显示当前目标；显式关闭态仍显示锁定目标控件；无裁切、重叠或页面内部滚动，中文不小于 12pt。
-6. 使用真实 RC003、虚拟麦克风和“语音输入工具”完成一次真实旅程：在未保存配置下进入向导确认默认开启和当前目标；完成真实语音与文字上屏，确认语音开始前切换到目标输入法并在结束后恢复；覆盖极速按下/释放、连续会话、异常中断和返回重跑关闭。
+6. 使用真实 RC003、虚拟麦克风和“语音输入工具”完成一次真实旅程：在未保存配置下进入向导确认默认开启和当前目标；完成真实语音与文字上屏，确认语音开始前切换到语音输入法并在结束后恢复；覆盖极速按下/释放、连续会话、异常中断和返回重跑关闭。
 
 失败判定：未保存设置时仍默认关闭或目标不是当前可选输入法；显式关闭、已保存目标或导入配置被默认逻辑覆盖；重新进入或重启后再次自动开启；目标缺少或不可用时仍允许继续；Onboarding 与设置页默认结果不一致；日志包含输入法名称或 ID；布局回归、裁切或低于 12pt 中文，均判定失败。
 
