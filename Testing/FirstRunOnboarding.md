@@ -21,7 +21,10 @@
 
 ### 本轮结果（2026-12-26 文案统一）
 
-- 待验证。
+- 自动化：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'OnboardingFlowTests|LocalizationTests|VoiceInputSettingsTests|AutomaticInputSourceSettingsTests|SettingsPageRegressionTests'` 318 项 / 6 suites 通过；完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 2021 项 / 138 suites 通过；`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项通过；`SAYALL_PRIVATE_PLATFORM_MODE=public CONFIGURATION=release ./scripts/build-app.sh` 通过。
+- 静态检查：`git diff --check`、`scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`、`plutil -lint Resources/Info.plist` 与 `scripts/verify-repository-governance.sh origin/main` 通过。
+- 截图：生产 `OnboardingScreenshotRenderer` 在 `1020 × 772` 生成 8 组九页 PNG（共 72 张，`2040 × 1600`），覆盖中英文浅色/深色默认态、中英文浅色显式关闭和当前来源不可识别状态；另由生产 `SettingsScreenshotRenderer` 生成中英文浅色参考图 2 张（`1067 × 760`，`2134 × 1520`）。索引 14 张，见 [`manifest.json`](../Screenshots/2026-12-26-onboarding-voice-input-label/manifest.json)。逐张检查确认目标行标签为“语音输入法 / Voice input source”，缺失目标底部提示和语音测试确认项同步使用“语音输入法”，四张卡片仍为 `380pt` 左对齐、页面无裁切，中文最终字号不小于 12pt；设置页参考图与上一构建逐字节一致。
+- 真实设备与未覆盖边界：本轮未重新执行真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频和第三方文字上屏验收；文案与本地化一致性由自动化与离屏生产视图证明，完成前保持候选。
 
 ## 自动切换输入法首次默认同步（2026-12-26）
 
