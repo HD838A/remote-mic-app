@@ -1259,6 +1259,9 @@ struct SettingsPageRegressionTests {
         #expect(!voiceSource.contains("website.host"))
         #expect(voiceSource.contains("automaticInputSourceCard"))
         #expect(voiceSource.contains("voice_input.auto_switch.title"))
+        #expect(voiceSource.contains("toggleAutomaticInputSourceSwitch()"))
+        #expect(voiceSource.contains("applyAutomaticInputSourceSwitchDefaultIfNeeded"))
+        #expect(voiceSource.contains("currentInputSourceID: currentInputSourceID"))
         #expect(voiceSource.contains("chromecastVoiceModeControl"))
         #expect(voiceSource.contains("model.isChromecastVoiceRemoteAvailable"))
         #expect(voiceSource.contains("model.chromecastVoiceCapabilities"))
@@ -1364,6 +1367,8 @@ struct SettingsPageRegressionTests {
         ))
         let targetSource = bridgeSource[targetStart.lowerBound..<targetEnd.lowerBound]
         #expect(targetSource.contains("automaticInputSourceTargetID ?? \"\""))
+        #expect(bridgeSource.contains("availableInputSourceIDs: Set<String> = []"))
+        #expect(bridgeSource.contains("applyAutomaticInputSourceSwitchDefaultIfNeeded"))
         let updateStart = try #require(bridgeSource.range(of: "private func updateVoiceKeyState"))
         let updateEnd = try #require(bridgeSource.range(
             of: "private func forceHardwareVoiceKeyRelease",

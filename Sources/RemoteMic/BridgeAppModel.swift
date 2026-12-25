@@ -6589,7 +6589,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
     }
 
-    func setAutomaticInputSourceSwitchEnabled(_ enabled: Bool) {
+    func setAutomaticInputSourceSwitchEnabled(
+        _ enabled: Bool,
+        currentInputSourceID: String? = nil,
+        availableInputSourceIDs: Set<String> = []
+    ) {
         guard !isVoiceTriggerShortcutEditingBlocked else {
             AppLogger.shared.write("VOICE INPUT auto_switch_change_rejected reason=voice_active")
             return
@@ -6601,6 +6605,30 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             applyHIDSettings(restartSiriRemote: false)
         }
         AppLogger.shared.write("VOICE INPUT auto_switch enabled=\(enabled)")
+        if enabled,
+           settings.automaticInputSourceTargetID == nil,
+           let currentInputSourceID,
+           availableInputSourceIDs.contains(currentInputSourceID) {
+            setAutomaticInputSourceTargetID(currentInputSourceID)
+        }
+    }
+
+    @discardableResult
+    func applyAutomaticInputSourceSwitchDefaultIfNeeded(
+        currentInputSourceID: String?,
+        availableInputSourceIDs: Set<String>
+    ) -> Bool {
+        guard !isVoiceTriggerShortcutEditingBlocked else { return false }
+        let applied = settings.applyAutomaticInputSourceSwitchDefaultIfNeeded(
+            currentSelectableInputSourceID: currentInputSourceID,
+            availableInputSourceIDs: availableInputSourceIDs
+        )
+        guard applied else { return false }
+        automaticInputSourceSwitchFailed = false
+        if settings.voiceInputTool == .other, settings.voiceKeyMode == .function {
+            applyHIDSettings(restartSiriRemote: false)
+        }
+        return true
     }
 
     func setAutomaticInputSourceTargetID(_ id: String?) {
