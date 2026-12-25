@@ -387,4 +387,67 @@ struct ChromecastIntegrationTests {
         #expect(modelSource.contains("route=MiRemoteV_2ch"))
         #expect(!modelSource.contains("chromecastAudioMixer"))
     }
+
+    @Test func voiceSessionReconciliationClosesTheChromecastVoiceLoop() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        // 开始/停止决策都经过协调器；开始可采纳外部已活跃录音，停止只在活跃时发送停止键。
+        #expect(modelSource.contains("voiceSessionReconciler.startSession("))
+        #expect(modelSource.contains("voiceSessionReconciler.stopSession("))
+        #expect(modelSource.contains("canAdoptActive: drive.stopEvents.contains(.press)"))
+        #expect(modelSource.contains("sendStopPress: sendStopPress"))
+        #expect(modelSource.contains("scheduleChromecastUncertainRecheckIfNeeded"))
+        #expect(modelSource.contains("startActivityOverride: VoiceInputActivitySnapshot? = nil"))
+        // 开始短按未松开时必须先完成松开，再执行停止短按。
+        #expect(modelSource.contains("voiceKeyLatch.isHeld(by: .chromecast)"))
+        #expect(modelSource.contains("scheduleChromecastFunctionKeyTapRelease(operationID: operationID)"))
+        // 启动超时先复核 CoreAudio，再释放修饰键/收尾；外部停止与未确认空闲会收尾宿主会话。
+        #expect(modelSource.contains("releaseChromecastVoiceKeyAfterStartTimeout"))
+        #expect(modelSource.contains("phase=start_timeout result="))
+        #expect(modelSource.contains("result=start_timeout"))
+        #expect(modelSource.contains("result=external_stop"))
+        #expect(modelSource.contains("phase=stop_skipped result=already_inactive"))
+        // CoreAudio 监听随应用生命周期与 Chromecast 开关启停，读取不在主线程阻塞。
+        #expect(modelSource.contains("voiceInputActivityMonitor.start()"))
+        #expect(modelSource.contains("voiceInputActivityMonitor.stop()"))
+        #expect(modelSource.contains("voiceInputActivityMonitor.readActivityNow"))
+        #expect(!modelSource.contains("sampleNow()"))
+    }
+
+    @Test func productionVoiceReconciliationContainsNoThirdPartyTargets() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let paths = [
+            "Sources/RemoteMic/VoiceInputActivityMonitor.swift",
+            "Sources/RemoteMic/VoiceSessionStateReconciler.swift",
+            "Sources/RemoteMic/BridgeAppModel.swift",
+        ]
+        let forbidden = [
+            "com.bytedance",
+            "com.tencent",
+            "now.typeless",
+            "com.vokie",
+            "com.baidu",
+            "qianwen",
+            "knownTargets",
+        ]
+        for path in paths {
+            let source = try String(
+                contentsOf: root.appendingPathComponent(path),
+                encoding: .utf8
+            )
+            for token in forbidden {
+                #expect(!source.contains(token), "\(path) must not contain \(token)")
+            }
+        }
+    }
 }
