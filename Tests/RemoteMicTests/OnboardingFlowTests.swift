@@ -2117,6 +2117,13 @@ struct OnboardingFlowTests {
         #expect(autoSource.contains(".frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)"))
         #expect(viewSource.contains("OnboardingStyle.inputSourceListMaxVisibleRows"))
         #expect(viewSource.contains("OnboardingStyle.voiceToolColumnWidth"))
+        #expect(viewSource.contains("static let voiceToolColumnWidth: CGFloat = 380"))
+        let headerStart = try #require(viewSource.range(of: "private func onboardingPageHeader("))
+        let headerEnd = try #require(viewSource.range(
+            of: "private var voiceToolContent",
+            range: headerStart.upperBound..<viewSource.endIndex
+        ))
+        #expect(!viewSource[headerStart.lowerBound..<headerEnd.lowerBound].contains("voiceToolColumnWidth"))
         #expect(viewSource.contains("NSEvent.addLocalMonitorForEvents"))
         #expect(viewSource.contains("inputSourceDropdownWindowFrame.contains(location)"))
         #expect(viewSource.contains("voiceToolCard(for: tool)\n                        if showsAutoSwitch {\n                            automaticInputSourceCard"))

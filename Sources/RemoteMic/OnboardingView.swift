@@ -46,7 +46,7 @@ private enum OnboardingStyle {
     static let iconBadgeSize: CGFloat = 32
     static let iconBadgeCornerRadius: CGFloat = 9
     static let iconBadgeBackgroundOpacity: CGFloat = 0.10
-    static let voiceToolColumnWidth: CGFloat = 300
+    static let voiceToolColumnWidth: CGFloat = 380
     static let inputSourceListMaxVisibleRows = 6
 }
 
