@@ -21,6 +21,20 @@
 
 失败判定：动作缺失、重复，或日志在任意一层中断。
 
+## 用例 1B：重连、服务重建或唤醒后的 OK 单次执行
+
+适用：包含 2026-12-25 普通键原生中和重写修复的候选包。
+
+1. 为 OK 单击配置一个结果明确、可重复执行的动作，例如「全选」或自定义快捷键；不要配置成与原生 Return 相同的动作，便于观察双发。
+2. 先按一次 OK，确认只执行一次配置动作，没有额外 Return 或第二次动作。
+3. 分别执行：BLE 断开重连、关闭再打开自定义映射、锁屏解锁、系统睡眠唤醒、退出并重新打开 App。
+4. 每种场景后立即按一次 OK，等待 20 秒再按一次；每次只执行一次配置动作。
+5. 同时按实体键盘 Return，确认键盘输入不受影响。
+
+失败判定：OK 执行两次（配置动作加原生 Return）、配置动作缺失、需要重启 App 才恢复，或实体键盘 Return 被吞。
+
+日志判读：每次设备激活、重连或恢复后应出现 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`。若重连后仍出现 `written=0`，说明没有重新写入内核投递表；OK 按下时出现 `HID FILTER miss type=10 event=key36 edge=down` 说明原生 Return 仍泄漏，判失败。
+
 ## 用例 2：连续使用与语音交替
 
 1. 连续完成 20 轮“按住语音键说一句并松开 → 等待文字上屏 → 短按 OK”。
@@ -105,7 +119,8 @@ Windows 与网络控制入口未修改，保留稳定基线检查。
 恢复失败、恢复到错误设备、Fn 或原映射被覆盖也判失败。
 
 保留复现时间对应的 `~/Library/Logs/RemoteMic/*.rmlog`，通过私有渠道提供。
-检查 `HID NATIVE MAPPING phase=prepare result=verified` 早于设备激活。
+检查 `HID NATIVE MAPPING phase=prepare result=verified ... written=1` 早于设备激活。
+每次重连、服务重建或唤醒恢复后都必须重新写入；`written=0` 只说明属性回读一致，不能证明内核键盘过滤器的投递表已生效。
 这里的 verified 只证明 UserKeyMapping 回读一致。
 `native_delivery=unobserved` 不代表真实系统事件已经被验证。
 源头映射回读成功时，TV 和音量仍必须登记事件级兜底。
