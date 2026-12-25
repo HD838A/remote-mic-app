@@ -2,6 +2,30 @@
 
 > 执行本手册或修改 Onboarding 前，先完整阅读跨平台产品规范 [`feature/first-run-onboarding/PRODUCT_SPEC.md`](../feature/first-run-onboarding/PRODUCT_SPEC.md) 和 [macOS 平台适配](../feature/first-run-onboarding/platform-macos.md)。未来 Windows 测试应从同一产品规范出发，并使用 [Windows 平台适配](../feature/first-run-onboarding/platform-windows.md) 建立独立测试手册。
 
+## 自动切换输入法首次默认同步（2026-12-26）
+
+适用版本为包含本修改的 `main` 或对应候选；验证分支为 `fix/voice-input-auto-switch-default-20261225`，起点 `origin/main` 为 `d22daae91e410e1d5633e33536ce5fed27b5be72`。影响分类：流程、持久化与共享状态变化，不改变页面布局、卡片宽度或页头。未显式保存自动切换开关或目标字段时，自动切换默认开启，目标默认使用启动或进入页面时当前可选择的系统输入法；旧输入法选择继续优先；显式关闭、已保存目标和导入配置保持不变。Onboarding 语音工具页与正式「语音输入」设置页调用同一 `BridgeAppModel` / `AppSettings` 首次默认入口。
+
+### 验证步骤
+
+1. 使用全新偏好域（不保存自动切换开关或目标）进入 Onboarding 语音工具页。预期：自动切换开关默认开启，目标默认选中当前可选系统输入法，目标列表对应项勾选；底部提示和语音测试页门禁使用该目标；日志出现 `VOICE INPUT auto_switch_default phase=completed result=enabled source=current_input_source target_configured=true`，不包含输入源名称或 ID。
+2. 在当前输入源无法识别或不可选择时进入页面。预期：自动切换开启但目标留空，工具选择页和语音测试页显示同一缺少目标警告并阻止继续；日志 `target_configured=false`，不猜测目标。
+3. 关闭自动切换后退出并重新进入 Onboarding / 设置页并重启 App。预期：保持关闭和原目标，不自动重新开启；重新打开开关且目标为空时预填当前可选输入法。
+4. 准备旧版本选择具体输入法的配置（无自动切换字段）和已保存自动切换开关/目标/导入配置。预期：旧输入法目标优先并保持；显式关闭、已保存目标、导入缺失字段写入的关闭状态不被默认逻辑覆盖；不再要求已完成引导或构建号升级。
+5. 使用生产离屏入口在 `1020 × 772` 生成语音工具页在未保存默认态、显式关闭、缺少目标、目标不可用和 Vokie 选中态的中英文浅色/深色截图。预期：布局与 2026-12-25 的 `380pt` 基线一致，默认态开关开启并显示当前目标；显式关闭态仍显示锁定目标控件；无裁切、重叠或页面内部滚动，中文不小于 12pt。
+6. 使用真实 RC003、虚拟麦克风和“语音输入工具”完成一次真实旅程：在未保存配置下进入向导确认默认开启和当前目标；完成真实语音与文字上屏，确认语音开始前切换到目标输入法并在结束后恢复；覆盖极速按下/释放、连续会话、异常中断和返回重跑关闭。
+
+失败判定：未保存设置时仍默认关闭或目标不是当前可选输入法；显式关闭、已保存目标或导入配置被默认逻辑覆盖；重新进入或重启后再次自动开启；目标缺少或不可用时仍允许继续；Onboarding 与设置页默认结果不一致；日志包含输入法名称或 ID；布局回归、裁切或低于 12pt 中文，均判定失败。
+
+### 自动化与真实环境边界
+
+- 自动化、公开构建、静态检查与离屏截图结果见本节末尾「本轮结果」。
+- 真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频设备、音频首尾完整性和第三方语音工具文字上屏仍必须在真实环境验收；完成前保持候选，不将截图或自动化写成真机通过。
+
+### 本轮结果（2026-12-26）
+
+- 待验证。
+
 ## 语音工具页列宽调整（2026-12-25）
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-tool-column-width-20261219`，起点 `origin/main` 为 `64924ffc40301443c12c787906f3d0659259b119`。影响分类：局部布局变化。仅将语音输入工具选择页的卡片列宽由 `300pt` 调整为 `380pt`，保持左对齐和既有卡片间距；页头 `onboardingPageHeader` 保持原样，与其他 Onboarding 页面一致。页面顺序、文案、门禁、持久化、语音键生命周期、输入法切换和日志均不变。
@@ -145,6 +169,8 @@
 - 真实设备与未覆盖边界：真实手机相机扫码、系统相机跳转、下载页打开、官网跳转、VoiceOver 实际朗读和动态邀请连接尚未在真实设备上验收；本改动保持候选，需按上述验证步骤 2 与 6 在现场补充。
 
 ## 语音输入工具选择与自动切换输入法（2026-12-18）
+
+> 历史记录：本节对应 2026-12-18 分支当时的验证。自动切换“默认关闭”和仅在构建升级时启用当前目标的行为已由 2026-12-26 起共享首次默认开启取代，现行验证以顶部「自动切换输入法首次默认同步（2026-12-26）」为准。
 
 适用版本为包含本修改的 `main` 或对应候选；验证分支为 `feat/onboarding-voice-input-tool-20261218`。影响分类为流程、能力门禁、持久化与共享布局变化：语音工具页改为紧凑纵向卡片，顺序为“语音输入工具”、Vokie、已安装的 Typeless；首次进入默认选中“语音输入工具”。选择“语音输入工具”时只支持按住/松开，并显示当前系统输入法及复用正式设置/运行时的自动切换输入法卡片；自动切换配置无效时同时阻止工具选择页和语音测试页继续。
 
@@ -1279,7 +1305,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 
 - [ ] 中文与英文在 `1020 × 772` 下逐页检查，无文字或按钮裁切，无意外窗口尺寸变化。
 - [ ] 英文工具卡使用 Voice Input Tool、Vokie 和 Typeless。
-- [ ] 使用生产离屏入口分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans` 与 `en`，两种语言均生成浅色、深色的适用页面集合；重点检查连接页恢复操作、输入工具卡与四个步骤、自动切换输入法卡片（关闭、开启、展开列表、缺少目标、目标不可用）、语音测试确认卡、输入框、增益滑块和底部导航全部可见。
+- [ ] 使用生产离屏入口分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_LANGUAGE=zh-Hans` 与 `en`，两种语言均生成浅色、深色的适用页面集合；重点检查连接页恢复操作、输入工具卡与四个步骤、自动切换输入法卡片（未保存设置时默认开启且目标为当前输入法、显式关闭、展开列表、缺少目标、目标不可用）、语音测试确认卡、输入框、增益滑块和底部导航全部可见。
 - [ ] 逐页检查普通用户可见的标题、正文、状态卡、按钮、提示、错误信息和帮助文案，只描述当前状态、实际影响与下一步操作，不出现“待真机验证”“需要兼容性验收”“待回归”“自动化/CI 已通过”“候选实现”“开发中”“验证中”等研发、测试或内部验收用语。
 - [ ] 未完成真实环境验收的能力未显示为支持、推荐或可正常使用；已经公开但当前不可用的能力只显示用户能理解的“暂不支持”“暂时无法使用”及可执行的替代方案或后续操作，技术原因码和验收状态仅保留在日志、复制诊断和内部验证证据中。
 - [ ] 按下方生产页面与场景清单检查本次适用的完整或定向集合，确认没有遗漏、重复或多余文件。正常状态页面在 `1020 × 772` 下完整可见；右栏视觉内容统一下移，底部提示、继续按钮和主要修复动作不得裁切。
@@ -1342,7 +1368,7 @@ build 314 本机结果：Apple Silicon 用户实测报告无漏字母 `i`、重�
 2. 使用生产隐藏入口构建一次 App，并通过 `REMOTE_MIC_ONBOARDING_SCREENSHOT_DIR`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_APPEARANCE=light|dark` 生成截图；第 2 页为 `02-control-source.png`，第 6 页为 `06-voice-tool.png`。
 3. 公开构建设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote`，按生产页面清单生成适用语言和外观集合；需要指定小米型号真机图时设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_REMOTE_MODEL=rc001|rc003`。
 4. 包含 Siri 的截图构建用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_COMPONENT_INSTALLED=1|0` 注入系统 helper 组件存在/缺失；组件缺失不得隐藏来源，只影响语音测试页的“安装组件”状态。可用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_SIRI_REMOTE_TRIAL=1` 渲染非会员临时启用的完成提示；这些值仅用于隔离截图，不写入系统。完整 Package 构建分别设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_CONTROL_SOURCE=xiaomi_remote|siri_remote|chromecast_remote|apple_companion|web_remote`；Apple 来源再用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_APPLE_REMOTE_GENERATION=generation_6|generation_7` 分开生成。按本次构建实际支持的来源、语言和外观生成完整集合，数量由清单推导。
-5. 对输入工具页额外覆盖“语音输入工具”、Typeless、Vokie，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。“语音输入工具”另覆盖 `REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE=off|on|missing|unavailable`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_LIST=expanded` 和 `REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_RESTORE=off`，检查展开目标列表与警告同时出现时仍不裁切。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
+5. 对输入工具页额外覆盖“语音输入工具”、Typeless、Vokie，以及 available/not-installed/unknown；每个工具用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_STEP=0...3` 覆盖右栏四项步骤，Vokie 必须分别生成浅色/深色步骤截图。“语音输入工具”另覆盖未设置自动切换字段的默认态（默认开启且目标为当前输入法）、`REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_SOURCE=off|on|missing|unavailable`、`REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_LIST=expanded` 和 `REMOTE_MIC_ONBOARDING_SCREENSHOT_AUTO_INPUT_RESTORE=off`，检查展开目标列表与警告同时出现时仍不裁切。语音测试页另覆盖 Vokie/Typeless 未运行与运行中状态。引导图放大层用 `REMOTE_MIC_ONBOARDING_SCREENSHOT_GUIDE_ZOOM=<资源名>` 单独出图，横版与竖版各一组。
 6. 分别覆盖当前可见工具，确认固定排序、单行卡片标题、Fn staged 配置和右栏步骤无裁切。
 7. 对旧正式配置设置 `REMOTE_MIC_ONBOARDING_SCREENSHOT_VOICE_KEY_MODE=left_command|right_command|right_option`，确认重新运行不会在欢迎或工具选择时立即覆盖；旧 Fn-only 迁移提示不得再被当作现行配置规则。
 8. 逐张用图像查看工具检查窗口 chrome、标题、导航、状态卡、右栏、裁切、对比度和中文字号，并在执行前后核对用户正式 Onboarding 进度未变化。

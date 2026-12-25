@@ -1841,12 +1841,11 @@ struct OnboardingView: View {
         }
 
         refreshInputSourceState()
-        model.setAutomaticInputSourceSwitchEnabled(true)
-        if settings.automaticInputSourceTargetID == nil,
-           let currentID = currentInputSourceID,
-           availableInputSources.contains(where: { $0.id == currentID }) {
-            model.setAutomaticInputSourceTargetID(currentID)
-        }
+        model.setAutomaticInputSourceSwitchEnabled(
+            true,
+            currentInputSourceID: currentInputSourceID,
+            availableInputSourceIDs: Set(availableInputSources.map(\.id))
+        )
     }
 
     private func selectAutomaticInputSource(_ source: SystemInputSource) {
@@ -5106,6 +5105,10 @@ struct OnboardingView: View {
             refreshVoiceToolAvailability()
             refreshSystemFunctionKeyUsage()
             refreshInputSourceState()
+            model.applyAutomaticInputSourceSwitchDefaultIfNeeded(
+                currentInputSourceID: currentInputSourceID,
+                availableInputSourceIDs: Set(availableInputSources.map(\.id))
+            )
             if settings.onboardingVoiceTool != .other {
                 isInputSourceListExpanded = false
             }

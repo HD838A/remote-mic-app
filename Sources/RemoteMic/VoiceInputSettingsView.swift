@@ -110,6 +110,10 @@ struct VoiceInputSettingsView: View {
         .onAppear {
             refreshSystemState(trigger: "appear")
             applyScreenshotFixtureIfNeeded()
+            model.applyAutomaticInputSourceSwitchDefaultIfNeeded(
+                currentInputSourceID: currentInputSourceID,
+                availableInputSourceIDs: Set(availableInputSources.map(\.id))
+            )
             normalizeLegacyVoiceInputModeIfNeeded()
             if !didEnsureFnTapMode {
                 didEnsureFnTapMode = true
@@ -259,6 +263,19 @@ struct VoiceInputSettingsView: View {
         } else {
             currentInputSourceID = OnboardingInputSourceSwitcher.currentInputSourceID()
         }
+    }
+
+    private func toggleAutomaticInputSourceSwitch() {
+        if settings.automaticInputSourceSwitchEnabled {
+            model.setAutomaticInputSourceSwitchEnabled(false)
+            return
+        }
+        refreshInputSources(trigger: "auto_switch_prefill")
+        model.setAutomaticInputSourceSwitchEnabled(
+            true,
+            currentInputSourceID: currentInputSourceID,
+            availableInputSourceIDs: Set(availableInputSources.map(\.id))
+        )
     }
 
     private var selectedRemoteProfile: RemoteDeviceProfile? {
@@ -1201,9 +1218,7 @@ struct VoiceInputSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 4)
                 Button {
-                    model.setAutomaticInputSourceSwitchEnabled(
-                        !settings.automaticInputSourceSwitchEnabled
-                    )
+                    toggleAutomaticInputSourceSwitch()
                 } label: {
                     Capsule()
                         .fill(

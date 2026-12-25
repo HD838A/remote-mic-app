@@ -3975,9 +3975,6 @@ final class AppSettings: ObservableObject {
         } else {
             completedUpdate = previousBuild == nil && sparkleHadLaunchedBefore
         }
-        let wasOnboardingCompleteBeforeLaunch =
-            defaults.integer(forKey: Keys.onboardingCompletedVersion) > 0
-
         if defaults.integer(forKey: Keys.onboardingMigrationVersion) < Self.currentOnboardingVersion {
             let hasPersistedOnboardingState =
                 defaults.object(forKey: Keys.onboardingCompletedVersion) != nil ||
@@ -4010,13 +4007,16 @@ final class AppSettings: ObservableObject {
             defaults.set(Self.currentOnboardingVersion, forKey: Keys.onboardingInstallStateMigrationVersion)
         }
 
+        if defaults.object(forKey: Keys.automaticInputSourceSwitchEnabled) == nil,
+           (defaults.string(forKey: Keys.automaticInputSourceTargetID) ?? "").isEmpty {
+            let currentID = (currentSelectableInputSourceID
+                ?? SystemInputSourceCatalog.currentSelectableInputSourceID)()
+            applyAutomaticInputSourceSwitchDefaultIfNeeded(
+                currentSelectableInputSourceID: currentID
+            )
+        }
         if defaults.integer(forKey: Keys.automaticInputSourceSwitchMigrationVersion)
             < Self.currentAutomaticInputSourceSwitchMigrationVersion {
-            if completedUpdate, wasOnboardingCompleteBeforeLaunch {
-                migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
-                    currentSelectableInputSourceID: currentSelectableInputSourceID
-                )
-            }
             defaults.set(
                 Self.currentAutomaticInputSourceSwitchMigrationVersion,
                 forKey: Keys.automaticInputSourceSwitchMigrationVersion
@@ -4960,26 +4960,34 @@ final class AppSettings: ObservableObject {
         return value
     }
 
-    private func migrateAutomaticInputSourceSwitchToCurrentInputSourceIfNeeded(
-        currentSelectableInputSourceID: (() -> String?)?
-    ) {
+    /// Applies the first-run automatic input-source switch default when the user
+    /// has not saved an explicit switch value or target yet. Explicit off choices
+    /// and legacy input-method migration results are preserved.
+    @discardableResult
+    func applyAutomaticInputSourceSwitchDefaultIfNeeded(
+        currentSelectableInputSourceID: String?,
+        availableInputSourceIDs: Set<String>? = nil
+    ) -> Bool {
         guard defaults.object(forKey: Keys.automaticInputSourceSwitchEnabled) == nil,
               (defaults.string(forKey: Keys.automaticInputSourceTargetID) ?? "").isEmpty else {
-            return
+            return false
         }
-        let currentID = Self.validatedInputSourceID(
-            (currentSelectableInputSourceID
-                ?? SystemInputSourceCatalog.currentSelectableInputSourceID)()
-        )
+        var usableID = Self.validatedInputSourceID(currentSelectableInputSourceID)
+        if let availableInputSourceIDs,
+           let id = usableID,
+           !availableInputSourceIDs.contains(id) {
+            usableID = nil
+        }
         automaticInputSourceSwitchEnabled = true
-        if let currentID {
-            automaticInputSourceTargetID = currentID
+        if let usableID {
+            automaticInputSourceTargetID = usableID
         }
         AppLogger.shared.write(
-            "VOICE INPUT auto_switch_migration phase=completed " +
+            "VOICE INPUT auto_switch_default phase=completed " +
                 "result=enabled source=current_input_source " +
-                "target_configured=\(currentID != nil)"
+                "target_configured=\(usableID != nil)"
         )
+        return true
     }
 
     private func persistPreference(_ value: String, forKey key: String) {
