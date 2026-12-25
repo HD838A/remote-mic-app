@@ -10,7 +10,7 @@
 4. 断开并重连遥控器 BLE，或关闭再打开自定义映射；每次恢复后立即按一次 OK，确认只执行一次配置动作且没有额外 Return。
 5. 若设备支持语音，在唤醒后立即按住语音键，再释放并连续输入两次。检查没有异常松键或卡键。记录故障时间并在重启前发送诊断。
 
-对照脱敏日志中的 `SYSTEM AUDIO event`、`VOICE FN MAPPING wake_recovery`、`HID NATIVE MAPPING` 和 `HID BUTTON`。仍有挂起原因时不得启动唤醒补写，解除后应只运行一条恢复链。服务属性回读不能证明前台已执行动作；每次重连、服务重建或唤醒恢复后，`HID NATIVE MAPPING phase=prepare result=verified` 必须伴随 `written=1`，若为 `written=0` 且 OK 按下出现 `HID FILTER miss ... key36`，说明普通键原生中和没有重新写入内核投递表。上述实机流程待验收。
+对照脱敏日志中的 `SYSTEM AUDIO event`、`VOICE FN MAPPING wake_recovery`、`HID NATIVE MAPPING` 和 `HID BUTTON`。仍有挂起原因时不得启动唤醒补写，解除后应只运行一条恢复链。服务属性回读不能证明前台已执行动作；每次重连、服务重建或唤醒恢复后，`HID NATIVE MAPPING phase=prepare result=verified` 必须伴随 `written=1`（语音键按住期间设备重新接管且回读一致时允许 `written=0`，语音结束后仍须 `written=1`），若正常路径为 `written=0` 且 OK 按下出现 `HID FILTER miss ... key36`，说明普通键原生中和没有重新写入内核投递表。上述实机流程待验收。
 
 ## 2026-12-07 普通组合键统一走完整物理按键序列（#918）
 

@@ -115,10 +115,21 @@ struct VoiceMappingHealthPolicyTests {
         let closureStart = try #require(source.range(of: "prepareNativeKeys: { [weak self] in"))
         let closureEnd = try #require(source.range(of: "restoreNativeKeys:"))
         let closure = source[closureStart.lowerBound..<closureEnd.lowerBound]
-        // 设备激活时先写语音映射，再写普通键映射；语音进行中只写普通键映射。
-        #expect(closure.contains("VoiceMappingHealthPolicy.voiceKeyIsActive("))
+        // 设备激活时先写语音映射，再写普通键映射；语音进行中只写普通键映射，
+        // 且回读一致时不额外重写整表，避免打断已按住的键。
+        #expect(closure.contains("let voiceActive = VoiceMappingHealthPolicy.voiceKeyIsActive("))
+        #expect(closure.contains("if !voiceActive {"))
         #expect(closure.contains("self.voiceFunctionMapper.apply("))
-        #expect(closure.contains("return self.remoteNativeKeyMapper.prepare()"))
+        #expect(closure.contains("return self.remoteNativeKeyMapper.prepare("))
+        #expect(closure.contains("rewriteMatchingMappings: !voiceActive"))
+
+        let applyStart = try #require(source.range(of: "private func applyVoiceFunctionMapping("))
+        let applyEnd = try #require(
+            source.range(of: "private func updateVoiceKeyState(", range: applyStart.upperBound..<source.endIndex)
+        )
+        let applyBody = source[applyStart.lowerBound..<applyEnd.lowerBound]
+        #expect(applyBody.contains("let voiceActive = VoiceMappingHealthPolicy.voiceKeyIsActive("))
+        #expect(applyBody.contains("remoteNativeKeyMapper.prepare(rewriteMatchingMappings: !voiceActive)"))
     }
 
     /// 语音映射被重置后，唤醒恢复和语音健康修复只补回语音映射会让普通键原生中和

@@ -65,8 +65,10 @@ final class RemoteNativeKeyMapper {
     }
 
     /// Re-enumerate for each device activation; never reuse a global readiness bit.
+    /// `rewriteMatchingMappings` 默认为 true：属性回读一致不代表内核投递表有效。
+    /// 语音键按住期间由调用方传入 false，避免多写整张表打断已按住的键。
     @discardableResult
-    func prepare(additionalSources: [UInt64] = []) -> Bool {
+    func prepare(additionalSources: [UInt64] = [], rewriteMatchingMappings: Bool = true) -> Bool {
         isPrepared = false
         sources.formUnion(additionalSources)
         guard recoveryAvailable, bootSession != nil else {
@@ -114,7 +116,13 @@ final class RemoteNativeKeyMapper {
             // 回读只读取服务上保存的属性，不证明内核键盘过滤器的内存映射表仍然有效。
             // HID 服务重建、重连或唤醒后，内存表会从空开始，而属性回读仍可能一致；
             // 跳过写入会把“已回读”误当成“已生效”，普通键原生事件继续泄漏。
-            // 因此每次 prepare 都必须重新写入整张表，让内核重新建立投递映射。
+            // 因此默认每次 prepare 都必须重新写入整张表，让内核重新建立投递映射。
+            if !rewriteMatchingMappings,
+               matches(nativeMappings(in: current), desiredMappings) {
+                // 语音键按住期间的设备重新接管：回读一致时保持既有投递状态，
+                // 不额外写入整张表（其中包含语音映射），避免打断已按住的键。
+                continue
+            }
             attempted.append(service)
             let desired = replacingNativeMappings(in: current, with: desiredMappings)
             let accepted = service.setMappings(desired)

@@ -5,7 +5,7 @@
 - [ ] 普通组合键统一走完整物理按键序列（#918）
   - 2026-12-07 按 Review 意见采用纯 always-on 方案：不新增通用设置 UI 开关、配置备份字段或全局隐藏 `defaults` 回退，也不做自动检测屏幕共享；普通内置组合键、自定义 App 键盘聚焦快捷键与 cmux 终端焦点恢复快捷键统一直接调用 `ShortcutEventSequence.send`（修饰键按下 → 主键按下/松开 → 修饰键逆序松开；屏幕共享仅为典型触发场景之一，其他依赖真实修饰键边沿的远控/跨屏/虚拟机及应用同理受益；不保留通用 `postKey` 辅助函数）。
   - 2026-12-20 集成 #1423 的失败上报与 HID 原生映射恢复（#1394）：组合键失败经返回值、`completion` 与 `ShortcutEventSequence` 日志如实上报；裸键、`.showDesktop`、`.appSwitcher` 等 flags-only 路径先完整构造按下/抬起事件对，首选事件源失败时改用默认事件源重试，全部失败不投递并记录稳定失败日志；HID monitor 在恢复路径同步中和状态并执行有限重试。
-  - 2026-12-25 修复 OK 自定义动作双发：`RemoteNativeKeyMapper.prepare()` 不再在属性回读一致时跳过写入，每次激活、重连或恢复都重写普通键原生中和表，避免 HID 服务重建后内核投递表为空；新增服务重建与重连激活回归，真实遥控器验收仍待完成。详见 `Bugs/2026-12-25-ok-native-mapping-skipped-after-rebuild.md`。
+  - 2026-12-25 修复 OK 自定义动作双发：`RemoteNativeKeyMapper.prepare()` 默认不再在属性回读一致时跳过写入，每次激活、重连或恢复都重写普通键原生中和表，避免 HID 服务重建后内核投递表为空；语音键按住期间（`voiceKeyIsActive`）传入 `rewriteMatchingMappings: false`，回读一致时不额外重写整表，避免打断已按住的键。新增服务重建、重连激活与语音按住回归，真实遥控器验收仍待完成。详见 `Bugs/2026-12-25-ok-native-mapping-skipped-after-rebuild.md`。
   - 自定义组合键保持 `main` 当前行为，继续走完整物理序列；裸键、`.showDesktop`（F11 固有 Fn 位，不合成 Fn 边沿）、`.appSwitcher`、独立修饰键、语音键、系统媒体键与 WindowServer 手势保持各自既有路径。若真机发现具体兼容问题再针对具体场景修复，不引入全局开关。
   - 自动化与 always-on 真机矩阵见 `Testing/CustomShortcutLifecycle.md`；完整实机矩阵待验收后勾选。
 

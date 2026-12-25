@@ -6198,15 +6198,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             // Same order as launch (`applyVoiceFunctionMapping`): the voice mapping
             // is written first, the ordinary keys second. The voice mapping is not
             // written while the voice key is held, because a device can be
-            // activated again at that time.
+            // activated again at that time. For the same reason, an active voice
+            // session only rewrites ordinary mappings when the readback differs:
+            // writing the merged table again can interrupt the held key.
             prepareNativeKeys: { [weak self] in
                 guard let self else { return false }
-                if !VoiceMappingHealthPolicy.voiceKeyIsActive(
+                let voiceActive = VoiceMappingHealthPolicy.voiceKeyIsActive(
                     isStreaming: self.isStreaming,
                     bluetoothVoiceActive: self.bluetoothVoiceActive,
                     isVoiceKeyHeld: self.voiceKeyLatch.isHeld,
                     isVoiceUsageActive: self.isVoiceUsageActive
-                ) {
+                )
+                if !voiceActive {
                     self.voiceFunctionMapper.apply(
                         suppressPowerKey: false,
                         neutralizeVoiceKey: VoiceMappingHealthPolicy.expectedNeutralize(
@@ -6217,7 +6220,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         preservePowerKeyMapping: true
                     )
                 }
-                return self.remoteNativeKeyMapper.prepare()
+                return self.remoteNativeKeyMapper.prepare(
+                    rewriteMatchingMappings: !voiceActive
+                )
             },
             restoreNativeKeys: { [weak self] in self?.remoteNativeKeyMapper.restore() }
         )
@@ -13052,7 +13057,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     : "voice_button.status.waiting"
             )
         }
-        return !settings.customMappingEnabled || remoteNativeKeyMapper.prepare()
+        guard settings.customMappingEnabled else { return true }
+        let voiceActive = VoiceMappingHealthPolicy.voiceKeyIsActive(
+            isStreaming: isStreaming,
+            bluetoothVoiceActive: bluetoothVoiceActive,
+            isVoiceKeyHeld: voiceKeyLatch.isHeld,
+            isVoiceUsageActive: isVoiceUsageActive
+        )
+        return remoteNativeKeyMapper.prepare(rewriteMatchingMappings: !voiceActive)
     }
 
     @discardableResult

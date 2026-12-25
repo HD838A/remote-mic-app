@@ -48,6 +48,35 @@ struct RemoteNativeKeyMapperTests {
         #expect(mapper.isPrepared)
     }
 
+    @Test func activeVoiceCanSkipOnlyMatchingRewriteAndStillWritesMismatch() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let device = NativeServiceBox(id: 1, mappings: [unrelated])
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        #expect(mapper.prepare())
+        let expected = [unrelated] + RemoteNativeKeyMapper.mappings.sorted { $0.source < $1.source }
+        #expect(device.mappings == expected)
+        #expect(device.writes == 1)
+
+        // 语音键按住期间设备重新接管：回读已一致时不额外写整表，避免打断已按住的键。
+        #expect(mapper.prepare(rewriteMatchingMappings: false))
+        #expect(device.writes == 1)
+        #expect(mapper.isPrepared)
+
+        // 回读不一致（例如外部重置）时仍必须写入，保持既有普通键中和行为。
+        device.mappings = [unrelated]
+        device.deliveryMappings = [unrelated]
+        #expect(mapper.prepare(rewriteMatchingMappings: false))
+        #expect(device.writes == 2)
+        #expect(device.mappings == expected)
+        #expect(device.deliveryMappings == expected)
+
+        mapper.restore()
+        #expect(device.mappings == [unrelated])
+    }
+
     @Test func activationAfterServiceRebuildRewritesNativeMappings() throws {
         let store = try testDefaults()
         defer { store.cleanup() }
