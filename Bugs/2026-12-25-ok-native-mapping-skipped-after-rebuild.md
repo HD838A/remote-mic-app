@@ -1,7 +1,7 @@
 # 重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发
 
 - 时间：2026-12-25
-- 状态：候选修复（两层：回读一致跳过写入、内核表含 TV 标点源键 `0x35`）；自动化通过，真实遥控器与 macOS 14/27 现场待验收
+- 状态：修复已合入 `main`（#1462，合并提交 `0862c1f7`）；自动化通过，真实遥控器与 macOS 14/27 现场待验收
 - 影响范围：macOS；小米 RC001/RC003；自定义映射开启；OK 等依赖 `UserKeyMapping` 源头中和的普通键；内核丢弃含标点源键的整表，或 HID 服务重建、锁屏解锁、系统唤醒后的首次按键
 - 功能点：`RemoteNativeKeyMapper`、`HIDRemoteMonitor` 普通键原生中和、OK 键自定义动作执行
 - 关联记录：[`2026-12-20-ok-key-intermittent-failure-analysis.md`](./2026-12-20-ok-key-intermittent-failure-analysis.md)（#1394 / #1425）
@@ -23,6 +23,17 @@ HID BUTTON button=ok trigger=singleClick action=returnKey
 `HID FILTER miss ... event=key36` 表示遥控器 OK 的原生 Return 已到达事件 tap，但没有被拦截，随后系统原生 Return 和 App 注入的配置动作各执行一次。对照同一会话较早的 OK 按键：重连/重建前没有 `key36` 泄漏，重建后出现；期间 `HID PERMISSIONS input=true accessibility=true` 未变化，`HID NATIVE MAPPING phase=prepare` 均报 `verified` 但 `written=0`。
 
 证据缺口：用户本次提供的 2026-12-25 会话日志本身没有 OK 按键记录，只能证明重连后 `prepare` 跳过写入；双发的直接按键证据来自同批其他现场会话。该机当前构建仍需实机复验。
+
+## 受影响设备与按键
+
+| 遥控器 | 按键 | 情况 |
+| --- | --- | --- |
+| 小米 RC001 / RC003 | OK | 已确认报障。现场日志为 RC001；开启自定义映射时，OK 同时触发自定义动作和原生 Return（keyCode 36）。 |
+| 小米 RC001 / RC003 | Home、Menu、Power | 同机制潜在风险。这三个键依赖内核中和表，没有事件 tap 兜底；整表被丢弃时会泄漏原生事件。现场未单独报障，本次修复一并覆盖。 |
+| 小米 RC001 / RC003 | TV | 不是报障键。TV 源码 `0x35` 是标点源键，是内核整表被丢弃的诱因；TV 有事件 tap 兜底，修复后不再进入内核中和表，继续由事件 tap 拦截。 |
+| 小米 RC001 / RC003 | 方向键、音量加/减 | 有事件 tap 兜底；日志中方向键原生事件被成功拦截，未报双发。 |
+| 小米 RC001 / RC003 | 返回、语音键 | 返回键没有原生键盘事件；语音键走单独的 F5 → Fn 映射，不在此表。 |
+| Apple Siri Remote、Chromecast 遥控器 | 全部 | 不经过这套小米普通键映射表，不受影响。 |
 
 ## 根因
 
@@ -87,6 +98,12 @@ build 677（source `dd4691e6`，已包含 #1459/#1460）的新日志显示 5 次
 - 全量公开：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：**2016 tests / 138 suites passed**。
 - 公开构建：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
 - 静态检查：`scripts/verify-repository-governance.sh`、`scripts/check-repository-boundaries.sh`、`git diff --check`：通过。
+
+## 合入记录
+
+- PR #1459（合并提交 `0eda2d16`）：每次激活重写普通键原生中和表，移除回读一致时的写入短路。
+- PR #1460（合并提交 `671f93a8`）：语音键按住期间回读一致时不额外重写整表。
+- PR [#1462](https://github.com/HD838A/remote-mic-app/pull/1462)（合并提交 `0862c1f7`）：普通键内核中和表排除 TV 标点源键 `0x35`，升级时清理旧的 `0x35 → 0` 中和项。
 
 ## 真实设备验收边界
 
