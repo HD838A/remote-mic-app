@@ -1,7 +1,7 @@
 # 重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发
 
 - 时间：2026-12-25
-- 状态：候选修复，自动化通过；真实遥控器与 macOS 14/27 现场待验收
+- 状态：候选修复，自动化通过；评审补充已限制语音键按住期间的额外重写；真实遥控器与 macOS 14/27 现场待验收
 - 影响范围：macOS；小米 RC001/RC003；自定义映射开启；OK 等依赖 `UserKeyMapping` 源头中和的普通键；BLE 重连、HID 服务重建、锁屏解锁或系统唤醒后的首次按键
 - 功能点：`RemoteNativeKeyMapper`、`HIDRemoteMonitor` 普通键原生中和、OK 键自定义动作执行
 - 关联记录：[`2026-12-20-ok-key-intermittent-failure-analysis.md`](./2026-12-20-ok-key-intermittent-failure-analysis.md)（#1394 / #1425）
@@ -51,21 +51,31 @@ if matches(nativeMappings(in: current), desiredMappings) { continue }
 
 ## 修复
 
-- `Sources/RemoteMic/RemoteNativeKeyMapper.swift`：删除 `prepare()` 中“回读一致就跳过写入”的短路，每次 `prepare()` 都向每个目标服务重新写入完整普通键中和表。写入仍保留语音键、电源键和外部映射；仍按回读校验，失败时回滚已写入服务；恢复记录与外部映射保留逻辑不变。这样每次设备激活、重连、服务重建和唤醒恢复都会重新建立内核投递表。
+- `Sources/RemoteMic/RemoteNativeKeyMapper.swift`：删除 `prepare()` 中“回读一致就跳过写入”的短路，默认每次 `prepare()` 都向每个目标服务重新写入完整普通键中和表。写入仍保留语音键、电源键和外部映射；仍按回读校验，失败时回滚已写入服务；恢复记录与外部映射保留逻辑不变。这样每次设备激活、重连、服务重建和唤醒恢复都会重新建立内核投递表。
+- `Sources/RemoteMic/BridgeAppModel.swift`：`prepareNativeKeys` 闭包与 `applyVoiceFunctionMapping` 在语音键按住期间（`VoiceMappingHealthPolicy.voiceKeyIsActive`）向 `prepare` 传入 `rewriteMatchingMappings: false`，回读一致时不再额外重写整张 `UserKeyMapping` 表，避免打断已按住的键；回读不一致时仍写入。
 - `Tests/RemoteMicTests/RemoteNativeKeyMapperTests.swift`：
   - 更新原幂等用例，断言第二次 `prepare()` 仍重新写入。
   - 新增 `serviceRebuildClearsDeliveryMapAndPrepareRewritesWhenReadbackStillMatches`：模拟服务重建后内核投递表为空、属性回读仍一致，`prepare()` 必须重新写入并恢复投递表。
   - 新增 `activationAfterServiceRebuildRewritesNativeMappings`：通过 `HIDRemoteMonitor.connectSimulatedDevice` 模拟重连激活，确认重连时再次写入。
+  - 新增 `activeVoiceCanSkipOnlyMatchingRewriteAndStillWritesMismatch`：语音键按住期间回读一致时跳过额外写入，回读不一致时仍写入。
+- `Tests/RemoteMicTests/VoiceMappingHealthPolicyTests.swift`：更新设备激活接线断言，锁定语音键按住期间只按需写入、不额外重写整表。
+
+## 评审补充（2026-12-25）
+
+Review 发现第一版无条件每次 `prepare()` 重写整表会让语音键按住期间的设备重新接管也写入 `UserKeyMapping`。该表包含语音键映射，而 `VoiceMappingHealthPolicy` 与 #1294 的现场结论已说明，语音进行中多写映射可能打断已按住的键。
+
+- 修正为 `prepare(additionalSources:rewriteMatchingMappings:)`：默认 `true`，保持正常激活、重连、服务重建和恢复时强制重写；仅在语音键按住期间由 `BridgeAppModel` 传入 `false`，回读一致时保持既有投递状态，回读不一致时仍写入。
+- 残余边界：若 HID 服务恰在语音键按住期间重建且属性回读仍一致，本次会跳过重写；语音结束后的下一次激活、重连或恢复仍会强制重写。该窗口与 #1294 保持原有行为，需真机日志确认。
 
 ## 验证
 
-- 定向：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'RemoteNativeKeyMapperTests|RemoteVoiceFunctionMapperTests|KeyboardEventSuppressorTests|VoiceMappingHealthPolicyTests|RemoteButtonsTests|BluetoothLifecycleTests|ShortcutLifecycleTests'`：**409 tests / 7 suites passed**。
-- 全量公开：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：**2013 tests / 138 suites passed**。
+- 定向：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'RemoteNativeKeyMapperTests|RemoteVoiceFunctionMapperTests|KeyboardEventSuppressorTests|VoiceMappingHealthPolicyTests|RemoteButtonsTests|BluetoothLifecycleTests|ShortcutLifecycleTests'`：**410 tests / 7 suites passed**。
+- 全量公开：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：**2014 tests / 138 suites passed**。
 - 公开构建：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
 - 静态检查：`scripts/verify-repository-governance.sh`、`scripts/check-repository-boundaries.sh`、`git diff --check`：通过。
 
 ## 真实设备验收边界
 
-- 自动化只证明 `prepare()` 在属性回读一致时仍会调用写入，以及重连激活路径会触发重写；不能证明目标 Mac 的 `IOHIDKeyboardFilter` 已实际停止投递原生 Return。
+- 自动化只证明 `prepare()` 在正常激活/重连/恢复时会重写、语音键按住期间回读一致时不额外重写，以及重连激活路径会触发重写；不能证明目标 Mac 的 `IOHIDKeyboardFilter` 已实际停止投递原生 Return。
 - 仍需在 RC001/RC003 与 macOS 14/27 真机执行：开启自定义映射，将 OK 设为非 `returnKey` 的动作（例如全选或自定义快捷键），经过 BLE 断开重连、锁屏解锁、系统唤醒和重启 App 后各按一次 OK，确认只执行一次配置动作、没有额外 Return，实体键盘 Return 仍可用。
-- 复验日志应看到每次设备激活/重连的 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`，并且 OK 按下时不再出现 `HID FILTER miss type=10 event=key36 edge=down`。若仍出现 `written=0` 或 `key36` miss，应保留日志继续定位。
+- 复验日志应看到正常设备激活/重连/恢复的 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`，并且 OK 按下时不再出现 `HID FILTER miss type=10 event=key36 edge=down`。语音键按住期间的设备重新接管若回读一致，允许 `written=0`；语音结束后的激活、重连或恢复仍必须 `written=1`。若正常路径仍出现 `written=0` 或 `key36` miss，应保留日志继续定位。

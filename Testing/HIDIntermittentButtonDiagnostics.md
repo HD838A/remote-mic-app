@@ -33,7 +33,7 @@
 
 失败判定：OK 执行两次（配置动作加原生 Return）、配置动作缺失、需要重启 App 才恢复，或实体键盘 Return 被吞。
 
-日志判读：每次设备激活、重连或恢复后应出现 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`。若重连后仍出现 `written=0`，说明没有重新写入内核投递表；OK 按下时出现 `HID FILTER miss type=10 event=key36 edge=down` 说明原生 Return 仍泄漏，判失败。
+日志判读：每次设备激活、重连或恢复后应出现 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`。若重连后仍出现 `written=0`，说明没有重新写入内核投递表；OK 按下时出现 `HID FILTER miss type=10 event=key36 edge=down` 说明原生 Return 仍泄漏，判失败。语音键按住期间的设备重新接管若回读一致，允许 `written=0`（避免额外写整表打断已按住的键）；语音结束后的激活、重连或恢复仍必须 `written=1`。
 
 ## 用例 2：连续使用与语音交替
 
