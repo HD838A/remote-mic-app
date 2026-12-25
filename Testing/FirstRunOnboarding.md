@@ -24,7 +24,10 @@
 
 ### 本轮结果（2026-12-26）
 
-- 待验证。
+- 构建与测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过；定向 `VoiceInputSettingsTests|AutomaticInputSourceSettingsTests|OnboardingFlowTests|SettingsPageRegressionTests` 300 项 / 4 个 suite 通过；完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 2020 项 / 138 个 suite 通过；`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项通过；`SAYALL_PRIVATE_PLATFORM_MODE=public CONFIGURATION=release ./scripts/build-app.sh` 通过。
+- 静态检查：`git diff --check`、`scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`、`plutil -lint Resources/Info.plist` 与 `scripts/verify-repository-governance.sh origin/main` 通过。
+- 截图：生产 `OnboardingScreenshotRenderer` 在 `1020 × 772` 生成 10 组九页 PNG（共 90 张，`2040 × 1600`），覆盖未保存默认态（中英文浅色/深色）、显式关闭（中英文浅色）、目标列表展开、当前来源无法识别的默认警告（中英文浅色，含语音测试页）与 Vokie 选中态。索引 11 张 `06-voice-tool.png` / `07-voice-test.png`，见 [`manifest.json`](../Screenshots/2026-12-26-voice-input-auto-switch-default/manifest.json)。逐张检查确认默认态开关开启且目标为当前输入法，显式关闭态保留锁定目标控件，缺少目标警告不裁切，四张卡片仍为 `380pt` 左对齐、页头未变，中文不小于 12pt；显式关闭的中文/英文浅色 `06-voice-tool.png` 与 2026-12-25 基线逐字节一致。
+- 真实设备与未覆盖边界：本轮未执行真实 RC003、系统权限、真实系统输入法切换、虚拟音频和第三方文字上屏；共享默认与门禁仅由自动化、公开构建和离屏生产视图证明，完成前保持候选。
 
 ## 语音工具页列宽调整（2026-12-25）
 
