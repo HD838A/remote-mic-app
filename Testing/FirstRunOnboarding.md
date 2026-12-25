@@ -23,7 +23,7 @@
 
 ### 本轮结果（2026-12-25）
 
-- 构建与测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过；定向 `OnboardingFlowTests` 154 项 / 1 个 suite 通过；完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 2014 项 / 138 个 suite 通过；`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项通过。
+- 构建与测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` 通过；定向 `OnboardingFlowTests` 154 项 / 1 个 suite 通过；完整 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` 2016 项 / 138 个 suite 通过；`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项通过。
 - 静态检查：`git diff --check`、`scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`、`plutil -lint Resources/Info.plist` 和 `scripts/verify-repository-governance.sh origin/main` 通过。
 - 截图：生产离屏入口在 `1020 × 772` 生成 4 组完整九页（36 张 PNG）和 29 组语音工具页状态（均为 `2040 × 1600` PNG）；共 33 张 `06-voice-tool.png` 证据记录在 [`manifest.json`](../Screenshots/2026-12-25-onboarding-tool-column-width/manifest.json)。逐张检查确认四张卡片与警告、手势区域均为 `380pt` 左对齐，无裁切、重叠、内部滚动或低于 12pt 的中文，浅色和深色对比一致；首张卡片像素边界为 `x=96..855`（`760px`，即 `380pt`），调整前为 `x=96..695`（`600px`，即 `300pt`）。页头与底部区域与调整前逐像素一致；除 `06-voice-tool.png` 外其余页面中 7 页逐像素一致，`04-remote.png` 的少量差异来自等待连接呼吸动画相位（同一版本重复渲染也出现同量差异），与本次修改无关。
 - 真实设备与未覆盖边界：本轮未重新执行真实窗口鼠标/Esc、VoiceOver、系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频和第三方文字上屏验收；本改动为局部静态布局调整，保持候选，需在真实环境按上述步骤复验。
