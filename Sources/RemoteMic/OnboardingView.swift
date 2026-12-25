@@ -186,6 +186,17 @@ final class OnboardingInteractionProbe {
 }
 
 struct OnboardingView: View {
+    /// 引导截图按资源名与明暗外观缓存，避免 body 重算时反复解码 PNG。
+    private static let imageCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 16
+        return cache
+    }()
+
+    static func clearImageCache() {
+        imageCache.removeAllObjects()
+    }
+
     @ObservedObject var model: BridgeAppModel
     @ObservedObject private var membershipFeature: MembershipFeatureIntegration
     @State private var isMembershipPresented = false
@@ -4594,13 +4605,19 @@ struct OnboardingView: View {
     }
 
     private func bundledRemoteImage(resourceName: String) -> NSImage? {
+        let key = "remote:\(resourceName)" as NSString
+        if let cached = Self.imageCache.object(forKey: key) {
+            return cached
+        }
         guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
             forResource: resourceName,
             withExtension: "png"
         ) else {
             return nil
         }
-        return NSImage(contentsOf: url)
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        Self.imageCache.setObject(image, forKey: key)
+        return image
     }
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {
@@ -4748,6 +4765,10 @@ struct OnboardingView: View {
 
     private func onboardingGuideImage(resourceName: String) -> NSImage? {
         let appearance = colorScheme == .dark ? "dark" : "light"
+        let key = "guide:\(resourceName)-\(appearance)" as NSString
+        if let cached = Self.imageCache.object(forKey: key) {
+            return cached
+        }
         guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
             forResource: "\(resourceName)-\(appearance)",
             withExtension: "png",
@@ -4755,7 +4776,9 @@ struct OnboardingView: View {
         ) else {
             return nil
         }
-        return NSImage(contentsOf: url)
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        Self.imageCache.setObject(image, forKey: key)
+        return image
     }
 
     private func selectVoiceTool(_ tool: OnboardingVoiceTool) {

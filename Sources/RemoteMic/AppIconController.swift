@@ -27,7 +27,53 @@ struct AppIconIdentifier: RawRepresentable, Hashable, Identifiable, Codable {
 struct AppIconOption: Identifiable {
     let id: AppIconIdentifier
     let titleKey: String
-    let image: NSImage
+    private let imageBox: AppIconLazyImage
+
+    var image: NSImage { imageBox.image }
+
+    init(id: AppIconIdentifier, titleKey: String, image: NSImage) {
+        self.id = id
+        self.titleKey = titleKey
+        self.imageBox = AppIconLazyImage(imageProvider: { image })
+    }
+
+    init(
+        id: AppIconIdentifier,
+        titleKey: String,
+        imageProvider: @escaping () -> NSImage
+    ) {
+        self.id = id
+        self.titleKey = titleKey
+        self.imageBox = AppIconLazyImage(imageProvider: imageProvider)
+    }
+
+    func releaseImage() {
+        imageBox.release()
+    }
+}
+
+/// 候选图标只在第一次真正被显示或应用时解码，避免后台常驻时把
+/// 所有 1024×1024 候选图都解码进内存。
+private final class AppIconLazyImage {
+    private let provider: () -> NSImage
+    private var cached: NSImage?
+
+    init(imageProvider: @escaping () -> NSImage) {
+        provider = imageProvider
+    }
+
+    var image: NSImage {
+        if let cached {
+            return cached
+        }
+        let loaded = provider()
+        cached = loaded
+        return loaded
+    }
+
+    func release() {
+        cached = nil
+    }
 }
 
 private struct BundledAppIconDefinition {
@@ -51,6 +97,10 @@ struct AppIconCatalog {
 
     let options: [AppIconOption]
 
+    init(options: [AppIconOption]) {
+        self.options = options
+    }
+
     init(standardImage: NSImage, additionalOptions: [AppIconOption] = []) {
         options = [
             AppIconOption(
@@ -65,35 +115,43 @@ struct AppIconCatalog {
     static func live(
         resourceBundle: Bundle = RemoteMicResourceBundle.mainOrDevelopment
     ) -> AppIconCatalog {
-        let standardImage = image(
-            named: "standard",
-            extension: "png",
-            subdirectory: "AppIcons",
-            in: resourceBundle
-        ) ?? NSApplication.shared.applicationIconImage ?? NSImage(
-            size: NSSize(width: 512, height: 512)
+        let standardOption = AppIconOption(
+            id: .standard,
+            titleKey: "about.preferences.app_icon_standard",
+            imageProvider: {
+                Self.image(
+                    named: "standard",
+                    extension: "png",
+                    subdirectory: "AppIcons",
+                    in: resourceBundle
+                ) ?? NSApplication.shared.applicationIconImage ?? NSImage(
+                    size: NSSize(width: 512, height: 512)
+                )
+            }
         )
-        let additionalOptions = bundledDefinitions.compactMap { definition in
-            image(
-                named: definition.resourceName,
-                extension: "png",
-                subdirectory: "AppIcons",
-                in: resourceBundle
-            ).map { sourceImage in
-                AppIconOption(
-                    id: definition.id,
-                    titleKey: definition.titleKey,
-                    image: applicationIconImage(
+        let additionalOptions = bundledDefinitions.compactMap { definition -> AppIconOption? in
+            guard let url = resourceBundle.url(
+                forResource: definition.resourceName,
+                withExtension: "png",
+                subdirectory: "AppIcons"
+            ) else {
+                return nil
+            }
+            return AppIconOption(
+                id: definition.id,
+                titleKey: definition.titleKey,
+                imageProvider: {
+                    guard let sourceImage = NSImage(contentsOf: url) else {
+                        return NSImage(size: NSSize(width: 512, height: 512))
+                    }
+                    return Self.applicationIconImage(
                         sourceImage,
                         contentScale: definition.contentScale
                     )
-                )
-            }
+                }
+            )
         }
-        return AppIconCatalog(
-            standardImage: standardImage,
-            additionalOptions: additionalOptions
-        )
+        return AppIconCatalog(options: [standardOption] + additionalOptions)
     }
 
     func resolvedIdentifier(for requestedIdentifier: AppIconIdentifier) -> AppIconIdentifier {
@@ -105,6 +163,12 @@ struct AppIconCatalog {
 
     func image(for requestedIdentifier: AppIconIdentifier) -> NSImage {
         option(for: requestedIdentifier).image
+    }
+
+    func releaseCachedImages() {
+        for option in options {
+            option.releaseImage()
+        }
     }
 
     private func option(for requestedIdentifier: AppIconIdentifier) -> AppIconOption {
@@ -219,5 +283,16 @@ final class AppIconController {
                 "result=\(result) reason=\(reason) applied=\(appliedIdentifier.rawValue)"
         )
         return appliedIdentifier
+    }
+
+    /// 后台无 Dock 图标时释放图标解码缓存；窗口再次显示或 Dock 图标
+    /// 重新启用时由 `updateDockActivationPolicy` 重新应用图标。
+    func releaseBackgroundImages() {
+        guard NSApplication.shared.activationPolicy() == .accessory else { return }
+        catalog.releaseCachedImages()
+        NSImage(named: NSImage.applicationIconName)?.setName(nil)
+        NSApplication.shared.applicationIconImage = NSImage(
+            size: NSSize(width: 32, height: 32)
+        )
     }
 }
