@@ -1,8 +1,8 @@
 # 重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发
 
 - 时间：2026-12-25
-- 状态：候选修复，自动化通过；评审补充已限制语音键按住期间的额外重写；真实遥控器与 macOS 14/27 现场待验收
-- 影响范围：macOS；小米 RC001/RC003；自定义映射开启；OK 等依赖 `UserKeyMapping` 源头中和的普通键；BLE 重连、HID 服务重建、锁屏解锁或系统唤醒后的首次按键
+- 状态：候选修复（两层：回读一致跳过写入、内核表含 TV 标点源键 `0x35`）；自动化通过，真实遥控器与 macOS 14/27 现场待验收
+- 影响范围：macOS；小米 RC001/RC003；自定义映射开启；OK 等依赖 `UserKeyMapping` 源头中和的普通键；内核丢弃含标点源键的整表，或 HID 服务重建、锁屏解锁、系统唤醒后的首次按键
 - 功能点：`RemoteNativeKeyMapper`、`HIDRemoteMonitor` 普通键原生中和、OK 键自定义动作执行
 - 关联记录：[`2026-12-20-ok-key-intermittent-failure-analysis.md`](./2026-12-20-ok-key-intermittent-failure-analysis.md)（#1394 / #1425）
 
@@ -67,15 +67,29 @@ Review 发现第一版无条件每次 `prepare()` 重写整表会让语音键按
 - 修正为 `prepare(additionalSources:rewriteMatchingMappings:)`：默认 `true`，保持正常激活、重连、服务重建和恢复时强制重写；仅在语音键按住期间由 `BridgeAppModel` 传入 `false`，回读一致时保持既有投递状态，回读不一致时仍写入。
 - 残余边界：若 HID 服务恰在语音键按住期间重建且属性回读仍一致，本次会跳过重写；语音结束后的下一次激活、重连或恢复仍会强制重写。该窗口与 #1294 保持原有行为，需真机日志确认。
 
+## 后续根因确认与修复（2026-12-25）
+
+build 677（source `dd4691e6`，已包含 #1459/#1460）的新日志显示 5 次 `HID NATIVE MAPPING phase=prepare` 全部 `written=1 readback=11`，但 07:07:36 按遥控器左键时仍出现原生 key123 被事件 tap 抑制（`HID FILTER arm` / `HID FILTER suppressed event=key123`）。OK 按键前没有 arm 窗口，泄漏的 key36 不会产生 `HID FILTER miss` 日志。这证明属性写入和回读成功，但内核投递表仍未应用普通键中和。
+
+对照 2.0.24 build 612（2026-12-18，macOS 14 x86_64，source `528a3c92`）日志：同样 `HID NATIVE MAPPING phase=write ... desired=11 readback=11` 和 `HID CONNECTED mode=monitored`，并直接出现 `HID FILTER suppressed event=key125/key126` 与 `HID FILTER miss ... event=key36`。2.0.23 到 2.1.2 的映射表和写入逻辑除 #1459/#1460 外相同，说明该问题不是 2.1.2 新引入；当时 OK 多配置为 `returnKey`，双发不如自定义快捷键明显。
+
+[`2026-12-20-ok-key-intermittent-failure-analysis.md`](./2026-12-20-ok-key-intermittent-failure-analysis.md) 已记录同仓库 `RemoteVoiceFunctionMapper` 的规避：部分 macOS 版本会丢弃含字母或标点源键（TV `0x35`）的整张 `UserKeyMapping` 表，但属性回读仍然一致；语音映射因为先写只含语音键的单条表而保留。现场日志中 `HID PERMISSIONS input=true accessibility=true`，丢弃仍发生，具体触发条件未在真机确认；本次让普通键中和表也避开标点源键。
+
+修复：
+
+- `RemoteNativeKeyMapper` 把 TV 键 `0x35` 从内核中和表中排除：`kernelMappings` 默认包含 10 项且不含 `0x35`。TV 仍记为 owned 源，由现有事件 tap 兜底（`shouldArmNativeEvent` / `prearmsNativeEvent`）处理，并在退出时恢复外部原始映射；内核中和返回失败时回滚也恢复原有 TV 映射。
+- `prepare()` 升级迁移时移除旧版本留下的 `0x35 → 0` 中和项，保留并恢复外部原始 TV 映射；普通键中和表写入和回读校验按 10 项执行，不含标点源键。
+- 新增 `kernelTableExcludesTVPunctuationAndCleansLegacyNeutralMapping` 与 `readbackFailureRollsBackLegacyTVAndExternalMappings` 回归；更新 legacy 记录用例与测试期望为 `kernelMappings`。
+
 ## 验证
 
-- 定向：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'RemoteNativeKeyMapperTests|RemoteVoiceFunctionMapperTests|KeyboardEventSuppressorTests|VoiceMappingHealthPolicyTests|RemoteButtonsTests|BluetoothLifecycleTests|ShortcutLifecycleTests'`：**410 tests / 7 suites passed**。
-- 全量公开：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：**2014 tests / 138 suites passed**。
+- 定向：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'RemoteNativeKeyMapperTests|RemoteVoiceFunctionMapperTests|KeyboardEventSuppressorTests|VoiceMappingHealthPolicyTests|RemoteButtonsTests|BluetoothLifecycleTests|ShortcutLifecycleTests'`：**412 tests / 7 suites passed**。
+- 全量公开：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain`：**2016 tests / 138 suites passed**。
 - 公开构建：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
 - 静态检查：`scripts/verify-repository-governance.sh`、`scripts/check-repository-boundaries.sh`、`git diff --check`：通过。
 
 ## 真实设备验收边界
 
-- 自动化只证明 `prepare()` 在正常激活/重连/恢复时会重写、语音键按住期间回读一致时不额外重写，以及重连激活路径会触发重写；不能证明目标 Mac 的 `IOHIDKeyboardFilter` 已实际停止投递原生 Return。
-- 仍需在 RC001/RC003 与 macOS 14/27 真机执行：开启自定义映射，将 OK 设为非 `returnKey` 的动作（例如全选或自定义快捷键），经过 BLE 断开重连、锁屏解锁、系统唤醒和重启 App 后各按一次 OK，确认只执行一次配置动作、没有额外 Return，实体键盘 Return 仍可用。
-- 复验日志应看到正常设备激活/重连/恢复的 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`，并且 OK 按下时不再出现 `HID FILTER miss type=10 event=key36 edge=down`。语音键按住期间的设备重新接管若回读一致，允许 `written=0`；语音结束后的激活、重连或恢复仍必须 `written=1`。若正常路径仍出现 `written=0` 或 `key36` miss，应保留日志继续定位。
+- 自动化只证明内核合表排除 `0x35`、升级时清理旧 `0x35 → 0`、外部 TV 映射可恢复，以及服务重建/重连/语音按住路径的写入策略；不能证明目标 Mac 的 `IOHIDKeyboardFilter` 已实际停止投递原生 Return。
+- 仍需在 RC001/RC003 与 macOS 14/27 真机执行：开启自定义映射，将 OK 设为非 `returnKey` 的动作（例如全选或自定义快捷键），经过 BLE 断开重连、锁屏解锁、系统唤醒和重启 App 后各按一次 OK，确认只执行一次配置动作、没有额外 Return；按一次 TV 键确认没有原生标点泄漏；按实体键盘 Return、方向键和音量键确认不受影响。
+- 复验日志应看到正常设备激活/重连/恢复的 `HID NATIVE MAPPING phase=prepare result=verified ... desired=10 readback=10 written=1`（默认无外部映射），并且写入的 `UserKeyMapping` 不含 `0x35`；OK 按下时不再出现 `HID FILTER miss type=10 event=key36 edge=down`。语音键按住期间的设备重新接管若回读一致，允许 `written=0`；语音结束后的激活、重连或恢复仍必须 `written=1`。若正常路径仍出现 `written=0` 或 `key36` miss，应保留日志继续定位。

@@ -33,7 +33,7 @@
 
 失败判定：OK 执行两次（配置动作加原生 Return）、配置动作缺失、需要重启 App 才恢复，或实体键盘 Return 被吞。
 
-日志判读：每次设备激活、重连或恢复后应出现 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`。若重连后仍出现 `written=0`，说明没有重新写入内核投递表；OK 按下时出现 `HID FILTER miss type=10 event=key36 edge=down` 说明原生 Return 仍泄漏，判失败。语音键按住期间的设备重新接管若回读一致，允许 `written=0`（避免额外写整表打断已按住的键）；语音结束后的激活、重连或恢复仍必须 `written=1`。
+日志判读：每次设备激活、重连或恢复后应出现 `HID NATIVE MAPPING phase=prepare result=verified ... written=1`；默认写入表为 `desired=10 readback=10`（不含 TV 标点源键 `0x35`）。若重连后仍出现 `written=0`，说明没有重新写入内核投递表；OK 按下时出现 `HID FILTER miss type=10 event=key36 edge=down` 说明原生 Return 仍泄漏，判失败。语音键按住期间的设备重新接管若回读一致，允许 `written=0`（避免额外写整表打断已按住的键）；语音结束后的激活、重连或恢复仍必须 `written=1`。
 
 ## 用例 2：连续使用与语音交替
 
@@ -119,11 +119,11 @@ Windows 与网络控制入口未修改，保留稳定基线检查。
 恢复失败、恢复到错误设备、Fn 或原映射被覆盖也判失败。
 
 保留复现时间对应的 `~/Library/Logs/RemoteMic/*.rmlog`，通过私有渠道提供。
-检查 `HID NATIVE MAPPING phase=prepare result=verified ... written=1` 早于设备激活。
+检查 `HID NATIVE MAPPING phase=prepare result=verified ... desired=10 readback=10 written=1` 早于设备激活；写入表不得包含 TV 标点源键 `0x35`，TV 由事件 tap 兜底。
 每次重连、服务重建或唤醒恢复后都必须重新写入；`written=0` 只说明属性回读一致，不能证明内核键盘过滤器的投递表已生效。
 这里的 verified 只证明 UserKeyMapping 回读一致。
 `native_delivery=unobserved` 不代表真实系统事件已经被验证。
-源头映射回读成功时，TV 和音量仍必须登记事件级兜底。
+TV 不在内核中和表时，TV 和音量仍必须登记事件级兜底。
 对应原生事件应记录 `HID FILTER suppressed`。
 退出、关闭映射和权限撤销后检查 `phase=restore` 的结果。
 失败时检查 `reason`、`attempted`、`restored`、`failed` 和 `pending`。
@@ -250,7 +250,7 @@ HID CONNECTED mode=monitored
 ```
 
 1. 方向键、OK、音量加/减各短按 10 次，每次间隔至少 1 秒；每次只能产生一次动作。
-2. TV 键短按和快速连按；不得弹出额外系统界面或向输入框写入字符。
+2. TV 键短按和快速连按；不得弹出额外系统界面或向输入框写入字符。TV 的 `0x35` 标点源不在内核中和表，必须由事件 tap 拦住原生 keyCode 10/50；同时用实体键盘的 `§` 键确认不受影响。
 3. Power 键短按；不得锁屏或睡眠。
 4. 按住左/右方向键 2 秒后松开；按住期间按配置连发，松开立即停止，速度不得翻倍。
 5. 语音键按住、松开、连续两轮；语音链路应保持正常。
