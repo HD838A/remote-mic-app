@@ -182,6 +182,8 @@ final class XiaomiBluetoothBridge: NSObject {
     var recoveryStatus: RemoteConnectionRecoveryStatus { recovery.presentationStatus }
     var manualRecoveryAvailableAt: TimeInterval? { recovery.manualAvailableAt }
     var isConnectionBusy: Bool { lifecycle.isReady || recovery.isActive }
+    /// 所有权规则用：健康链路存在时，自动触发不得重建（`BluetoothWakeRecoveryPolicy`）。
+    var isVoiceLinkReady: Bool { lifecycle.isReady }
     var isDiscoveringDevices: Bool { discoveryWindowStartedAt != nil }
     private(set) var lastVoiceStopReason: BluetoothVoiceStopReason?
     /// 已被判定为「别的产品」的标识；本桥此后一律不再连接，也不再走扫描回退。
