@@ -5096,8 +5096,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
             }
         } else {
+            // Missing accessibility is temporary. Disable injection, retain the
+            // user's gesture for the next permission refresh.
             if requestedFnTapMode {
-                settings.voiceFnTapModeEnabled = false
+                AppLogger.shared.write("VOICE FN TAP mode_pending_permission")
             }
             voiceFnTapSession.setEnabled(false)
             powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
@@ -6538,6 +6540,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             !settings.voiceFnTapModeEnabled
     }
 
+    func useHoldForRestoredTap() {
+        guard !isVoiceTriggerShortcutEditingBlocked, settings.usesRestoredFnTap else { return }
+        settings.voiceFnTapModeEnabled = false
+        if settings.voiceInputTool == .vokie { settings.setOnboardingPreferredGesture(.hold) }
+        if started { applyHIDSettings(restartSiriRemote: false) }
+        AppLogger.shared.write("VOICE INPUT fn_tap_restore phase=completed result=user_selected_hold")
+    }
+
     func setVoiceInputTool(_ tool: VoiceInputTool) {
         guard !isVoiceTriggerShortcutEditingBlocked else {
             AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
@@ -6550,9 +6560,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                settings.voiceKeyMode != preferredMode {
                 setVoiceKeyMode(preferredMode)
             }
-            // Explicitly reselecting a hold tool exits a restored tap binding.
-            if settings.voiceKeyMode == .function,
-               tool.requiresFunctionTap != settings.voiceFnTapModeEnabled {
+            // Re-selecting a card must not silently discard a restored gesture.
+            if settings.voiceKeyMode == .function, tool.requiresFunctionTap,
+               !settings.voiceFnTapModeEnabled {
                 applyVoiceInputToolRuntime(tool)
             }
             return
@@ -6699,7 +6709,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func enableVoiceFnTapMode() {
         guard KeyboardInjector.isAccessibilityTrusted else {
-            settings.voiceFnTapModeEnabled = false
+            settings.voiceFnTapModeEnabled = true
             requestNextHIDPermissionIfNeeded(voiceFnTapModeRequested: true)
             applyHIDSettings(restartSiriRemote: false)
             return

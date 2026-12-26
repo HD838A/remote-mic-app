@@ -299,9 +299,10 @@ struct VoiceToolAdapterProfile: Equatable {
         case .vokie:
             return Self(
                 tool: tool,
+                // Retain the decoder and pairing path for previously saved taps.
                 supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.toggle: .function],
-                recommendedMode: .toggle,
+                defaultShortcutByMode: [.hold: .function, .toggle: .function],
+                recommendedMode: .hold,
                 installationProbe: .publicURLScheme,
                 evidenceState: .pending
             )

@@ -1032,8 +1032,9 @@
 "onboarding.voice_tool.guide.input_source_hint" = "请选择可用的语音输入法";
 "onboarding.voice_tool.guide.select_step" = "请点击上方步骤，查看对应设置说明";
 "onboarding.voice_tool.guide.zoom" = "点击查看大图";
-"onboarding.voice_tool.guide.open_vokie" = "需要打开 Vokie";
-"onboarding.voice_tool.guide.configure_vokie" = "开启实时语音输入";
+"onboarding.voice_tool.guide.vokie_microphone" = "在 Vokie 中选择与 SayAll 相同的麦克风";
+"onboarding.voice_tool.guide.configure_vokie" = "将 Vokie 的“按住说话”设为 Fn";
+"onboarding.voice_tool.guide.vokie_toggle" = "保持 Vokie 的“按一次说话”为 Fn";
 "onboarding.voice_tool.guide.open_typeless" = "打开 Typeless";
 "onboarding.voice_tool.guide.open_typeless.detail" = "启动 Typeless，并保持它在后台运行";
 "onboarding.voice_tool.guide.configure_typeless" = "使用按一次说话";
@@ -1870,6 +1871,12 @@
 "voice_input.tool.unavailable.steps_hint" = "安装「%@」后，这里会显示一次性设置和每次使用步骤";
 
 "voice_input.header.typeless" = "Typeless 只支持点按触发";
+"voice_input.header.toggle" = "「%@」已选“按一次说话”";
+"voice_input.vokie.toggle" = "在 Vokie 中将“按一次说话”设为 Fn。";
+"voice_input.vokie.hold" = "在 Vokie 中将“按住说话”设为上方语音键。";
+"voice_input.test.toggle" = "在这里测试语音输入";
+"voice_input.legacy.use_hold" = "切换为按住说话";
+"voice_input.steps.toggle_shortcut" = "在**「%@」**中将“按一次说话”设为 **Fn**";
 "voice_input.header.hold" = "「%@」按住说话即可";
 "voice_input.header.other" = "开口即文字：按住说，松开停，让表达快一步";
 "voice_input.header.missing" = "请先安装「%@」";

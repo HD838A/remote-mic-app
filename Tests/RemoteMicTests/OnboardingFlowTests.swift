@@ -2660,17 +2660,22 @@ struct OnboardingFlowTests {
             voiceTool: .vokie
         )
         defer { vokie.close() }
-        #expect(vokie.probe.actions["gesture.hold"] != nil)
-        #expect(vokie.probe.actions["gesture.toggle"] != nil)
-        vokie.probe.invoke("gesture.hold")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .hold)
-        vokie.probe.invoke("gesture.toggle")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .toggle)
+        #expect(vokie.probe.actions["gesture.hold"] == nil)
+        #expect(vokie.probe.actions["gesture.toggle"] == nil)
     }
 
-    @Test @MainActor func changingResolvedVoiceGestureRequiresReconfirmingToolSetup() throws {
+    @Test @MainActor func newVokieVoiceTestsUseHold() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote, .xiaomiRemote] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .voiceTest, voiceTool: .vokie, controlSource: source
+            )
+            defer { fixture.close() }
+            #expect(fixture.settings.stagedVoiceToolBinding?.gestureMode == .hold)
+            #expect(!fixture.settings.voiceFnTapModeEnabled)
+        }
+    }
+
+    @Test @MainActor func changingVoiceToolRequiresReconfirmingToolSetup() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .voiceTest,
             voiceTool: .vokie,
@@ -2682,8 +2687,8 @@ struct OnboardingFlowTests {
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == true)
 
-        // 工具确认文案按按住/按一下变化；手势改变后必须重新确认，不能沿用旧勾选。
-        fixture.settings.setOnboardingPreferredGesture(.hold)
+        // A change of tool and gesture must invalidate the earlier confirmation.
+        fixture.settings.setOnboardingVoiceTool(.typeless)
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
     }
@@ -5306,9 +5311,7 @@ struct OnboardingFlowTests {
             #expect(vokieSource.probe.actions.keys.contains("input-guide.\(index)"))
         }
         for mode in VoiceGestureMode.allCases {
-            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] != nil)
-            invoke("gesture.\(mode.rawValue)", on: vokieSource)
-            #expect(vokieSource.settings.onboardingPreferredGesture == mode)
+            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] == nil)
         }
 
         let iPhone = try OnboardingOffscreenFixture(

@@ -2247,9 +2247,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if VoiceToolAdapterProfile.profile(
-                for: settings.onboardingVoiceTool
-            ).supportedModes.count > 1 {
+            if selectableGestureModes.count > 1 {
                 gestureModeChoice
             }
 
@@ -4147,7 +4145,8 @@ struct OnboardingView: View {
     }
 
     private var selectableGestureModes: Set<VoiceGestureMode> {
-        settings.onboardingControlSource.supportedGestureModes.intersection(
+        if settings.onboardingVoiceTool == .vokie { return [.hold] }
+        return settings.onboardingControlSource.supportedGestureModes.intersection(
             VoiceToolAdapterProfile.profile(for: settings.onboardingVoiceTool).supportedModes
         )
     }
@@ -4157,6 +4156,17 @@ struct OnboardingView: View {
     }
 
     private var proposedPairingPlan: OnboardingVoicePairingPlan? {
+        // New Vokie configurations use hold. A prior verified gesture alone
+        // is not proof that Fn conversion was enabled in the running app.
+        if settings.onboardingVoiceTool == .vokie {
+            let saved = settings.onboardingRerunSnapshot
+            let keepTap = saved?.voiceInputTool == .vokie && saved?.voiceKeyMode == .function &&
+                saved?.voiceFnTapModeEnabled == true
+            return OnboardingVoicePairingPlan.resolveForOnboarding(
+                tool: .vokie, controlSource: settings.onboardingControlSource,
+                preferredGesture: keepTap ? .toggle : .hold
+            )
+        }
         let selectedBinding: VoiceToolUserBinding?
         if let staged = settings.stagedVoiceToolBinding,
            staged.tool == settings.onboardingVoiceTool {
@@ -4653,12 +4663,13 @@ struct OnboardingView: View {
             toolSteps = [
                 OnboardingInputMethodGuideStep(
                     id: 1,
-                    titleKey: "onboarding.voice_tool.guide.open_vokie",
+                    titleKey: resolvedVoiceGestureMode == .toggle
+                        ? "onboarding.voice_tool.guide.vokie_toggle" : "onboarding.voice_tool.guide.configure_vokie",
                     content: .screenshot("vokie-step-1")
                 ),
                 OnboardingInputMethodGuideStep(
                     id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_vokie",
+                    titleKey: "onboarding.voice_tool.guide.vokie_microphone",
                     content: .screenshot("vokie-step-2")
                 ),
             ]

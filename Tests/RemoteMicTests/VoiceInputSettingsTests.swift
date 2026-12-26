@@ -282,6 +282,79 @@ struct VoiceInputSettingsTests {
         #expect(unavailableDefaults.integer(forKey: "voiceInput.autoSwitchMigrationVersion") == 1)
     }
 
+    @Test @MainActor func vokieOnlyPreservesAnActualSavedTapUntilExplicitlyDisabled() throws {
+        let (settings, defaults, _) = try isolatedSettings("vokie-gesture")
+        settings.setOnboardingVoiceTool(.vokie)
+        settings.setOnboardingControlSource(.appleCompanion)
+        let plan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie, controlSource: .appleCompanion, preferredGesture: .toggle
+        ))
+        settings.beginOnboardingVoiceTrial(plan)
+        settings.verifyOnboardingVoiceBinding()
+        let saved = AppSettings(defaults: defaults)
+        let model = BridgeAppModel(settings: saved)
+        model.setVoiceInputTool(.vokie)
+        #expect(saved.usesRestoredFnTap)
+        #expect(saved.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
+        model.useHoldForRestoredTap()
+        #expect(!saved.usesRestoredFnTap)
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.verifiedVoiceToolBinding?.gestureMode == .toggle)
+        #expect(!restarted.voiceFnTapModeEnabled)
+        #expect(!restarted.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
+    }
+
+    @Test func legacyTapImportAndCancelledRerunPreserveMissingToolIdentity() throws {
+        let (settings, defaults, _) = try isolatedSettings("legacy-import")
+        var json = try #require(JSONSerialization.jsonObject(with: settings.exportedConfigurationData()) as? [String: Any])
+        json.removeValue(forKey: "voiceInputTool")
+        json.removeValue(forKey: "voiceInputMode")
+        json["voiceFnTapModeEnabled"] = true
+        try settings.importConfiguration(from: JSONSerialization.data(withJSONObject: json))
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        settings.completeOnboarding()
+        settings.restartOnboarding()
+        settings.setOnboardingVoiceTool(.typeless)
+        #expect(settings.cancelOnboardingRerun())
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        let (other, target, _) = try isolatedSettings("legacy-transfer")
+        other.setOnboardingVoiceTool(.typeless)
+        try other.importConfiguration(from: settings.exportedConfigurationData())
+        #expect(other.voiceFnTapModeEnabled)
+        let restarted = AppSettings(defaults: target)
+        #expect(restarted.voiceInputTool == .other)
+        #expect(restarted.voiceFnTapModeEnabled)
+    }
+
+    @Test @MainActor func importingExplicitGenericOverLegacyTapChecksForActiveVoice() throws {
+        let (_, defaults, _) = try isolatedSettings("preflight")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.usesRestoredFnTap)
+        var json = try #require(JSONSerialization.jsonObject(with: settings.exportedConfigurationData()) as? [String: Any])
+        json.removeValue(forKey: "legacyGenericFnTap")
+        let explicit = try JSONSerialization.data(withJSONObject: json)
+        let expected = try settings.voiceKeyConfigurationState(in: explicit)
+        #expect(!expected.fnTapModeEnabled)
+        #expect(throws: AppConfigurationError.unsafeVoiceKeyChange) {
+            try BridgeAppModel.importConfiguration(from: explicit, into: settings, isStreaming: true, releaseVoiceKey: { true })
+        }
+        #expect(settings.usesRestoredFnTap)
+        try settings.importConfiguration(from: explicit)
+        #expect(settings.voiceKeyConfigurationState == expected)
+    }
+
+    @Test func priorPreviewPreservesStoredTapButExplicitOffWins() throws {
+        let (_, defaults, _) = try isolatedSettings("preview")
+        defaults.set("688", forKey: "launch.lastLaunchedBuild")
+        defaults.set("vokie", forKey: "onboarding.voiceTool")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.voiceFnTapModeEnabled)
+        settings.voiceFnTapModeEnabled = false
+        #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+    }
+
     @Test func legacyFnTapSurvivesUpgradeAndRelaunch() throws {
         for tool in ["other", "unselected", "vokie", "typeless"] {
             let (_, defaults, suite) = try isolatedSettings("legacy-tap")
@@ -308,6 +381,9 @@ struct VoiceInputSettingsTests {
         settings.voiceFnTapModeEnabled = true
         #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
         settings.voiceKeyMode = .rightOption
+        let restarted = AppSettings(defaults: defaults)
+        #expect(!restarted.voiceFnTapModeEnabled)
+        restarted.voiceKeyMode = .function
         #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
     }
 
