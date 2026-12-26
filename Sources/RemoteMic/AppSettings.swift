@@ -2383,6 +2383,7 @@ final class AppSettings: ObservableObject {
                 returnDestination: returnDestination,
                 voiceInputTool: voiceInputTool,
                 automaticInputSourceSwitchEnabled: automaticInputSourceSwitchEnabled,
+                pendingUpgradeInputSource: defaults.bool(forKey: Keys.pendingUpgradeInputSource),
                 automaticInputSourceTargetID: automaticInputSourceTargetID,
                 restorePreviousInputSourceEnabled: restorePreviousInputSourceEnabled
             )
@@ -2438,6 +2439,9 @@ final class AppSettings: ObservableObject {
         }
         automaticInputSourceSwitchEnabled = snapshot.automaticInputSourceSwitchEnabled ?? false
         automaticInputSourceTargetID = snapshot.automaticInputSourceTargetID
+        if snapshot.pendingUpgradeInputSource == true {
+            defaults.set(true, forKey: Keys.pendingUpgradeInputSource)
+        }
         restorePreviousInputSourceEnabled = snapshot.restorePreviousInputSourceEnabled ?? true
         lastOnboardingExitDestination = snapshot.returnDestination
         onboardingCompletedVersion = snapshot.completedVersion

@@ -551,6 +551,30 @@ struct AutomaticInputSourceSettingsTests {
         #expect(explicitOff.automaticInputSourceTargetID == nil)
     }
 
+    @Test func provisionalTargetSurvivesCancelledRerunAndUnavailableRestartButNotImport() throws {
+        let (settings, defaults, _) = try isolatedSettings("cancel-provisional")
+        defaults.set("561", forKey: "launch.lastLaunchedBuild")
+        settings.completeOnboarding()
+        _ = settings.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "688", sparkleHadLaunchedBefore: true,
+            currentSelectableInputSourceID: { "com.apple.keylayout.ABC" }
+        )
+        let data = try settings.exportedConfigurationData()
+        settings.restartOnboarding()
+        settings.automaticInputSourceTargetID = "trial"
+        let rerun = AppSettings(defaults: defaults)
+        #expect(rerun.cancelOnboardingRerun())
+        #expect(rerun.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        rerun.resolveUpgradeInputSourceIfNeeded { nil }
+        let restarted = AppSettings(defaults: defaults)
+        restarted.resolveUpgradeInputSourceIfNeeded { "voice" }
+        #expect(restarted.automaticInputSourceTargetID == "voice")
+        defaults.set(true, forKey: "voiceInput.pendingUpgradeInputSource")
+        try restarted.importConfiguration(from: data)
+        restarted.resolveUpgradeInputSourceIfNeeded { "different" }
+        #expect(restarted.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+    }
+
     @Test func firstDictationRechecksOnlyProvisionalUpgradeTargets() throws {
         for initial in [nil, "com.apple.keylayout.ABC", "com.example.input.chinese"] {
             let (settings, defaults, suite) = try isolatedSettings("provisional")

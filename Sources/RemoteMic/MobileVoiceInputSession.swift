@@ -21,6 +21,7 @@ final class MobileVoiceInputSession {
     ) -> Void
     typealias StopCompletion = (VirtualAudioDrainOutcome, Bool) -> Void
 
+    private let prepareTapInputSource: () -> Bool
     private let schedule: Scheduler
     private let destinationReadiness: DestinationReadiness
     private let drainTimeout: TimeInterval
@@ -49,7 +50,7 @@ final class MobileVoiceInputSession {
         },
         setFunctionKeyPressed: { [weak self] pressed in
             guard let self else { return false }
-            return self.setFunctionKeyPressed(pressed)
+            return self.postTapEdge(pressed)
         },
         enqueueAudio: { [weak self] samples in
             _ = self?.enqueueAudio(samples)
@@ -80,6 +81,7 @@ final class MobileVoiceInputSession {
     )
 
     init(
+        prepareTapInputSource: @escaping () -> Bool = { true },
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         destinationReadiness: @escaping DestinationReadiness = { _ in .immediate },
         // 5 s maximum pre-roll at 16 kHz plus drain and closing-tap margin.
@@ -92,6 +94,7 @@ final class MobileVoiceInputSession {
         onTapFailure: @escaping (VoiceFnTapFailure) -> Void,
         logger: @escaping (String) -> Void = { _ in }
     ) {
+        self.prepareTapInputSource = prepareTapInputSource
         self.schedule = schedule
         self.destinationReadiness = destinationReadiness
         self.drainTimeout = drainTimeout
@@ -215,6 +218,15 @@ final class MobileVoiceInputSession {
         activeMode = nil
         activeSource = nil
         activeGeneration &+= 1
+    }
+
+    private func postTapEdge(_ pressed: Bool) -> Bool {
+        // Only the opening down edge follows destination readiness. Switching can
+        // pump the run loop, so a shutdown during activation must cancel the edge.
+        if pressed, case .starting(let generation) = tapSession.phase {
+            guard prepareTapInputSource(), tapSession.phase == .starting(generation) else { return false }
+        }
+        return setFunctionKeyPressed(pressed)
     }
 
     private func handleDestinationWaitCancelled() {

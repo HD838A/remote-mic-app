@@ -11,3 +11,9 @@
 ## 验证
 
 执行 `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'VoiceInputSettingsTests|AutomaticInputSourceSettingsTests|PreferredInputSourceMonitorTests'`。覆盖启动、重启、缺失来源、显式选择、恢复和快速会话。真实系统切换和第三方工具上屏见[测试手册](../Testing/VoiceInputSettings.md)，本次未实测。
+
+## 复核
+
+重跑向导的快照包含待确认状态，关闭时按原值恢复。旧版本已经保存的 ABC 无法与手动选择可靠区分，不自动覆盖。首次语音仍选中 ABC 时即完成确认。
+
+移动语音的 Fn 点按不经过按住路径。现在在输入目标就绪后、首次按键前复核和准备来源，失败时阻止按键。排空后完成结束点按，沿用现有提交窗口恢复原来源。Typeless、Vokie、Mac 麦克风不触发通用工具切换。
