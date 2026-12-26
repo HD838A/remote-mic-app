@@ -1546,7 +1546,6 @@ final class AppSettings: ObservableObject {
         experimentalContinuousRecordingEnabled = defaults.bool(
             forKey: Keys.experimentalContinuousRecordingEnabled
         )
-        voiceFnTapModeEnabled = defaults.bool(forKey: Keys.voiceFnTapModeEnabled)
         chromecastAllowSystemReservedKeys = defaults.bool(
             forKey: Keys.chromecastAllowSystemReservedKeys
         )
@@ -1622,8 +1621,21 @@ final class AppSettings: ObservableObject {
             resolvedVoiceTriggerShortcut = nil
         }
         voiceTriggerShortcut = resolvedVoiceTriggerShortcut
-        if !resolvedVoiceInputTool.requiresFunctionTap {
-            voiceFnTapModeEnabled = false
+        // Before the tool picker, Fn taps were an independent preference. A
+        // modern explicit generic selection still means hold, even with stale keys.
+        let legacyTap = defaults.object(forKey: Keys.voiceInputTool) == nil &&
+            (storedOnboardingVoiceTool == nil || storedOnboardingVoiceTool == OnboardingVoiceTool.other.rawValue ||
+             storedOnboardingVoiceTool == OnboardingVoiceTool.unselected.rawValue) &&
+            resolvedVoiceTriggerShortcut == nil
+        let savedTap = defaults.bool(forKey: Keys.voiceFnTapModeEnabled)
+        let restoreTap = resolvedVoiceKeyMode == .function && savedTap &&
+            (resolvedVoiceInputTool.supportsSavedFnTap || legacyTap)
+        voiceFnTapModeEnabled = restoreTap
+        if savedTap && resolvedVoiceInputTool != .typeless {
+            AppLogger.shared.write(
+                "VOICE INPUT fn_tap_restore phase=completed result=\(restoreTap ? "enabled" : "disabled") " +
+                    "legacy=\(legacyTap)"
+            )
         }
         siriRemoteScrollArrowReversed = defaults.bool(
             forKey: Keys.siriRemoteScrollArrowReversed
@@ -4436,7 +4448,7 @@ final class AppSettings: ObservableObject {
         automaticInputSourceSwitchEnabled = c.automaticInputSourceSwitchEnabled ?? false
         automaticInputSourceTargetID = Self.validatedInputSourceID(c.automaticInputSourceTargetID)
         restorePreviousInputSourceEnabled = c.restorePreviousInputSourceEnabled ?? true
-        if !voiceInputTool.requiresFunctionTap {
+        if !voiceInputTool.supportsSavedFnTap {
             voiceFnTapModeEnabled = false
         }
         if let supplement, try configurationSupplementSnapshot?() != supplement {
@@ -4718,7 +4730,7 @@ final class AppSettings: ObservableObject {
             importedVoiceKeyConfiguration.automaticInputSourceTargetID
         )
         restorePreviousInputSourceEnabled = importedVoiceKeyConfiguration.restorePreviousInputSourceEnabled ?? true
-        if !voiceInputTool.requiresFunctionTap {
+        if !voiceInputTool.supportsSavedFnTap {
             voiceFnTapModeEnabled = false
         }
         applyContinuousRecordingExperimentState(

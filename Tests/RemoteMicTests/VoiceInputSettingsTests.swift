@@ -282,6 +282,53 @@ struct VoiceInputSettingsTests {
         #expect(unavailableDefaults.integer(forKey: "voiceInput.autoSwitchMigrationVersion") == 1)
     }
 
+    @Test func legacyFnTapSurvivesUpgradeAndRelaunch() throws {
+        for tool in ["other", "unselected", "vokie", "typeless"] {
+            let (_, defaults, suite) = try isolatedSettings("legacy-tap")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(tool, forKey: "onboarding.voiceTool")
+            defaults.set(true, forKey: "voiceFnTapModeEnabled")
+            defaults.set("561", forKey: "launch.lastLaunchedBuild")
+            let upgraded = AppSettings(defaults: defaults)
+            _ = upgraded.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: true,
+                currentSelectableInputSourceID: { "com.apple.keylayout.ABC" }
+            )
+            #expect(upgraded.voiceFnTapModeEnabled)
+            #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+            upgraded.voiceFnTapModeEnabled = false
+            #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        }
+    }
+
+    @Test func savedVokieTapSurvivesRestartOnlyForFn() throws {
+        let (settings, defaults, suite) = try isolatedSettings("vokie-tap")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        settings.voiceInputTool = .vokie
+        settings.voiceFnTapModeEnabled = true
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        settings.voiceKeyMode = .rightOption
+        #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+    }
+
+    @Test func vokieTapSurvivesBothConfigurationTransfers() throws {
+        let (source, sourceDefaults, sourceName) = try isolatedSettings("transfer-source")
+        defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
+        source.voiceInputTool = .vokie
+        source.voiceFnTapModeEnabled = true
+        for complete in [false, true] {
+            let (target, defaults, suite) = try isolatedSettings("transfer-target")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            if complete {
+                try target.applyPortableLocalSnapshot(source.portableLocalSnapshot())
+            } else {
+                try target.importConfiguration(from: source.exportedConfigurationData())
+            }
+            #expect(target.voiceFnTapModeEnabled)
+            #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        }
+    }
+
     @Test func loadingGenericToolDisablesPersistedFnTapMode() throws {
         let suiteName = "VoiceInputSettingsTests.fn-tap.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))

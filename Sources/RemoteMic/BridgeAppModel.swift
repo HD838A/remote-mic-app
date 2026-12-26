@@ -6550,9 +6550,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                settings.voiceKeyMode != preferredMode {
                 setVoiceKeyMode(preferredMode)
             }
-            if tool.requiresFunctionTap,
-               settings.voiceKeyMode == .function,
-               !settings.voiceFnTapModeEnabled {
+            // Explicitly reselecting a hold tool exits a restored tap binding.
+            if settings.voiceKeyMode == .function,
+               tool.requiresFunctionTap != settings.voiceFnTapModeEnabled {
                 applyVoiceInputToolRuntime(tool)
             }
             return
@@ -13115,9 +13115,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             ? settings.voiceKeyMode
             : (heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode)
         let autoSwitchEnabled = settings.automaticInputSourceSwitchEnabled
-        let softwareFnTap = mode == .function &&
-            settings.voiceFnTapModeEnabled &&
-            settings.voiceInputTool.requiresFunctionTap
+        let softwareFnTap = mode == .function && settings.voiceFnTapModeEnabled
         let softwareFnHold = mode == .function &&
             settings.voiceInputTool == .other &&
             autoSwitchEnabled &&

@@ -88,6 +88,11 @@ enum VoiceInputTool: String, Codable, CaseIterable, Identifiable {
         self == .typeless
     }
 
+    /// Vokie can also use a saved toggle binding, but selecting it defaults to hold.
+    var supportsSavedFnTap: Bool {
+        requiresFunctionTap || self == .vokie
+    }
+
     /// Choosing Qianwen in a legacy configuration also selected Right Option.
     var preferredVoiceKeyMode: VoiceKeyMode? {
         self == .qianwen ? .rightOption : nil
