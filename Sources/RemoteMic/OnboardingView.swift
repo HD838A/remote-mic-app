@@ -13,6 +13,10 @@ import SayAllSiriRemote
 import SayAllChromecast
 #endif
 
+#if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+import SayAllRemoteArtwork
+#endif
+
 private struct OnboardingInputMethodGuideStep: Identifiable {
     struct ScreenshotItem: Identifiable {
         let id: String
@@ -191,6 +195,9 @@ struct OnboardingView: View {
     @State private var isMembershipPresented = false
     @State private var isCommunityHelpPresented = false
     @ObservedObject private var settings: AppSettings
+    #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+    @ObservedObject private var artworkStore = RemoteArtworkStore.shared
+    #endif
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
     private let completeRuntimeReadyOverride: Bool?
@@ -3532,7 +3539,9 @@ struct OnboardingView: View {
                         }
                     }
             } else {
-                remotePhotoPlaceholder
+                remotePhotoPlaceholder(
+                    slotName: RemoteArtworkHost.slotName(forResourceName: resourceName) ?? "rc003"
+                )
             }
         case .siriRemote:
             #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
@@ -3548,7 +3557,7 @@ struct OnboardingView: View {
                     height: settings.onboardingStep == .remote ? 450 : 360
                 )
             #else
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "siri_remote")
             #endif
         case .chromecastRemote:
             #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
@@ -3556,17 +3565,25 @@ struct OnboardingView: View {
                 .scaleEffect(1.8)
                 .frame(width: 190, height: 360)
             #else
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "chromecast")
             #endif
         case .placeholder:
-            remotePhotoPlaceholder
+            remotePhotoPlaceholder(slotName: "rc003")
         }
     }
 
-    private var remotePhotoPlaceholder: some View {
-        Image(systemName: "appletvremote.gen4.fill")
-            .font(.system(size: 180))
-            .foregroundStyle(.secondary)
+    /// 图位规范占位图（虚线轮廓，与远程图同模板），替代 SF Symbol 占位。
+    private func remotePhotoPlaceholder(slotName: String) -> some View {
+        Group {
+            if let image = RemoteArtworkHost.placeholderImage(slotName: slotName) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: 180, height: 270)
     }
 
     private var controlMethodIllustration: some View {
@@ -4594,13 +4611,10 @@ struct OnboardingView: View {
     }
 
     private func bundledRemoteImage(resourceName: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: resourceName,
-            withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+        _ = artworkStore.revision
+        #endif
+        return RemoteArtworkHost.image(resourceName: resourceName)
     }
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {

@@ -136,7 +136,8 @@ case "$SAYALL_SIRI_REMOTE_INCLUDED" in
     test -x "$APPLE_REMOTE_AUDIO_HELPER"
     test -x "$APPLE_REMOTE_HCI_SERVICE"
     test -f "$OPUS_DYLIB"
-    test -d "$SAYALL_SIRI_REMOTE_RESOURCE_BUNDLE"
+    # 图片由远程组件提供，旧资源 bundle 不再打进 App。
+    test ! -e "$SAYALL_SIRI_REMOTE_RESOURCE_BUNDLE"
     SIRI_REMOTE_SIGNATURE_DETAILS="$(codesign -dvvv "$APP" 2>&1)"
     print -r -- "$SIRI_REMOTE_SIGNATURE_DETAILS" | rg -q '^Authority=Developer ID Application:' || {
       print -u2 "Siri Remote voice app must use Developer ID Application signing; ad-hoc apps cannot connect to the installed HCI helper"
@@ -166,13 +167,23 @@ SAYALL_CHROMECAST_INCLUDED="$(plutil -extract SayAllChromecastIncluded raw -o - 
 [[ "$SAYALL_CHROMECAST_INCLUDED" == *"Could not extract value"* ]] && SAYALL_CHROMECAST_INCLUDED=""
 case "$SAYALL_CHROMECAST_INCLUDED" in
   true)
-    test -d "$SAYALL_CHROMECAST_RESOURCE_BUNDLE"
+    test ! -e "$SAYALL_CHROMECAST_RESOURCE_BUNDLE"
     ;;
   false|"")
     test ! -e "$SAYALL_CHROMECAST_RESOURCE_BUNDLE"
     ;;
   *)
     print -u2 "invalid SayAllChromecastIncluded marker"
+    exit 1
+    ;;
+esac
+SAYALL_REMOTE_ARTWORK_INCLUDED="$(plutil -extract SayAllRemoteArtworkIncluded raw -o - "$PLIST" 2>/dev/null || true)"
+[[ "$SAYALL_REMOTE_ARTWORK_INCLUDED" == *"Could not extract value"* ]] && SAYALL_REMOTE_ARTWORK_INCLUDED=""
+case "$SAYALL_REMOTE_ARTWORK_INCLUDED" in
+  true|false|"")
+    ;;
+  *)
+    print -u2 "invalid SayAllRemoteArtworkIncluded marker"
     exit 1
     ;;
 esac
@@ -198,8 +209,9 @@ for onboarding_prompt_localization in en zh-Hans; do
   test -f "$onboarding_prompt"
   /usr/bin/grep -Fq -- '--agent-configure --auto --json' "$onboarding_prompt"
 done
-test -f "$APP/Contents/Resources/RC001-remote-photo.png"
-test -f "$APP/Contents/Resources/RC003-remote-photo.png"
+# 旧真机照片不再内置进任何包：RC 图片由远程图片组件提供，包内不得出现旧文件。
+test ! -e "$APP/Contents/Resources/RC001-remote-photo.png"
+test ! -e "$APP/Contents/Resources/RC003-remote-photo.png"
 for onboarding_image in "$ROOT"/Resources/Onboarding/*.png(N); do
   test -f "$APP/Contents/Resources/Onboarding/${onboarding_image:t}"
 done
@@ -648,7 +660,7 @@ if [[ "$RELEASE_VARIANT" == "intel" ]]; then
   done
 fi
 
-EXPECTED_APP_FILES=$'Contents/Helpers/SayAllMCP\nContents/Info.plist\nContents/MacOS/RemoteMic\nContents/Resources/AppIcon.icns\nContents/Resources/COPYRIGHT.md\nContents/Resources/FirstInstallGuide.md\nContents/Resources/LICENSE.md\nContents/Resources/LOGO-LICENSE.md\nContents/Resources/RC001-remote-photo.png\nContents/Resources/RC003-remote-photo.png\nContents/Resources/README.md\nContents/Resources/StatusIconActiveTemplate.png\nContents/Resources/StatusIconActiveTemplate@2x.png\nContents/Resources/StatusIconTemplate.png\nContents/Resources/StatusIconTemplate@2x.png\nContents/Resources/TECHNICAL.md\nContents/Resources/THIRD_PARTY_NOTICES.md\nContents/Resources/TROUBLESHOOTING.md\nContents/_CodeSignature/CodeResources'
+EXPECTED_APP_FILES=$'Contents/Helpers/SayAllMCP\nContents/Info.plist\nContents/MacOS/RemoteMic\nContents/Resources/AppIcon.icns\nContents/Resources/COPYRIGHT.md\nContents/Resources/FirstInstallGuide.md\nContents/Resources/LICENSE.md\nContents/Resources/LOGO-LICENSE.md\nContents/Resources/README.md\nContents/Resources/StatusIconActiveTemplate.png\nContents/Resources/StatusIconActiveTemplate@2x.png\nContents/Resources/StatusIconTemplate.png\nContents/Resources/StatusIconTemplate@2x.png\nContents/Resources/TECHNICAL.md\nContents/Resources/THIRD_PARTY_NOTICES.md\nContents/Resources/TROUBLESHOOTING.md\nContents/_CodeSignature/CodeResources'
 if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
   EXPECTED_APP_FILES=$'Contents/Frameworks/libopus.0.dylib\nContents/Helpers/SayAllAppleRemoteAudioCapture\nContents/Helpers/SayAllAppleRemoteHCIService\nContents/Library/LaunchServices/com.hd838a.SayAll.AppleRemoteHCIService\n'"$EXPECTED_APP_FILES"
 fi

@@ -1660,6 +1660,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         logSiriRemoteComponentState(trigger: "startup")
         #endif
         membershipFeature.configureConfigurationBackup(settings: settings)
+        RemoteArtworkHost.start()
         macroFeature.configurePortableTransfer(settings: settings) { [weak self] snapshot in
             guard let self else { throw AppConfigurationError.invalidValues }
             guard let envelope = try JSONSerialization.jsonObject(with: snapshot) as? [String:Any],

@@ -11,6 +11,9 @@ import SayAllChromecast
 #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
 import SayAllSiriRemote
 #endif
+#if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+import SayAllRemoteArtwork
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9806,25 +9809,30 @@ private struct DeviceStatusStep: View {
     }
 }
 
-/// 按型号目录给出的资源名加载真机图。资源名来自 `VoiceRemoteCatalog`，不在这里硬编码。
+/// 按型号目录给出的资源名加载图片。资源名来自 `VoiceRemoteCatalog`，不在这里硬编码；
+/// 实际图片由远程图片组件提供（覆盖图或内置通用图），无组件/已下架时显示占位。
 private struct RemoteCatalogPhoto: View {
     let resourceName: String
+    #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+    @ObservedObject private var artworkStore = RemoteArtworkStore.shared
+    #endif
+
+    private func artworkImage() -> NSImage? {
+        #if SAYALL_REMOTE_ARTWORK_ENABLED && canImport(SayAllRemoteArtwork)
+        _ = artworkStore.revision
+        #endif
+        return RemoteArtworkHost.image(resourceName: resourceName)
+    }
 
     var body: some View {
         Group {
-            if let url = Bundle.main.url(forResource: resourceName, withExtension: "png"),
-               let photo = NSImage(contentsOf: url) {
+            if let photo = artworkImage() {
                 Image(nsImage: photo)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.quaternary)
-                    .overlay {
-                        Text("remote.photo.missing")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                // 取图链已保证返回远程图/通用图/规范占位图；此处仅兜底空白。
+                Color.clear
             }
         }
     }
