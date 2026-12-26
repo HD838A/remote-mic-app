@@ -55,7 +55,12 @@ final class MobileVoiceInputSession {
         },
         performCustomTrigger: { [weak self] in
             guard let self, let preset = self.openingPreset else { return nil }
-            return self.sendPreset(preset)
+            let submitted = self.sendPreset(preset)
+            let mode = preset == .typelessTranslateStart ? "translate" : "ask"
+            self.logger(
+                "MOBILE VOICE FN TAP preset=\(mode) result=\(submitted ? "submitted" : "failed")"
+            )
+            return submitted
         },
         customTriggerStopsWithFunctionKey: { true },
         enqueueAudio: { [weak self] samples in

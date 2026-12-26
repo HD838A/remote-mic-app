@@ -82,7 +82,8 @@ struct MobileVoiceInputSessionTests {
         harness.session.shutdown()
     }
 
-    @Test func mobileTypelessJourneyWaitsForTargetThenPostsOneFnPairAroundCompleteAudio() {
+    @Test(arguments: [VoiceInputMode.dictation, .translate, .ask])
+    func mobileTypelessJourneyWaitsForTargetThenPostsOneFnPairAroundCompleteAudio(_ mode: VoiceInputMode) {
         let harness = MobileVoiceInputSessionHarness()
         var snapshot = voiceInputTestSnapshot(
             bundleIdentifier: "com.example.previous",
@@ -98,17 +99,23 @@ struct MobileVoiceInputSessionTests {
             intent: .application(bundleIdentifier: "com.example.target")
         )
 
-        #expect(harness.session.start(source: .nearbyPhone, useFnTap: true))
+        #expect(harness.session.start(source: .nearbyPhone, useFnTap: true, typelessMode: mode))
         #expect(harness.session.receive([1, 2, 3]))
         harness.scheduler.advance(by: 1)
+        #expect(harness.presets.isEmpty)
         #expect(harness.functionKeyEvents.isEmpty)
         #expect(harness.enqueuedAudio.isEmpty)
 
         snapshot = voiceInputTestSnapshot(bundleIdentifier: "com.example.target")
         harness.scheduler.advance(by: 0.05)
-        #expect(harness.functionKeyEvents == [true])
+        let usesFn = mode == .dictation
+        #expect(harness.functionKeyEvents == (usesFn ? [true] : []))
         harness.scheduler.advance(by: 0.12)
-        #expect(harness.functionKeyEvents == [true, false])
+        #expect(harness.functionKeyEvents == (usesFn ? [true, false] : []))
+        if !usesFn {
+            #expect(harness.presets == [mode == .translate ? .typelessTranslateStart : .typelessAskStart])
+            #expect(harness.logs.contains { $0.contains("preset=\(mode.rawValue) result=submitted") })
+        }
         #expect(harness.enqueuedAudio == [[1, 2, 3]])
         #expect(harness.failures.isEmpty)
 
@@ -121,7 +128,7 @@ struct MobileVoiceInputSessionTests {
 
         #expect(stopped.map(\.0) == [.normal])
         #expect(stopped.map(\.1) == [true])
-        #expect(harness.functionKeyEvents == [true, false, true, false])
+        #expect(harness.functionKeyEvents == (usesFn ? [true, false, true, false] : [true, false]))
         #expect(harness.enqueuedAudio == [[1, 2, 3], [4, 5]])
         #expect(harness.failures.isEmpty)
     }
