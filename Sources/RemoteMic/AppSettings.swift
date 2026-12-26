@@ -387,6 +387,7 @@ final class AppSettings: ObservableObject {
         static let voiceInputMode = "voiceInputMode"
         static let automaticInputSourceSwitchEnabled = "automaticInputSourceSwitchEnabled"
         static let automaticInputSourceTargetID = "automaticInputSourceTargetID"
+        static let pendingUpgradeInputSource = "voiceInput.pendingUpgradeInputSource"
         static let automaticInputSourceSwitchMigrationVersion = "voiceInput.autoSwitchMigrationVersion"
         static let restorePreviousInputSourceEnabled = "restorePreviousInputSourceEnabled"
         static let siriRemoteScrollArrowReversed = "siriRemote.scrollArrowReversed"
@@ -960,6 +961,7 @@ final class AppSettings: ObservableObject {
 
     @Published var automaticInputSourceSwitchEnabled: Bool {
         didSet {
+            defaults.removeObject(forKey: Keys.pendingUpgradeInputSource)
             defaults.set(
                 automaticInputSourceSwitchEnabled,
                 forKey: Keys.automaticInputSourceSwitchEnabled
@@ -969,6 +971,7 @@ final class AppSettings: ObservableObject {
 
     @Published var automaticInputSourceTargetID: String? {
         didSet {
+            defaults.removeObject(forKey: Keys.pendingUpgradeInputSource)
             if let id = automaticInputSourceTargetID, !id.isEmpty {
                 defaults.set(id, forKey: Keys.automaticInputSourceTargetID)
             } else {
@@ -4014,6 +4017,12 @@ final class AppSettings: ObservableObject {
             applyAutomaticInputSourceSwitchDefaultIfNeeded(
                 currentSelectableInputSourceID: currentID
             )
+            // An updater can be frontmost with ABC selected instead of the
+            // input method in the user's editor. Recheck this default once.
+            if completedUpdate,
+               automaticInputSourceTargetID?.hasPrefix("com.apple.keylayout.") ?? true {
+                defaults.set(true, forKey: Keys.pendingUpgradeInputSource)
+            }
         }
         if defaults.integer(forKey: Keys.automaticInputSourceSwitchMigrationVersion)
             < Self.currentAutomaticInputSourceSwitchMigrationVersion {
@@ -4953,6 +4962,22 @@ final class AppSettings: ObservableObject {
         }
         guard let storedOnboardingVoiceTool else { return nil }
         return VoiceInputTool(rawValue: storedOnboardingVoiceTool)?.legacyInputSourceID
+    }
+
+    func resolveUpgradeInputSourceIfNeeded(
+        currentSelectableInputSourceID: () -> String? = SystemInputSourceCatalog.currentSelectableInputSourceID
+    ) {
+        guard voiceInputTool == .other, automaticInputSourceSwitchEnabled,
+              defaults.bool(forKey: Keys.pendingUpgradeInputSource) else { return }
+        guard let current = Self.validatedInputSourceID(currentSelectableInputSourceID()) else {
+            AppLogger.shared.write("VOICE INPUT upgrade_target phase=deferred reason=source_unavailable")
+            return
+        }
+        let changed = automaticInputSourceTargetID != current
+        automaticInputSourceTargetID = current
+        AppLogger.shared.write(
+            "VOICE INPUT upgrade_target phase=completed result=\(changed ? "updated" : "confirmed")"
+        )
     }
 
     private static func validatedInputSourceID(_ value: String?) -> String? {

@@ -8,6 +8,7 @@
 - [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
 - [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)
 - [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)
+- [升级时的键盘布局误作语音目标](./2026-12-26-upgrade-input-source.md)
 - [老版本输入法选择升级后未迁移到自动切换输入法](./2026-12-21-legacy-input-method-auto-switch-migration.md)
 - [小米遥控器 OK 键偶发失效或回退默认行为：代码分析与修复](./2026-12-20-ok-key-intermittent-failure-analysis.md)
 - [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)

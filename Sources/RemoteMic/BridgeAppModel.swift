@@ -6637,7 +6637,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         let normalized = id?.isEmpty == false ? id : nil
-        guard settings.automaticInputSourceTargetID != normalized else { return }
+        // Selecting the displayed upgrade default explicitly confirms it too.
         settings.automaticInputSourceTargetID = normalized
         automaticInputSourceSwitchFailed = false
         AppLogger.shared.write(
@@ -13128,6 +13128,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             // neutralized HID mapping + software Fn after source activation;
             // other hardware-mapped paths remain best-effort and log the boundary.
             let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap || softwareFnHold
+            settings.resolveUpgradeInputSourceIfNeeded()
             let prepared = preferredInputSourceMonitor.beginVoiceSession()
             guard releaseGeneration == voiceKeyReleaseGeneration else {
                 AppLogger.shared.write(
