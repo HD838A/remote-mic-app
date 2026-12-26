@@ -3,7 +3,7 @@ import Foundation
 /// 移动语音来源（iPhone、Apple Watch、微信小程序、Android App）的语音键会话适配。
 ///
 /// Fn 点按模式下复用 `VoiceFnTapSessionController`：等待输入目标准备、缓存开头音频、
-/// 开始一次 Fn 点按，尾音排空后再发送配对的结束点按。关闭 Fn 点按时保持原有
+/// 用 Fn 或 Typeless 预设启动，尾音排空后点按 Fn 结束。关闭 Fn 点按时保持原有
 /// 按住当前语音键的长按路径；Mac 麦克风只提供音频，不发送任何语音键事件。
 final class MobileVoiceInputSession {
     private enum Mode: Equatable {
@@ -26,6 +26,7 @@ final class MobileVoiceInputSession {
     private let drainTimeout: TimeInterval
     private let onDestinationWaitCancelled: () -> Void
     private let setFunctionKeyPressed: KeyStateSetter
+    private let sendPreset: (CustomKeyboardShortcut) -> Bool
     private let setHeldVoiceKeyPressed: KeyStateSetter
     private let enqueueAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
@@ -34,6 +35,7 @@ final class MobileVoiceInputSession {
 
     private var activeMode: Mode?
     private var activeSource: MobileVoiceSource?
+    private var openingPreset: CustomKeyboardShortcut?
     private var tapStopCompletion: StopCompletion?
     private var tapDrainOutcome: VirtualAudioDrainOutcome?
     private var tapDrainRequested = false
@@ -51,6 +53,11 @@ final class MobileVoiceInputSession {
             guard let self else { return false }
             return self.setFunctionKeyPressed(pressed)
         },
+        performCustomTrigger: { [weak self] in
+            guard let self, let preset = self.openingPreset else { return nil }
+            return self.sendPreset(preset)
+        },
+        customTriggerStopsWithFunctionKey: { true },
         enqueueAudio: { [weak self] samples in
             _ = self?.enqueueAudio(samples)
         },
@@ -86,6 +93,7 @@ final class MobileVoiceInputSession {
         drainTimeout: TimeInterval = 8,
         onDestinationWaitCancelled: @escaping () -> Void = {},
         setFunctionKeyPressed: @escaping KeyStateSetter,
+        sendPreset: @escaping (CustomKeyboardShortcut) -> Bool,
         setHeldVoiceKeyPressed: @escaping KeyStateSetter,
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
@@ -97,6 +105,7 @@ final class MobileVoiceInputSession {
         self.drainTimeout = drainTimeout
         self.onDestinationWaitCancelled = onDestinationWaitCancelled
         self.setFunctionKeyPressed = setFunctionKeyPressed
+        self.sendPreset = sendPreset
         self.setHeldVoiceKeyPressed = setHeldVoiceKeyPressed
         self.enqueueAudio = enqueueAudio
         self.drainAudio = drainAudio
@@ -109,7 +118,11 @@ final class MobileVoiceInputSession {
     }
 
     @discardableResult
-    func start(source: MobileVoiceSource, useFnTap: Bool) -> Bool {
+    func start(
+        source: MobileVoiceSource,
+        useFnTap: Bool,
+        typelessMode: VoiceInputMode? = nil
+    ) -> Bool {
         guard activeMode == nil else { return false }
         activeGeneration &+= 1
         if source == .macMicrophone {
@@ -118,6 +131,11 @@ final class MobileVoiceInputSession {
             return true
         }
         if useFnTap {
+            // Pin the opening chord before waiting for the destination. Only
+            // the two built-in Typeless presets override the opening Fn tap.
+            openingPreset = typelessMode.flatMap {
+                VoiceInputTool.typeless.triggerPlan(mode: $0, customShortcut: nil).startShortcut
+            }
             tapDrainOutcome = nil
             tapDrainRequested = false
             isShuttingDown = false

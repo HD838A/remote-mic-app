@@ -43,6 +43,45 @@ struct MobileVoiceInputSessionTests {
         ) })
     }
 
+    @Test(arguments: [MobileVoiceSource.nearbyPhone, .nearbyWatch, .web])
+    func typelessPresetsStartWithChordThenStopWithFnAfterDrain(_ source: MobileVoiceSource) {
+        let harness = MobileVoiceInputSessionHarness()
+        for mode in [VoiceInputMode.translate, .ask, .dictation] {
+            harness.enqueuedAudio = []
+            harness.presets = []
+            harness.functionKeyEvents = []
+            #expect(harness.session.start(source: source, useFnTap: true, typelessMode: mode))
+            #expect(harness.session.receive([1, 2]))
+            #expect(harness.presets.isEmpty)
+            harness.scheduler.advance(by: 0.15)
+            let opening: [Bool] = mode == .dictation ? [true, false] : []
+            let expected: [CustomKeyboardShortcut] = mode == .dictation ? [] :
+                [mode == .translate ? .typelessTranslateStart : .typelessAskStart]
+            #expect(harness.presets == expected)
+            harness.scheduler.advance(by: 0.12)
+            #expect(harness.enqueuedAudio == [[1, 2]])
+            #expect(harness.session.stop(operationID: 1) { _, _ in })
+            #expect(harness.functionKeyEvents == opening)
+            harness.completeNextDrain()
+            harness.scheduler.advance(by: 0.12)
+            #expect(harness.functionKeyEvents == opening + [true, false])
+            #expect(harness.presets == expected)
+        }
+    }
+
+    @Test func presetFailureNeverFallsBackToDictationAndNextSessionCanStart() {
+        let harness = MobileVoiceInputSessionHarness()
+        harness.presetAccepted = false
+        #expect(harness.session.start(source: .web, useFnTap: true, typelessMode: .ask))
+        harness.scheduler.advance(by: 0.3)
+        #expect(harness.failures == [.startTapFailed])
+        #expect(harness.functionKeyEvents.isEmpty)
+        #expect(harness.session.start(source: .web, useFnTap: true, typelessMode: .dictation))
+        harness.scheduler.advance(by: 0.15)
+        #expect(harness.functionKeyEvents == [true])
+        harness.session.shutdown()
+    }
+
     @Test func mobileTypelessJourneyWaitsForTargetThenPostsOneFnPairAroundCompleteAudio() {
         let harness = MobileVoiceInputSessionHarness()
         var snapshot = voiceInputTestSnapshot(
@@ -302,7 +341,9 @@ struct MobileVoiceInputSessionTests {
         #expect(startSource.contains("settings.voiceFnTapModeEnabled &&"))
         #expect(startSource.contains("settings.voiceKeyMode == .function"))
         #expect(startSource.contains("voiceFnTapSession.phase != .idle"))
-        #expect(startSource.contains("mobileVoiceInputSession.start(source: source, useFnTap: useFnTap)"))
+        #expect(startSource.contains("mobileVoiceInputSession.start("))
+        #expect(startSource.contains("useFnTap: useFnTap"))
+        #expect(startSource.contains("typelessMode: settings.voiceInputTool == .typeless ? settings.voiceInputMode : nil"))
         #expect(startSource.contains(
             "MOBILE VOICE started source=\\(source.logName) trigger=\\(triggerMode) "
         ))
@@ -429,6 +470,8 @@ private final class MobileVoiceInputSessionHarness {
     let scheduler = VoiceInputManualScheduler()
     var functionKeyEvents: [Bool] = []
     var heldVoiceEvents: [Bool] = []
+    var presets: [CustomKeyboardShortcut] = []
+    var presetAccepted = true
     var enqueuedAudio: [[Int16]] = []
     var drainRequests: [(
         operationID: UInt64,
@@ -457,6 +500,10 @@ private final class MobileVoiceInputSessionHarness {
         setFunctionKeyPressed: { [unowned self] pressed in
             functionKeyEvents.append(pressed)
             return !failedFunctionKeyEventIndices.contains(functionKeyEvents.count)
+        },
+        sendPreset: { [unowned self] shortcut in
+            presets.append(shortcut)
+            return presetAccepted
         },
         setHeldVoiceKeyPressed: { [unowned self] pressed in
             heldVoiceEvents.append(pressed)
