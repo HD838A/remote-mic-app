@@ -1,7 +1,7 @@
 # 重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发
 
 - 时间：2026-12-25
-- 状态：修复已合入 `main`（#1462，合并提交 `0862c1f7`）；自动化通过，真实遥控器与 macOS 14/27 现场待验收
+- 状态：修复已合入 `main`（#1462）；2026-12-26 build 678 小米 RC001 真机复验 OK/TV 正常；锁屏解锁、系统唤醒与 RC003 待补
 - 影响范围：macOS；小米 RC001/RC003；自定义映射开启；OK 等依赖 `UserKeyMapping` 源头中和的普通键；内核丢弃含标点源键的整表，或 HID 服务重建、锁屏解锁、系统唤醒后的首次按键
 - 功能点：`RemoteNativeKeyMapper`、`HIDRemoteMonitor` 普通键原生中和、OK 键自定义动作执行
 - 关联记录：[`2026-12-20-ok-key-intermittent-failure-analysis.md`](./2026-12-20-ok-key-intermittent-failure-analysis.md)（#1394 / #1425）
@@ -99,6 +99,18 @@ build 677（source `dd4691e6`，已包含 #1459/#1460）的新日志显示 5 次
 - 公开构建：`SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain`：通过。
 - 静态检查：`scripts/verify-repository-governance.sh`、`scripts/check-repository-boundaries.sh`、`git diff --check`：通过。
 
+## 真机复验（2026-12-26，build 678）
+
+2026-12-26 会话日志：SayAll `2.1.2 build 678`，连接小米 `RC001`（`BLE MODEL identified=rc001 modelNumber=RC001`）。用户现场操作确认 OK 不再双发、TV 没有泄漏。
+
+- `family=xiaomi` 共 8 次内核中和表写入，全部 `desired=10 readback=10 missing=none`，没有 `desired=11`，确认升级后旧 `0x35 → 0` 中和项已清除。
+- 方向键有 52 次 `HID FILTER arm events=key123/key124`（按下和松开均计），没有一条 `HID FILTER suppressed event=key123/124`。对比 build 677 日志中的 `suppressed event=key123`，说明内核中和表已在源头拦截普通键原生事件，而不只是属性回读一致。
+- TV 键按下 3 次；每次记录 `HID FILTER arm events=key10+key50`，按下/松开共 6 次 `HID FILTER suppressed event=key50`；每次只启动一次 App Switcher，没有原生标点泄漏。
+- OK 键按下 8 次：4 次 `action=screenshot` 各产生一次 `HID BUTTON` 和一次 `ACTION FEEDBACK result=success`；3 次确认 App Switcher 各确认一次；1 次 Onboarding 正常抑制。没有重复动作，没有 `HID FILTER miss`，没有 `key36`。
+- 语音会话期间 2 次 `phase=prepare result=verified ... written=0`；语音结束后恢复 `written=1`，符合语音按住期间不额外重写整表的设计。
+
+未覆盖：该会话没有记录锁屏解锁和系统睡眠唤醒；OK 当前配置为 `screenshot`，未覆盖文本编辑器中的任意自定义快捷键；未测试 RC003；日志未包含 macOS 版本字段。
+
 ## 合入记录
 
 - PR #1459（合并提交 `0eda2d16`）：每次激活重写普通键原生中和表，移除回读一致时的写入短路。
@@ -107,6 +119,7 @@ build 677（source `dd4691e6`，已包含 #1459/#1460）的新日志显示 5 次
 
 ## 真实设备验收边界
 
-- 自动化只证明内核合表排除 `0x35`、升级时清理旧 `0x35 → 0`、外部 TV 映射可恢复，以及服务重建/重连/语音按住路径的写入策略；不能证明目标 Mac 的 `IOHIDKeyboardFilter` 已实际停止投递原生 Return。
-- 仍需在 RC001/RC003 与 macOS 14/27 真机执行：开启自定义映射，将 OK 设为非 `returnKey` 的动作（例如全选或自定义快捷键），经过 BLE 断开重连、锁屏解锁、系统唤醒和重启 App 后各按一次 OK，确认只执行一次配置动作、没有额外 Return；按一次 TV 键确认没有原生标点泄漏；按实体键盘 Return、方向键和音量键确认不受影响。
+- 自动化只证明内核合表排除 `0x35`、升级时清理旧 `0x35 → 0`、外部 TV 映射可恢复，以及服务重建/重连/语音按住路径的写入策略；2026-12-26 build 678 的 RC001 真机日志已补充证明内核表在方向键、OK、TV 上按预期生效。
+- 已完成：RC001 在 build 678 冷启动、连接与重连、语音会话前后，以及 OK、TV、方向、返回和电源按键的现场复验。
+- 仍需补：RC003 与 macOS 14/27 跨版本矩阵；锁屏解锁和系统睡眠唤醒后按 OK/TV；将 OK 设为文本编辑器中的自定义快捷键（本次为 `screenshot`）；实体键盘 Return、方向键和音量键对照。
 - 复验日志应看到正常设备激活/重连/恢复的 `HID NATIVE MAPPING phase=prepare result=verified ... desired=10 readback=10 written=1`（默认无外部映射），并且写入的 `UserKeyMapping` 不含 `0x35`；OK 按下时不再出现 `HID FILTER miss type=10 event=key36 edge=down`。语音键按住期间的设备重新接管若回读一致，允许 `written=0`；语音结束后的激活、重连或恢复仍必须 `written=1`。若正常路径仍出现 `written=0` 或 `key36` miss，应保留日志继续定位。
