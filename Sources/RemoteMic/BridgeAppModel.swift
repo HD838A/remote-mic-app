@@ -4055,6 +4055,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     var macMicrophoneVoiceGesture: VoiceGestureMode {
+        // The verified binding describes a past trial. The active trigger can
+        // change after it, including when the user explicitly returns to hold.
+        if settings.voiceInputTool == .vokie || settings.voiceInputTool == .other {
+            return settings.usesRestoredFnTap ? .toggle : .hold
+        }
         if let binding = settings.verifiedVoiceToolBinding,
            binding.tool == settings.onboardingVoiceTool, binding.shortcut == settings.voiceKeyMode {
             return binding.gestureMode

@@ -304,6 +304,18 @@ struct VoiceInputSettingsTests {
         #expect(!restarted.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
     }
 
+    @Test @MainActor func legacyGenericTapAndHoldStayInSyncWithMacMicrophone() throws {
+        let (_, defaults, _) = try isolatedSettings("generic-microphone")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        defaults.set("other", forKey: "onboarding.voiceTool")
+        defaults.set(VoiceGestureMode.toggle.rawValue, forKey: "onboarding.preferredGesture")
+        let model = BridgeAppModel(settings: AppSettings(defaults: defaults))
+        #expect(model.macMicrophoneVoiceGesture == .toggle)
+        model.useHoldForRestoredTap()
+        #expect(model.macMicrophoneVoiceGesture == .hold)
+        #expect(BridgeAppModel(settings: AppSettings(defaults: defaults)).macMicrophoneVoiceGesture == .hold)
+    }
+
     @Test func legacyTapImportAndCancelledRerunPreserveMissingToolIdentity() throws {
         let (settings, defaults, _) = try isolatedSettings("legacy-import")
         var json = try #require(JSONSerialization.jsonObject(with: settings.exportedConfigurationData()) as? [String: Any])
