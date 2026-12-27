@@ -27,7 +27,7 @@ on:
         default: false
         type: boolean
       phased_rollout_interval:
-        description: Sparkle phased rollout interval in seconds; 0 disables phased rollout
+        description: Sparkle phased rollout interval between the 7 groups in seconds; 0 disables phased rollout (86400 = 24 hours per group, about 6 days to reach all groups)
         required: false
         default: "86400"
         type: string
