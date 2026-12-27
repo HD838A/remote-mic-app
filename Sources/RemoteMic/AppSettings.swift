@@ -2195,6 +2195,10 @@ final class AppSettings: ObservableObject {
         onboardingVoiceTool = voiceTool
         if voiceTool != .unselected {
             voiceInputTool = .initial(for: voiceTool)
+            if voiceTool == .other, onboardingRerunSnapshot?.hasLegacyGenericFnTap == true {
+                // An explicit generic tool would be interpreted as hold on relaunch.
+                defaults.removeObject(forKey: Keys.voiceInputTool)
+            }
         }
         onboardingVoiceBindingPreference = .documentedDefault
         onboardingPreferredGesture = nil

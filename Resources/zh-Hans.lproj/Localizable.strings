@@ -1041,6 +1041,8 @@
 "onboarding.voice_tool.guide.configure_typeless.detail" = "Typeless 使用按一下语音键开始，再按一下结束";
 "onboarding.voice_tool.guide.open_other" = "打开语音输入工具";
 "onboarding.voice_tool.guide.open_other.detail" = "打开语音输入工具，在音频设置中将麦克风改为 SayAll";
+"onboarding.voice_tool.guide.other_toggle" = "确认“按一次说话”快捷键为 Fn";
+"onboarding.voice_tool.guide.other_toggle.detail" = "已保留原来的点按设置。请确认语音输入工具中按一下 Fn 开始，再按一下结束";
 "onboarding.voice_tool.guide.configure_other" = "把按住说话快捷键设为 Fn";
 "onboarding.voice_tool.guide.configure_other.detail" = "在语音输入工具的快捷键设置中，将“按住说话”或“长按模式”的快捷键设为 Fn";
 "onboarding.voice_tool.guide.select_microphone" = "选择相同的麦克风";

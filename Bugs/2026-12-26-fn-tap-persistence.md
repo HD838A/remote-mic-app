@@ -21,3 +21,15 @@
 ## 备用麦克风复核
 
 回放旧向导已验证点按、用户切换为按住、重启并使用备用麦克风的流程。修复前，麦克风优先使用历史手势，松键仍处于收音状态。现在 Vokie 和通用工具使用当前触发方式，保留原验证记录。运行 `MacMicrophoneInputTests` 验证松键进入停止流程，真机复验见[备用麦克风测试手册](../Testing/MacMicrophoneInput.md)。
+
+## 重跑向导与权限复核
+
+在 Swift 6.4 下分别以 `-Onone` 和 `-O` 编译 v2.1.2 的原版 AppSettings，使用内存偏好写入旧版 Vokie 或通用工具、已完成向导和全局点按。初始化、记录升级并重开后，运行时关闭点按，保存值仍为 true。对照实验中，还有其他存储属性未初始化时，第二次给带观察器的 @Published 属性赋值未触发 didSet。主动关闭会写入 false。该验证未运行真实安装升级，也不推断已被覆盖的偏好。
+
+离屏复现旧通用工具从工具页继续时试用手势变成 hold，完成后重启点按丢失，取消则保留。原因是向导只生成通用按住方案，且重新选择工具会写入新版独立字段。现在根据重跑快照保留原来的 Fn 点按和旧配置身份。工具卡片、检查步骤与试用方案一致。新配置、主动关闭或换到 Vokie 不继承旧通用点按。
+
+缺少辅助功能权限时，蓝牙语音原来只报告映射未就绪。现在优先判断权限，拒绝本次启动并提供设置入口。权限丢失或旧配置暂时无法完成映射时保留偏好。检查 `VOICE FN TAP mode_pending_permission`、`voice_key_inject_denied`、`HID PERMISSIONS changed` 和下一次启动结果。未读取用户现场日志。
+
+另用生产会话控制器模拟组合键发出后、开始收音前撤销授权。结束点按失败时，原回调同步禁用会话，又一次进入同一清理分支。限制回调深度的实验连续三次报告 `stopTapFailed starting(1)`。调整为先清掉待结束的触发状态，再回调。相同实验只报告一次 `stopTapFailed idle`。未用真实组合键触发系统权限变化。
+
+公开模式运行 `swift test --disable-keychain --filter 'OnboardingFlowTests|VoiceFnTapSessionControllerTests|RemoteVoiceFunctionMapperTests|ActionFeedbackCenterTests'`。权限、映射和按键由测试替身模拟，实际授权、蓝牙和文字上屏待按手册复验。

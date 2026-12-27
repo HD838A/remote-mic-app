@@ -1042,6 +1042,8 @@
 "onboarding.voice_tool.guide.configure_typeless.detail" = "Set Typeless to start voice typing with one Fn press and stop with another. Follow the voice-button instructions on the next page";
 "onboarding.voice_tool.guide.open_other" = "Open Voice Input Tool";
 "onboarding.voice_tool.guide.open_other.detail" = "Open Voice Input Tool and select SayAll as the microphone in its audio settings";
+"onboarding.voice_tool.guide.other_toggle" = "Check that Fn is set to toggle dictation";
+"onboarding.voice_tool.guide.other_toggle.detail" = "Your previous setting is preserved. Check that pressing Fn once starts dictation and pressing it again stops it";
 "onboarding.voice_tool.guide.configure_other" = "Set the hold-to-talk shortcut to Fn";
 "onboarding.voice_tool.guide.configure_other.detail" = "In Voice Input Tool’s shortcut settings, set “Hold to Talk” or “Long Press Mode” to Fn";
 "onboarding.voice_tool.guide.select_microphone" = "Choose the same microphone";

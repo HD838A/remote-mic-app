@@ -1432,7 +1432,8 @@ struct OnboardingView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(localization.text(tool.detailKey))
+                        Text(localization.text(isSelected && tool == .other && resolvedVoiceGestureMode == .toggle
+                            ? "onboarding.gesture.toggle" : tool.detailKey))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
@@ -4156,6 +4157,10 @@ struct OnboardingView: View {
     }
 
     private var proposedPairingPlan: OnboardingVoicePairingPlan? {
+        if settings.onboardingVoiceTool == .other,
+           settings.onboardingRerunSnapshot?.hasLegacyGenericFnTap == true {
+            return .legacyGenericFnTap(from: settings.onboardingControlSource)
+        }
         // New Vokie configurations use hold. A prior verified gesture alone
         // is not proof that Fn conversion was enabled in the running app.
         if settings.onboardingVoiceTool == .vokie {
@@ -4704,10 +4709,13 @@ struct OnboardingView: View {
                 ),
                 OnboardingInputMethodGuideStep(
                     id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_other",
+                    titleKey: resolvedVoiceGestureMode == .toggle
+                        ? "onboarding.voice_tool.guide.other_toggle" : "onboarding.voice_tool.guide.configure_other",
                     content: .instruction(
                         systemImage: "globe",
-                        detailKey: "onboarding.voice_tool.guide.configure_other.detail"
+                        detailKey: resolvedVoiceGestureMode == .toggle
+                            ? "onboarding.voice_tool.guide.other_toggle.detail"
+                            : "onboarding.voice_tool.guide.configure_other.detail"
                     )
                 ),
             ]

@@ -559,10 +559,11 @@ final class VoiceFnTapSessionController {
             cancelScheduledTasks()
             let completedStartTap = releaseFunctionKeyIfNeeded()
             let needsClosingTap = completedStartTap || customTriggerIsSettling
-            if needsClosingTap, !postImmediateTriggerTap() {
-                onFailure(.stopTapFailed)
-            }
+            let closeFailed = needsClosingTap && !postImmediateTriggerTap()
+            // Revoking permission can fail the closing tap. The failure handler
+            // disables this session again, so clear the pending trigger first.
             resetSessionState()
+            if closeFailed { onFailure(.stopTapFailed) }
             runIdleCompletions()
         case let .active(sessionGeneration):
             remoteEnded = remoteHasEnded
