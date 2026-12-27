@@ -2,9 +2,9 @@
 
 ## 适用范围
 
-- 日期：2026-12-24。
+- 日期：2026-12-27。
 - 分支：`feat/voice-state-reconciliation-20261223`。
-- 基线：`origin/main@488d0d6c`；实现提交以 PR head 为准。
+- 基线：创建基线 `origin/main@488d0d6c`；已合并最新 `origin/main@61e1cafa`（merge commit `ce028795`）；实现提交以 PR head 为准。
 - 目标：验证宿主以 SayAll 虚拟麦克风 UID（`MiRemoteV2ch_UID`）为锚点观察 CoreAudio 输入流，并用同一套状态机约束 Chromecast 语音键驱动。
 - 覆盖：CoreAudio 进程监听、开始/停止确认、外部开始/结束、开始超时（2.0 秒）、停止超时（2.5 秒）、停止超时后的用户重试、短按串行、按住模式、Vokie 双麦克风作用域、设备不匹配。
 - 不在本阶段范围：移动端协议与界面、自定义快捷键校准页面、输入源自动切换策略的修改。
@@ -316,20 +316,21 @@ git diff --check
 
 ## 本次自动化与构建记录
 
-日期：2026-12-24。以下结论只代表本机自动化与构建，不代表真实遥控器/输入工具验收。测试源码为本分支工作树，基线 `origin/main@488d0d6c`；实现 Commit 以 PR head 为准，验证时工作树含未提交改动（`dirty=true`）。本次未构建本地测试包。
+日期：2026-12-27。以下结论只代表本机自动化与构建，不代表真实遥控器/输入工具验收。测试源码为已合并最新 `origin/main@61e1cafa` 的分支工作树（merge commit `ce028795`）；基线 `origin/main@488d0d6c`；实现 Commit 以 PR head 为准，验证时工作树干净（`dirty=false`）。本次未构建本地测试包。
+
+同步最新主线后复核：#1471（Fn 点按持久化与 Vokie 默认按住）、#1472（升级输入源处理）、#1455/#1457（默认输出重连与音频路由日志）等提交已合入；合并无冲突。主线在 `BridgeAppModel` 中新增的 Chromecast 在途音频恢复门禁与现有 `chromecastVoiceActive`、`chromecastVoiceStopping`、`pendingChromecastVoiceStart` 状态兼容；本次未改动本功能接口，仅合并主线并重跑验证。
 
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 定向状态机/监听/接线测试（公开模式） | `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --filter 'VoiceInputActivityMonitorTests|VoiceSessionStateReconcilerTests|ChromecastIntegrationTests|ATVVProtocolTests|VoiceFunctionKeyLatchTests'` | PASS（85 tests / 6 suites） |
 | 定向状态机/监听/接线测试（含 Chromecast 私有包） | `SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_CHROMECAST_PACKAGE_PATH=<私有仓>/packages/audio-input-kit/chromecast swift test --disable-keychain --filter 'VoiceInputActivityMonitorTests|VoiceSessionStateReconcilerTests|ChromecastIntegrationTests|ATVVProtocolTests|VoiceFunctionKeyLatchTests'` | PASS（85 tests / 6 suites） |
 | 公开宿主构建 | `SAYALL_PRIVATE_PLATFORM_MODE=public swift build --disable-keychain` | PASS |
-| 公开宿主完整测试 | `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` | PASS（2039 tests / 140 suites） |
-| 含 Chromecast 私有包完整测试 | `SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_CHROMECAST_PACKAGE_PATH=<私有仓>/packages/audio-input-kit/chromecast swift test --disable-keychain` | 2044/2045 PASS；`BuildSigningTests.releaseControlPlaneFixtureHasExecutableRegressionCoverage` 失败：脚本 `scripts/test-macos-release-flow.sh` 的 `env -u` 列表未清除 `SAYALL_CHROMECAST_PACKAGE_PATH`，注入该变量时发布门禁夹具结果与公开模式不同。公开模式同一测试 PASS；未修改发布脚本。 |
+| 公开宿主完整测试 | `SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain` | PASS（2079 tests / 140 suites） |
+| 含 Chromecast 私有包完整测试 | `SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_CHROMECAST_PACKAGE_PATH=<私有仓>/packages/audio-input-kit/chromecast swift test --disable-keychain` | 2084/2085 PASS；`BuildSigningTests.releaseControlPlaneFixtureHasExecutableRegressionCoverage` 失败：脚本 `scripts/test-macos-release-flow.sh` 的 `env -u` 列表未清除 `SAYALL_CHROMECAST_PACKAGE_PATH`，注入该变量时发布门禁夹具结果与公开模式不同。公开模式同一测试 PASS；未修改发布脚本。 |
 | 含 Chromecast 私有包构建 | `SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_CHROMECAST_PACKAGE_PATH=<私有仓>/packages/audio-input-kit/chromecast swift build --disable-keychain` | PASS |
 | 仓库治理检查 | `scripts/verify-repository-governance.sh origin/main` | PASS |
 | 仓库边界检查 | `scripts/check-repository-boundaries.sh` | PASS |
 | 本地化检查 | `scripts/verify-localizations.sh` | PASS（2 directories） |
-| 自检脚本列表与构建 | `scripts/test.sh --list` | PASS（exit 0） |
 | 独立自检 | `SKIP_SWIFT_PACKAGE_BUILD=1 scripts/test.sh` | PASS（50 passed / 0 failed） |
 | 差异格式检查 | `git diff --check` | PASS |
 | 真实 Chromecast 与输入工具验收 | 按本手册用例 1–14 | 待执行 |
