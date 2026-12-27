@@ -282,6 +282,141 @@ struct VoiceInputSettingsTests {
         #expect(unavailableDefaults.integer(forKey: "voiceInput.autoSwitchMigrationVersion") == 1)
     }
 
+    @Test @MainActor func vokieOnlyPreservesAnActualSavedTapUntilExplicitlyDisabled() throws {
+        let (settings, defaults, _) = try isolatedSettings("vokie-gesture")
+        settings.setOnboardingVoiceTool(.vokie)
+        settings.setOnboardingControlSource(.appleCompanion)
+        let plan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie, controlSource: .appleCompanion, preferredGesture: .toggle
+        ))
+        settings.beginOnboardingVoiceTrial(plan)
+        settings.verifyOnboardingVoiceBinding()
+        let saved = AppSettings(defaults: defaults)
+        let model = BridgeAppModel(settings: saved)
+        model.setVoiceInputTool(.vokie)
+        #expect(saved.usesRestoredFnTap)
+        #expect(saved.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
+        model.useHoldForRestoredTap()
+        #expect(!saved.usesRestoredFnTap)
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.verifiedVoiceToolBinding?.gestureMode == .toggle)
+        #expect(!restarted.voiceFnTapModeEnabled)
+        #expect(!restarted.effectiveVoiceInputTriggerPlan.requiresFunctionTap)
+    }
+
+    @Test @MainActor func legacyGenericTapAndHoldStayInSyncWithMacMicrophone() throws {
+        let (_, defaults, _) = try isolatedSettings("generic-microphone")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        defaults.set("other", forKey: "onboarding.voiceTool")
+        defaults.set(VoiceGestureMode.toggle.rawValue, forKey: "onboarding.preferredGesture")
+        let model = BridgeAppModel(settings: AppSettings(defaults: defaults))
+        #expect(model.macMicrophoneVoiceGesture == .toggle)
+        model.useHoldForRestoredTap()
+        #expect(model.macMicrophoneVoiceGesture == .hold)
+        #expect(BridgeAppModel(settings: AppSettings(defaults: defaults)).macMicrophoneVoiceGesture == .hold)
+    }
+
+    @Test func legacyTapImportAndCancelledRerunPreserveMissingToolIdentity() throws {
+        let (settings, defaults, _) = try isolatedSettings("legacy-import")
+        var json = try #require(JSONSerialization.jsonObject(with: settings.exportedConfigurationData()) as? [String: Any])
+        json.removeValue(forKey: "voiceInputTool")
+        json.removeValue(forKey: "voiceInputMode")
+        json["voiceFnTapModeEnabled"] = true
+        try settings.importConfiguration(from: JSONSerialization.data(withJSONObject: json))
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        settings.completeOnboarding()
+        settings.restartOnboarding()
+        settings.setOnboardingVoiceTool(.typeless)
+        #expect(settings.cancelOnboardingRerun())
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        let (other, target, _) = try isolatedSettings("legacy-transfer")
+        other.setOnboardingVoiceTool(.typeless)
+        try other.importConfiguration(from: settings.exportedConfigurationData())
+        #expect(other.voiceFnTapModeEnabled)
+        let restarted = AppSettings(defaults: target)
+        #expect(restarted.voiceInputTool == .other)
+        #expect(restarted.voiceFnTapModeEnabled)
+    }
+
+    @Test @MainActor func importingExplicitGenericOverLegacyTapChecksForActiveVoice() throws {
+        let (_, defaults, _) = try isolatedSettings("preflight")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.usesRestoredFnTap)
+        var json = try #require(JSONSerialization.jsonObject(with: settings.exportedConfigurationData()) as? [String: Any])
+        json.removeValue(forKey: "legacyGenericFnTap")
+        let explicit = try JSONSerialization.data(withJSONObject: json)
+        let expected = try settings.voiceKeyConfigurationState(in: explicit)
+        #expect(!expected.fnTapModeEnabled)
+        #expect(throws: AppConfigurationError.unsafeVoiceKeyChange) {
+            try BridgeAppModel.importConfiguration(from: explicit, into: settings, isStreaming: true, releaseVoiceKey: { true })
+        }
+        #expect(settings.usesRestoredFnTap)
+        try settings.importConfiguration(from: explicit)
+        #expect(settings.voiceKeyConfigurationState == expected)
+    }
+
+    @Test func priorPreviewPreservesStoredTapButExplicitOffWins() throws {
+        let (_, defaults, _) = try isolatedSettings("preview")
+        defaults.set("688", forKey: "launch.lastLaunchedBuild")
+        defaults.set("vokie", forKey: "onboarding.voiceTool")
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.voiceFnTapModeEnabled)
+        settings.voiceFnTapModeEnabled = false
+        #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+    }
+
+    @Test func legacyFnTapSurvivesUpgradeAndRelaunch() throws {
+        for tool in ["other", "unselected", "vokie", "typeless"] {
+            let (_, defaults, suite) = try isolatedSettings("legacy-tap")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(tool, forKey: "onboarding.voiceTool")
+            defaults.set(true, forKey: "voiceFnTapModeEnabled")
+            defaults.set("561", forKey: "launch.lastLaunchedBuild")
+            let upgraded = AppSettings(defaults: defaults)
+            _ = upgraded.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: true,
+                currentSelectableInputSourceID: { "com.apple.keylayout.ABC" }
+            )
+            #expect(upgraded.voiceFnTapModeEnabled)
+            #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+            upgraded.voiceFnTapModeEnabled = false
+            #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        }
+    }
+
+    @Test func savedVokieTapSurvivesRestartOnlyForFn() throws {
+        let (settings, defaults, suite) = try isolatedSettings("vokie-tap")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        settings.voiceInputTool = .vokie
+        settings.voiceFnTapModeEnabled = true
+        #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        settings.voiceKeyMode = .rightOption
+        let restarted = AppSettings(defaults: defaults)
+        #expect(!restarted.voiceFnTapModeEnabled)
+        restarted.voiceKeyMode = .function
+        #expect(!AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+    }
+
+    @Test func vokieTapSurvivesBothConfigurationTransfers() throws {
+        let (source, sourceDefaults, sourceName) = try isolatedSettings("transfer-source")
+        defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
+        source.voiceInputTool = .vokie
+        source.voiceFnTapModeEnabled = true
+        for complete in [false, true] {
+            let (target, defaults, suite) = try isolatedSettings("transfer-target")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            if complete {
+                try target.applyPortableLocalSnapshot(source.portableLocalSnapshot())
+            } else {
+                try target.importConfiguration(from: source.exportedConfigurationData())
+            }
+            #expect(target.voiceFnTapModeEnabled)
+            #expect(AppSettings(defaults: defaults).voiceFnTapModeEnabled)
+        }
+    }
+
     @Test func loadingGenericToolDisablesPersistedFnTapMode() throws {
         let suiteName = "VoiceInputSettingsTests.fn-tap.\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suiteName))
@@ -549,6 +684,81 @@ struct AutomaticInputSourceSettingsTests {
         ))
         #expect(!explicitOff.automaticInputSourceSwitchEnabled)
         #expect(explicitOff.automaticInputSourceTargetID == nil)
+    }
+
+    @Test func provisionalTargetSurvivesCancelledRerunAndUnavailableRestartButNotImport() throws {
+        let (settings, defaults, _) = try isolatedSettings("cancel-provisional")
+        defaults.set("561", forKey: "launch.lastLaunchedBuild")
+        settings.completeOnboarding()
+        _ = settings.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "688", sparkleHadLaunchedBefore: true,
+            currentSelectableInputSourceID: { "com.apple.keylayout.ABC" }
+        )
+        let data = try settings.exportedConfigurationData()
+        settings.restartOnboarding()
+        settings.automaticInputSourceTargetID = "trial"
+        let rerun = AppSettings(defaults: defaults)
+        #expect(rerun.cancelOnboardingRerun())
+        #expect(rerun.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        rerun.resolveUpgradeInputSourceIfNeeded { nil }
+        let restarted = AppSettings(defaults: defaults)
+        restarted.resolveUpgradeInputSourceIfNeeded { "voice" }
+        #expect(restarted.automaticInputSourceTargetID == "voice")
+        defaults.set(true, forKey: "voiceInput.pendingUpgradeInputSource")
+        try restarted.importConfiguration(from: data)
+        restarted.resolveUpgradeInputSourceIfNeeded { "different" }
+        #expect(restarted.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+    }
+
+    @Test func firstDictationRechecksOnlyProvisionalUpgradeTargets() throws {
+        for initial in [nil, "com.apple.keylayout.ABC", "com.example.input.chinese"] {
+            let (settings, defaults, suite) = try isolatedSettings("provisional")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set("561", forKey: "launch.lastLaunchedBuild")
+            _ = settings.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: true,
+                currentSelectableInputSourceID: { initial }
+            )
+            #expect(settings.automaticInputSourceSwitchEnabled)
+            #expect(settings.automaticInputSourceTargetID == initial)
+
+            let restarted = AppSettings(defaults: defaults)
+            restarted.resolveUpgradeInputSourceIfNeeded { nil }
+            restarted.resolveUpgradeInputSourceIfNeeded { "com.example.input.voice" }
+            let expected = initial == "com.example.input.chinese" ? initial : "com.example.input.voice"
+            #expect(restarted.automaticInputSourceTargetID == expected)
+            let next = AppSettings(defaults: defaults)
+            next.resolveUpgradeInputSourceIfNeeded {
+                Issue.record("A resolved target must not be sampled again")
+                return "com.apple.keylayout.US"
+            }
+            #expect(next.automaticInputSourceTargetID == expected)
+        }
+    }
+
+    @Test @MainActor func explicitTargetOrSwitchWinsBeforeFirstDictation() throws {
+        for action in ["same", "different", "off", "fresh"] {
+            let (settings, defaults, suite) = try isolatedSettings("confirm-target")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let layout = "com.apple.keylayout.ABC"
+            if action != "fresh" { defaults.set("561", forKey: "launch.lastLaunchedBuild") }
+            _ = settings.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: false,
+                currentSelectableInputSourceID: { layout }
+            )
+            let model = BridgeAppModel(settings: settings)
+            switch action {
+            case "same": model.setAutomaticInputSourceTargetID(layout)
+            case "different": model.setAutomaticInputSourceTargetID("com.apple.keylayout.US")
+            case "off":
+                settings.automaticInputSourceSwitchEnabled = false
+                settings.automaticInputSourceSwitchEnabled = true
+            default: break
+            }
+            let restarted = AppSettings(defaults: defaults)
+            restarted.resolveUpgradeInputSourceIfNeeded { "com.example.input.voice" }
+            #expect(restarted.automaticInputSourceTargetID == (action == "different" ? "com.apple.keylayout.US" : layout))
+        }
     }
 
     @Test func importedConfigurationWithoutAutoFieldsDoesNotReapplyDefault() throws {

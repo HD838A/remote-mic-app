@@ -20,42 +20,42 @@ struct RemoteVoiceFunctionMapperTests {
         let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { services }
 
         #expect(!mapper.apply(neutralizeVoiceKey: true))
-        #expect(!BridgeAppModel.canStartBluetoothVoice(
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .leftCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
-        #expect(BridgeAppModel.canStartBluetoothVoice(
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == .notNeutralized)
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .function,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
-        #expect(!BridgeAppModel.canStartBluetoothVoice(
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == nil)
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .function,
             voiceFnTapModeEnabled: true,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == .notNeutralized)
 
         services = [first.service, second.service]
         #expect(!mapper.apply(neutralizeVoiceKey: true))
-        #expect(!BridgeAppModel.canStartBluetoothVoice(
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == .notNeutralized)
 
         second.acceptsWrites = true
         #expect(mapper.apply(neutralizeVoiceKey: true))
-        #expect(BridgeAppModel.canStartBluetoothVoice(
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .leftCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
-        #expect(BridgeAppModel.canStartBluetoothVoice(
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == nil)
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
-        #expect(BridgeAppModel.canStartBluetoothVoice(
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == nil)
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .function,
             voiceFnTapModeEnabled: true,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == nil)
 
         let newlyEnumeratedFailure = MappingServiceBox(
             registryID: 3,
@@ -64,10 +64,10 @@ struct RemoteVoiceFunctionMapperTests {
         )
         services.append(newlyEnumeratedFailure.service)
         #expect(!mapper.apply(neutralizeVoiceKey: true))
-        #expect(!BridgeAppModel.canStartBluetoothVoice(
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
             mode: .rightCommand,
-            isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
-        ))
+            accessibilityGranted: true, isVoiceKeyNeutralized: mapper.isVoiceKeyNeutralized
+        ) == .notNeutralized)
     }
 
     @Test func replacesOnlyTheRemoteF5Mapping() {

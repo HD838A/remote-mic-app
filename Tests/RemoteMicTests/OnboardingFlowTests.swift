@@ -2660,17 +2660,80 @@ struct OnboardingFlowTests {
             voiceTool: .vokie
         )
         defer { vokie.close() }
-        #expect(vokie.probe.actions["gesture.hold"] != nil)
-        #expect(vokie.probe.actions["gesture.toggle"] != nil)
-        vokie.probe.invoke("gesture.hold")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .hold)
-        vokie.probe.invoke("gesture.toggle")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .toggle)
+        #expect(vokie.probe.actions["gesture.hold"] == nil)
+        #expect(vokie.probe.actions["gesture.toggle"] == nil)
     }
 
-    @Test @MainActor func changingResolvedVoiceGestureRequiresReconfirmingToolSetup() throws {
+    @Test @MainActor func legacyGenericFnTapSurvivesRerunContinueAndRelaunch() throws {
+        for (source, enabled, cancel) in [
+            (OnboardingControlSource.appleCompanion, true, false),
+            (.xiaomiRemote, true, false), (.webRemote, true, true), (.appleCompanion, false, false)
+        ] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .voiceTool, controlSource: source, autoSwitchEnabled: false,
+                rerunWithLegacyFnTap: enabled
+            )
+            defer { fixture.close() }
+            let settings = fixture.settings
+            #expect(fixture.probe.actions["gesture.toggle"] == nil)
+            for index in 0...3 { fixture.probe.invoke("input-guide.\(index)") }
+            fixture.settleLayout()
+            fixture.probe.invoke("continue")
+            fixture.settleLayout()
+            try #require(settings.onboardingStep == .voiceTest)
+            #expect(settings.stagedVoiceToolBinding?.gestureMode == (enabled ? .toggle : .hold))
+            #expect(settings.voiceFnTapModeEnabled == enabled)
+            if cancel {
+                let interrupted = AppSettings(defaults: fixture.defaults)
+                #expect(interrupted.usesRestoredFnTap == enabled)
+                #expect(interrupted.cancelOnboardingRerun())
+            } else {
+                settings.verifyOnboardingVoiceBinding()
+                settings.completeOnboarding()
+            }
+            let reopened = AppSettings(defaults: fixture.defaults)
+            #expect(reopened.voiceInputTool == .other)
+            #expect(reopened.usesRestoredFnTap == enabled)
+            #expect(reopened.effectiveVoiceInputTriggerPlan.requiresFunctionTap == enabled)
+        }
+    }
+
+    @Test @MainActor func legacyGenericTapDoesNotFollowANewToolOrOverrideExplicitHold() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTool, controlSource: .appleCompanion,
+            autoSwitchEnabled: false, rerunWithLegacyFnTap: true
+        )
+        defer { fixture.close() }
+        let settings = fixture.settings
+        fixture.probe.invoke("voice-tool.vokie")
+        fixture.settleLayout()
+        for index in 0...3 { fixture.probe.invoke("input-guide.\(index)") }
+        fixture.settleLayout()
+        fixture.probe.invoke("continue")
+        fixture.settleLayout()
+        try #require(settings.stagedVoiceToolBinding?.tool == .vokie)
+        #expect(settings.stagedVoiceToolBinding?.gestureMode == .hold)
+        #expect(!settings.voiceFnTapModeEnabled)
+        #expect(settings.cancelOnboardingRerun())
+        #expect(settings.usesRestoredFnTap)
+        fixture.model.useHoldForRestoredTap()
+        let reopened = AppSettings(defaults: fixture.defaults)
+        reopened.restartOnboarding()
+        #expect(reopened.onboardingRerunSnapshot?.hasLegacyGenericFnTap == false)
+    }
+
+    @Test @MainActor func newVokieVoiceTestsUseHold() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote, .xiaomiRemote] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .voiceTest, voiceTool: .vokie, controlSource: source
+            )
+            defer { fixture.close() }
+            #expect(fixture.settings.stagedVoiceToolBinding?.gestureMode == .hold)
+            #expect(!fixture.settings.voiceFnTapModeEnabled)
+        }
+    }
+
+    @Test @MainActor func changingVoiceToolRequiresReconfirmingToolSetup() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .voiceTest,
             voiceTool: .vokie,
@@ -2682,8 +2745,8 @@ struct OnboardingFlowTests {
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == true)
 
-        // 工具确认文案按按住/按一下变化；手势改变后必须重新确认，不能沿用旧勾选。
-        fixture.settings.setOnboardingPreferredGesture(.hold)
+        // A change of tool and gesture must invalidate the earlier confirmation.
+        fixture.settings.setOnboardingVoiceTool(.typeless)
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
     }
@@ -5306,9 +5369,7 @@ struct OnboardingFlowTests {
             #expect(vokieSource.probe.actions.keys.contains("input-guide.\(index)"))
         }
         for mode in VoiceGestureMode.allCases {
-            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] != nil)
-            invoke("gesture.\(mode.rawValue)", on: vokieSource)
-            #expect(vokieSource.settings.onboardingPreferredGesture == mode)
+            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] == nil)
         }
 
         let iPhone = try OnboardingOffscreenFixture(
@@ -5489,7 +5550,8 @@ private final class OnboardingOffscreenFixture {
         initialInputSourceListExpanded: Bool = false,
         autoSwitchEnabled: Bool? = nil,
         autoSwitchTargetID: String? = nil,
-        autoSwitchRestore: Bool? = nil
+        autoSwitchRestore: Bool? = nil,
+        rerunWithLegacyFnTap: Bool? = nil
     ) throws {
         let suiteName = "RemoteMicTests.Onboarding.Fixture.\(UUID().uuidString)"
         guard let defaults = TestUserDefaults(suiteName: suiteName) else {
@@ -5497,7 +5559,15 @@ private final class OnboardingOffscreenFixture {
         }
         self.suiteName = suiteName
         self.defaults = defaults
+        if let rerunWithLegacyFnTap {
+            defaults.set("other", forKey: "onboarding.voiceTool")
+            defaults.set(rerunWithLegacyFnTap, forKey: "voiceFnTapModeEnabled")
+        }
         settings = AppSettings(defaults: defaults)
+        if rerunWithLegacyFnTap != nil {
+            settings.completeOnboarding()
+            settings.restartOnboarding()
+        }
         settings.applicationLanguage = .simplifiedChinese
         settings.siriRemoteEnabled = siriRemoteInitiallyEnabled
         settings.siriRemoteNeedsUserAction = siriRemoteNeedsUserAction
