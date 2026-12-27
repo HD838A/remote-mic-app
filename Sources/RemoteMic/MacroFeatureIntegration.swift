@@ -16,6 +16,25 @@ import SayAllButtonProfiles
 import SayAllSiriRemote
 #endif
 
+#if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION
+private extension SettingsBackgroundItemState {
+    init(_ permission: MacroBackgroundItemPermission) {
+        switch permission {
+        case .unknown:
+            self = .unknown
+        case .notConfigured:
+            self = .notConfigured
+        case .enabled:
+            self = .enabled
+        case .disabled:
+            self = .disabled
+        case .unavailable:
+            self = .unavailable
+        }
+    }
+}
+#endif
+
 struct ButtonProfileHostAction: Equatable {
     let id: String
     let title: String
@@ -51,12 +70,14 @@ final class MacroFeatureIntegration: ObservableObject {
     @Published private(set) var isButtonProfilesVisible = false
     @Published private(set) var shouldShowEnrollment = false
     @Published private(set) var isEditorActive = false
+    @Published private(set) var backgroundItemPermission: SettingsBackgroundItemState = .unknown
     private var subscriptions = Set<AnyCancellable>()
     private var enrollmentRevealRequested = false
     private var isPortableEditorActive = false
     private var isBindingEditorActive = false
     private var isMigratingLegacyShortcutBindings = false
     private var attemptedLegacyShortcutMigrationKeys = Set<String>()
+    private var backgroundItemPermissionScreenshotFixture: SettingsBackgroundItemState?
 
 #if canImport(SayAllMacroRemoteMic)
     private let feature: SayAllMacroRemoteMicFeature
@@ -1355,6 +1376,43 @@ final class MacroFeatureIntegration: ObservableObject {
 #if canImport(SayAllButtonProfiles)
         buttonProfilesFeature.refreshAccessIfNeeded(force: force)
 #endif
+    }
+
+    var supportsBackgroundItemPermission: Bool {
+        #if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION
+        true
+        #else
+        backgroundItemPermissionScreenshotFixture != nil
+        #endif
+    }
+
+    func setBackgroundItemPermissionForScreenshot(_ state: SettingsBackgroundItemState) {
+        backgroundItemPermissionScreenshotFixture = state
+        backgroundItemPermission = state
+    }
+
+    @MainActor
+    @discardableResult
+    func recheckBackgroundItemPermission() async -> SettingsBackgroundItemState {
+        if let backgroundItemPermissionScreenshotFixture {
+            backgroundItemPermission = backgroundItemPermissionScreenshotFixture
+            return backgroundItemPermissionScreenshotFixture
+        }
+        #if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION
+        let permission = await feature.recheckBackgroundItemPermission()
+        let state = SettingsBackgroundItemState(permission)
+        backgroundItemPermission = state
+        return state
+        #else
+        backgroundItemPermission = .unknown
+        return .unknown
+        #endif
+    }
+
+    func openBackgroundItemSettings() {
+        #if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION
+        feature.openBackgroundItemSettings()
+        #endif
     }
 
     func updateButtonProfilesAccess(_ decision: HostButtonProfilesAccessDecision) {

@@ -234,6 +234,18 @@ let macroMissingBindingCleanupAvailable = (!profilesPackageIncluded || profileMi
         return (try? String(contentsOf: url, encoding: .utf8))?.contains("onRemoveMissingBindings:") == true
     }
 } ?? false))
+/// 设置页「允许在后台」权限项从私有平台 2.29.0 起提供。
+/// 旧构件和公开构建不编译接入，旧私有包保持隐藏该项。
+let macroBackgroundItemPermissionSince: (Int, Int, Int) = (2, 29, 0)
+let macroBackgroundItemPermissionAvailable: Bool
+if privateArtifactsAvailable {
+    macroBackgroundItemPermissionAvailable = privatePlatformManifestVersion.map {
+        $0 >= macroBackgroundItemPermissionSince
+    } ?? false
+} else {
+    macroBackgroundItemPermissionAvailable = privateSwiftPMEnabled
+        || !(combinationActionsPackagePath ?? "").isEmpty
+}
 // Probe optional interfaces so older local packages remain buildable.
 func artifactSupportsAuthorizedAccess(module: String, decision: String) -> Bool {
     guard let privateArtifactPackagePath, !privateArtifactPackagePath.isEmpty else { return false }
@@ -400,6 +412,9 @@ if macroInputFocusAvailable {
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))
 }
+if macroBackgroundItemPermissionAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION"))
+}
 if macroMissingBindingCleanupAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_MACRO_MISSING_BINDING_CLEANUP"))
 }
@@ -520,6 +535,9 @@ if portableMouseDistanceAvailable {
 if screenshotProfileSeedAvailable { remoteMicTestSwiftSettings.append(.define("SAYALL_SCREENSHOT_PROFILE_SEED")) }
 if sourceMacroHostShortcutsAvailable || artifactMacroHostShortcutsAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_MACRO_HOST_SHORTCUTS"))
+}
+if macroBackgroundItemPermissionAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION"))
 }
 if unifiedButtonConfigurationAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_UNIFIED_BUTTON_CONFIGURATION"))

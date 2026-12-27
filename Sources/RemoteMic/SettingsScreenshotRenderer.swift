@@ -498,6 +498,28 @@ enum SettingsScreenshotRenderer {
         model.privateFeature.updateLocaleIdentifier(localization.locale.identifier)
         model.macroFeature.updateLocaleIdentifier(localization.locale.identifier)
         model.macroFeature.loadProfilesForScreenshot()
+        if let rawState = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_BACKGROUND_ITEM"
+        ] {
+            let state: SettingsBackgroundItemState?
+            switch rawState.lowercased() {
+            case "enabled":
+                state = .enabled
+            case "disabled":
+                state = .disabled
+            case "notconfigured", "not-configured", "not_configured":
+                state = .notConfigured
+            case "unavailable":
+                state = .unavailable
+            case "checking", "unknown":
+                state = .unknown
+            default:
+                state = nil
+            }
+            if let state {
+                model.macroFeature.setBackgroundItemPermissionForScreenshot(state)
+            }
+        }
         switch ProcessInfo.processInfo.environment["REMOTE_MIC_SETTINGS_SCREENSHOT_MAPPING_ACCESS"] {
         case "authorized": model.macroFeature.updateButtonProfilesAccess(.authorized)
         case "requiresPlus": model.macroFeature.updateButtonProfilesAccess(.requiresPlus)

@@ -426,6 +426,163 @@ struct SettingsPageRegressionTests {
         ).titleKey == "permission.action.open_settings")
     }
 
+    @Test func backgroundItemPermissionRoutesRecoveryAndDescribesEveryState() {
+        #expect(SettingsPageBehavior.permissionAction(
+            for: .backgroundItem,
+            isGranted: false
+        ) == .openLoginItems)
+        #expect(SettingsPageBehavior.permissionAction(
+            for: .backgroundItem,
+            isGranted: true
+        ) == .openLoginItems)
+        #expect(SettingsPermissionAction.openLoginItems.titleKey == "permission.action.open_settings")
+
+        var requestCount = 0
+        var openedURLs: [String] = []
+        var openedLoginItems = 0
+        SettingsPageBehavior.perform(
+            .openLoginItems,
+            requestPermission: { requestCount += 1 },
+            openSystemSettings: { openedURLs.append($0) },
+            openLoginItems: { openedLoginItems += 1 }
+        )
+        #expect(requestCount == 0)
+        #expect(openedURLs.isEmpty)
+        #expect(openedLoginItems == 1)
+
+        let states: [(
+            SettingsBackgroundItemState,
+            String,
+            String,
+            PermissionVisualState
+        )] = [
+            (
+                .unknown,
+                "permission.status.checking",
+                "permission.background_item.checking_description",
+                .checking
+            ),
+            (
+                .notConfigured,
+                "permission.status.not_configured",
+                "permission.background_item.not_configured_description",
+                .notEnabled
+            ),
+            (
+                .enabled,
+                "permission.status.enabled",
+                "permission.background_item.description",
+                .granted
+            ),
+            (
+                .disabled,
+                "permission.status.disabled",
+                "permission.background_item.disabled_description",
+                .disabled
+            ),
+            (
+                .unavailable,
+                "permission.status.unavailable",
+                "permission.background_item.unavailable_description",
+                .unavailable
+            ),
+        ]
+        for (state, statusKey, descriptionKey, visualState) in states {
+            #expect(state.statusTitleKey == statusKey)
+            #expect(state.descriptionKey == descriptionKey)
+            #expect(state.visualState == visualState)
+        }
+    }
+
+    @Test func settingsPageShowsBackgroundItemBelowAutomationWithRecoveryActions() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+        let start = try #require(settingsSource.range(of: "private var inlinePermissionsSection"))
+        let end = try #require(settingsSource.range(
+            of: "private var inlineDiagnosticsSection",
+            range: start.upperBound..<settingsSource.endIndex
+        ))
+        let permissionSection = settingsSource[start.lowerBound..<end.lowerBound]
+        let automation = try #require(permissionSection.range(of: "for: .automation"))
+        let backgroundItem = try #require(permissionSection.range(of: "for: .backgroundItem"))
+
+        #expect(automation.lowerBound < backgroundItem.lowerBound)
+        #expect(permissionSection.contains("if macroFeature.supportsBackgroundItemPermission"))
+        #expect(permissionSection.contains("permission.background_item.title"))
+        #expect(permissionSection.contains("secondaryActionDisabled: isRecheckingBackgroundItemPermission"))
+        #expect(permissionSection.contains("refreshBackgroundItemPermission(showProgress: true)"))
+        #expect(settingsSource.contains("openLoginItems: macroFeature.openBackgroundItemSettings"))
+        #expect(settingsSource.contains("isRecheckingBackgroundItemPermission = true"))
+        #expect(settingsSource.contains("permission.status.checking"))
+        #expect(settingsSource.contains("permission.background_item.recheck"))
+        #expect(!settingsSource.contains("\"permission.status.not_enabled\""))
+    }
+
+    @Test func backgroundItemBridgeAndScreenshotFixtureUseExplicitStates() async throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let packageSource = try String(
+            contentsOf: root.appendingPathComponent("Package.swift"),
+            encoding: .utf8
+        )
+        let integrationSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/MacroFeatureIntegration.swift"),
+            encoding: .utf8
+        )
+        let rendererSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsScreenshotRenderer.swift"),
+            encoding: .utf8
+        )
+
+        #expect(packageSource.contains("SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION"))
+        #expect(packageSource.contains("(2, 29, 0)"))
+        #expect(integrationSource.contains(
+            "#if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION"
+        ))
+        #expect(integrationSource.contains("feature.recheckBackgroundItemPermission()"))
+        #expect(integrationSource.contains("feature.openBackgroundItemSettings()"))
+        #expect(rendererSource.contains("REMOTE_MIC_SETTINGS_SCREENSHOT_BACKGROUND_ITEM"))
+        #expect(rendererSource.contains("setBackgroundItemPermissionForScreenshot"))
+    }
+
+    @MainActor @Test func backgroundItemScreenshotFixtureOverridesLiveLookup() async {
+        let macroFeature = MacroFeatureIntegration(localeIdentifier: "zh-Hans")
+        macroFeature.setBackgroundItemPermissionForScreenshot(.disabled)
+        #expect(macroFeature.supportsBackgroundItemPermission)
+        #expect(macroFeature.backgroundItemPermission == .disabled)
+        #expect(await macroFeature.recheckBackgroundItemPermission() == .disabled)
+    }
+
+    @Test func hostEntryForwardsMacroBackgroundWakeBeforeStartingApp() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let appSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteMicApp.swift"),
+            encoding: .utf8
+        )
+        let hook = try #require(appSource.range(
+            of: "#if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION"
+        ))
+        let main = try #require(appSource.range(of: "static func main()"))
+        let agentConfigure = try #require(appSource.range(of: "\"--agent-configure\""))
+        let wake = try #require(appSource.range(
+            of: "MacroBackgroundWakeCommand.runIfRequested()"
+        ))
+        #expect(main.lowerBound < hook.lowerBound)
+        #expect(hook.lowerBound < wake.lowerBound)
+        #expect(wake.lowerBound < agentConfigure.lowerBound)
+    }
+
     @Test func automationAuthorizationOutcomesRouteToGrantDeniedRecoveryOrRefresh() {
         #expect(SettingsPageBehavior.automationAuthorizationResult(
             for: .authorized(isDark: true)
