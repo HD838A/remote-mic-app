@@ -4,6 +4,82 @@ import Testing
 
 @Suite("Typeless Fn tap session lifecycle")
 struct VoiceFnTapSessionControllerTests {
+    @Test func fnTapPausesOnPermissionLossAndResumesOnlyAfterMappingRecovers() throws {
+        let suite = "RemoteMicTests.FnTapPermission.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let settings = AppSettings(defaults: defaults)
+        let granted = HIDPermissionSnapshot(inputMonitoringGranted: true, accessibilityGranted: true)
+        let denied = HIDPermissionSnapshot(inputMonitoringGranted: true, accessibilityGranted: false)
+        let harness = Harness()
+        let session = harness.controller
+        for (previous, current) in [(granted, denied), (denied, granted)] {
+            #expect(HIDPermissionRecoveryPolicy.shouldReapplySettings(
+                started: true, customMappingEnabled: false, voiceKeyMode: settings.voiceKeyMode,
+                voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled, previous: previous, current: current
+            ))
+        }
+        #expect(BridgeAppModel.applyFnTapReadiness(
+            to: session, settings: settings, accessibilityGranted: true, isVoiceKeyNeutralized: true,
+            hasMatchingServices: true, canFallback: true
+        ) == nil)
+        #expect(session.isEnabled)
+        // The last mapping may still be marked successful when access is revoked.
+        #expect(BridgeAppModel.applyFnTapReadiness(
+            to: session, settings: settings, accessibilityGranted: false, isVoiceKeyNeutralized: true,
+            hasMatchingServices: true, canFallback: false
+        ) == .injectDenied)
+        #expect(!session.startVoice())
+        #expect(harness.functionKeyEvents.isEmpty)
+        #expect(AppSettings(defaults: defaults).usesRestoredFnTap)
+        #expect(BridgeAppModel.applyFnTapReadiness(
+            to: session, settings: settings, accessibilityGranted: true, isVoiceKeyNeutralized: false,
+            hasMatchingServices: true, canFallback: true
+        ) == .notNeutralized)
+        #expect(!session.isEnabled)
+        #expect(settings.voiceFnTapModeEnabled)
+        #expect(AppSettings(defaults: defaults).usesRestoredFnTap)
+        #expect(BridgeAppModel.applyFnTapReadiness(
+            to: session, settings: settings, accessibilityGranted: true, isVoiceKeyNeutralized: true,
+            hasMatchingServices: true, canFallback: true
+        ) == nil)
+        harness.startActiveSession()
+        #expect(harness.functionKeyEvents == [true, false])
+        #expect(BridgeAppModel.bluetoothVoiceStartFailure(
+            mode: .function, voiceFnTapModeEnabled: false,
+            accessibilityGranted: false, isVoiceKeyNeutralized: false
+        ) == nil)
+    }
+
+    @Test func permissionLossWhileCustomShortcutSettlesReportsOnlyOneFailedClose() {
+        var pending: [() -> Void] = []
+        var failures: [VoiceFnTapFailure] = []
+        weak var callbackSession: VoiceFnTapSessionController?
+        let session = VoiceFnTapSessionController(
+            schedule: { _, work in
+                pending.append(work)
+                return VoiceFnTapScheduledTask {}
+            },
+            setFunctionKeyPressed: { _ in false },
+            performCustomTrigger: { true },
+            customTriggerStopsWithFunctionKey: { true },
+            enqueueAudio: { _ in },
+            drainAudio: { _, done in done() },
+            onFailure: { failure in
+                failures.append(failure)
+                if failures.count == 1 { callbackSession?.setEnabled(false) }
+            }
+        )
+        callbackSession = session
+        session.setEnabled(true)
+        #expect(session.startVoice())
+        pending.first?()
+        session.setEnabled(false)
+        #expect(failures == [.stopTapFailed])
+        #expect(session.phase == .idle)
+    }
+
     @Test func defaultDisabledPreservesExistingVoicePath() {
         let harness = Harness()
         harness.controller.setEnabled(false)

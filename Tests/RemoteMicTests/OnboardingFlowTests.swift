@@ -2117,6 +2117,13 @@ struct OnboardingFlowTests {
         #expect(autoSource.contains(".frame(width: OnboardingStyle.voiceToolColumnWidth, alignment: .leading)"))
         #expect(viewSource.contains("OnboardingStyle.inputSourceListMaxVisibleRows"))
         #expect(viewSource.contains("OnboardingStyle.voiceToolColumnWidth"))
+        #expect(viewSource.contains("static let voiceToolColumnWidth: CGFloat = 380"))
+        let headerStart = try #require(viewSource.range(of: "private func onboardingPageHeader("))
+        let headerEnd = try #require(viewSource.range(
+            of: "private var voiceToolContent",
+            range: headerStart.upperBound..<viewSource.endIndex
+        ))
+        #expect(!viewSource[headerStart.lowerBound..<headerEnd.lowerBound].contains("voiceToolColumnWidth"))
         #expect(viewSource.contains("NSEvent.addLocalMonitorForEvents"))
         #expect(viewSource.contains("inputSourceDropdownWindowFrame.contains(location)"))
         #expect(viewSource.contains("voiceToolCard(for: tool)\n                        if showsAutoSwitch {\n                            automaticInputSourceCard"))
@@ -2137,8 +2144,13 @@ struct OnboardingFlowTests {
         #expect(viewSource.contains("voice-tool.auto-source"))
         #expect(viewSource.contains("voice-tool.auto-restore"))
         #expect(viewSource.contains("model.setAutomaticInputSourceSwitchEnabled"))
+        #expect(viewSource.contains("model.applyAutomaticInputSourceSwitchDefaultIfNeeded"))
         #expect(viewSource.contains("model.setAutomaticInputSourceTargetID"))
         #expect(viewSource.contains("model.setRestorePreviousInputSourceEnabled"))
+        #expect(viewSource.contains("voice_input.auto_switch.target_label"))
+        #expect(!viewSource.contains("voice_input.auto_switch.target\")"))
+        #expect(viewSource.contains("voice_input.auto_switch.failed_hint_target_label"))
+        #expect(!viewSource.contains("voice_input.auto_switch.failed_hint\")"))
         #expect(viewSource.contains("SystemInputSourceCatalog.selectableKeyboardSources()"))
         #expect(viewSource.contains("OnboardingInputSourceSwitcher.currentInputSourceID()"))
         #expect(viewSource.contains("automaticInputSourceConfigurationValid"))
@@ -2648,17 +2660,80 @@ struct OnboardingFlowTests {
             voiceTool: .vokie
         )
         defer { vokie.close() }
-        #expect(vokie.probe.actions["gesture.hold"] != nil)
-        #expect(vokie.probe.actions["gesture.toggle"] != nil)
-        vokie.probe.invoke("gesture.hold")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .hold)
-        vokie.probe.invoke("gesture.toggle")
-        vokie.settleLayout()
-        #expect(vokie.settings.onboardingPreferredGesture == .toggle)
+        #expect(vokie.probe.actions["gesture.hold"] == nil)
+        #expect(vokie.probe.actions["gesture.toggle"] == nil)
     }
 
-    @Test @MainActor func changingResolvedVoiceGestureRequiresReconfirmingToolSetup() throws {
+    @Test @MainActor func legacyGenericFnTapSurvivesRerunContinueAndRelaunch() throws {
+        for (source, enabled, cancel) in [
+            (OnboardingControlSource.appleCompanion, true, false),
+            (.xiaomiRemote, true, false), (.webRemote, true, true), (.appleCompanion, false, false)
+        ] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .voiceTool, controlSource: source, autoSwitchEnabled: false,
+                rerunWithLegacyFnTap: enabled
+            )
+            defer { fixture.close() }
+            let settings = fixture.settings
+            #expect(fixture.probe.actions["gesture.toggle"] == nil)
+            for index in 0...3 { fixture.probe.invoke("input-guide.\(index)") }
+            fixture.settleLayout()
+            fixture.probe.invoke("continue")
+            fixture.settleLayout()
+            try #require(settings.onboardingStep == .voiceTest)
+            #expect(settings.stagedVoiceToolBinding?.gestureMode == (enabled ? .toggle : .hold))
+            #expect(settings.voiceFnTapModeEnabled == enabled)
+            if cancel {
+                let interrupted = AppSettings(defaults: fixture.defaults)
+                #expect(interrupted.usesRestoredFnTap == enabled)
+                #expect(interrupted.cancelOnboardingRerun())
+            } else {
+                settings.verifyOnboardingVoiceBinding()
+                settings.completeOnboarding()
+            }
+            let reopened = AppSettings(defaults: fixture.defaults)
+            #expect(reopened.voiceInputTool == .other)
+            #expect(reopened.usesRestoredFnTap == enabled)
+            #expect(reopened.effectiveVoiceInputTriggerPlan.requiresFunctionTap == enabled)
+        }
+    }
+
+    @Test @MainActor func legacyGenericTapDoesNotFollowANewToolOrOverrideExplicitHold() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .voiceTool, controlSource: .appleCompanion,
+            autoSwitchEnabled: false, rerunWithLegacyFnTap: true
+        )
+        defer { fixture.close() }
+        let settings = fixture.settings
+        fixture.probe.invoke("voice-tool.vokie")
+        fixture.settleLayout()
+        for index in 0...3 { fixture.probe.invoke("input-guide.\(index)") }
+        fixture.settleLayout()
+        fixture.probe.invoke("continue")
+        fixture.settleLayout()
+        try #require(settings.stagedVoiceToolBinding?.tool == .vokie)
+        #expect(settings.stagedVoiceToolBinding?.gestureMode == .hold)
+        #expect(!settings.voiceFnTapModeEnabled)
+        #expect(settings.cancelOnboardingRerun())
+        #expect(settings.usesRestoredFnTap)
+        fixture.model.useHoldForRestoredTap()
+        let reopened = AppSettings(defaults: fixture.defaults)
+        reopened.restartOnboarding()
+        #expect(reopened.onboardingRerunSnapshot?.hasLegacyGenericFnTap == false)
+    }
+
+    @Test @MainActor func newVokieVoiceTestsUseHold() throws {
+        for source in [OnboardingControlSource.appleCompanion, .webRemote, .xiaomiRemote] {
+            let fixture = try OnboardingOffscreenFixture(
+                step: .voiceTest, voiceTool: .vokie, controlSource: source
+            )
+            defer { fixture.close() }
+            #expect(fixture.settings.stagedVoiceToolBinding?.gestureMode == .hold)
+            #expect(!fixture.settings.voiceFnTapModeEnabled)
+        }
+    }
+
+    @Test @MainActor func changingVoiceToolRequiresReconfirmingToolSetup() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .voiceTest,
             voiceTool: .vokie,
@@ -2670,8 +2745,8 @@ struct OnboardingFlowTests {
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == true)
 
-        // 工具确认文案按按住/按一下变化；手势改变后必须重新确认，不能沿用旧勾选。
-        fixture.settings.setOnboardingPreferredGesture(.hold)
+        // A change of tool and gesture must invalidate the earlier confirmation.
+        fixture.settings.setOnboardingVoiceTool(.typeless)
         fixture.settleLayout()
         #expect(fixture.probe.toggleValues["voice-test.confirm.voice-key"] == false)
     }
@@ -2931,6 +3006,54 @@ struct OnboardingFlowTests {
         #expect(chinese.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(english.contains("\"onboarding.voice_test.configuration.no_commit.no_global\""))
         #expect(!chinese.contains("重新核对上面的语音输入方式、全局唤起和麦克风设置"))
+    }
+
+    @Test func onboardingAutoSwitchCopyUsesSharedVoiceInputSourceLabel() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/OnboardingView.swift"),
+            encoding: .utf8
+        )
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let chinese = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let english = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        // 两个页面必须引用同一个「语音输入法」标签与失败提示，不能再各自维护目标输入法文案。
+        for source in [viewSource, settingsSource] {
+            #expect(source.contains("voice_input.auto_switch.target_label"))
+            #expect(source.contains("voice_input.auto_switch.failed_hint_target_label"))
+            #expect(!source.contains("voice_input.auto_switch.target\")"))
+            #expect(!source.contains("voice_input.auto_switch.failed_hint\")"))
+        }
+        #expect(chinese.contains("\"voice_input.auto_switch.target_label\" = \"语音输入法\";"))
+        #expect(english.contains("\"voice_input.auto_switch.target_label\" = \"Voice input source\";"))
+        #expect(chinese.contains(
+            "\"onboarding.voice_tool.guide.input_source_hint\" = \"请选择可用的语音输入法\";"
+        ))
+        #expect(english.contains(
+            "\"onboarding.voice_tool.guide.input_source_hint\" = \"Choose an available voice input source\";"
+        ))
+        #expect(chinese.contains(
+            "\"onboarding.voice_test.configuration.input_method_auto_switch_checkbox\" = \"语音输入前会自动切换到语音输入法；我已确认语音输入工具可以正常使用\";"
+        ))
+        #expect(english.contains(
+            "\"onboarding.voice_test.configuration.input_method_auto_switch_checkbox\" = \"Auto-switch changes to the voice input source before voice input; I confirmed Voice Input Tool is ready to use\";"
+        ))
+        #expect(!chinese.contains("\"voice_input.auto_switch.target\""))
+        #expect(!english.contains("\"voice_input.auto_switch.target\""))
+        #expect(!chinese.contains("\"voice_input.auto_switch.failed_hint\""))
+        #expect(!english.contains("\"voice_input.auto_switch.failed_hint\""))
     }
 
     @Test func voiceTestDropsKeysNoViewEverRendered() throws {
@@ -3718,16 +3841,21 @@ struct OnboardingFlowTests {
         )
         defer { fixture.close() }
         #expect(fixture.probe.actions["voice-tool.auto-switch"] != nil)
-        #expect(fixture.probe.actions["voice-tool.auto-target"] == nil)
-        #expect(!fixture.settings.automaticInputSourceSwitchEnabled)
-        #expect(fixture.settings.automaticInputSourceTargetID == nil)
+        #expect(fixture.probe.actions["voice-tool.auto-target"] != nil)
+        #expect(fixture.settings.automaticInputSourceSwitchEnabled)
+        #expect(fixture.settings.automaticInputSourceTargetID == "com.example.input.doubao")
+        #expect(fixture.probe.toggleValues["voice-tool.auto-restore"] == true)
 
-        // 开启时复用现有 model 方法，并把当前系统输入法作为默认目标。
+        // 关闭后清空目标，再次开启时复用共享 model 方法预填当前系统输入法。
+        fixture.probe.invoke("voice-tool.auto-switch")
+        fixture.settleLayout()
+        #expect(!fixture.settings.automaticInputSourceSwitchEnabled)
+        fixture.model.setAutomaticInputSourceTargetID(nil)
+        fixture.settleLayout()
         fixture.probe.invoke("voice-tool.auto-switch")
         fixture.settleLayout()
         #expect(fixture.settings.automaticInputSourceSwitchEnabled)
         #expect(fixture.settings.automaticInputSourceTargetID == "com.example.input.doubao")
-        #expect(fixture.probe.toggleValues["voice-tool.auto-restore"] == true)
         #expect(fixture.probe.actions["voice-tool.auto-target"] != nil)
 
         for index in 0...3 {
@@ -5144,13 +5272,20 @@ struct OnboardingFlowTests {
         #expect(voiceTool.probe.openedURLs.last?.absoluteString ==
             "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
         #expect(voiceTool.probe.actions.keys.contains("voice-tool.auto-switch"))
-        #expect(!voiceTool.probe.actions.keys.contains("voice-tool.auto-target"))
+        #expect(voiceTool.probe.actions.keys.contains("voice-tool.auto-target"))
+        #expect(voiceTool.settings.automaticInputSourceSwitchEnabled)
+        #expect(voiceTool.settings.automaticInputSourceTargetID == "com.example.input.doubao")
+        #expect(voiceTool.probe.toggleValues["voice-tool.auto-restore"] == true)
+        invoke("voice-tool.auto-switch", on: voiceTool)
+        voiceTool.settleLayout()
+        #expect(!voiceTool.settings.automaticInputSourceSwitchEnabled)
+        voiceTool.model.setAutomaticInputSourceTargetID(nil)
+        voiceTool.settleLayout()
         invoke("voice-tool.auto-switch", on: voiceTool)
         voiceTool.settleLayout()
         #expect(voiceTool.settings.automaticInputSourceSwitchEnabled)
         #expect(voiceTool.settings.automaticInputSourceTargetID == "com.example.input.doubao")
         #expect(voiceTool.probe.actions.keys.contains("voice-tool.auto-target"))
-        #expect(voiceTool.probe.toggleValues["voice-tool.auto-restore"] == true)
         invoke("voice-tool.auto-target", on: voiceTool)
         voiceTool.settleLayout()
         invoke("voice-tool.auto-source.0", on: voiceTool)
@@ -5234,9 +5369,7 @@ struct OnboardingFlowTests {
             #expect(vokieSource.probe.actions.keys.contains("input-guide.\(index)"))
         }
         for mode in VoiceGestureMode.allCases {
-            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] != nil)
-            invoke("gesture.\(mode.rawValue)", on: vokieSource)
-            #expect(vokieSource.settings.onboardingPreferredGesture == mode)
+            #expect(vokieSource.probe.actions["gesture.\(mode.rawValue)"] == nil)
         }
 
         let iPhone = try OnboardingOffscreenFixture(
@@ -5417,7 +5550,8 @@ private final class OnboardingOffscreenFixture {
         initialInputSourceListExpanded: Bool = false,
         autoSwitchEnabled: Bool? = nil,
         autoSwitchTargetID: String? = nil,
-        autoSwitchRestore: Bool? = nil
+        autoSwitchRestore: Bool? = nil,
+        rerunWithLegacyFnTap: Bool? = nil
     ) throws {
         let suiteName = "RemoteMicTests.Onboarding.Fixture.\(UUID().uuidString)"
         guard let defaults = TestUserDefaults(suiteName: suiteName) else {
@@ -5425,7 +5559,15 @@ private final class OnboardingOffscreenFixture {
         }
         self.suiteName = suiteName
         self.defaults = defaults
+        if let rerunWithLegacyFnTap {
+            defaults.set("other", forKey: "onboarding.voiceTool")
+            defaults.set(rerunWithLegacyFnTap, forKey: "voiceFnTapModeEnabled")
+        }
         settings = AppSettings(defaults: defaults)
+        if rerunWithLegacyFnTap != nil {
+            settings.completeOnboarding()
+            settings.restartOnboarding()
+        }
         settings.applicationLanguage = .simplifiedChinese
         settings.siriRemoteEnabled = siriRemoteInitiallyEnabled
         settings.siriRemoteNeedsUserAction = siriRemoteNeedsUserAction

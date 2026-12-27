@@ -498,6 +498,59 @@ struct VirtualAudioConnectionLifecycleTests {
         ))
     }
 
+    @Test func defaultOutputChangesInvalidateAllocatedOutput() {
+        #expect(VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=default_output"
+        ))
+        #expect(VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=devices,default_output"
+        ))
+        #expect(VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=default_input,default_output,default_system_output"
+        ))
+        #expect(!VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=devices"
+        ))
+        #expect(!VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=default_input"
+        ))
+        #expect(!VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=default_system_output"
+        ))
+        #expect(!VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(
+            details: "properties=default_output_backup"
+        ))
+        #expect(!VirtualAudioRecoveryPolicy.invalidatesAllocatedOutput(details: ""))
+    }
+
+    @Test func idleInvalidationRequiresDefaultOutputAllocatedOutputAndNoActiveVoice() {
+        for allocated in [false, true] {
+            for streaming in [false, true] {
+                for chromecast in [false, true] {
+                    let expected = allocated && !streaming && !chromecast
+                    #expect(VirtualAudioRecoveryPolicy.shouldInvalidateIdleAllocatedOutput(
+                        details: "properties=default_output",
+                        hasAllocatedOutputResources: allocated,
+                        isStreaming: streaming,
+                        chromecastVoiceInFlight: chromecast
+                    ) == expected)
+                    #expect(VirtualAudioRecoveryPolicy.shouldInvalidateIdleAllocatedOutput(
+                        details: "properties=devices,default_output",
+                        hasAllocatedOutputResources: allocated,
+                        isStreaming: streaming,
+                        chromecastVoiceInFlight: chromecast
+                    ) == expected)
+                    #expect(!VirtualAudioRecoveryPolicy.shouldInvalidateIdleAllocatedOutput(
+                        details: "properties=devices",
+                        hasAllocatedOutputResources: allocated,
+                        isStreaming: streaming,
+                        chromecastVoiceInFlight: chromecast
+                    ))
+                }
+            }
+        }
+    }
+
     @Test func recoveryEventsAreCountedUntilTheDebouncedExecutionConsumesThem() {
         var state = AudioRecoveryCoalescingState()
 
@@ -774,6 +827,54 @@ struct VirtualAudioConnectionLifecycleTests {
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_start\")"))
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_audio_first_batch\")"))
         #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=apple_remote_voice_stopped\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=atvv_audio_first_batch\")"))
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=chromecast_audio_first_batch\")"))
+        #expect(modelSource.components(separatedBy: "audioOutput.logRouteIODiagnostic(context: \"reason=chromecast_audio_first_batch\")").count - 1 == 2)
+        #expect(modelSource.contains("audioOutput.logRouteIODiagnostic(context: \"reason=mobile_voice_audio_first_batch\")"))
+        #expect(modelSource.contains("private var loggedMobileVoiceAudioFirstBatch = false"))
+        #expect(modelSource.contains("loggedMobileVoiceAudioFirstBatch = false"))
+        #expect(modelSource.contains("loggedMobileVoiceAudioFirstBatch = true"))
+    }
+
+    @Test func idleHardwareRouteChangeInvalidatesAllocatedOutputBeforeNextVoice() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let outputSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/AudioOutput.swift"),
+            encoding: .utf8
+        )
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+
+        #expect(outputSource.contains("var routeInvalidated = false"))
+        #expect(outputSource.contains("func invalidateReadinessForHardwareRouteChange()"))
+        #expect(outputSource.contains("$0.routeInvalidated = true"))
+        #expect(outputSource.contains("$0.routeInvalidated = false"))
+        #expect(outputSource.contains("routeInvalidated: $0.routeInvalidated"))
+        #expect(modelSource.contains(
+            "VirtualAudioRecoveryPolicy.shouldInvalidateIdleAllocatedOutput("
+        ))
+        #expect(modelSource.contains(
+            "hasAllocatedOutputResources: self.audioOutput.hasAllocatedOutputResources"
+        ))
+        #expect(modelSource.contains("isStreaming: self.isStreaming"))
+        #expect(modelSource.contains("chromecastVoiceInFlight: chromecastVoiceInFlight"))
+        #expect(modelSource.contains("self.chromecastVoiceActive"))
+        #expect(modelSource.contains("self.chromecastVoiceStopping"))
+        #expect(modelSource.contains("self.pendingChromecastVoiceStart"))
+        #expect(modelSource.contains(
+            "self.audioOutput.invalidateReadinessForHardwareRouteChange()"
+        ))
+        #expect(modelSource.contains(
+            "self.releaseVirtualAudioOutputIfUnused(reason: \"hardware_route_change\")"
+        ))
+        #expect(modelSource.contains(
+            "AUDIO RECOVERY invalidated reason=\\(reason) detail=\\(details)"
+        ))
     }
 
     @Test func audioEngineConfigurationRunsOffTheMainThread() throws {
@@ -1082,6 +1183,251 @@ struct VirtualAudioConnectionLifecycleTests {
         }
     }
 
+    @Test @MainActor func installedVirtualOutputHardwareRouteInvalidationRequiresFreshConfiguration() async throws {
+        guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1"
+        else { return }
+        let device = try #require(await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().first { $0.uid == "MiRemoteV2ch_UID" }
+        }.value)
+        let logs = ConfigurationLogRecorder()
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineQueue: DispatchQueue(label: "test.virtual_audio_route_invalidation")
+        )
+        defer { output.stop() }
+        let firstConfigured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(firstConfigured)
+        #expect(output.isReadyForTestTone)
+        #expect(output.isConfigurationHealthyForDiagnostics)
+
+        output.invalidateReadinessForHardwareRouteChange()
+        #expect(!output.isReadyForTestTone)
+        #expect(!output.isConfigurationHealthyForDiagnostics)
+        #expect(output.diagnosticSnapshot().boundToSelectedDevice == nil)
+
+        let reconfigured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(reconfigured)
+        #expect(output.isReadyForTestTone)
+        #expect(output.isConfigurationHealthyForDiagnostics)
+        #expect(output.diagnosticSnapshot().boundToSelectedDevice == true)
+    }
+
+    @Test func invalidationWithoutAllocatedOutputFailsClosed() {
+        let output = VirtualAudioOutput(engineQueue: DispatchQueue(label: "test.route_invalidation_unallocated"))
+        output.invalidateReadinessForHardwareRouteChange()
+        #expect(!output.isReadyForTestTone)
+        #expect(!output.isConfigurationHealthyForDiagnostics)
+        #expect(!output.diagnosticSnapshot().configurationHealthy)
+        #expect(!output.enqueue(samples: Array(repeating: 1_000, count: 1_600)))
+        output.stop()
+        #expect(!output.isReadyForTestTone)
+    }
+
+    @Test @MainActor func installedVirtualOutputInvalidatedEngineRejectsAudioUntilReconfiguredThenDeliversToLoopback() async throws {
+        guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1"
+        else { return }
+        let device = try #require(await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().first { $0.uid == "MiRemoteV2ch_UID" }
+        }.value)
+        let logs = ConfigurationLogRecorder()
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineQueue: DispatchQueue(label: "test.virtual_audio_invalidated_loopback")
+        )
+        defer { output.stop() }
+        let configured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(configured)
+        let loopback = try VirtualLoopbackObservation(deviceID: device.id)
+        defer { loopback.stop() }
+        try await Task.sleep(for: .milliseconds(200))
+        let baselineFrames = loopback.signalFrames
+
+        output.invalidateReadinessForHardwareRouteChange()
+        #expect(!output.isReadyForTestTone)
+        #expect(!output.isConfigurationHealthyForDiagnostics)
+        #expect(!output.enqueue(samples: Array(repeating: 1_000, count: 1_600), deliveryGeneration: 1))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(loopback.signalFrames == baselineFrames)
+
+        let reconfigured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(reconfigured)
+        #expect(output.isReadyForTestTone)
+        #expect(output.enqueue(samples: Array(repeating: 1_000, count: 1_600), deliveryGeneration: 2))
+        let drained = AsyncStream<VirtualAudioDrainOutcome>.makeStream()
+        output.endSessionAfterDraining(
+            source: "route_invalidation_test",
+            operationID: 1,
+            maximumDelay: 2
+        ) { outcome in
+            drained.continuation.yield(outcome)
+            drained.continuation.finish()
+        }
+        var outcomes: [VirtualAudioDrainOutcome] = []
+        for await outcome in drained.stream { outcomes.append(outcome) }
+        #expect(outcomes == [.normal])
+        #expect(output.diagnosticSnapshot(deliveryGeneration: 2).counters.playedSamples == 1_600)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(loopback.signalFrames - baselineFrames >= Int(loopback.sampleRate * 0.09))
+    }
+
+    @Test @MainActor func installedVirtualOutputRepeatedInvalidationStopAndFailedConfigurationRecover() async throws {
+        guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1"
+        else { return }
+        let device = try #require(await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().first { $0.uid == "MiRemoteV2ch_UID" }
+        }.value)
+        let logs = ConfigurationLogRecorder()
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineQueue: DispatchQueue(label: "test.virtual_audio_repeated_invalidation")
+        )
+        defer { output.stop() }
+        let configured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(configured)
+        for _ in 0..<3 {
+            output.invalidateReadinessForHardwareRouteChange()
+            #expect(!output.isReadyForTestTone)
+            #expect(!output.isConfigurationHealthyForDiagnostics)
+        }
+        #expect(!output.enqueue(samples: Array(repeating: 1_000, count: 1_600), deliveryGeneration: 1))
+        output.stop()
+        #expect(!output.isReadyForTestTone)
+        #expect(!output.isConfigurationHealthyForDiagnostics)
+
+        let failed = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: "route-test-missing-uid") { continuation.resume(returning: $0) }
+        }
+        #expect(!failed)
+        #expect(!output.isReadyForTestTone)
+
+        output.invalidateReadinessForHardwareRouteChange()
+        let recovered = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(recovered)
+        #expect(output.isReadyForTestTone)
+        #expect(output.isConfigurationHealthyForDiagnostics)
+        output.logRouteIODiagnostic(context: "reason=repeated_invalidation_recovery")
+        try await Task.sleep(for: .milliseconds(300))
+        let routeLine = logs.values.last { $0.contains("reason=repeated_invalidation_recovery") } ?? ""
+        #expect(routeLine.contains("process_outputs={sayall_virtual#\(device.id)}"))
+    }
+
+    @Test @MainActor func installedVirtualOutputDefaultOutputSwitchTriggersEventAndFreshConfigurationRestoresRoute() async throws {
+        guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1",
+              ProcessInfo.processInfo.environment["SAYALL_TEST_SWITCH_DEFAULT_OUTPUT"] == "1"
+        else { return }
+        let device = try #require(await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().first { $0.uid == "MiRemoteV2ch_UID" }
+        }.value)
+        let originalDefault = try #require(Self.defaultOutputDeviceID())
+        let candidates = try await Task.detached {
+            CoreAudioDeviceCatalog.outputDevices().filter {
+                $0.id != originalDefault && $0.uid != "MiRemoteV2ch_UID"
+            }
+        }.value
+        let alternate = try #require(candidates.first {
+            guard let transport = Self.outputTransportType($0.id) else { return false }
+            return transport != kAudioDeviceTransportTypeVirtual &&
+                transport != kAudioDeviceTransportTypeAggregate
+        } ?? candidates.first)
+        defer { _ = Self.setDefaultOutputDevice(originalDefault) }
+        try #require(originalDefault != alternate.id)
+
+        let listenerEvents = HardwareListenerRecorder()
+        let listenerQueue = DispatchQueue(label: "test.virtual_audio_default_output_listener")
+        let selectors: [AudioObjectPropertySelector] = [
+            kAudioHardwarePropertyDevices,
+            kAudioHardwarePropertyDefaultInputDevice,
+            kAudioHardwarePropertyDefaultOutputDevice,
+            kAudioHardwarePropertyDefaultSystemOutputDevice,
+        ]
+        var addresses = selectors.map {
+            AudioObjectPropertyAddress(
+                mSelector: $0,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+        }
+        let listener: AudioObjectPropertyListenerBlock = { count, received in
+            listenerEvents.append((0..<Int(count)).map {
+                Self.hardwarePropertyName(received[$0].mSelector)
+            })
+        }
+        for index in selectors.indices {
+            #expect(AudioObjectAddPropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &addresses[index],
+                listenerQueue,
+                listener
+            ) == noErr)
+        }
+        defer {
+            for index in selectors.indices {
+                _ = AudioObjectRemovePropertyListenerBlock(
+                    AudioObjectID(kAudioObjectSystemObject),
+                    &addresses[index],
+                    listenerQueue,
+                    listener
+                )
+            }
+        }
+
+        let logs = ConfigurationLogRecorder()
+        let output = VirtualAudioOutput(
+            logger: logs.append,
+            engineQueue: DispatchQueue(label: "test.virtual_audio_default_switch")
+        )
+        defer { output.stop() }
+        let configured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(configured)
+        output.logRouteIODiagnostic(context: "reason=before_default_switch")
+        try await Task.sleep(for: .milliseconds(300))
+        let beforeLine = logs.values.last { $0.contains("reason=before_default_switch") } ?? ""
+        #expect(beforeLine.contains("process_outputs={sayall_virtual#\(device.id)}"))
+
+        #expect(Self.setDefaultOutputDevice(alternate.id))
+        try await Task.sleep(for: .seconds(2))
+        output.logRouteIODiagnostic(context: "reason=after_default_switch")
+        try await Task.sleep(for: .milliseconds(300))
+        let afterObservation = CoreAudioDeviceCatalog.routeIOObservation()
+        #expect(afterObservation.defaultOutput?.id == alternate.id)
+        #expect(listenerEvents.values.contains { $0.contains("default_output") })
+        #expect(Self.defaultOutputDeviceID() == alternate.id)
+
+        output.invalidateReadinessForHardwareRouteChange()
+        #expect(!output.isReadyForTestTone)
+        #expect(!output.isConfigurationHealthyForDiagnostics)
+        #expect(!output.enqueue(samples: Array(repeating: 1_000, count: 1_600), deliveryGeneration: 1))
+
+        let reconfigured = await withCheckedContinuation { continuation in
+            output.configureAsync(deviceUID: device.uid) { continuation.resume(returning: $0) }
+        }
+        try #require(reconfigured)
+        #expect(output.isReadyForTestTone)
+        #expect(output.isConfigurationHealthyForDiagnostics)
+        output.logRouteIODiagnostic(context: "reason=after_default_switch_reconfigure")
+        try await Task.sleep(for: .milliseconds(300))
+        let restoredLine = logs.values.last { $0.contains("reason=after_default_switch_reconfigure") } ?? ""
+        #expect(restoredLine.contains("process_outputs={sayall_virtual#\(device.id)}"))
+
+        _ = Self.setDefaultOutputDevice(originalDefault)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(Self.defaultOutputDeviceID() == originalDefault)
+    }
+
     @Test @MainActor func installedVirtualOutputLogsRouteIOObservation() async throws {
         guard ProcessInfo.processInfo.environment["SAYALL_TEST_VIRTUAL_AUDIO_CONFIGURATION"] == "1"
         else { return }
@@ -1169,6 +1515,59 @@ struct VirtualAudioConnectionLifecycleTests {
         }
     }
 
+    private static func defaultOutputDeviceID() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address, 0, nil, &size, &value
+        ) == noErr, value != kAudioObjectUnknown else { return nil }
+        return value
+    }
+
+    private static func outputTransportType(_ deviceID: AudioDeviceID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value) == noErr
+        else { return nil }
+        return value
+    }
+
+    @discardableResult
+    private static func setDefaultOutputDevice(_ deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value = deviceID
+        let size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectSetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address, 0, nil, size, &value
+        ) == noErr
+    }
+
+    private static func hardwarePropertyName(_ selector: AudioObjectPropertySelector) -> String {
+        switch selector {
+        case kAudioHardwarePropertyDevices: return "devices"
+        case kAudioHardwarePropertyDefaultInputDevice: return "default_input"
+        case kAudioHardwarePropertyDefaultOutputDevice: return "default_output"
+        case kAudioHardwarePropertyDefaultSystemOutputDevice: return "default_system_output"
+        default: return "selector_\(selector)"
+        }
+    }
+
     private enum AudioEngineStartTestError: Error {
         case expected
     }
@@ -1184,6 +1583,23 @@ struct VirtualAudioConnectionLifecycleTests {
         }
 
         var values: [String] {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+    }
+
+    private final class HardwareListenerRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [[String]] = []
+
+        func append(_ names: [String]) {
+            lock.lock()
+            storage.append(names)
+            lock.unlock()
+        }
+
+        var values: [[String]] {
             lock.lock()
             defer { lock.unlock() }
             return storage

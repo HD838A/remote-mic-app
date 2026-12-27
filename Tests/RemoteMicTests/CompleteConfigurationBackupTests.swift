@@ -10,6 +10,46 @@ struct CompleteConfigurationBackupTests {
         return (AppSettings(defaults: defaults), defaults, name)
     }
 
+    @Test @MainActor func failedRestoreKeepsProvisionalTargetLocalToThisMac() throws {
+        let (target, defaults, _) = try settings()
+        let model = BridgeAppModel(settings: target)
+        defaults.set("561", forKey: "launch.lastLaunchedBuild")
+        let abc = "com.apple.keylayout.ABC"
+        _ = target.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "688", sparkleHadLaunchedBefore: true, currentSelectableInputSourceID: { abc }
+        )
+        let key = "voiceInput.pendingUpgradeInputSource"
+        var exported = try #require(JSONSerialization.jsonObject(
+            with: target.completeConfigurationSnapshot()
+        ) as? [String: Any])
+        #expect(exported[key] == nil)
+
+        let (source, _, _) = try settings()
+        source.automaticInputSourceTargetID = "different"
+        source.configurationSupplementSnapshot = { Data("[]".utf8) }
+        let backup = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
+        target.configurationSupplementValidate = { _ in }
+        var attempted = false
+        target.configurationSupplementApply = { _ in
+            attempted = true
+            throw AppConfigurationError.invalidValues
+        }
+        #expect(throws: AppConfigurationError.invalidValues) {
+            try model.restoreCompleteConfiguration(backup)
+        }
+        try #require(attempted)
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.automaticInputSourceTargetID == abc)
+        restarted.resolveUpgradeInputSourceIfNeeded { "voice" }
+        #expect(restarted.automaticInputSourceTargetID == "voice")
+
+        exported[key] = true
+        let external = try JSONSerialization.data(withJSONObject: exported)
+        try source.applyPortableLocalSnapshot(source.validatedCompleteConfigurationSnapshot(external))
+        source.resolveUpgradeInputSourceIfNeeded { "unrelated" }
+        #expect(source.automaticInputSourceTargetID == abc)
+    }
+
     @Test func exportsAndRestoresEveryDeviceAndUnreferencedAppConfiguration() throws {
         let (source, defaults, name) = try settings()
         defer { defaults.removePersistentDomain(forName: name) }
@@ -99,7 +139,28 @@ struct CompleteConfigurationBackupTests {
         #expect(restarted.voiceFnTapModeEnabled)
     }
 
-    @Test func restoringLegacyBackupDisablesFnTapForHoldTool() throws {
+    @Test(arguments: [OnboardingVoiceTool.vokie, .typeless, .other])
+    func prePickerBackupUsesSourceToolAfterRestart(_ tool: OnboardingVoiceTool) throws {
+        let (source, _, _) = try settings()
+        source.setOnboardingVoiceTool(tool)
+        source.voiceFnTapModeEnabled = true
+        var json = try #require(JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any])
+        for field in ["configuration", "preferences"] {
+            var fields = try #require(json[field] as? [String: Any])
+            fields.removeValue(forKey: "voiceInputTool")
+            fields.removeValue(forKey: "voiceInputMode")
+            json[field] = fields
+        }
+        let (target, defaults, _) = try settings()
+        target.setOnboardingVoiceTool(tool == .other ? .vokie : .other)
+        try target.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: json))
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.voiceInputTool == .initial(for: tool))
+        #expect(restarted.voiceFnTapModeEnabled)
+    }
+
+    @Test(arguments: [true, false])
+    func restoringGenericBackupPreservesOnlyLegacyTap(legacy: Bool) throws {
         let (source, sourceDefaults, sourceName) = try settings()
         defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
         source.voiceInputTool = .other
@@ -108,21 +169,24 @@ struct CompleteConfigurationBackupTests {
         var json = try #require(
             JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any]
         )
-        var configuration = try #require(json["configuration"] as? [String: Any])
-        configuration.removeValue(forKey: "voiceInputTool")
-        configuration.removeValue(forKey: "voiceInputMode")
-        configuration["voiceFnTapModeEnabled"] = true
-        json["configuration"] = configuration
-        if var preferences = json["preferences"] as? [String: Any] {
-            preferences.removeValue(forKey: "voiceInputTool")
-            preferences.removeValue(forKey: "voiceInputMode")
-            json["preferences"] = preferences
+        if legacy {
+            var configuration = try #require(json["configuration"] as? [String: Any])
+            configuration.removeValue(forKey: "voiceInputTool")
+            configuration.removeValue(forKey: "voiceInputMode")
+            configuration["voiceFnTapModeEnabled"] = true
+            json["configuration"] = configuration
+            if var preferences = json["preferences"] as? [String: Any] {
+                preferences.removeValue(forKey: "voiceInputTool")
+                preferences.removeValue(forKey: "voiceInputMode")
+                json["preferences"] = preferences
+            }
         }
         let (destination, targetDefaults, targetName) = try settings()
         defer { targetDefaults.removePersistentDomain(forName: targetName) }
         try destination.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: json))
         #expect(destination.voiceInputTool == .other)
-        #expect(!destination.voiceFnTapModeEnabled)
+        #expect(destination.voiceFnTapModeEnabled == legacy)
+        #expect(AppSettings(defaults: targetDefaults).voiceFnTapModeEnabled == legacy)
     }
 
     @Test func restoringConfigurationWithoutPreferencesCarriesToolAndMode() throws {

@@ -110,6 +110,10 @@ struct VoiceInputSettingsView: View {
         .onAppear {
             refreshSystemState(trigger: "appear")
             applyScreenshotFixtureIfNeeded()
+            model.applyAutomaticInputSourceSwitchDefaultIfNeeded(
+                currentInputSourceID: currentInputSourceID,
+                availableInputSourceIDs: Set(availableInputSources.map(\.id))
+            )
             normalizeLegacyVoiceInputModeIfNeeded()
             if !didEnsureFnTapMode {
                 didEnsureFnTapMode = true
@@ -261,6 +265,19 @@ struct VoiceInputSettingsView: View {
         }
     }
 
+    private func toggleAutomaticInputSourceSwitch() {
+        if settings.automaticInputSourceSwitchEnabled {
+            model.setAutomaticInputSourceSwitchEnabled(false)
+            return
+        }
+        refreshInputSources(trigger: "auto_switch_prefill")
+        model.setAutomaticInputSourceSwitchEnabled(
+            true,
+            currentInputSourceID: currentInputSourceID,
+            availableInputSourceIDs: Set(availableInputSources.map(\.id))
+        )
+    }
+
     private var selectedRemoteProfile: RemoteDeviceProfile? {
         settings.selectedRemoteProfile
     }
@@ -307,9 +324,17 @@ struct VoiceInputSettingsView: View {
         return state == .installed || (settings.voiceInputTool == .other && state == .manual)
     }
 
+    private var needsFnTapPermission: Bool {
+        settings.voiceKeyMode == .function &&
+            (settings.voiceInputTool.requiresFunctionTap || settings.voiceFnTapModeEnabled)
+    }
+
     private var headerSubtitle: String {
         if installationState(for: settings.voiceInputTool) == .notInstalled {
             return String(format: localization.text("voice_input.header.missing"), selectedToolName)
+        }
+        if settings.usesRestoredFnTap {
+            return String(format: localization.text("voice_input.header.toggle"), selectedToolName)
         }
         switch settings.voiceInputTool {
         case .typeless:
@@ -343,17 +368,6 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private var triggerSummary: String {
-        switch settings.voiceInputTool {
-        case .typeless:
-            return localization.text("voice_input.trigger.summary.typeless")
-        case .other:
-            return localization.text("voice_input.trigger.summary.hold")
-        default:
-            return localization.text("voice_input.trigger.summary.hold")
-        }
-    }
-
     private var stepsHint: String {
         if !selectedToolInstalled {
             return localization.text("voice_input.steps.hint.missing")
@@ -361,16 +375,12 @@ struct VoiceInputSettingsView: View {
         if !selectedRemoteConnected {
             return localization.text("voice_input.steps.hint.blocked")
         }
-        switch settings.voiceInputTool {
-        case .typeless:
+        if settings.usesRestoredFnTap || settings.voiceInputTool == .typeless {
             return remoteSupportsNativeTap
                 ? localization.text("voice_input.steps.hint.native_tap")
                 : String(format: localization.text("voice_input.steps.hint.typeless_sim"), currentShortKeyName)
-        case .other:
-            return localization.text("voice_input.steps.hint.hold")
-        default:
-            return localization.text("voice_input.steps.hint.hold")
         }
+        return localization.text("voice_input.steps.hint.hold")
     }
 
     private var voicePlan: VoicePlan {
@@ -382,8 +392,7 @@ struct VoiceInputSettingsView: View {
                 blocked: true
             )
         }
-        switch settings.voiceInputTool {
-        case .typeless:
+        if settings.usesRestoredFnTap || settings.voiceInputTool == .typeless {
             if remoteSupportsNativeTap {
                 return VoicePlan(
                     tone: .ok,
@@ -401,6 +410,8 @@ struct VoiceInputSettingsView: View {
                 ),
                 blocked: false
             )
+        }
+        switch settings.voiceInputTool {
         case .other:
             return VoicePlan(
                 tone: .ok,
@@ -624,7 +635,7 @@ struct VoiceInputSettingsView: View {
                     TextField(
                         "",
                         text: $voiceTestText,
-                        prompt: Text("voice_input.test.placeholder"),
+                        prompt: Text(LocalizedStringKey(settings.usesRestoredFnTap ? "voice_input.test.toggle" : "voice_input.test.placeholder")),
                         axis: .vertical
                     )
                     .textFieldStyle(.plain)
@@ -832,14 +843,13 @@ struct VoiceInputSettingsView: View {
                 }
             }
 
-            if (settings.voiceKeyMode.requiresAccessibility ||
-                (settings.voiceInputTool.requiresFunctionTap && settings.voiceKeyMode == .function)),
+            if (settings.voiceKeyMode.requiresAccessibility || needsFnTapPermission),
                !accessibilityGranted {
                 compactNotice(
                     tone: .warning,
                     title: localization.text("voice_input.permission.title"),
                     detail: localization.text(
-                        settings.voiceInputTool.requiresFunctionTap && settings.voiceKeyMode == .function
+                        needsFnTapPermission
                             ? "voice_input.permission.fn_tap_detail"
                             : "voice_input.permission.detail"
                     ),
@@ -1026,7 +1036,8 @@ struct VoiceInputSettingsView: View {
                     Text(LocalizedStringKey(tool.titleKey))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(LocalizedStringKey(tool.detailKey))
+                    Text(LocalizedStringKey(selected && tool == .other && settings.usesRestoredFnTap
+                        ? "onboarding.gesture.toggle" : tool.detailKey))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1113,12 +1124,17 @@ struct VoiceInputSettingsView: View {
                 voiceKeySection
             }
             if selectedToolInstalled {
+                if settings.usesRestoredFnTap {
+                    Button("voice_input.legacy.use_hold") { model.useHoldForRestoredTap() }
+                        .disabled(model.isVoiceTriggerShortcutEditingBlocked)
+                }
                 if settings.voiceInputTool == .other {
                     automaticInputSourceCard
                 } else if settings.voiceInputTool == .typeless {
                     typelessModeCards
                 } else {
-                    Text(triggerSummary)
+                    Text(LocalizedStringKey(settings.usesRestoredFnTap
+                        ? "voice_input.vokie.toggle" : "voice_input.vokie.hold"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1155,6 +1171,9 @@ struct VoiceInputSettingsView: View {
             targetName = localization.text("voice_input.auto_switch.shortcut_hint_unavailable_target")
         }
         let keyName = currentShortKeyName
+        if settings.usesRestoredFnTap {
+            return String(format: localization.text("voice_input.steps.toggle_shortcut"), targetName)
+        }
         return String(
             format: localization.text("voice_input.auto_switch.shortcut_hint"),
             targetName,
@@ -1201,9 +1220,7 @@ struct VoiceInputSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 4)
                 Button {
-                    model.setAutomaticInputSourceSwitchEnabled(
-                        !settings.automaticInputSourceSwitchEnabled
-                    )
+                    toggleAutomaticInputSourceSwitch()
                 } label: {
                     Capsule()
                         .fill(
@@ -1900,6 +1917,15 @@ struct VoiceInputSettingsView: View {
             toolName
         )
         let keyName = currentShortKeyName
+        if settings.usesRestoredFnTap {
+            let generic = settings.voiceInputTool == .other
+            return [
+                generic ? localization.text("voice_input.steps.microphone.other") : mic,
+                String(format: localization.text("voice_input.steps.toggle_shortcut"),
+                       generic ? selectedVoiceInputMethodName : toolName),
+                String(format: localization.text("voice_input.steps.hold_align_key"), keyName),
+            ]
+        }
         let typelessKeyName = shortKeyName(.function)
         switch settings.voiceInputTool {
         case .typeless:
@@ -1963,26 +1989,18 @@ struct VoiceInputSettingsView: View {
     }
 
     private var useSteps: [String] {
-        switch settings.voiceInputTool {
-        case .typeless:
+        if settings.voiceInputTool == .typeless || (settings.usesRestoredFnTap && remoteSupportsNativeTap) {
             return [
                 localization.text("voice_input.steps.tap_remote"),
                 localization.text("voice_input.steps.speak_release"),
                 localization.text("voice_input.steps.typeless_finish"),
             ]
-        case .other, .vokie:
-            return [
-                localization.text("voice_input.steps.hold_remote"),
-                localization.text("voice_input.steps.speak_release"),
-                localization.text("voice_input.steps.hold_finish"),
-            ]
-        default:
-            return [
-                localization.text("voice_input.steps.hold_remote"),
-                localization.text("voice_input.steps.speak_release"),
-                localization.text("voice_input.steps.hold_finish"),
-            ]
         }
+        return [
+            localization.text("voice_input.steps.hold_remote"),
+            localization.text("voice_input.steps.speak_release"),
+            localization.text("voice_input.steps.hold_finish"),
+        ]
     }
 
     private func columnHeader(number: Int, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {

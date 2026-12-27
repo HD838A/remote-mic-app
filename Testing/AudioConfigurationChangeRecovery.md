@@ -2,9 +2,9 @@
 
 ## 适用范围
 
-- 目标分支：包含 `Bugs/2026-09-05-idle-audio-rebind-loop.md` 和 `Bugs/2026-11-14-audio-engine-recovery-backoff.md` 修复的分支
-- 覆盖改动：`AVAudioEngineConfigurationChange` 去抖后区分空闲自造变化与真实恢复需求；活跃语音、待播尾包、解绑和未知状态仍保留恢复；同一去抖窗口内真实硬件变化优先于后到的引擎通知；重绑完成态同时校验配置结果和当前就绪状态；恢复失败按 2/4/8 秒有界退避，耗尽后停止当前会话的自造通知重试
-- 缺陷记录：[`Bugs/2026-09-05-idle-audio-rebind-loop.md`](../Bugs/2026-09-05-idle-audio-rebind-loop.md)、[`Bugs/2026-11-14-audio-engine-recovery-backoff.md`](../Bugs/2026-11-14-audio-engine-recovery-backoff.md)
+- 目标分支：包含 `Bugs/2026-09-05-idle-audio-rebind-loop.md`、`Bugs/2026-11-14-audio-engine-recovery-backoff.md` 和 `Bugs/2026-12-24-virtual-audio-follows-default-output.md` 修复的分支
+- 覆盖改动：`AVAudioEngineConfigurationChange` 去抖后区分空闲自造变化与真实恢复需求；活跃语音、待播尾包、解绑和未知状态仍保留恢复；同一去抖窗口内真实硬件变化优先于后到的引擎通知；重绑完成态同时校验配置结果和当前就绪状态；恢复失败按 2/4/8 秒有界退避，耗尽后停止当前会话的自造通知重试；空闲引擎在默认输出变化时失效缓存健康并释放，避免下一次语音复用实际输出已落到默认设备的旧引擎
+- 缺陷记录：[`Bugs/2026-09-05-idle-audio-rebind-loop.md`](../Bugs/2026-09-05-idle-audio-rebind-loop.md)、[`Bugs/2026-11-14-audio-engine-recovery-backoff.md`](../Bugs/2026-11-14-audio-engine-recovery-backoff.md)、[`Bugs/2026-12-24-virtual-audio-follows-default-output.md`](../Bugs/2026-12-24-virtual-audio-follows-default-output.md)
 
 ## 测试前准备
 
@@ -45,6 +45,17 @@ grep "AUDIO RECOVERY .*phase=applying" ~/Library/Logs/RemoteMic/runtime.log | cu
 失败判定：设备变化后 App 不再恢复，音频停留在错误设备上；或语音播放中断且不恢复。
 
 如果日志同时出现 `hardware_change` 和 `engine_configuration_change`，预期最终执行记录仍应使用 `reason=hardware_change`，不能只出现 `decision=still_bound_idle` 后结束。
+
+#### AC-02a 蓝牙耳机断开重连后首次语音不得从耳机播放（Issue #1454）
+
+1. 选定 `SayAll`（旧安装为 `MiRemoteV 2ch`），连接蓝牙耳机，并把包含蓝牙耳机的两个默认输出设置为系统默认；确认一次语音后 `AUDIO ROUTE IO` 的 `process_outputs` 仅含虚拟设备。
+2. 结束语音，保持 App 运行但不要触发语音（让引擎处于空闲保活状态），断开蓝牙耳机，再重新连接并等待系统默认输出切回耳机。
+3. 查看日志，应出现 `AUDIO RECOVERY invalidated reason=hardware_change detail=… action=release_idle_output` 以及 `AUDIO RELEASE requested/completed reason=hardware_route_change`；不应再记录为 `virtual_audio_inactive` 后直接复用旧引擎。
+4. 依次用苹果遥控器、小米遥控器或 Chromecast 触发一次语音；若使用苹果遥控器，观察 `AUDIO ROUTE IO` 的 `process_outputs`。
+
+预期：下一次语音前引擎已重新配置；苹果遥控器的 `process_outputs` 仅含 `sayall_virtual`，不使用 `bluetooth`；声音只进入虚拟麦克风，目标语音工具正常上屏。
+
+失败判定：语音前没有释放/重建记录；`process_outputs` 出现蓝牙或内置扬声器且不含虚拟设备；用户仍从耳机听到自己的语音；或目标工具没有收到音频/文字。
 
 ### AC-03 语音播放中不受影响
 
@@ -103,14 +114,17 @@ grep -c "AUDIO RECOVERY .*phase=applying" ~/Desktop/ac-runtime.log
 
 重绑失败后的退避使用独立事件：`AUDIO RECOVERY retry started attempt=… delay_ms=…`、`retry completed result=ready|degraded`、`recovery_in_flight`、`retry_pending`、`retry_skipped` 和 `retry_exhausted`。这些事件与原始 `operation_id` 分开，避免把一次重试误记成一次新的用户触发恢复；`attempt` 只在本进程内递增。新的非恢复重绑会使旧恢复失效，防止迟到回调再次重绑。日志不包含设备 UUID、用户路径或音频内容。
 
+空闲引擎在默认输出变化时记录 `AUDIO RECOVERY invalidated reason=hardware_change detail=… action=release_idle_output`，随后记录 `AUDIO RELEASE requested/completed reason=hardware_route_change`。下一次语音应出现新的 `AUDIO REBIND begin`、`AUDIO READY` 和 `AUDIO ROUTE IO`。
+
 ## 验证边界
 
 - 已完成（自动化）：策略测试覆盖空闲循环、活跃语音、待播尾包、健康输出、解绑、未知状态，以及硬件变化与引擎通知混合时硬件事件优先；配置完成态要求“配置成功且当前就绪”；恢复退避按 2/4/8 秒递增并在 3 次后耗尽，健康输出会复位；静态回归确认配置没有同步 `configure` 入口、启动和重配都使用 `configureAsync`，引擎构造与 HAL 调用位于串行音频队列；配置跳过、失败、开始和成功日志都包含 `queue=audio_output` 与 `elapsed_ms`；`swift test` 全量、`scripts/test.sh`、边界检查。
+- 已完成（自动化，AC-02a）：策略覆盖 `default_output` 变化触发已分配输出失效，单独的 `devices` / `default_input` / `default_system_output` 不触发；空闲失效条件覆盖已分配输出、`isStreaming` 与 Chromecast 语音状态的布尔组合；路由失效后即使 `CurrentDevice` 仍等于所选设备也保持不健康；实机 `SayAll` 测试确认失效后拒绝音频入队且虚拟回环无信号、重新配置后恢复写入、重复失效/停止/配置失败后恢复。显式设置 `SAYALL_TEST_SWITCH_DEFAULT_OUTPUT=1` 时，额外验证切换系统默认输出会产生 `default_output` 属性通知，且失效重建后 `AUDIO ROUTE IO` 恢复虚拟路由；测试结束时恢复原默认输出。2026-12-24 的 2.1.1 build 674 现场日志已证明旧引擎会把 `process_outputs` 落到 `bluetooth`，并在完整重建后恢复 `sayall_virtual`。ATVV、Chromecast 和移动端在首批音频入队时各记录一次 `AUDIO ROUTE IO reason=…_audio_first_batch`，与既有 `ATVV AUDIO routed`、`CHROMECAST AUDIO routed` 和 `MOBILE VOICE audio` 日志关联。
 - 参考（同形态代码的代理真机观测）：AC-01，同机对比修复前 48 次/分钟 → 修复后 0 次/3 分钟；本次上游版本尚未复测。
 - 已完成（自动化）：AC-05 的配置队列阻塞、主线程事件处理、配置日志队列与耗时字段；已在 `SayAll`（旧名 `MiRemoteV 2ch`）兼容虚拟麦克风上验证首次播放、播放器重启后的连续三次播放和自然排空。未执行真实 AppKit 窗口操作。
 - 2026-11-14 本地 public 包 `2.0.0 (361)`、源码 `db4e7b1e`（dirty）真机 RC003 记录：7 次语音全部 `enqueue_failures=0`；默认输入切换均被忽略；设备变化恢复均 `result=ready`；没有 `AUDIO ENGINE configuration_changed`、`AUDIO WRITE rejected` 或 `retry started`。该轮健康路径通过，但**未触发失败重绑**，AC-06 的退避路径仍未验证。
 - 2026-11-14 同一 build 361 的活跃语音重绑记录：后台 Accessibility 在 trace=1 会话内触发 `[旧版虚拟麦克风选择事件]`；重绑窗口出现 1 次 `AUDIO WRITE rejected`，随后 `AUDIO READY`；会话 14.43 秒、`batches=920`、`enqueue_failures=6`（0.65%）。trace=2 重复同一操作：12.51 秒、`batches=791`、`enqueue_failures=3`（0.38%）。两次都不是 100% 丢包，没有 1 秒循环和 `retry started`；少量失败仍会把会话标记为 `audio_enqueue_failed`，trace=2 出现 `TRANSCRIPT CAPTURE canceled reason=discontinuous_after_finish`。当次无文字是因为系统默认输入为 AirPods，语音工具未从虚拟麦克风取音；需要把语音工具麦克风明确选为 `MiRemoteV 2ch`/`SayAll` 后补文字验证。
-- **未完成（须用户实测）**：AC-02 真实拔插、AC-03 语音播放中、AC-04 长时间运行、AC-06 活跃语音中重绑失败退避。其中 AC-02 至 AC-04 和 AC-06 需要真实设备操作、语音会话和长时间运行。
+- **未完成（须用户实测）**：AC-02 真实拔插、AC-02a 蓝牙耳机断开重连后首次语音、AC-03 语音播放中、AC-04 长时间运行、AC-06 活跃语音中重绑失败退避。上述用例需要真实设备操作、语音会话和长时间运行。
 - **未完成（须用户实测）**：语音键在音频输出已就绪、首次配置、配置中松键三种状态下的按下响应、首个有效音频和释放收尾。
 - 自动化覆盖范围：Bluetooth、Apple Remote、Chromecast 和移动端路径均检查“语音路径先启动、音频配置异步执行、配置期间缓存 PCM、松键后先送尾包再自然排空”。
 - 无法由代理执行：真实 `coreaudiod` 无响应，以及外接设备在语音播放期间的拔插恢复。

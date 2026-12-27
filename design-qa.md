@@ -338,3 +338,21 @@ final result: ongoing（静态布局与自动化；真实客户端提示显示�
 - 验证边界：离屏截图与单元测试只证明静态布局、样式规则和门禁；真实窗口鼠标点击/Esc、VoiceOver、真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频和第三方文字上屏仍须在真实环境验收，本改动保持候选。
 
 final result: passed（静态布局、样式统一与自动化；真实窗口交互和硬件流程除外）
+
+## 2026-12-25 语音工具页列宽调整
+
+- 改动：语音输入工具选择页的 `OnboardingStyle.voiceToolColumnWidth` 从 `300pt` 调整为 `380pt`，四张卡片、自动切换卡片、警告卡和手势选择保持左对齐；共享页头 `onboardingPageHeader` 保持原样，与其他 Onboarding 页面一致。
+- 实现截图：生产离屏入口在 `1020 × 772` 生成 4 组完整九页（36 张 PNG）与 29 组语音工具页状态，共 33 张 `06-voice-tool.png` 证据（`2040 × 1600`）。逐张检查：卡片左缘与页头对齐，卡片像素宽度为 `760px`（`380pt`），浅色/深色与中英文下无裁切、重叠或内部滚动，中文最终字号不小于 12pt；展开目标列表仍以浮层覆盖下方卡片，不推动底部导航。页头与底部区域与调整前逐像素一致，其余页面中 7 页逐像素一致，`04-remote.png` 仅有等待连接呼吸动画相位差异。索引见 [`Screenshots/2026-12-25-onboarding-tool-column-width/manifest.json`](Screenshots/2026-12-25-onboarding-tool-column-width/manifest.json)。
+- 验证：公开模式 `swift build --disable-keychain`、`OnboardingFlowTests` 154 项、完整 `swift test --disable-keychain` 2016 项 / 138 个 suite、`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh` 50 项，以及仓库治理、边界、本地化和格式检查通过。
+- 验证边界：离屏截图与单元测试只证明静态布局和列宽约束；真实窗口鼠标点击/Esc、VoiceOver、真实系统输入法切换、TCC 权限、蓝牙遥控器、虚拟音频和第三方文字上屏未在本轮重新验收，本改动保持候选。
+
+final result: passed（静态布局、列宽与自动化；真实窗口交互和硬件流程除外）
+
+## 2026-12-26 Onboarding 自动切换输入法标签统一
+
+- 改动：Onboarding 自动切换输入法卡片的“语音输入法”行标签、失败提示改为复用正式“语音输入”页的同一本地化键 `voice_input.auto_switch.target_label` 与 `voice_input.auto_switch.failed_hint_target_label`；缺失目标提示和语音测试页确认项中的“目标输入法”统一改为“语音输入法”；移除旧词条，中英文同步。
+- 实现截图：生产 Onboarding 隐藏离屏入口在 `1020 × 772` 生成 8 组九页（72 张 PNG，`2040 × 1600`），覆盖中英文、浅色/深色默认态、显式关闭和当前来源不可识别状态；另由生产设置页入口生成中英文浅色参考图 2 张（`1067 × 760`，`2134 × 1520`）。共索引 14 张，逐张确认目标行标签显示“语音输入法 / Voice input source”，缺失目标底部提示和语音测试确认项同步更新，四张卡片仍为 `380pt` 左对齐、无裁切，中文最终字号不小于 12pt。索引见 [`manifest.json`](Screenshots/2026-12-26-onboarding-voice-input-label/manifest.json)。
+- 验证：公开 release 构建、定向 318 项 / 6 suites（含新增跨页面文案一致性测试）、完整 2021 项 / 138 suites、`scripts/test.sh` 50 项，以及仓库治理、边界、本地化和格式检查通过。
+- 验证边界：离屏截图与单元测试只证明文案、本地化和静态布局；真实窗口交互、VoiceOver、真实系统输入法切换、蓝牙遥控器、虚拟音频和第三方文字上屏未在本轮重新验收，本改动保持候选。
+
+final result: passed（文案统一、本地化与自动化；真实窗口交互和硬件流程除外）

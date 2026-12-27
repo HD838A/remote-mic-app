@@ -46,7 +46,7 @@ private enum OnboardingStyle {
     static let iconBadgeSize: CGFloat = 32
     static let iconBadgeCornerRadius: CGFloat = 9
     static let iconBadgeBackgroundOpacity: CGFloat = 0.10
-    static let voiceToolColumnWidth: CGFloat = 300
+    static let voiceToolColumnWidth: CGFloat = 380
     static let inputSourceListMaxVisibleRows = 6
 }
 
@@ -1432,7 +1432,8 @@ struct OnboardingView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(localization.text(tool.detailKey))
+                        Text(localization.text(isSelected && tool == .other && resolvedVoiceGestureMode == .toggle
+                            ? "onboarding.gesture.toggle" : tool.detailKey))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
@@ -1528,7 +1529,7 @@ struct OnboardingView: View {
             }
 
             HStack(alignment: .center, spacing: 8) {
-                Text(verbatim: localization.text("voice_input.auto_switch.target"))
+                Text(verbatim: localization.text("voice_input.auto_switch.target_label"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
@@ -1565,7 +1566,7 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(blocked)
-                    .accessibilityLabel(localization.text("voice_input.auto_switch.target"))
+                    .accessibilityLabel(localization.text("voice_input.auto_switch.target_label"))
                     .accessibilityValue(automaticInputSourceTargetDisplayText)
                     .accessibilityAddTraits(isInputSourceListExpanded ? .isSelected : [])
                     .background(
@@ -1741,7 +1742,7 @@ struct OnboardingView: View {
             return localization.text("voice_input.auto_switch.unavailable_hint")
         }
         if model.automaticInputSourceSwitchFailed {
-            return localization.text("voice_input.auto_switch.failed_hint")
+            return localization.text("voice_input.auto_switch.failed_hint_target_label")
         }
         return nil
     }
@@ -1841,12 +1842,11 @@ struct OnboardingView: View {
         }
 
         refreshInputSourceState()
-        model.setAutomaticInputSourceSwitchEnabled(true)
-        if settings.automaticInputSourceTargetID == nil,
-           let currentID = currentInputSourceID,
-           availableInputSources.contains(where: { $0.id == currentID }) {
-            model.setAutomaticInputSourceTargetID(currentID)
-        }
+        model.setAutomaticInputSourceSwitchEnabled(
+            true,
+            currentInputSourceID: currentInputSourceID,
+            availableInputSourceIDs: Set(availableInputSources.map(\.id))
+        )
     }
 
     private func selectAutomaticInputSource(_ source: SystemInputSource) {
@@ -2248,9 +2248,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if VoiceToolAdapterProfile.profile(
-                for: settings.onboardingVoiceTool
-            ).supportedModes.count > 1 {
+            if selectableGestureModes.count > 1 {
                 gestureModeChoice
             }
 
@@ -4148,7 +4146,8 @@ struct OnboardingView: View {
     }
 
     private var selectableGestureModes: Set<VoiceGestureMode> {
-        settings.onboardingControlSource.supportedGestureModes.intersection(
+        if settings.onboardingVoiceTool == .vokie { return [.hold] }
+        return settings.onboardingControlSource.supportedGestureModes.intersection(
             VoiceToolAdapterProfile.profile(for: settings.onboardingVoiceTool).supportedModes
         )
     }
@@ -4158,6 +4157,21 @@ struct OnboardingView: View {
     }
 
     private var proposedPairingPlan: OnboardingVoicePairingPlan? {
+        if settings.onboardingVoiceTool == .other,
+           settings.onboardingRerunSnapshot?.hasLegacyGenericFnTap == true {
+            return .legacyGenericFnTap(from: settings.onboardingControlSource)
+        }
+        // New Vokie configurations use hold. A prior verified gesture alone
+        // is not proof that Fn conversion was enabled in the running app.
+        if settings.onboardingVoiceTool == .vokie {
+            let saved = settings.onboardingRerunSnapshot
+            let keepTap = saved?.voiceInputTool == .vokie && saved?.voiceKeyMode == .function &&
+                saved?.voiceFnTapModeEnabled == true
+            return OnboardingVoicePairingPlan.resolveForOnboarding(
+                tool: .vokie, controlSource: settings.onboardingControlSource,
+                preferredGesture: keepTap ? .toggle : .hold
+            )
+        }
         let selectedBinding: VoiceToolUserBinding?
         if let staged = settings.stagedVoiceToolBinding,
            staged.tool == settings.onboardingVoiceTool {
@@ -4654,12 +4668,13 @@ struct OnboardingView: View {
             toolSteps = [
                 OnboardingInputMethodGuideStep(
                     id: 1,
-                    titleKey: "onboarding.voice_tool.guide.open_vokie",
+                    titleKey: resolvedVoiceGestureMode == .toggle
+                        ? "onboarding.voice_tool.guide.vokie_toggle" : "onboarding.voice_tool.guide.configure_vokie",
                     content: .screenshot("vokie-step-1")
                 ),
                 OnboardingInputMethodGuideStep(
                     id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_vokie",
+                    titleKey: "onboarding.voice_tool.guide.vokie_microphone",
                     content: .screenshot("vokie-step-2")
                 ),
             ]
@@ -4694,10 +4709,13 @@ struct OnboardingView: View {
                 ),
                 OnboardingInputMethodGuideStep(
                     id: 2,
-                    titleKey: "onboarding.voice_tool.guide.configure_other",
+                    titleKey: resolvedVoiceGestureMode == .toggle
+                        ? "onboarding.voice_tool.guide.other_toggle" : "onboarding.voice_tool.guide.configure_other",
                     content: .instruction(
                         systemImage: "globe",
-                        detailKey: "onboarding.voice_tool.guide.configure_other.detail"
+                        detailKey: resolvedVoiceGestureMode == .toggle
+                            ? "onboarding.voice_tool.guide.other_toggle.detail"
+                            : "onboarding.voice_tool.guide.configure_other.detail"
                     )
                 ),
             ]
@@ -5106,6 +5124,10 @@ struct OnboardingView: View {
             refreshVoiceToolAvailability()
             refreshSystemFunctionKeyUsage()
             refreshInputSourceState()
+            model.applyAutomaticInputSourceSwitchDefaultIfNeeded(
+                currentInputSourceID: currentInputSourceID,
+                availableInputSourceIDs: Set(availableInputSources.map(\.id))
+            )
             if settings.onboardingVoiceTool != .other {
                 isInputSourceListExpanded = false
             }
