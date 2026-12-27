@@ -265,6 +265,12 @@ G-NOTES.unpublished=excluded
 - 已撤回、删除或从未公开的版本不进入 App 内版本历史。
 
 
+## Sparkle 更新灰度
+
+`scripts/notarize-release.sh` 生成并签名 appcast 时写入 Sparkle 原生 `sparkle:phasedRolloutInterval`。默认 86400 秒（24 小时）；可通过 `SPARKLE_PHASED_ROLLOUT_INTERVAL` 或 `mac-release-package.yml` 的 `phased_rollout_interval` 输入修改，`0` 表示不写入（紧急版本全量）。
+
+该字段只作用于后台检查（正式版 24 小时自动检查、关于页信息查询）；手动“检查更新”绕过灰度。Sparkle 按 7 个随机组逐档放量，不能固定百分比或中途暂停。`pubDate` 为预览构建时间，预览晋升正式版不重建 appcast。
+
 ## 更新频道同步门禁
 
 Preview publication 和 Stable promotion 在修改公开 Release 前，必须通过更新频道同步的 preflight。该检查使用独立的 `SAYALL_FEED_SYNC_TOKEN`，仅授权 `GetSayAll/sayall-private-platform` 的 Actions 读写及默认元数据读取，账号必须为 HD838A。该凭据只触发和查询受控工作流，不读取私有源码、构件或运行日志，不包含 Cloudflare 或 Apple 凭据。公开 App 的编译、测试和运行不使用该凭据。

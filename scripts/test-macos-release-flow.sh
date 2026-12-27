@@ -727,6 +727,27 @@ fi
 /usr/bin/grep -Fq 'INCLUDE_SAYALL_AI: ${{ inputs.include_ai && '\''1'\'' || '\''0'\'' }}' "$package_workflow"
 /usr/bin/grep -Fq 'INCLUDE_SAYALL_AI="${INCLUDE_SAYALL_AI:-0}"' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq -- 'include_ai=$include_ai' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq 'phased_rollout_interval:' "$package_workflow"
+phased_input="$(/usr/bin/awk '/^      phased_rollout_interval:/ { capture=1; next } capture && /^concurrency:/ { exit } capture { print }' "$package_workflow")"
+print -r -- "$phased_input" | /usr/bin/grep -Fq 'default: "86400"'
+print -r -- "$phased_input" | /usr/bin/grep -Fq 'type: string'
+/usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL: ${{ inputs.phased_rollout_interval }}' "$package_workflow"
+/usr/bin/grep -Fq '[[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]' "$package_workflow"
+[[ "$(/usr/bin/grep -Fc 'phased_rollout_interval must be a non-negative integer number of seconds that fits in a 64-bit integer' "$package_workflow")" -eq 2 ]]
+/usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"' "$notarize_release"
+/usr/bin/grep -Fq -- '--phased-rollout-interval' "$notarize_release"
+/usr/bin/grep -Fq 'phased_rollout_args=()' "$notarize_release"
+/usr/bin/grep -Fq 'if [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" != "0" ]]; then' "$notarize_release"
+/usr/bin/grep -Fq 'phased_rollout_args=(--phased-rollout-interval "$SPARKLE_PHASED_ROLLOUT_INTERVAL")' "$notarize_release"
+/usr/bin/grep -Fq 'Sparkle appcast is missing the configured phased rollout interval' "$notarize_release"
+/usr/bin/grep -Fq 'Sparkle appcast contains an unexpected phased rollout interval' "$notarize_release"
+/usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"' "$ROOT/scripts/stage-macos-preview.sh"
+/usr/bin/grep -Fq -- 'phased_rollout_interval=$SPARKLE_PHASED_ROLLOUT_INTERVAL' "$ROOT/scripts/stage-macos-preview.sh"
+if SPARKLE_PHASED_ROLLOUT_INTERVAL=invalid "$ROOT/scripts/stage-macos-preview.sh" preview > "$WORK_DIR/phased-rejected.log" 2>&1; then
+  print -u2 "stage-macos-preview accepted an invalid Sparkle phased rollout interval"
+  exit 1
+fi
+/usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer' "$WORK_DIR/phased-rejected.log"
 /usr/bin/grep -Fq 'Verify and prepare published private artifacts' "$package_workflow"
 /usr/bin/grep -Fq 'prepare-private-artifact-package.sh' "$package_workflow"
 /usr/bin/grep -Fq 'SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH=$PRIVATE_ARTIFACT_PACKAGE' "$package_workflow"
@@ -1542,6 +1563,22 @@ for parallel_mode in 0 1; do
   fi
 done
 
+# The parent must pass the phased rollout interval to both architecture lanes.
+phased_env_runner="$WORK_DIR/phased-env-runner"
+print -r -- '#!/bin/zsh
+set -euo pipefail
+print -r -- "${RELEASE_VARIANT}:${SPARKLE_PHASED_ROLLOUT_INTERVAL:-unset}" >> "$VARIANT_LOG"
+' > "$phased_env_runner"
+/bin/chmod 755 "$phased_env_runner"
+phased_env_log="$WORK_DIR/phased-env.log"
+SPARKLE_PHASED_ROLLOUT_INTERVAL=43200 \
+RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
+RELEASE_VARIANT_RUNNER="$phased_env_runner" VARIANT_LOG="$phased_env_log" \
+  "$ROOT/scripts/notarize-release.sh" --all > "$WORK_DIR/phased-env.output"
+/usr/bin/grep -Fxq 'apple-silicon:43200' "$phased_env_log"
+/usr/bin/grep -Fxq 'intel:43200' "$phased_env_log"
+[[ "$(/usr/bin/wc -l < "$phased_env_log" | /usr/bin/tr -d ' ')" == "2" ]]
+
 # Private Draft fast path: both architectures are built by default; the old
 # --include-intel flag remains accepted for compatibility.
 for private_mode in default legacy-include-intel; do
@@ -1571,6 +1608,32 @@ if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
   exit 1
 fi
 /usr/bin/grep -Fq -- '--include-intel requires --private-draft' "$WORK_DIR/private-invalid.output"
+if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
+    SPARKLE_PHASED_ROLLOUT_INTERVAL=invalid \
+    CODE_SIGN_IDENTITY="Developer ID Application: Fixture (L3QHLDRPAY)" \
+    INSTALLER_SIGNING_IDENTITY="Developer ID Installer: Fixture (L3QHLDRPAY)" \
+    REMOTE_WEB_RELAY_URL="wss://fixture.invalid/ws" \
+    EARLY_ACCESS_SERVICE_URL="https://fixture.invalid" \
+    "$ROOT/scripts/notarize-release.sh" \
+    > "$WORK_DIR/phased-invalid.output" 2>&1; then
+  print -u2 "notarize-release accepted an invalid Sparkle phased rollout interval"
+  exit 1
+fi
+/usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer' "$WORK_DIR/phased-invalid.output"
+for valid_interval in 0 86400; do
+  if RELEASE_BASELINE_CHECK=0 GENERATE_SPARKLE_UPDATE=0 \
+      SPARKLE_PHASED_ROLLOUT_INTERVAL="$valid_interval" \
+      CODE_SIGN_IDENTITY="Developer ID Application: Fixture (L3QHLDRPAY)" \
+      INSTALLER_SIGNING_IDENTITY="Developer ID Installer: Fixture (L3QHLDRPAY)" \
+      REMOTE_WEB_RELAY_URL="wss://fixture.invalid/ws" \
+      EARLY_ACCESS_SERVICE_URL="https://fixture.invalid" \
+      "$ROOT/scripts/notarize-release.sh" \
+      > "$WORK_DIR/phased-valid-$valid_interval.output" 2>&1; then
+    print -u2 "notarize-release accepted a valid Sparkle phased rollout interval without signing identities"
+    exit 1
+  fi
+  /usr/bin/grep -Fq 'Developer ID Application identity is unavailable in the local keychain' "$WORK_DIR/phased-valid-$valid_interval.output"
+done
 print "CI CLASSIFICATION AND VARIANT ENTRY FIXTURE PASS"
 )
 

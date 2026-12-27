@@ -258,6 +258,7 @@ ZIP_BASENAME="${UPDATE_ZIP:t}"
 CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:?Set CODE_SIGN_IDENTITY to a Developer ID Application identity}"
 INSTALLER_SIGNING_IDENTITY="${INSTALLER_SIGNING_IDENTITY:?Set INSTALLER_SIGNING_IDENTITY to a Developer ID Installer identity}"
 GENERATE_SPARKLE_UPDATE="${GENERATE_SPARKLE_UPDATE:-1}"
+SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"
 SPARKLE_PRIVATE_KEY_FILE="${SPARKLE_PRIVATE_KEY_FILE:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-RemoteMic-notary}"
 NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
@@ -312,6 +313,10 @@ case "$GENERATE_SPARKLE_UPDATE" in
   0|1) ;;
   *) print -u2 "GENERATE_SPARKLE_UPDATE must be 0 or 1"; exit 1 ;;
 esac
+if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+  print -u2 "SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer"
+  exit 1
+fi
 case "$RELEASE_STAGE_TIMEOUTS" in
   0|1) ;;
   *) print -u2 "RELEASE_STAGE_TIMEOUTS must be 0 or 1"; exit 1 ;;
@@ -655,6 +660,10 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   extract_release_notes \
     "$ROOT/Resources/en.lproj/ReleaseHistory.md" \
     "$SPARKLE_ARCHIVES/$EN_NOTES_BASENAME"
+  phased_rollout_args=()
+  if [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" != "0" ]]; then
+    phased_rollout_args=(--phased-rollout-interval "$SPARKLE_PHASED_ROLLOUT_INTERVAL")
+  fi
   "$GENERATE_APPCAST" \
     --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" \
     --download-url-prefix "$CDN_DOWNLOAD_PREFIX" \
@@ -662,6 +671,7 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
     --link "$RELEASE_PAGE" \
     --versions "$BUILD" \
     --maximum-versions 1 \
+    "${phased_rollout_args[@]}" \
     -o "$APPCAST" \
     "$SPARKLE_ARCHIVES"
   if [[ "$RELEASE_VARIANT" == "intel" ]]; then
@@ -687,6 +697,15 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   rg -Fq "$CDN_DOWNLOAD_PREFIX$PUBLISHED_ZH_NOTES_BASENAME" "$APPCAST"
   rg -Fq "$CDN_DOWNLOAD_PREFIX$PUBLISHED_EN_NOTES_BASENAME" "$APPCAST"
   rg -Fq "<sparkle:version>$BUILD</sparkle:version>" "$APPCAST"
+  if [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" != "0" ]]; then
+    if ! rg -Fq "<sparkle:phasedRolloutInterval>$SPARKLE_PHASED_ROLLOUT_INTERVAL</sparkle:phasedRolloutInterval>" "$APPCAST"; then
+      print -u2 "Sparkle appcast is missing the configured phased rollout interval"
+      exit 1
+    fi
+  elif rg -Fq '<sparkle:phasedRolloutInterval>' "$APPCAST"; then
+    print -u2 "Sparkle appcast contains an unexpected phased rollout interval"
+    exit 1
+  fi
   "$SIGN_UPDATE" --verify --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$UPDATE_ZIP" "$ENCLOSURE_SIGNATURE"
   "$SIGN_UPDATE" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$APPCAST"
   "$SIGN_UPDATE" --verify --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$APPCAST"
