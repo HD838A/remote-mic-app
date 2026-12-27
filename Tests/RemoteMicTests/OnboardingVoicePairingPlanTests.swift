@@ -83,7 +83,7 @@ struct OnboardingVoicePairingPlanTests {
             let profile = VoiceToolAdapterProfile.profile(for: tool)
             #expect(profile.defaultShortcutByMode[.toggle] == .function)
         }
-        #expect(VoiceToolAdapterProfile.profile(for: .vokie).defaultShortcutByMode[.hold] == nil)
+        #expect(VoiceToolAdapterProfile.profile(for: .vokie).defaultShortcutByMode[.hold] == .function)
         let genericProfile = VoiceToolAdapterProfile.profile(for: .other)
         #expect(genericProfile.supportedModes == [.hold])
         #expect(genericProfile.defaultShortcutByMode == [.hold: .function])
@@ -102,7 +102,7 @@ struct OnboardingVoicePairingPlanTests {
         for tool in [OnboardingVoiceTool.typeless, .vokie] {
             let plan = try #require(OnboardingVoicePairingPlan.resolve(
                 tool: tool,
-                controlSource: .xiaomiRemote
+                controlSource: .xiaomiRemote, preferredGesture: .toggle
             ))
             #expect(plan.binding.gestureMode == .toggle)
             #expect(plan.binding.shortcut == .function)
@@ -140,7 +140,7 @@ struct OnboardingVoicePairingPlanTests {
             for tool in [OnboardingVoiceTool.typeless, .vokie] {
                 let plan = try #require(OnboardingVoicePairingPlan.resolve(
                     tool: tool,
-                    controlSource: source
+                    controlSource: source, preferredGesture: .toggle
                 ))
                 #expect(plan.binding.gestureMode == .toggle)
                 #expect(plan.binding.shortcut == .function)

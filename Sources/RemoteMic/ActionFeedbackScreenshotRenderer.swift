@@ -53,10 +53,15 @@ enum ActionFeedbackScreenshotRenderer {
                 (NSAppearance.Name.aqua, "light"),
                 (NSAppearance.Name.darkAqua, "dark"),
             ] {
+                let permission = try presentation(
+                    event: .voiceAccessibilityRequired(localization: localization),
+                    strings: strings,
+                    handlers: ActionFeedbackActionHandlers()
+                )
                 for (kind, presentation) in try presentations(
                     language: language,
                     strings: strings
-                ) {
+                ) + [("voice-permission", permission)] {
                     let view = ZStack {
                         appearanceSuffix == "light"
                             ? Color(hex: 0xF2F2F4)

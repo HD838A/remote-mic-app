@@ -100,6 +100,14 @@ struct ActionFeedbackEvent: Sendable {
     let presentsFailure: Bool
     let actionOverride: ActionFeedbackAction?
 
+    static func voiceAccessibilityRequired(localization: LocalizationStore) -> Self {
+        Self(
+            operationID: UUID().uuidString, actionID: "voiceInput",
+            actionName: localization.text("voice_input.title"),
+            result: .failure(.permissionDenied), elapsedMilliseconds: 0
+        )
+    }
+
     init(
         operationID: String,
         actionID: String,

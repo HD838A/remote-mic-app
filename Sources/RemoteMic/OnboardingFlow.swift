@@ -90,6 +90,11 @@ struct OnboardingRerunSnapshot: Codable, Equatable {
     var pendingUpgradeInputSource: Bool?
     let automaticInputSourceTargetID: String?
     let restorePreviousInputSourceEnabled: Bool?
+
+    var hasLegacyGenericFnTap: Bool {
+        voiceInputTool == nil && (voiceTool == .other || voiceTool == .unselected) &&
+            voiceKeyMode == .function && voiceFnTapModeEnabled
+    }
 }
 
 enum OnboardingPhase: String, CaseIterable {
@@ -300,9 +305,10 @@ struct VoiceToolAdapterProfile: Equatable {
         case .vokie:
             return Self(
                 tool: tool,
+                // Retain the decoder and pairing path for previously saved taps.
                 supportedModes: [.hold, .toggle],
-                defaultShortcutByMode: [.toggle: .function],
-                recommendedMode: .toggle,
+                defaultShortcutByMode: [.hold: .function, .toggle: .function],
+                recommendedMode: .hold,
                 installationProbe: .publicURLScheme,
                 evidenceState: .pending
             )
@@ -782,6 +788,19 @@ struct OnboardingVoicePairingPlan: Equatable {
             return only
         }
         return binding.gestureMode
+    }
+
+    // Restore only a pre-picker global Fn setting. New generic setups still support hold only.
+    static func legacyGenericFnTap(from source: OnboardingControlSource) -> Self? {
+        guard source != .unselected else { return nil }
+        return makePlan(
+            binding: VoiceToolUserBinding(
+                tool: .other, shortcut: .function, gestureMode: .toggle,
+                source: .documentedDefault, validationState: .staged
+            ),
+            controlSource: source,
+            evidenceState: .unknown
+        )
     }
 
     /// Onboarding UI 使用的入口：优先沿用已保存的绑定；旧版本或不同配置留下的

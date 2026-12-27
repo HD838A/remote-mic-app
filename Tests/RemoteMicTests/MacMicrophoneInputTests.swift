@@ -49,6 +49,35 @@ struct MacMicrophoneInputTests {
         #expect(h.logs.filter { $0.contains("phase=completed") }.count == 1)
     }
 
+    @Test @MainActor func restoredVokieTapStopsOnReleaseAfterSwitchingToHold() throws {
+        let defaults = try #require(TestUserDefaults(suiteName: "RemoteMicTests.micGesture.\(UUID().uuidString)"))
+        let settings = AppSettings(defaults: defaults)
+        settings.setOnboardingVoiceTool(.vokie)
+        settings.setOnboardingControlSource(.appleCompanion)
+        let plan = try #require(OnboardingVoicePairingPlan.resolveForOnboarding(
+            tool: .vokie, controlSource: .appleCompanion, preferredGesture: .toggle
+        ))
+        settings.beginOnboardingVoiceTrial(plan)
+        settings.verifyOnboardingVoiceBinding()
+        let model = BridgeAppModel(settings: AppSettings(defaults: defaults))
+        #expect(model.macMicrophoneVoiceGesture == .toggle)
+        model.useHoldForRestoredTap()
+        #expect(model.macMicrophoneVoiceGesture == .hold)
+
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.verifiedVoiceToolBinding?.gestureMode == .toggle)
+        let gesture = BridgeAppModel(settings: restarted).macMicrophoneVoiceGesture
+        #expect(gesture == .hold)
+        let h = MacMicrophoneHarness()
+        h.arm()
+        h.controller.handleVoiceKey(pressed: true, gesture: gesture)
+        h.prepareCompletion?(nil)
+        h.startCompletion?(nil)
+        #expect(h.controller.state == .recording)
+        h.controller.handleVoiceKey(pressed: false, gesture: gesture)
+        #expect(h.controller.state == .stopping)
+    }
+
     @Test func toggleKeyKeepsCaptureAfterReleaseAndStopsOnNextPress() {
         let h = MacMicrophoneHarness(); h.arm()
         h.controller.handleVoiceKey(pressed: true, gesture: .toggle)

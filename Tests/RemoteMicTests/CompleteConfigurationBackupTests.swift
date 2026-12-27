@@ -139,7 +139,28 @@ struct CompleteConfigurationBackupTests {
         #expect(restarted.voiceFnTapModeEnabled)
     }
 
-    @Test func restoringLegacyBackupDisablesFnTapForHoldTool() throws {
+    @Test(arguments: [OnboardingVoiceTool.vokie, .typeless, .other])
+    func prePickerBackupUsesSourceToolAfterRestart(_ tool: OnboardingVoiceTool) throws {
+        let (source, _, _) = try settings()
+        source.setOnboardingVoiceTool(tool)
+        source.voiceFnTapModeEnabled = true
+        var json = try #require(JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any])
+        for field in ["configuration", "preferences"] {
+            var fields = try #require(json[field] as? [String: Any])
+            fields.removeValue(forKey: "voiceInputTool")
+            fields.removeValue(forKey: "voiceInputMode")
+            json[field] = fields
+        }
+        let (target, defaults, _) = try settings()
+        target.setOnboardingVoiceTool(tool == .other ? .vokie : .other)
+        try target.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: json))
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.voiceInputTool == .initial(for: tool))
+        #expect(restarted.voiceFnTapModeEnabled)
+    }
+
+    @Test(arguments: [true, false])
+    func restoringGenericBackupPreservesOnlyLegacyTap(legacy: Bool) throws {
         let (source, sourceDefaults, sourceName) = try settings()
         defer { sourceDefaults.removePersistentDomain(forName: sourceName) }
         source.voiceInputTool = .other
@@ -148,21 +169,24 @@ struct CompleteConfigurationBackupTests {
         var json = try #require(
             JSONSerialization.jsonObject(with: source.portableLocalSnapshot()) as? [String: Any]
         )
-        var configuration = try #require(json["configuration"] as? [String: Any])
-        configuration.removeValue(forKey: "voiceInputTool")
-        configuration.removeValue(forKey: "voiceInputMode")
-        configuration["voiceFnTapModeEnabled"] = true
-        json["configuration"] = configuration
-        if var preferences = json["preferences"] as? [String: Any] {
-            preferences.removeValue(forKey: "voiceInputTool")
-            preferences.removeValue(forKey: "voiceInputMode")
-            json["preferences"] = preferences
+        if legacy {
+            var configuration = try #require(json["configuration"] as? [String: Any])
+            configuration.removeValue(forKey: "voiceInputTool")
+            configuration.removeValue(forKey: "voiceInputMode")
+            configuration["voiceFnTapModeEnabled"] = true
+            json["configuration"] = configuration
+            if var preferences = json["preferences"] as? [String: Any] {
+                preferences.removeValue(forKey: "voiceInputTool")
+                preferences.removeValue(forKey: "voiceInputMode")
+                json["preferences"] = preferences
+            }
         }
         let (destination, targetDefaults, targetName) = try settings()
         defer { targetDefaults.removePersistentDomain(forName: targetName) }
         try destination.applyPortableLocalSnapshot(JSONSerialization.data(withJSONObject: json))
         #expect(destination.voiceInputTool == .other)
-        #expect(!destination.voiceFnTapModeEnabled)
+        #expect(destination.voiceFnTapModeEnabled == legacy)
+        #expect(AppSettings(defaults: targetDefaults).voiceFnTapModeEnabled == legacy)
     }
 
     @Test func restoringConfigurationWithoutPreferencesCarriesToolAndMode() throws {

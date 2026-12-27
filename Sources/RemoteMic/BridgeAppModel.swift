@@ -107,9 +107,9 @@ enum HIDMappingRecoveryPolicy {
     static let retryDelays: [TimeInterval] = [0.5, 1, 2, 4, 8]
 
     static func shouldPreserveFnTapPreferenceAfterMappingFailure(
-        hasMatchingServices: Bool
+        hasMatchingServices: Bool, restoredFnTap: Bool = false
     ) -> Bool {
-        !hasMatchingServices
+        restoredFnTap || !hasMatchingServices
     }
 
     static func retryDelay(
@@ -410,6 +410,7 @@ enum VoiceKeyPendingDownPolicy {
 /// 清掉、输入法准备失败，还是辅助功能没生效。这里把内部三个失败分支映射成稳定
 /// reason，只影响诊断，不改变任何按键行为。
 enum VoiceKeyPressFailure: String {
+    case notNeutralized = "voice_key_not_neutralized"
     case pendingDown = "voice_key_pending_down"
     case sourcePrepare = "voice_key_source_prepare_failed"
     case injectDenied = "voice_key_inject_denied"
@@ -2740,12 +2741,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         return true
     }
 
-    static func canStartBluetoothVoice(
+    static func bluetoothVoiceStartFailure(
         mode: VoiceKeyMode,
         voiceFnTapModeEnabled: Bool = false,
+        accessibilityGranted: Bool,
         isVoiceKeyNeutralized: Bool
-    ) -> Bool {
-        (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
+    ) -> VoiceKeyPressFailure? {
+        if mode == .function && !voiceFnTapModeEnabled { return nil }
+        if voiceFnTapModeEnabled && !accessibilityGranted { return .injectDenied }
+        return isVoiceKeyNeutralized ? nil : .notNeutralized
     }
 
     static func canFallbackVoiceKeyMode(
@@ -4068,6 +4072,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     var macMicrophoneVoiceGesture: VoiceGestureMode {
+        // The verified binding describes a past trial. The active trigger can
+        // change after it, including when the user explicitly returns to hold.
+        if settings.voiceInputTool == .vokie || settings.voiceInputTool == .other {
+            return settings.usesRestoredFnTap ? .toggle : .hold
+        }
         if let binding = settings.verifiedVoiceToolBinding,
            binding.tool == settings.onboardingVoiceTool, binding.shortcut == settings.voiceKeyMode {
             return binding.gestureMode
@@ -4997,7 +5006,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 
         let requestedVoiceKeyMode = settings.voiceKeyMode
-        let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
+        let accessibilityGranted = permissionSnapshot.accessibilityGranted
         let requestedFnTapMode = settings.voiceFnTapModeEnabled && requestedVoiceKeyMode == .function
         let requestedSoftwareFnHold = requestedVoiceKeyMode == .function &&
             !requestedFnTapMode &&
@@ -5024,32 +5033,34 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             allowVoiceKeyModeFallback: allowVoiceKeyModeFallback
         )
         var powerKeySuppressed: Bool
-        if requestedFnTapMode, accessibilityGranted {
-            powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: true)
-            if voiceFunctionMapper.isVoiceKeyNeutralized {
-                voiceFnTapSession.setEnabled(true)
-            } else if !canFallbackVoiceKeyMode, isStreaming {
-                AppLogger.shared.write(
-                    "VOICE FN TAP mode_preserved reason=voice_active_mapping_failed"
-                )
-            } else if !canFallbackVoiceKeyMode {
-                AppLogger.shared.write(
-                    "VOICE FN TAP mode_preserved reason=voice_start_mapping_failed"
-                )
-            } else if HIDMappingRecoveryPolicy.shouldPreserveFnTapPreferenceAfterMappingFailure(
-                hasMatchingServices: voiceFunctionMapper.hasMatchingServices
-            ) {
-                voiceFnTapSession.setEnabled(false)
-                AppLogger.shared.write(
-                    "VOICE FN TAP mode_pending_mapping reason=no_matching_service"
-                )
-                scheduleHIDMappingRecoveryIfNeeded(
-                    restartSiriRemote: restartSiriRemote
-                )
-            } else {
-                settings.voiceFnTapModeEnabled = false
-                voiceFnTapSession.setEnabled(false)
-                powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
+        if requestedFnTapMode {
+            powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: accessibilityGranted)
+            let failure = Self.applyFnTapReadiness(
+                to: voiceFnTapSession, settings: settings,
+                accessibilityGranted: accessibilityGranted,
+                isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
+                hasMatchingServices: voiceFunctionMapper.hasMatchingServices,
+                canFallback: canFallbackVoiceKeyMode
+            )
+            if failure == .injectDenied {
+                AppLogger.shared.write("VOICE FN TAP mode_pending_permission")
+            } else if failure == .notNeutralized {
+                if !canFallbackVoiceKeyMode {
+                    AppLogger.shared.write(
+                        isStreaming
+                            ? "VOICE FN TAP mode_preserved reason=voice_active_mapping_failed"
+                            : "VOICE FN TAP mode_preserved reason=voice_start_mapping_failed"
+                    )
+                } else if settings.voiceFnTapModeEnabled {
+                    AppLogger.shared.write(
+                        voiceFunctionMapper.hasMatchingServices
+                            ? "VOICE FN TAP mode_pending_mapping reason=restored_mapping_failed"
+                            : "VOICE FN TAP mode_pending_mapping reason=no_matching_service"
+                    )
+                    scheduleHIDMappingRecoveryIfNeeded(restartSiriRemote: restartSiriRemote)
+                } else {
+                    powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
+                }
             }
         } else if requestedSoftwareFnHold, accessibilityGranted {
             powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: true)
@@ -5109,9 +5120,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
             }
         } else {
-            if requestedFnTapMode {
-                settings.voiceFnTapModeEnabled = false
-            }
             voiceFnTapSession.setEnabled(false)
             powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
         }
@@ -5133,6 +5141,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 #endif
         completeHIDMappingRecoveryIfNeeded()
         refreshVoiceKeyCompatibilityWarning()
+    }
+
+    // Only called for a requested Fn tap. Losing permission must pause injection
+    // even when the previous mapping still looks valid. Never infer a user opt-out.
+    static func applyFnTapReadiness(
+        to session: VoiceFnTapSessionController, settings: AppSettings,
+        accessibilityGranted: Bool, isVoiceKeyNeutralized: Bool,
+        hasMatchingServices: Bool, canFallback: Bool
+    ) -> VoiceKeyPressFailure? {
+        let failure = bluetoothVoiceStartFailure(
+            mode: .function, voiceFnTapModeEnabled: true,
+            accessibilityGranted: accessibilityGranted, isVoiceKeyNeutralized: isVoiceKeyNeutralized
+        )
+        if failure == .notNeutralized {
+            guard canFallback else { return failure }
+            if !HIDMappingRecoveryPolicy.shouldPreserveFnTapPreferenceAfterMappingFailure(
+                hasMatchingServices: hasMatchingServices, restoredFnTap: settings.usesRestoredFnTap
+            ) {
+                settings.voiceFnTapModeEnabled = false
+            }
+        }
+        session.setEnabled(failure == nil)
+        return failure
     }
 
     func enableSiriRemoteForOnboarding() {
@@ -6551,6 +6582,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             !settings.voiceFnTapModeEnabled
     }
 
+    func useHoldForRestoredTap() {
+        guard !isVoiceTriggerShortcutEditingBlocked, settings.usesRestoredFnTap else { return }
+        settings.voiceFnTapModeEnabled = false
+        if settings.voiceInputTool == .vokie { settings.setOnboardingPreferredGesture(.hold) }
+        if started { applyHIDSettings(restartSiriRemote: false) }
+        AppLogger.shared.write("VOICE INPUT fn_tap_restore phase=completed result=user_selected_hold")
+    }
+
     func setVoiceInputTool(_ tool: VoiceInputTool) {
         guard !isVoiceTriggerShortcutEditingBlocked else {
             AppLogger.shared.write("VOICE INPUT tool_change_rejected reason=voice_active")
@@ -6563,8 +6602,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                settings.voiceKeyMode != preferredMode {
                 setVoiceKeyMode(preferredMode)
             }
-            if tool.requiresFunctionTap,
-               settings.voiceKeyMode == .function,
+            // Re-selecting a card must not silently discard a restored gesture.
+            if settings.voiceKeyMode == .function, tool.requiresFunctionTap,
                !settings.voiceFnTapModeEnabled {
                 applyVoiceInputToolRuntime(tool)
             }
@@ -6712,7 +6751,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func enableVoiceFnTapMode() {
         guard KeyboardInjector.isAccessibilityTrusted else {
-            settings.voiceFnTapModeEnabled = false
+            settings.voiceFnTapModeEnabled = true
             requestNextHIDPermissionIfNeeded(voiceFnTapModeRequested: true)
             applyHIDSettings(restartSiriRemote: false)
             return
@@ -6722,11 +6761,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         guard voiceFunctionMapper.isVoiceKeyNeutralized else {
             voiceFnTapSession.setEnabled(false)
             if HIDMappingRecoveryPolicy.shouldPreserveFnTapPreferenceAfterMappingFailure(
-                hasMatchingServices: voiceFunctionMapper.hasMatchingServices
+                hasMatchingServices: voiceFunctionMapper.hasMatchingServices,
+                restoredFnTap: settings.usesRestoredFnTap
             ) {
                 settings.voiceFnTapModeEnabled = true
                 AppLogger.shared.write(
-                    "VOICE FN TAP mode_pending_mapping reason=no_matching_service"
+                    voiceFunctionMapper.hasMatchingServices
+                        ? "VOICE FN TAP mode_pending_mapping reason=restored_mapping_failed"
+                        : "VOICE FN TAP mode_pending_mapping reason=no_matching_service"
                 )
                 startHIDMonitors(powerKeySuppressed: powerKeySuppressed)
                 scheduleHIDMappingRecoveryIfNeeded(restartSiriRemote: false)
@@ -6742,9 +6784,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         startHIDMonitors(powerKeySuppressed: powerKeySuppressed)
     }
 
+    private func showVoiceAccessibilityRequired() {
+        // Permission blocks voice input even when optional button feedback is off.
+        let localization = LocalizationStore(
+            settings: settings, resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        let event = ActionFeedbackEvent.voiceAccessibilityRequired(localization: localization)
+        let strings = ActionFeedbackStrings(localization: localization)
+        Task { @MainActor in
+            ActionFeedbackCenter.shared.record(event, strings: strings)
+        }
+    }
+
     private func handleVoiceFnTapFailure(_ failure: VoiceFnTapFailure) {
-        AppLogger.shared.write("VOICE FN TAP failed reason=\(failure.rawValue) fallback=hardware_fn")
-        settings.voiceFnTapModeEnabled = false
+        // Permission can be revoked between the start check and either Fn edge.
+        let denied = !KeyboardInjector.isAccessibilityTrusted
+        AppLogger.shared.write(
+            "VOICE FN TAP failed reason=\(failure.rawValue) accessibility_denied=\(denied)"
+        )
+        if denied {
+            showVoiceAccessibilityRequired()
+        } else if !settings.usesRestoredFnTap {
+            settings.voiceFnTapModeEnabled = false
+        }
         voiceFnTapSession.setEnabled(false)
         applyHIDSettings(restartSiriRemote: false)
     }
@@ -9548,15 +9610,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if settings.voiceKeyMode != .function || settings.voiceFnTapModeEnabled || softwareFnHoldRequested {
             applyHIDSettings(allowVoiceKeyModeFallback: false)
         }
-        guard Self.canStartBluetoothVoice(
+        if let failure = Self.bluetoothVoiceStartFailure(
             mode: settings.voiceKeyMode,
             voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
+            accessibilityGranted: appliedHIDPermissionSnapshot?.accessibilityGranted == true,
             isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized
-        ) else {
+        ) {
             if bridge.audioDiagnostics === diagnostic { _ = bridge.requestMicrophoneClose() }
-            diagnostic.rejectStart(reason: "voice_key_not_neutralized")
+            diagnostic.rejectStart(reason: failure.rawValue)
+            if failure == .injectDenied { showVoiceAccessibilityRequired() }
             AppLogger.shared.write(
-                "ATVV STREAM rejected reason=voice_key_not_neutralized " +
+                "ATVV STREAM rejected reason=\(failure.rawValue) " +
                     "mode=\(settings.voiceKeyMode.rawValue)"
             )
             recordPublicDiagnosticEvent(
@@ -9564,7 +9628,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 action: "session",
                 phase: "rejected",
                 result: "failed",
-                reason: "voice_key_not_neutralized",
+                reason: failure.rawValue,
                 source: "bluetooth",
                 remoteModelFamily: "xiaomi"
             )
@@ -10608,11 +10672,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         } else if audioStatus.key.contains("failed") || audioStatus.key.contains("unavailable") {
             voice = .failed
             voiceReason = "audio_status_error"
-        } else if !profile.model.usesPrivateAdapter && !Self.canStartBluetoothVoice(
+        } else if !profile.model.usesPrivateAdapter, let failure = Self.bluetoothVoiceStartFailure(
             mode: settings.voiceKeyMode, voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
+            accessibilityGranted: appliedHIDPermissionSnapshot?.accessibilityGranted == true,
             isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized
         ) {
-            if voiceFunctionMapper.voiceMappingReadbackMatched == false {
+            if failure == .injectDenied {
+                voice = .failed
+                voiceReason = failure.rawValue
+            } else if voiceFunctionMapper.voiceMappingReadbackMatched == false {
                 voice = .failed
                 voiceReason = "voice_key_mapping_failed"
             } else {
@@ -13132,9 +13200,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             ? settings.voiceKeyMode
             : (heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode)
         let autoSwitchEnabled = settings.automaticInputSourceSwitchEnabled
-        let softwareFnTap = mode == .function &&
-            settings.voiceFnTapModeEnabled &&
-            settings.voiceInputTool.requiresFunctionTap
+        let softwareFnTap = mode == .function && settings.voiceFnTapModeEnabled
         let softwareFnHold = mode == .function &&
             settings.voiceInputTool == .other &&
             autoSwitchEnabled &&
