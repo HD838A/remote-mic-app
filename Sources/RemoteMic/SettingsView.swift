@@ -8806,8 +8806,10 @@ struct SettingsView: View {
                 Text(state.title(using: localization))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .frame(width: 78, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: 78, alignment: .leading)
             HStack(spacing: 7) {
                 Button(actionTitle, action: action)
                     .compatibilityButtonStyle(.standard)
