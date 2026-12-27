@@ -138,7 +138,7 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
 
     scripts/stage-macos-preview.sh preview
 
-脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch 和 expected_commit；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
+脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch、expected_commit 和 phased_rollout_interval；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
 
 `config/release-assets.json` 是资产名称、源文件映射和 manifest schema 的公共契约。打包、manifest 验证和 CDN 探测共用 `scripts/release-assets.py`。该长期入口集中渲染契约，现有 Shell 入口继续负责各自的校验。下载服务公开 `/mac/release-contract.json`，必须返回相同契约；缺失、无效或不同即停止。此检查在本机 staging 和受保护 workflow 的无凭据 validate job 执行，smoke 同样执行。路径 404 只有在契约一致后才表示未占用。
 
@@ -264,6 +264,12 @@ G-NOTES.unpublished=excluded
 - 不写提交标题、哈希、CI、文档维护、测试数量、签名、公证、分支规范或发布流程。
 - 已撤回、删除或从未公开的版本不进入 App 内版本历史。
 
+
+## Sparkle 更新灰度
+
+`scripts/notarize-release.sh` 生成并签名 appcast 时写入 Sparkle 原生 `sparkle:phasedRolloutInterval`。默认 86400 秒（每组间隔 24 小时，7 组约 6 天全量）；可通过 `SPARKLE_PHASED_ROLLOUT_INTERVAL` 或 `mac-release-package.yml` 的 `phased_rollout_interval` 输入修改，`0` 表示不写入（紧急版本全量）。
+
+该字段只作用于后台检查（正式版 24 小时自动检查、关于页信息查询）；手动“检查更新”绕过灰度。Sparkle 按 7 个随机组逐档放量，不能固定百分比或中途暂停。`pubDate` 为预览构建时间，预览晋升正式版不重建 appcast。预览频道 appcast 同样带有该字段，但预览偏好用户不启用后台检查，手动检查绕过灰度。
 
 ## 更新频道同步门禁
 
