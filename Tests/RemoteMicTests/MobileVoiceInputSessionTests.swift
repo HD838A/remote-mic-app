@@ -108,6 +108,30 @@ struct MobileVoiceInputSessionTests {
         #expect(harness.functionKeyEvents.isEmpty)
     }
 
+    @Test(arguments: [MobileVoiceSource.nearbyPhone, .nearbyWatch, .web])
+    func openingTapRequiresReadyInputSourceAndRetriesOnNextSession(_ source: MobileVoiceSource) {
+        let harness = MobileVoiceInputSessionHarness()
+        var attempts = 0
+        harness.prepareInput = {
+            attempts += 1
+            return attempts > 1
+        }
+        #expect(harness.session.start(source: source, useFnTap: true))
+        harness.scheduler.advance(by: 0.3)
+        #expect(harness.failures == [.startTapFailed])
+        #expect(harness.functionKeyEvents.isEmpty)
+        #expect(harness.session.start(source: source, useFnTap: true))
+        #expect(harness.session.receive([1, 2]))
+        #expect(attempts == 1)
+        harness.scheduler.advance(by: 0.3)
+        #expect(harness.enqueuedAudio == [[1, 2]])
+        #expect(harness.session.stop(operationID: 2) { _, _ in })
+        harness.completeNextDrain()
+        harness.scheduler.advance(by: 0.12)
+        #expect(harness.functionKeyEvents == [true, false, true, false])
+        #expect(attempts == 2)
+    }
+
     @Test func macMicrophoneNeverSendsVoiceKeyOrFnTapEvents() {
         let harness = MobileVoiceInputSessionHarness()
 
@@ -442,7 +466,9 @@ private final class MobileVoiceInputSessionHarness {
     var onDestinationWaitCancelled: (() -> Void)?
     var destinationReadiness: VoiceFnTapSessionController.DestinationReadiness?
 
+    var prepareInput: () -> Bool = { true }
     lazy var session = MobileVoiceInputSession(
+        prepareTapInputSource: { [unowned self] in prepareInput() },
         schedule: scheduler.schedule,
         destinationReadiness: { [unowned self] completion in
             if let destinationReadiness {

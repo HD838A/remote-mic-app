@@ -10,6 +10,46 @@ struct CompleteConfigurationBackupTests {
         return (AppSettings(defaults: defaults), defaults, name)
     }
 
+    @Test @MainActor func failedRestoreKeepsProvisionalTargetLocalToThisMac() throws {
+        let (target, defaults, _) = try settings()
+        let model = BridgeAppModel(settings: target)
+        defaults.set("561", forKey: "launch.lastLaunchedBuild")
+        let abc = "com.apple.keylayout.ABC"
+        _ = target.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "688", sparkleHadLaunchedBefore: true, currentSelectableInputSourceID: { abc }
+        )
+        let key = "voiceInput.pendingUpgradeInputSource"
+        var exported = try #require(JSONSerialization.jsonObject(
+            with: target.completeConfigurationSnapshot()
+        ) as? [String: Any])
+        #expect(exported[key] == nil)
+
+        let (source, _, _) = try settings()
+        source.automaticInputSourceTargetID = "different"
+        source.configurationSupplementSnapshot = { Data("[]".utf8) }
+        let backup = try MacConfigurationBackup(host: source.completeConfigurationSnapshot(), components: nil)
+        target.configurationSupplementValidate = { _ in }
+        var attempted = false
+        target.configurationSupplementApply = { _ in
+            attempted = true
+            throw AppConfigurationError.invalidValues
+        }
+        #expect(throws: AppConfigurationError.invalidValues) {
+            try model.restoreCompleteConfiguration(backup)
+        }
+        try #require(attempted)
+        let restarted = AppSettings(defaults: defaults)
+        #expect(restarted.automaticInputSourceTargetID == abc)
+        restarted.resolveUpgradeInputSourceIfNeeded { "voice" }
+        #expect(restarted.automaticInputSourceTargetID == "voice")
+
+        exported[key] = true
+        let external = try JSONSerialization.data(withJSONObject: exported)
+        try source.applyPortableLocalSnapshot(source.validatedCompleteConfigurationSnapshot(external))
+        source.resolveUpgradeInputSourceIfNeeded { "unrelated" }
+        #expect(source.automaticInputSourceTargetID == abc)
+    }
+
     @Test func exportsAndRestoresEveryDeviceAndUnreferencedAppConfiguration() throws {
         let (source, defaults, name) = try settings()
         defer { defaults.removePersistentDomain(forName: name) }

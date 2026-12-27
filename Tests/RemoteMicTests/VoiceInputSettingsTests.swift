@@ -551,6 +551,81 @@ struct AutomaticInputSourceSettingsTests {
         #expect(explicitOff.automaticInputSourceTargetID == nil)
     }
 
+    @Test func provisionalTargetSurvivesCancelledRerunAndUnavailableRestartButNotImport() throws {
+        let (settings, defaults, _) = try isolatedSettings("cancel-provisional")
+        defaults.set("561", forKey: "launch.lastLaunchedBuild")
+        settings.completeOnboarding()
+        _ = settings.recordLaunchAndDetectCompletedUpdate(
+            currentBuild: "688", sparkleHadLaunchedBefore: true,
+            currentSelectableInputSourceID: { "com.apple.keylayout.ABC" }
+        )
+        let data = try settings.exportedConfigurationData()
+        settings.restartOnboarding()
+        settings.automaticInputSourceTargetID = "trial"
+        let rerun = AppSettings(defaults: defaults)
+        #expect(rerun.cancelOnboardingRerun())
+        #expect(rerun.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+        rerun.resolveUpgradeInputSourceIfNeeded { nil }
+        let restarted = AppSettings(defaults: defaults)
+        restarted.resolveUpgradeInputSourceIfNeeded { "voice" }
+        #expect(restarted.automaticInputSourceTargetID == "voice")
+        defaults.set(true, forKey: "voiceInput.pendingUpgradeInputSource")
+        try restarted.importConfiguration(from: data)
+        restarted.resolveUpgradeInputSourceIfNeeded { "different" }
+        #expect(restarted.automaticInputSourceTargetID == "com.apple.keylayout.ABC")
+    }
+
+    @Test func firstDictationRechecksOnlyProvisionalUpgradeTargets() throws {
+        for initial in [nil, "com.apple.keylayout.ABC", "com.example.input.chinese"] {
+            let (settings, defaults, suite) = try isolatedSettings("provisional")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set("561", forKey: "launch.lastLaunchedBuild")
+            _ = settings.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: true,
+                currentSelectableInputSourceID: { initial }
+            )
+            #expect(settings.automaticInputSourceSwitchEnabled)
+            #expect(settings.automaticInputSourceTargetID == initial)
+
+            let restarted = AppSettings(defaults: defaults)
+            restarted.resolveUpgradeInputSourceIfNeeded { nil }
+            restarted.resolveUpgradeInputSourceIfNeeded { "com.example.input.voice" }
+            let expected = initial == "com.example.input.chinese" ? initial : "com.example.input.voice"
+            #expect(restarted.automaticInputSourceTargetID == expected)
+            let next = AppSettings(defaults: defaults)
+            next.resolveUpgradeInputSourceIfNeeded {
+                Issue.record("A resolved target must not be sampled again")
+                return "com.apple.keylayout.US"
+            }
+            #expect(next.automaticInputSourceTargetID == expected)
+        }
+    }
+
+    @Test @MainActor func explicitTargetOrSwitchWinsBeforeFirstDictation() throws {
+        for action in ["same", "different", "off", "fresh"] {
+            let (settings, defaults, suite) = try isolatedSettings("confirm-target")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let layout = "com.apple.keylayout.ABC"
+            if action != "fresh" { defaults.set("561", forKey: "launch.lastLaunchedBuild") }
+            _ = settings.recordLaunchAndDetectCompletedUpdate(
+                currentBuild: "688", sparkleHadLaunchedBefore: false,
+                currentSelectableInputSourceID: { layout }
+            )
+            let model = BridgeAppModel(settings: settings)
+            switch action {
+            case "same": model.setAutomaticInputSourceTargetID(layout)
+            case "different": model.setAutomaticInputSourceTargetID("com.apple.keylayout.US")
+            case "off":
+                settings.automaticInputSourceSwitchEnabled = false
+                settings.automaticInputSourceSwitchEnabled = true
+            default: break
+            }
+            let restarted = AppSettings(defaults: defaults)
+            restarted.resolveUpgradeInputSourceIfNeeded { "com.example.input.voice" }
+            #expect(restarted.automaticInputSourceTargetID == (action == "different" ? "com.apple.keylayout.US" : layout))
+        }
+    }
+
     @Test func importedConfigurationWithoutAutoFieldsDoesNotReapplyDefault() throws {
         let (source, sourceDefaults, sourceSuite) = try isolatedSettings("default-import-source")
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }

@@ -87,6 +87,7 @@ struct OnboardingRerunSnapshot: Codable, Equatable {
     /// 重跑中修改过的正式语音工具与自动切换输入法配置；旧快照缺失时按原向导工具和默认值恢复。
     let voiceInputTool: VoiceInputTool?
     let automaticInputSourceSwitchEnabled: Bool?
+    var pendingUpgradeInputSource: Bool?
     let automaticInputSourceTargetID: String?
     let restorePreviousInputSourceEnabled: Bool?
 }

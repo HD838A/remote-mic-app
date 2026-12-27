@@ -1181,6 +1181,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
     private lazy var mobileVoiceInputSession = MobileVoiceInputSession(
+        prepareTapInputSource: { [weak self] in
+            guard let self else { return false }
+            guard self.settings.voiceInputTool == .other,
+                  self.settings.automaticInputSourceSwitchEnabled else { return true }
+            self.beginVoiceInputSessionGeneration()
+            self.settings.resolveUpgradeInputSourceIfNeeded()
+            let prepared = self.preferredInputSourceMonitor.beginVoiceSession()
+            self.automaticInputSourceSwitchFailed = !prepared
+            if prepared, self.preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource {
+                self.waitForSoftwareFnSourceReady()
+            }
+            return prepared
+        },
         destinationReadiness: { [weak self] completion in
             self?.voiceInputDestinationCoordinator.waitUntilReady(completion: completion) ?? .immediate
         },
@@ -6637,7 +6650,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         let normalized = id?.isEmpty == false ? id : nil
-        guard settings.automaticInputSourceTargetID != normalized else { return }
+        // Selecting the displayed upgrade default explicitly confirms it too.
         settings.automaticInputSourceTargetID = normalized
         automaticInputSourceSwitchFailed = false
         AppLogger.shared.write(
@@ -9807,12 +9820,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         softwareVoiceKeyRelease = nil
     }
 
-    private func recordSoftwareVoiceKeyReleaseIfNeeded(mode: VoiceKeyMode) {
+    private func recordSoftwareVoiceKeyReleaseIfNeeded(mode: VoiceKeyMode, mobileTap: Bool = false) {
         guard settings.voiceInputTool == .other,
               settings.automaticInputSourceSwitchEnabled,
               SoftwareVoiceKeyReleaseWindowPolicy.shouldWait(
                   mode: mode,
-                  softwareFnHoldRequested: softwareFnHoldRequested,
+                  softwareFnHoldRequested: softwareFnHoldRequested || mobileTap,
                   switchedInputSource: preferredInputSourceMonitor.lastExplicitSessionSwitchedInputSource
                       || preferredInputSourceMonitor.hasActiveManagedInputSourceSwitch,
                   restoresPrevious: settings.restorePreviousInputSourceEnabled
@@ -12141,7 +12154,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         case let .begin(stopGeneration):
             logMobileVoiceAudioSummary(source: source, reason: reason)
+            let wasTap = mobileVoiceInputSession.usesFnTapForActiveSession
             _ = mobileVoiceInputSession.stop(operationID: stopGeneration) { [weak self] outcome, keyReleased in
+                if wasTap, keyReleased {
+                    self?.recordSoftwareVoiceKeyReleaseIfNeeded(mode: .function, mobileTap: true)
+                }
                 self?.finishPhoneVoiceStop(
                     source: source,
                     generation: stopGeneration,
@@ -13128,6 +13145,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             // neutralized HID mapping + software Fn after source activation;
             // other hardware-mapped paths remain best-effort and log the boundary.
             let canBlockTrigger = forceSoftware || !mode.usesHardwareMapping || softwareFnTap || softwareFnHold
+            settings.resolveUpgradeInputSourceIfNeeded()
             let prepared = preferredInputSourceMonitor.beginVoiceSession()
             guard releaseGeneration == voiceKeyReleaseGeneration else {
                 AppLogger.shared.write(
