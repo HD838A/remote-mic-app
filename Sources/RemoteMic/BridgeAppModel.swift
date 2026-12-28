@@ -103,6 +103,32 @@ enum HIDPermissionRecoveryPolicy {
     }
 }
 
+enum SoftwareFnHoldVoiceStartReadinessPolicy {
+    static func canReuseHealthyRuntime(
+        customMappingEnabled: Bool,
+        permission: HIDPermissionSnapshot,
+        requiresCleanupBeforeMapping: Bool,
+        hasDiscoveryMonitor: Bool,
+        allProfileMonitorsPresent: Bool
+    ) -> Bool {
+        customMappingEnabled &&
+            permission.accessibilityGranted &&
+            permission.inputMonitoringGranted &&
+            !requiresCleanupBeforeMapping &&
+            hasDiscoveryMonitor &&
+            allProfileMonitorsPresent
+    }
+}
+
+private final class VoiceStartAudioGateRuntime {
+    var gate = VoiceStartAudioGate()
+    var pollTimer: DispatchSourceTimer?
+    var pollGeneration: UInt64 = 0
+    var readerQueryInFlight = false
+    var loggedWaiting = false
+    var operationID = "unknown"
+}
+
 enum HIDMappingRecoveryPolicy {
     static let retryDelays: [TimeInterval] = [0.5, 1, 2, 4, 8]
 
@@ -1436,11 +1462,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         maximumSampleCount: 32_000
     )
     private var pendingAppleRemoteVoiceStopRequested = false
-    private var voiceStartAudioGate = VoiceStartAudioGate()
-    private var voiceStartAudioGatePollTimer: DispatchSourceTimer?
-    private var voiceStartAudioGatePollGeneration: UInt64 = 0
-    private var voiceStartAudioGateReaderQueryInFlight = false
-    private var loggedVoiceStartAudioGateWaiting = false
+    private let appleVoiceStartAudioGate = VoiceStartAudioGateRuntime()
+    private let bluetoothVoiceStartAudioGate = VoiceStartAudioGateRuntime()
     private let voiceStartAudioGateReaderQueue = DispatchQueue(
         label: "RemoteMic.voiceStartAudioGate.reader",
         qos: .userInitiated
@@ -2377,7 +2400,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         activeAppleRemoteVoiceOperationID = nil
         activeAppleRemoteVoiceStartedAt = nil
 #endif
-        cancelVoiceStartAudioGate(reason: "app_stop")
+        cancelAllVoiceStartAudioGates(reason: "app_stop")
         let cancelledPendingRestart = mobileVoiceLifecycle.reset()
         cancelMobileVoiceNoAudioRecoveryTimer()
         mobileVoiceAudioReceivedBatchCount = 0
@@ -8885,6 +8908,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 appleRemoteVoiceStopOperation &+= 1
                 appleRemoteVoiceStopping = false
                 audioOutput.cancelPendingDrain()
+                rearmAppleVoiceStartAudioGateAfterRapidRepress()
                 AppLogger.shared.write(
                     "APPLE REMOTE VOICE phase=resumed result=continued_session " +
                         "reason=rapid_repress stage=capture_closing"
@@ -8895,6 +8919,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 appleRemoteVoiceStopOperation &+= 1
                 appleRemoteVoiceStopping = false
                 audioOutput.cancelPendingDrain()
+                rearmAppleVoiceStartAudioGateAfterRapidRepress()
                 AppLogger.shared.write(
                     "APPLE REMOTE VOICE phase=resumed result=continued_session " +
                         "reason=rapid_repress stage=playback_draining"
@@ -8924,13 +8949,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         appleRemoteAudioStopInterruptedSamples = 0
         loggedAppleRemoteAudioDevice = false
         pendingAppleRemoteVoiceAudio.begin()
-        beginVoiceStartAudioGate(source: .appleRemote, startPollingNow: true)
+        beginVoiceStartAudioGate(source: .appleRemote, startPollingNow: true, operationID: operationID)
         let captureStarted = siriRemoteFeature.beginCapture()
         if outputReadyAtStart {
             guard ensureVirtualAudioOutputReady(reason: "apple_remote_voice_start") else {
                 if captureStarted { siriRemoteFeature.stopCapture(completion: {}) }
                 pendingAppleRemoteVoiceAudio.cancel()
-                cancelVoiceStartAudioGate(reason: "audio_output_unavailable")
+                cancelVoiceStartAudioGate(source: .appleRemote, reason: "audio_output_unavailable")
                 appleRemoteVoiceDevices.remove(device)
                 siriRemoteFeature.setVoiceTouchSuppressed(false)
                 AppLogger.shared.write(
@@ -8948,7 +8973,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 return
             }
-            updateVoiceStartAudioGateDeviceUID()
+            updateVoiceStartAudioGateDeviceUID(source: .appleRemote)
             audioOutput.logRouteIODiagnostic(context: "reason=apple_remote_voice_start")
         }
         guard updateVoiceKeyState(
@@ -8958,7 +8983,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         ) else {
             if captureStarted { siriRemoteFeature.stopCapture(completion: {}) }
             pendingAppleRemoteVoiceAudio.cancel()
-            cancelVoiceStartAudioGate(reason: "voice_key_press_failed")
+            cancelVoiceStartAudioGate(source: .appleRemote, reason: "voice_key_press_failed")
             appleRemoteVoiceDevices.remove(device)
             if shouldStartConfiguration {
                 pendingAppleRemoteVoiceStarts.remove(device)
@@ -8982,7 +9007,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         guard !appleRemoteVoiceStopping, appleRemoteVoiceDevices.contains(device) else {
             pendingAppleRemoteVoiceAudio.cancel()
-            cancelVoiceStartAudioGate(reason: "voice_stopped_during_start")
+            cancelVoiceStartAudioGate(source: .appleRemote, reason: "voice_stopped_during_start")
             activeAppleRemoteVoiceOperationID = nil
             activeAppleRemoteVoiceStartedAt = nil
             return
@@ -9033,7 +9058,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 let bufferedAudio = self.pendingAppleRemoteVoiceAudio.drain()
                 guard ready else {
                     self.pendingAppleRemoteVoiceAudio.cancel()
-                    self.cancelVoiceStartAudioGate(reason: "audio_output_unavailable")
+                    self.cancelVoiceStartAudioGate(source: .appleRemote, reason: "audio_output_unavailable")
                     for pendingDevice in pendingDevices {
                         self.endAppleRemoteVoice(
                             for: pendingDevice,
@@ -9042,7 +9067,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     }
                     return
                 }
-                self.updateVoiceStartAudioGateDeviceUID()
+                self.updateVoiceStartAudioGateDeviceUID(source: .appleRemote)
                 if !bufferedAudio.isEmpty {
                     AppLogger.shared.write(
                         "APPLE REMOTE AUDIO flush_after_configuration samples=\(bufferedAudio.count)"
@@ -9084,7 +9109,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 pendingAppleRemoteVoiceStarts.remove(device)
                 pendingAppleRemoteVoiceAudio.cancel()
                 if appleRemoteVoiceDevices.isEmpty, !appleRemoteVoiceStopping {
-                    cancelVoiceStartAudioGate(reason: reason)
+                    cancelVoiceStartAudioGate(source: .appleRemote, reason: reason)
                 }
                 AppLogger.shared.write(
                     "APPLE REMOTE VOICE phase=completed result=cancelled_before_audio_ready " +
@@ -9127,7 +9152,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                   self.appleRemoteVoiceStopping,
                   self.appleRemoteVoiceStopOperation == stopOperation
             else { return }
-            self.flushVoiceStartAudioGateForStop(reason: "apple_remote_voice_stop")
+            self.flushVoiceStartAudioGateForStop(source: .appleRemote, reason: "apple_remote_voice_stop")
             self.audioOutput.endSessionAfterDraining(
                 source: "apple_remote",
                 operationID: stopOperation,
@@ -9303,16 +9328,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
-        if voiceStartAudioGate.isWaiting {
-            switch voiceStartAudioGate.append(
+        let gateRuntime = appleVoiceStartAudioGate
+        if gateRuntime.gate.isWaiting {
+            switch gateRuntime.gate.append(
                 samples,
                 now: ProcessInfo.processInfo.systemUptime
             ) {
             case .buffered:
-                logVoiceStartAudioGateBufferingIfNeeded(samples: samples.count)
+                logVoiceStartAudioGateBufferingIfNeeded(source: .appleRemote, samples: samples.count)
                 return
             case .release(let release):
-                stopVoiceStartAudioGatePolling()
+                stopVoiceStartAudioGatePolling(gateRuntime)
                 deliverVoiceStartAudioGateRelease(release)
                 return
             case .passThrough:
@@ -9346,6 +9372,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if let gateRelease {
             AppLogger.shared.write(
                 "APPLE REMOTE AUDIO voice_start_gate phase=flushed " +
+                    "operation_id=\(activeAppleRemoteVoiceOperationID ?? "none") " +
                     "reason=\(gateRelease.reason.rawValue) " +
                     "batches=\(gateRelease.bufferedBatchCount) samples=\(samples.count) " +
                     "waited_ms=\(gateRelease.waitedMilliseconds) accepted=\(accepted)"
@@ -9551,6 +9578,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if voiceWasActive {
                 pendingBluetoothVoiceStartIdentifier = nil
                 pendingBluetoothVoiceStopReason = nil
+                cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: "device_disconnected")
                 cancelPendingBluetoothVoiceAudio(reason: "device_disconnected")
                 cancelVoiceSessionWarningTracking()
                 bluetoothVoiceActive = false
@@ -9661,18 +9689,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let startedAt = ProcessInfo.processInfo.systemUptime
         let permissionSnapshot = HIDPermissionSnapshot.current
         appliedHIDPermissionSnapshot = permissionSnapshot
-        guard settings.customMappingEnabled,
-              permissionSnapshot.accessibilityGranted,
-              permissionSnapshot.inputMonitoringGranted,
-              !voiceFnTapSession.requiresCleanupBeforeMapping
-        else { return false }
         let expectedFingerprints = Set(settings.remoteDeviceProfiles.compactMap { profile -> String? in
             guard !profile.model.usesPrivateAdapter else { return nil }
             return profile.hidFingerprint
         })
-        guard discoveryHIDMonitor != nil,
-              expectedFingerprints.allSatisfy({ hidMonitors[$0] != nil })
-        else { return false }
+        guard SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: settings.customMappingEnabled,
+            permission: permissionSnapshot,
+            requiresCleanupBeforeMapping: voiceFnTapSession.requiresCleanupBeforeMapping,
+            hasDiscoveryMonitor: discoveryHIDMonitor != nil,
+            allProfileMonitorsPresent: expectedFingerprints.allSatisfy({ hidMonitors[$0] != nil })
+        ) else { return false }
         if started {
             preferredInputSourceMonitor.start()
         }
@@ -9706,6 +9733,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         hidPowerKeySuppressed = powerKeySuppressed
         hidAllowedLocationIDs = nil
+        completeHIDMappingRecoveryIfNeeded()
         let elapsed = max(
             0,
             Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
@@ -9716,6 +9744,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "native_prepared=\(powerKeySuppressed) tap_running=\(eventTapStarted) " +
                 "monitor_rebuild=false siri_restart=false elapsed_ms=\(elapsed)"
         )
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshVoiceKeyCompatibilityWarning()
+        }
         return true
     }
 
@@ -9808,7 +9839,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         activeBluetoothVoiceDiagnostic = diagnostic
         loggedBluetoothVoiceAudioDeviceIdentifier = nil
         bluetoothVoiceActive = true
-        beginVoiceStartAudioGate(source: .xiaomiBluetooth, startPollingNow: false)
+        if settings.voiceFnTapModeEnabled {
+            cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: "fn_tap_mode")
+        } else {
+            beginVoiceStartAudioGate(source: .xiaomiBluetooth, startPollingNow: false, operationID: String(diagnostic.operationID))
+        }
         var voiceKeyFailure: VoiceKeyPressFailure?
         guard updateVoiceKeyState(
             streaming: true,
@@ -9820,7 +9855,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             let publicReason = voiceKeyFailure?.rawValue ?? "voice_key_press_failed"
             if bridge.audioDiagnostics === diagnostic { _ = bridge.requestMicrophoneClose() }
             cancelVoiceSessionWarningTracking()
-            cancelVoiceStartAudioGate(reason: publicReason)
+            cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: publicReason)
             bluetoothVoiceActive = false
             activeBluetoothVoiceDeviceIdentifier = nil
             activeBluetoothVoiceDiagnostic = nil
@@ -9880,7 +9915,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         _ = voiceFnTapSession.startVoice()
         beginVoiceSessionIfNeeded(audioDiagnosticOperationID: diagnostic.operationID)
-        startVoiceStartAudioGatePolling()
+        startVoiceStartAudioGatePolling(source: .xiaomiBluetooth)
         if !outputReadyAtStart {
             let configurationTraceID = activeBluetoothVoiceTraceID
             AppLogger.shared.write(
@@ -9901,7 +9936,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self.pendingBluetoothVoiceStopReason = nil
                 self.pendingBluetoothVoiceStartIdentifier = nil
                 diagnostic.awaitsOutputConfiguration = false
-                self.updateVoiceStartAudioGateDeviceUID()
+                self.updateVoiceStartAudioGateDeviceUID(source: .xiaomiBluetooth)
                 let bufferedAudio = self.pendingBluetoothVoiceAudio.drain()
                 if !bufferedAudio.isEmpty {
                     AppLogger.shared.write(
@@ -10126,7 +10161,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func finishBluetoothVoice(_ bridge: XiaomiBluetoothBridge, reason: BluetoothVoiceStopReason?) {
         let diagnostic = activeBluetoothVoiceDiagnostic
-        flushVoiceStartAudioGateForStop(reason: "bluetooth_voice_stop")
+        flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")
         activeBluetoothVoiceDiagnostic = nil
         let voiceKeyMode = heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode
         if BluetoothVoiceStopPolicy.shouldForceHardwareVoiceKeyRelease(
@@ -10491,16 +10526,20 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
-        if voiceStartAudioGate.isWaiting {
-            switch voiceStartAudioGate.append(
+        let gateRuntime = bluetoothVoiceStartAudioGate
+        if !settings.voiceFnTapModeEnabled, gateRuntime.gate.isWaiting {
+            switch gateRuntime.gate.append(
                 samples,
                 now: ProcessInfo.processInfo.systemUptime
             ) {
             case .buffered:
-                logVoiceStartAudioGateBufferingIfNeeded(samples: samples.count)
+                logVoiceStartAudioGateBufferingIfNeeded(
+                    source: .xiaomiBluetooth,
+                    samples: samples.count
+                )
                 return
             case .release(let release):
-                stopVoiceStartAudioGatePolling()
+                stopVoiceStartAudioGatePolling(gateRuntime)
                 deliverVoiceStartAudioGateRelease(release)
                 return
             case .passThrough:
@@ -10554,7 +10593,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         bluetoothVoiceTraceRoute = handledByFnTapMode ? "fn_tap" : "virtual_audio"
         if let gateRelease {
             AppLogger.shared.write(
-                "ATVV AUDIO voice_start_gate phase=flushed reason=\(gateRelease.reason.rawValue) " +
+                "ATVV AUDIO voice_start_gate phase=flushed " +
+                    "trace=\(activeBluetoothVoiceTraceID ?? 0) " +
+                    "operation_id=\(activeBluetoothVoiceDiagnostic?.operationID ?? 0) " +
+                    "reason=\(gateRelease.reason.rawValue) " +
                     "batches=\(gateRelease.bufferedBatchCount) samples=\(samples.count) " +
                     "waited_ms=\(gateRelease.waitedMilliseconds) accepted=\(enqueued)"
             )
@@ -13105,106 +13147,152 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private var currentVirtualAudioInputDeviceUID: String {
         let selected = settings.selectedAudioDeviceUID
-        if !selected.isEmpty { return selected }
-        if let uid = audioOutput.selectedDevice?.uid, !uid.isEmpty {
-            return uid
+        let fallbackUID: String?
+        if let device = audioOutput.selectedDevice {
+            switch VirtualAudioDeviceDiagnosticKind.classify(device) {
+            case .miRemoteV2ch:
+                fallbackUID = VirtualMicrophonePolicy.deviceUID
+            case .blackHole2ch:
+                fallbackUID = VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID
+            case .other, .unavailable:
+                fallbackUID = nil
+            }
+        } else {
+            fallbackUID = nil
         }
-        return VirtualMicrophonePolicy.deviceUID
+        return VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: selected,
+            fallbackUID: fallbackUID
+        )
+    }
+
+    private func voiceStartAudioGateRuntime(
+        for source: VoiceStartAudioSource
+    ) -> VoiceStartAudioGateRuntime {
+        switch source {
+        case .appleRemote: return appleVoiceStartAudioGate
+        case .xiaomiBluetooth: return bluetoothVoiceStartAudioGate
+        }
     }
 
     private func beginVoiceStartAudioGate(
         source: VoiceStartAudioSource,
-        startPollingNow: Bool
+        startPollingNow: Bool,
+        operationID: String
     ) {
-        stopVoiceStartAudioGatePolling()
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        stopVoiceStartAudioGatePolling(runtime)
+        runtime.operationID = operationID
         let now = ProcessInfo.processInfo.systemUptime
-        voiceStartAudioGate.begin(
+        runtime.gate.begin(
             source: source,
             deviceUID: currentVirtualAudioInputDeviceUID,
             now: now
         )
-        loggedVoiceStartAudioGateWaiting = false
+        runtime.loggedWaiting = false
+        let deviceKind: String
+        switch runtime.gate.deviceUID {
+        case VirtualMicrophonePolicy.deviceUID: deviceKind = "sayall_virtual"
+        case VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID: deviceKind = "blackhole_virtual"
+        default: deviceKind = "other"
+        }
         AppLogger.shared.write(
             "VOICE START GATE phase=waiting source=\(source.rawValue) " +
-                "device_uid=\(voiceStartAudioGate.deviceUID) " +
+                "operation_id=\(runtime.operationID) " +
+                "device_kind=\(deviceKind) " +
                 "max_wait_ms=\(Int(VoiceStartAudioGatePolicy.maximumWait * 1_000)) " +
+                "max_observation_ms=\(Int(VoiceStartAudioGatePolicy.maximumObservationWait * 1_000)) " +
                 "poll_ms=\(Int(VoiceStartAudioGatePolicy.pollInterval * 1_000))"
         )
         if startPollingNow {
-            startVoiceStartAudioGatePolling()
+            startVoiceStartAudioGatePolling(source: source)
         }
     }
 
-    private func updateVoiceStartAudioGateDeviceUID() {
-        guard voiceStartAudioGate.isWaiting else { return }
-        voiceStartAudioGate.updateDeviceUID(currentVirtualAudioInputDeviceUID)
+    private func updateVoiceStartAudioGateDeviceUID(source: VoiceStartAudioSource) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        guard runtime.gate.isWaiting else { return }
+        runtime.gate.updateDeviceUID(currentVirtualAudioInputDeviceUID)
     }
 
-    private func startVoiceStartAudioGatePolling() {
-        guard voiceStartAudioGate.isWaiting,
-              voiceStartAudioGatePollTimer == nil
+    private func startVoiceStartAudioGatePolling(source: VoiceStartAudioSource) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        guard runtime.gate.isWaiting,
+              runtime.pollTimer == nil
         else { return }
-        let generation = voiceStartAudioGatePollGeneration
+        let generation = runtime.pollGeneration
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(
             deadline: .now(),
             repeating: .milliseconds(Int(VoiceStartAudioGatePolicy.pollInterval * 1_000))
         )
         timer.setEventHandler { [weak self] in
-            self?.pollVoiceStartAudioGate(generation: generation)
+            self?.pollVoiceStartAudioGate(source: source, generation: generation)
         }
-        voiceStartAudioGatePollTimer = timer
+        runtime.pollTimer = timer
         timer.resume()
     }
 
-    private func stopVoiceStartAudioGatePolling() {
-        voiceStartAudioGatePollGeneration &+= 1
-        voiceStartAudioGatePollTimer?.cancel()
-        voiceStartAudioGatePollTimer = nil
-        voiceStartAudioGateReaderQueryInFlight = false
+    private func stopVoiceStartAudioGatePolling(_ runtime: VoiceStartAudioGateRuntime) {
+        runtime.pollGeneration &+= 1
+        runtime.pollTimer?.cancel()
+        runtime.pollTimer = nil
+        runtime.readerQueryInFlight = false
     }
 
-    private func pollVoiceStartAudioGate(generation: UInt64) {
-        guard generation == voiceStartAudioGatePollGeneration,
-              voiceStartAudioGate.isWaiting,
-              !voiceStartAudioGateReaderQueryInFlight
+    private func pollVoiceStartAudioGate(
+        source: VoiceStartAudioSource,
+        generation: UInt64
+    ) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        guard generation == runtime.pollGeneration,
+              runtime.gate.isWaiting,
+              !runtime.readerQueryInFlight
         else { return }
-        let deviceUID = voiceStartAudioGate.deviceUID
-        voiceStartAudioGateReaderQueryInFlight = true
+        let deviceUID = runtime.gate.deviceUID
+        runtime.readerQueryInFlight = true
         voiceStartAudioGateReaderQueue.async { [weak self] in
-            let readerOpen = VoiceStartVirtualAudioReader.isReaderOpen(deviceUID: deviceUID)
+            let readerOpen = VoiceStartVirtualAudioReader.probeReader(deviceUID: deviceUID)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                guard generation == self.voiceStartAudioGatePollGeneration,
-                      self.voiceStartAudioGate.isWaiting
+                let runtime = self.voiceStartAudioGateRuntime(for: source)
+                guard generation == runtime.pollGeneration,
+                      runtime.gate.isWaiting
                 else { return }
-                self.voiceStartAudioGateReaderQueryInFlight = false
-                guard deviceUID == self.voiceStartAudioGate.deviceUID else { return }
+                runtime.readerQueryInFlight = false
+                guard deviceUID == runtime.gate.deviceUID else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                guard let release = self.voiceStartAudioGate.poll(
+                guard let release = runtime.gate.poll(
                     now: now,
                     readerOpen: readerOpen
                 ) else { return }
-                self.stopVoiceStartAudioGatePolling()
+                self.stopVoiceStartAudioGatePolling(runtime)
                 self.deliverVoiceStartAudioGateRelease(release)
             }
         }
     }
 
-    private func logVoiceStartAudioGateBufferingIfNeeded(samples: Int) {
-        guard !loggedVoiceStartAudioGateWaiting else { return }
-        loggedVoiceStartAudioGateWaiting = true
+    private func logVoiceStartAudioGateBufferingIfNeeded(
+        source: VoiceStartAudioSource,
+        samples: Int
+    ) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        guard !runtime.loggedWaiting else { return }
+        runtime.loggedWaiting = true
         AppLogger.shared.write(
             "VOICE START GATE phase=buffering " +
-                "source=\(voiceStartAudioGate.source?.rawValue ?? "unknown") " +
-                "samples=\(samples) buffered_batches=\(voiceStartAudioGate.bufferedBatchCount) " +
-                "buffered_samples=\(voiceStartAudioGate.bufferedSampleCount)"
+                "source=\(source.rawValue) " +
+                "operation_id=\(runtime.operationID) " +
+                "samples=\(samples) buffered_batches=\(runtime.gate.bufferedBatchCount) " +
+                "buffered_samples=\(runtime.gate.bufferedSampleCount)"
         )
     }
 
     private func deliverVoiceStartAudioGateRelease(_ release: VoiceStartAudioGateRelease) {
+        let runtime = voiceStartAudioGateRuntime(for: release.source)
         AppLogger.shared.write(
             "VOICE START GATE phase=released source=\(release.source.rawValue) " +
+                "operation_id=\(runtime.operationID) " +
                 "reason=\(release.reason.rawValue) batches=\(release.bufferedBatchCount) " +
                 "samples=\(release.samples.count) waited_ms=\(release.waitedMilliseconds)"
         )
@@ -13227,33 +13315,57 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
-    private func flushVoiceStartAudioGateForStop(reason: String) {
-        guard voiceStartAudioGate.isWaiting else { return }
-        stopVoiceStartAudioGatePolling()
-        let release = voiceStartAudioGate.flushForStop(
+    private func flushVoiceStartAudioGateForStop(source: VoiceStartAudioSource, reason: String) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        guard runtime.gate.isWaiting else { return }
+        stopVoiceStartAudioGatePolling(runtime)
+        let release = runtime.gate.flushForStop(
             reason: .stopped,
             now: ProcessInfo.processInfo.systemUptime
         )
         guard let release else {
             AppLogger.shared.write(
-                "VOICE START GATE phase=flush reason=\(reason) samples=0"
+                "VOICE START GATE phase=flush reason=\(reason) " +
+                    "operation_id=\(runtime.operationID) samples=0"
             )
             return
         }
         AppLogger.shared.write(
             "VOICE START GATE phase=flush reason=\(reason) " +
+                "operation_id=\(runtime.operationID) " +
                 "batches=\(release.bufferedBatchCount) samples=\(release.samples.count)"
         )
         deliverVoiceStartAudioGateRelease(release)
     }
 
-    private func cancelVoiceStartAudioGate(reason: String) {
-        stopVoiceStartAudioGatePolling()
-        guard voiceStartAudioGate.isWaiting else { return }
-        let droppedSamples = voiceStartAudioGate.bufferedSampleCount
-        voiceStartAudioGate.cancel()
+    private func cancelVoiceStartAudioGate(source: VoiceStartAudioSource, reason: String) {
+        let runtime = voiceStartAudioGateRuntime(for: source)
+        stopVoiceStartAudioGatePolling(runtime)
+        guard runtime.gate.isWaiting else { return }
+        let droppedSamples = runtime.gate.bufferedSampleCount
+        runtime.gate.cancel()
         AppLogger.shared.write(
-            "VOICE START GATE phase=cancelled reason=\(reason) dropped_samples=\(droppedSamples)"
+            "VOICE START GATE phase=cancelled reason=\(reason) " +
+                "operation_id=\(runtime.operationID) dropped_samples=\(droppedSamples)"
+        )
+    }
+
+    private func cancelAllVoiceStartAudioGates(reason: String) {
+        cancelVoiceStartAudioGate(source: .appleRemote, reason: reason)
+        cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: reason)
+    }
+
+    private func rearmAppleVoiceStartAudioGateAfterRapidRepress() {
+        if appleVoiceStartAudioGate.gate.isWaiting {
+            startVoiceStartAudioGatePolling(source: .appleRemote)
+            return
+        }
+        let operationID = activeAppleRemoteVoiceOperationID
+            ?? "apple_remote_voice_\(appleRemoteVoiceOperationCounter)"
+        beginVoiceStartAudioGate(
+            source: .appleRemote,
+            startPollingNow: true,
+            operationID: operationID
         )
     }
 

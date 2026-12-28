@@ -352,6 +352,9 @@ final class RemoteVoiceFunctionMapper {
     func ensureNeutralizedMapping() -> Bool {
         let verification = verify(expectedNeutralized: true)
         if verification.isHealthy {
+            // Keep originalMappings untouched: a readback that is already
+            // neutralized has no earlier remote F5 entry to restore, and
+            // normal launch initialization populates originals through apply().
             mappingOperationID &+= 1
             voiceMappingReadbackMatched = true
             preservesPowerKeyMapping = true

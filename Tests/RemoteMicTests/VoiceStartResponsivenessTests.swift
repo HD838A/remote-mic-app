@@ -36,7 +36,9 @@ struct VoiceStartResponsivenessTests {
         // The software Fn hold path must not run the full applyHIDSettings path.
         #expect(!startSource.contains("settings.voiceFnTapModeEnabled || softwareFnHoldRequested"))
         #expect(startSource.contains("} else if softwareFnHoldRequested {"))
-        #expect(startSource.contains("prepareSoftwareFnHoldVoiceStartReadiness()"))
+        let readiness = try #require(startSource.range(of: "prepareSoftwareFnHoldVoiceStartReadiness()"))
+        let accepted = try #require(startSource.range(of: "bluetoothVoiceActive = true"))
+        #expect(readiness.lowerBound < accepted.lowerBound)
 
         // No HID monitor rebuild or Siri Remote restart during Xiaomi voice start.
         #expect(!startSource.contains("startHIDMonitors("))
@@ -59,6 +61,10 @@ struct VoiceStartResponsivenessTests {
         #expect(readinessSource.contains("remoteNativeKeyMapper.prepare()"))
         #expect(readinessSource.contains("hidEventSuppressor.start()"))
         #expect(readinessSource.contains("voiceFnTapSession.setEnabled(false)"))
+        #expect(readinessSource.contains("SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime("))
+        #expect(readinessSource.contains("completeHIDMappingRecoveryIfNeeded()"))
+        #expect(readinessSource.contains("refreshVoiceKeyCompatibilityWarning()"))
+        #expect(readinessSource.contains("reason=event_tap_unavailable"))
         #expect(!readinessSource.contains("startHIDMonitors("))
         #expect(!readinessSource.contains("stopHIDMonitors("))
         #expect(!readinessSource.contains("siriRemoteFeature"))
@@ -88,28 +94,294 @@ struct VoiceStartResponsivenessTests {
         let capture = try #require(tail.range(of: "siriRemoteFeature.beginCapture()"))
         let prepare = try #require(tail.range(of: "updateVoiceKeyState("))
         #expect(capture.lowerBound < prepare.lowerBound)
+        #expect(function.contains("pendingAppleRemoteVoiceAudio.begin()"))
+        #expect(function.contains(
+            "beginVoiceStartAudioGate(source: .appleRemote, startPollingNow: true, operationID: operationID)"
+        ))
+        #expect(function.contains("if captureStarted { siriRemoteFeature.stopCapture(completion: {}) }"))
+        #expect(function.contains("cancelVoiceStartAudioGate(source: .appleRemote, reason: \"audio_output_unavailable\")"))
+        #expect(function.contains("cancelVoiceStartAudioGate(source: .appleRemote, reason: \"voice_key_press_failed\")"))
+        #expect(function.contains("appleRemoteVoiceCapturePending = true"))
+        #expect(function.contains("flushPendingAppleRemoteVoiceStartAudio(reason: \"session_ready\")"))
     }
 
     @Test func appleStartupAudioIsBufferedUntilSessionStarts() throws {
         let source = try Self.source
         let receiveStart = try #require(source.range(of: "private func receiveAppleRemoteAudio("))
         let receiveEnd = try #require(source.range(
-            of: "private func resetAppleRemoteState(",
+            of: "private func deliverAppleRemoteVoiceSamples(",
             range: receiveStart.upperBound..<source.endIndex
         ))
         let receiveSource = source[receiveStart.lowerBound..<receiveEnd.lowerBound]
 
         #expect(!receiveSource.contains("if !pendingAppleRemoteVoiceStarts.isEmpty"))
         #expect(receiveSource.contains("pendingAppleRemoteVoiceAudio.appendIfWaiting(samples)"))
-        #expect(receiveSource.contains("voiceStartAudioGate"))
+        #expect(receiveSource.contains("appleVoiceStartAudioGate"))
+        #expect(!receiveSource.contains("recordingAssetCoordinator.append"))
+
+        let deliverEnd = try #require(source.range(
+            of: "private func resetAppleRemoteState(",
+            range: receiveEnd.upperBound..<source.endIndex
+        ))
+        let deliverSource = source[receiveEnd.lowerBound..<deliverEnd.lowerBound]
+        #expect(deliverSource.contains("recordingAssetCoordinator.append(samples: samples)"))
+        #expect(deliverSource.contains("voice_start_gate phase=flushed"))
+    }
+
+    @Test func xiaomiStartArmsGateBeforeKeyPreparationAndPollsAfterSessionStart() throws {
+        let source = try Self.source
+        let start = try #require(source.range(of: "private func startBluetoothVoice("))
+        let end = try #require(source.range(
+            of: "func bluetoothBridgeDidStopVoice",
+            range: start.upperBound..<source.endIndex
+        ))
+        let startSource = source[start.lowerBound..<end.lowerBound]
+
+        let gateBegin = try #require(startSource.range(
+            of: "beginVoiceStartAudioGate(source: .xiaomiBluetooth, startPollingNow: false"
+        ))
+        let update = try #require(startSource.range(
+            of: "guard updateVoiceKeyState(",
+            range: gateBegin.upperBound..<startSource.endIndex
+        ))
+        #expect(gateBegin.lowerBound < update.lowerBound)
+
+        let failureCancel = try #require(startSource.range(
+            of: "cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: publicReason)",
+            range: update.upperBound..<startSource.endIndex
+        ))
+        let inactive = try #require(startSource.range(
+            of: "bluetoothVoiceActive = false",
+            range: update.upperBound..<startSource.endIndex
+        ))
+        #expect(failureCancel.lowerBound < inactive.lowerBound)
+
+        let sessionStart = try #require(startSource.range(
+            of: "beginVoiceSessionIfNeeded(audioDiagnosticOperationID: diagnostic.operationID)"
+        ))
+        let pollStart = try #require(startSource.range(
+            of: "startVoiceStartAudioGatePolling(source: .xiaomiBluetooth)",
+            range: sessionStart.upperBound..<startSource.endIndex
+        ))
+        #expect(sessionStart.lowerBound < pollStart.lowerBound)
+
+        let configurationUID = try #require(startSource.range(
+            of: "self.updateVoiceStartAudioGateDeviceUID(source: .xiaomiBluetooth)",
+            range: pollStart.upperBound..<startSource.endIndex
+        ))
+        let configurationRoute = try #require(startSource.range(
+            of: "self.routeBluetoothVoiceSamples(",
+            range: configurationUID.upperBound..<startSource.endIndex
+        ))
+        #expect(configurationUID.lowerBound < configurationRoute.lowerBound)
+    }
+
+    @Test func xiaomiStopFlushesGateBeforeTailSnapshotAndDrain() throws {
+        let source = try Self.source
+        let finishStart = try #require(source.range(of: "private func finishBluetoothVoice("))
+        let finishEnd = try #require(source.range(
+            of: "func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didDecode",
+            range: finishStart.upperBound..<source.endIndex
+        ))
+        let finishSource = source[finishStart.lowerBound..<finishEnd.lowerBound]
+        let flush = try #require(finishSource.range(
+            of: #"flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")"#
+        ))
+        let tail = try #require(finishSource.range(of: "bluetoothVoiceTailDiagnostics.snapshot("))
+        let drain = try #require(finishSource.range(of: "audioOutput.endSessionAfterDraining("))
+        #expect(flush.lowerBound < tail.lowerBound)
+        #expect(tail.lowerBound < drain.lowerBound)
+    }
+
+    @Test func bluetoothGateBuffersBeforeRecordingAndPeriodicPollingStopsOnCancel() throws {
+        let source = try Self.source
+        let routeStart = try #require(source.range(of: "private func routeBluetoothVoiceSamples("))
+        let deliverStart = try #require(source.range(
+            of: "private func deliverBluetoothVoiceSamples(",
+            range: routeStart.upperBound..<source.endIndex
+        ))
+        let routeSource = source[routeStart.lowerBound..<deliverStart.lowerBound]
+        #expect(!routeSource.contains("recordingAssetCoordinator.append"))
+
+        let deliverEnd = try #require(source.range(
+            of: "func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didUpdateBatteryLevel",
+            range: deliverStart.upperBound..<source.endIndex
+        ))
+        let deliverSource = source[deliverStart.lowerBound..<deliverEnd.lowerBound]
+        #expect(deliverSource.contains("recordingAssetCoordinator.append(samples: samples)"))
+        #expect(deliverSource.contains("voice_start_gate phase=flushed"))
+
+        #expect(source.contains(#"cancelAllVoiceStartAudioGates(reason: "app_stop")"#))
+        #expect(source.contains("runtime.pollGeneration &+= 1"))
+        #expect(source.contains("runtime.pollTimer?.cancel()"))
+        #expect(source.contains("VoiceStartVirtualAudioReader.probeReader(deviceUID: deviceUID)"))
+        #expect(source.contains("operation_id=\\(runtime.operationID)"))
+    }
+
+    @Test func xiaomiReadinessFallbackCallsFullApplyWhenRuntimeIsNotHealthy() throws {
+        let source = try Self.source
+        let start = try #require(source.range(of: "private func startBluetoothVoice("))
+        let stop = try #require(source.range(
+            of: "func bluetoothBridgeDidStopVoice",
+            range: start.upperBound..<source.endIndex
+        ))
+        let startSource = source[start.lowerBound..<stop.lowerBound]
+        let holdBranch = try #require(startSource.range(of: "} else if softwareFnHoldRequested {"))
+        let failureCheck = try #require(startSource.range(
+            of: "if let failure = Self.bluetoothVoiceStartFailure(",
+            range: holdBranch.upperBound..<startSource.endIndex
+        ))
+        let holdSource = startSource[holdBranch.lowerBound..<failureCheck.lowerBound]
+        #expect(holdSource.contains("if !prepareSoftwareFnHoldVoiceStartReadiness()"))
+        #expect(holdSource.contains("applyHIDSettings(allowVoiceKeyModeFallback: false)"))
+    }
+
+    @Test func appleRapidRepressRearmsGateAndBridgeDisconnectCancelsXiaomiGate() throws {
+        let source = try Self.source
+
+        let appleStart = try #require(source.range(of: "private func beginAppleRemoteVoice"))
+        let appleStop = try #require(source.range(
+            of: "private func endAppleRemoteVoice",
+            range: appleStart.upperBound..<source.endIndex
+        ))
+        let appleSource = source[appleStart.lowerBound..<appleStop.lowerBound]
+        let stoppingStart = try #require(appleSource.range(of: "if appleRemoteVoiceStopping {"))
+        let stoppingEnd = try #require(appleSource.range(
+            of: "guard appleRemoteVoiceDevices.count == 1",
+            range: stoppingStart.upperBound..<appleSource.endIndex
+        ))
+        let stoppingSource = appleSource[stoppingStart.lowerBound..<stoppingEnd.lowerBound]
+        #expect(stoppingSource.components(
+            separatedBy: "rearmAppleVoiceStartAudioGateAfterRapidRepress()"
+        ).count - 1 == 2)
+
+        let rearmStart = try #require(
+            source.range(of: "private func rearmAppleVoiceStartAudioGateAfterRapidRepress()")
+        )
+        let rearmEnd = try #require(source.range(
+            of: "private func archiveCapturedTranscript(",
+            range: rearmStart.upperBound..<source.endIndex
+        ))
+        let rearmSource = source[rearmStart.lowerBound..<rearmEnd.lowerBound]
+        #expect(rearmSource.contains("if appleVoiceStartAudioGate.gate.isWaiting"))
+        #expect(rearmSource.contains("startVoiceStartAudioGatePolling(source: .appleRemote)"))
+        #expect(rearmSource.contains("beginVoiceStartAudioGate("))
+
+        let disconnectStart = try #require(source.range(of: "let voiceWasActive = identifier.map"))
+        let disconnectEnd = try #require(source.range(
+            of: "if longRecordingRequested, voiceWasActive",
+            range: disconnectStart.upperBound..<source.endIndex
+        ))
+        let disconnectSource = source[disconnectStart.lowerBound..<disconnectEnd.lowerBound]
+        #expect(disconnectSource.contains(
+            "cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: \"device_disconnected\")"
+        ))
+        #expect(disconnectSource.contains("cancelPendingBluetoothVoiceAudio(reason: \"device_disconnected\")"))
+    }
+
+    @Test func xiaomiFnTapModeSkipsAdaptiveGateAndRunsKeepIndependentRuntimes() throws {
+        let source = try Self.source
+        let start = try #require(source.range(of: "private func startBluetoothVoice("))
+        let stop = try #require(source.range(
+            of: "func bluetoothBridgeDidStopVoice",
+            range: start.upperBound..<source.endIndex
+        ))
+        let startSource = source[start.lowerBound..<stop.lowerBound]
+        #expect(startSource.contains("if settings.voiceFnTapModeEnabled {"))
+        #expect(startSource.contains(
+            "cancelVoiceStartAudioGate(source: .xiaomiBluetooth, reason: \"fn_tap_mode\")"
+        ))
+
+        let routeStart = try #require(source.range(of: "private func routeBluetoothVoiceSamples("))
+        let routeEnd = try #require(source.range(
+            of: "private func deliverBluetoothVoiceSamples(",
+            range: routeStart.upperBound..<source.endIndex
+        ))
+        let routeSource = source[routeStart.lowerBound..<routeEnd.lowerBound]
+        #expect(routeSource.contains("if !settings.voiceFnTapModeEnabled, gateRuntime.gate.isWaiting"))
+
+        #expect(source.contains(
+            "private let appleVoiceStartAudioGate = VoiceStartAudioGateRuntime()"
+        ))
+        #expect(source.contains(
+            "private let bluetoothVoiceStartAudioGate = VoiceStartAudioGateRuntime()"
+        ))
+        #expect(source.contains("case .appleRemote: return appleVoiceStartAudioGate"))
+        #expect(source.contains("case .xiaomiBluetooth: return bluetoothVoiceStartAudioGate"))
+    }
+
+    @Test func softwareFnHoldReadinessPolicyFallsBackUnlessRuntimeIsFullyHealthy() {
+        let granted = HIDPermissionSnapshot(
+            inputMonitoringGranted: true,
+            accessibilityGranted: true
+        )
+        #expect(SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: granted,
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: false,
+            permission: granted,
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: HIDPermissionSnapshot(
+                inputMonitoringGranted: true,
+                accessibilityGranted: false
+            ),
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: HIDPermissionSnapshot(
+                inputMonitoringGranted: false,
+                accessibilityGranted: true
+            ),
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: granted,
+            requiresCleanupBeforeMapping: true,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: granted,
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: false,
+            allProfileMonitorsPresent: true
+        ))
+        #expect(!SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime(
+            customMappingEnabled: true,
+            permission: granted,
+            requiresCleanupBeforeMapping: false,
+            hasDiscoveryMonitor: true,
+            allProfileMonitorsPresent: false
+        ))
     }
 
     @Test func virtualAudioUsesAdaptiveVoiceStartGateAndFlushesBeforeDrain() throws {
         let source = try Self.source
         #expect(source.contains("VoiceStartAudioGate"))
         #expect(source.contains("beginVoiceStartAudioGate("))
-        #expect(source.contains(#"flushVoiceStartAudioGateForStop(reason: "apple_remote_voice_stop")"#))
-        #expect(source.contains(#"flushVoiceStartAudioGateForStop(reason: "bluetooth_voice_stop")"#))
+        #expect(source.contains(
+            #"flushVoiceStartAudioGateForStop(source: .appleRemote, reason: "apple_remote_voice_stop")"#
+        ))
+        #expect(source.contains(
+            #"flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")"#
+        ))
 
         let routeStart = try #require(source.range(of: "private func routeBluetoothVoiceSamples("))
         let routeEnd = try #require(source.range(
@@ -117,12 +389,12 @@ struct VoiceStartResponsivenessTests {
             range: routeStart.upperBound..<source.endIndex
         ))
         let routeSource = source[routeStart.lowerBound..<routeEnd.lowerBound]
-        #expect(routeSource.contains("voiceStartAudioGate"))
+        #expect(routeSource.contains("bluetoothVoiceStartAudioGate"))
 
         let appleStop = try #require(source.range(of: "siriRemoteFeature.stopCapture"))
         let appleStopTail = source[appleStop.upperBound...]
         let appleFlush = try #require(appleStopTail.range(
-            of: #"flushVoiceStartAudioGateForStop(reason: "apple_remote_voice_stop")"#
+            of: #"flushVoiceStartAudioGateForStop(source: .appleRemote, reason: "apple_remote_voice_stop")"#
         ))
         let appleDrain = try #require(appleStopTail.range(of: "audioOutput.endSessionAfterDraining("))
         #expect(appleFlush.lowerBound < appleDrain.lowerBound)
@@ -134,10 +406,22 @@ struct VoiceStartResponsivenessTests {
         ))
         let finishSource = source[finishStart.lowerBound..<finishEnd.lowerBound]
         let finishFlush = try #require(finishSource.range(
-            of: #"flushVoiceStartAudioGateForStop(reason: "bluetooth_voice_stop")"#
+            of: #"flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")"#
         ))
         let finishDrain = try #require(finishSource.range(of: "audioOutput.endSessionAfterDraining("))
         #expect(finishFlush.lowerBound < finishDrain.lowerBound)
+
+        let gateDeliveryStart = try #require(
+            source.range(of: "private func deliverVoiceStartAudioGateRelease(")
+        )
+        let gateDeliveryEnd = try #require(source.range(
+            of: "private func flushVoiceStartAudioGateForStop(",
+            range: gateDeliveryStart.upperBound..<source.endIndex
+        ))
+        let gateDeliverySource = source[gateDeliveryStart.lowerBound..<gateDeliveryEnd.lowerBound]
+        #expect(gateDeliverySource.contains("deliverAppleRemoteVoiceSamples("))
+        #expect(gateDeliverySource.contains("deliverBluetoothVoiceSamples("))
+        #expect(gateDeliverySource.contains("reason=\\(release.reason.rawValue)"))
     }
 
     @Test func gateBuffersInOrderAndFlushesImmediatelyWhenReaderOpens() {
@@ -206,6 +490,14 @@ struct VoiceStartResponsivenessTests {
         #expect(gate.append([7], now: 0.07) == .passThrough)
     }
 
+    @Test func gateStopFlushWithNoSamplesStillOpensForLateTail() {
+        var gate = VoiceStartAudioGate()
+        gate.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(gate.flushForStop(reason: .stopped, now: 0.02) == nil)
+        #expect(gate.isReleased)
+        #expect(gate.append([42], now: 0.03) == .passThrough)
+    }
+
     @Test func gateOverflowFlushesInsteadOfDroppingMiddleSamples() {
         var gate = VoiceStartAudioGate(maximumWait: 0.5, maximumSampleCount: 4)
         gate.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 0)
@@ -235,9 +527,74 @@ struct VoiceStartResponsivenessTests {
         #expect(gate.bufferedSampleCount == 0)
     }
 
+    @Test func gateObservationExpiresWithoutAudioAndReleasesLateFirstSampleImmediately() {
+        var gate = VoiceStartAudioGate(maximumObservationWait: 1.2)
+        gate.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(gate.poll(now: 1.19, readerOpen: false) == nil)
+        let expired = gate.poll(now: 1.2, readerOpen: false)
+        #expect(expired?.samples.isEmpty == true)
+        #expect(expired?.reason == .observationExpired)
+        #expect(gate.isReleased)
+        #expect(gate.append([1], now: 1.3) == .passThrough)
+
+        var lateGate = VoiceStartAudioGate(maximumObservationWait: 1.2)
+        lateGate.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        let outcome = lateGate.append([1, 2], now: 1.3)
+        guard case .release(let release) = outcome else {
+            Issue.record("expected observation expiry release")
+            return
+        }
+        #expect(release.samples == [1, 2])
+        #expect(release.reason == .observationExpired)
+        #expect(release.bufferedBatchCount == 1)
+        #expect(lateGate.isReleased)
+    }
+
+    @Test func gateReaderOpenWinsAtTimeoutBoundary() {
+        var gate = VoiceStartAudioGate(maximumWait: 0.5)
+        gate.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(gate.append([1, 2], now: 0.1) == .buffered)
+        let release = gate.poll(now: 0.6, readerOpen: true)
+        #expect(release?.reason == .readerOpened)
+        #expect(release?.samples == [1, 2])
+    }
+
+    @Test func gateStopFlushPreservesMultipleBatchesBeforeLateTail() {
+        var gate = VoiceStartAudioGate()
+        gate.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(gate.append([1, 2], now: 0.01) == .buffered)
+        #expect(gate.append([3], now: 0.02) == .buffered)
+        #expect(gate.append([4, 5], now: 0.03) == .buffered)
+        let release = gate.flushForStop(reason: .stopped, now: 0.04)
+        #expect(release?.samples == [1, 2, 3, 4, 5])
+        #expect(release?.bufferedBatchCount == 3)
+        #expect(gate.append([6], now: 0.05) == .passThrough)
+    }
+
+    @Test func gateBeginResetsPriorSessionAndIgnoresEmptyDeviceUID() {
+        var gate = VoiceStartAudioGate()
+        gate.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(gate.append([1, 2], now: 0.01) == .buffered)
+        gate.updateDeviceUID("")
+        #expect(gate.deviceUID == "MiRemoteV2ch_UID")
+        gate.updateDeviceUID("BlackHole2ch_UID")
+        #expect(gate.deviceUID == "BlackHole2ch_UID")
+
+        gate.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 1)
+        #expect(gate.isWaiting)
+        #expect(gate.source == .xiaomiBluetooth)
+        #expect(gate.bufferedSampleCount == 0)
+        #expect(gate.bufferedBatchCount == 0)
+        #expect(gate.append([], now: 1.01) == .passThrough)
+        #expect(gate.bufferedSampleCount == 0)
+        #expect(gate.poll(now: 1.02, readerOpen: true)?.samples.isEmpty == true)
+    }
+
     @Test func gateDefaultsCoverMeasuredInputOpenWindowWithoutBlockingLong() {
         #expect(VoiceStartAudioGatePolicy.maximumWait >= 0.7)
         #expect(VoiceStartAudioGatePolicy.maximumWait <= 1.5)
+        #expect(VoiceStartAudioGatePolicy.maximumObservationWait > VoiceStartAudioGatePolicy.maximumWait)
+        #expect(VoiceStartAudioGatePolicy.maximumObservationWait <= 2.0)
         #expect(VoiceStartAudioGatePolicy.pollInterval > 0)
         #expect(VoiceStartAudioGatePolicy.pollInterval <= 0.05)
     }
@@ -255,5 +612,73 @@ struct VoiceStartResponsivenessTests {
             processes: processes
         ))
         #expect(!VoiceStartAudioReaderPolicy.hasReader(deviceUID: "", processes: processes))
+    }
+
+    @Test func gateUnavailableReaderReleasesImmediatelyWithoutWaiting() {
+        var emptyGate = VoiceStartAudioGate()
+        emptyGate.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        let emptyRelease = emptyGate.poll(now: 0.01, readerOpen: nil)
+        #expect(emptyRelease?.reason == .readerUnavailable)
+        #expect(emptyRelease?.samples.isEmpty == true)
+        #expect(emptyGate.isReleased)
+        #expect(emptyGate.append([1], now: 0.02) == .passThrough)
+
+        var bufferedGate = VoiceStartAudioGate()
+        bufferedGate.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(bufferedGate.append([1, 2], now: 0.01) == .buffered)
+        let bufferedRelease = bufferedGate.poll(now: 0.02, readerOpen: nil)
+        #expect(bufferedRelease?.reason == .readerUnavailable)
+        #expect(bufferedRelease?.samples == [1, 2])
+        #expect(bufferedGate.isReleased)
+    }
+
+    @Test func twoGatesDoNotInterleaveSessions() {
+        var apple = VoiceStartAudioGate()
+        var bluetooth = VoiceStartAudioGate()
+        apple.begin(source: .appleRemote, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        bluetooth.begin(source: .xiaomiBluetooth, deviceUID: "MiRemoteV2ch_UID", now: 0)
+        #expect(apple.append([1, 2], now: 0.01) == .buffered)
+        #expect(bluetooth.append([9, 8], now: 0.01) == .buffered)
+
+        let appleRelease = apple.poll(now: 0.02, readerOpen: true)
+        #expect(appleRelease?.source == .appleRemote)
+        #expect(appleRelease?.samples == [1, 2])
+        #expect(bluetooth.isWaiting)
+        #expect(bluetooth.bufferedSampleCount == 2)
+
+        bluetooth.cancel()
+        #expect(!bluetooth.isWaiting)
+        #expect(bluetooth.bufferedSampleCount == 0)
+        #expect(apple.append([3], now: 0.03) == .passThrough)
+    }
+
+    @Test func readerDevicePolicySelectsLoopbackUIDsOnly() {
+        #expect(VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: VirtualMicrophonePolicy.deviceUID,
+            fallbackUID: nil
+        ) == VirtualMicrophonePolicy.deviceUID)
+        #expect(VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID,
+            fallbackUID: nil
+        ) == VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID)
+        #expect(VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: "ExternalOutput",
+            fallbackUID: VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID
+        ) == VoiceStartAudioReaderDevicePolicy.blackHoleDeviceUID)
+        #expect(VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: "ExternalOutput",
+            fallbackUID: "AnotherExternal"
+        ) == VirtualMicrophonePolicy.deviceUID)
+        #expect(VoiceStartAudioReaderDevicePolicy.readerDeviceUID(
+            selectedUID: "",
+            fallbackUID: nil
+        ) == VirtualMicrophonePolicy.deviceUID)
+    }
+
+    @Test func readerProbeReturnsFalseForUnknownDeviceWithoutRequiringAudioHardware() {
+        #expect(!VoiceStartVirtualAudioReader.isReaderOpen(deviceUID: ""))
+        #expect(!VoiceStartVirtualAudioReader.isReaderOpen(
+            deviceUID: "SayAllTest-unknown-device-\(UUID().uuidString)"
+        ))
     }
 }

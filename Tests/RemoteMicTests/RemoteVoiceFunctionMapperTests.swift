@@ -381,7 +381,26 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(lines.contains { $0.contains("result=verified_no_write") && $0.contains("writes=0") })
     }
 
+    @Test func ensureNeutralizedMappingReusesHealthyReadbackWithoutWriteAuthorization() {
+        var lines: [String] = []
+        let service = MappingServiceBox(
+            registryID: 1,
+            mappings: [RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey]
+        )
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { lines.append($0) },
+            canWrite: { false },
+            serviceProvider: { [service.service] }
+        )
+
+        #expect(mapper.ensureNeutralizedMapping())
+        #expect(service.writeCount == 0)
+        #expect(mapper.isVoiceKeyNeutralized)
+        #expect(lines.contains { $0.contains("result=verified_no_write") })
+    }
+
     @Test func ensureNeutralizedMappingFallsBackToWritesOnMismatch() {
+        var lines: [String] = []
         let original = [HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)]
         let healthy = MappingServiceBox(
             registryID: 1,
@@ -392,7 +411,7 @@ struct RemoteVoiceFunctionMapperTests {
             mappings: original + [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey]
         )
         let mapper = RemoteVoiceFunctionMapper(
-            diagnosticLogger: { _ in },
+            diagnosticLogger: { lines.append($0) },
             canWrite: { true },
             serviceProvider: { [healthy.service, stale.service] }
         )
@@ -403,6 +422,50 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(mapper.isVoiceKeyNeutralized)
         #expect(healthy.mappings.contains(RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey))
         #expect(stale.mappings.contains(RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey))
+        #expect(lines.contains {
+            $0.contains("phase=verify result=mismatch reason=readback_mismatch") &&
+                $0.contains("writes=fallback")
+        })
+    }
+
+    @Test func ensureNeutralizedMappingFailsCleanlyWhenFallbackWritesAreRejected() {
+        var lines: [String] = []
+        let original = [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey]
+        let service = MappingServiceBox(
+            registryID: 1,
+            mappings: original,
+            acceptsWrites: false
+        )
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { lines.append($0) },
+            canWrite: { true },
+            serviceProvider: { [service.service] }
+        )
+
+        #expect(!mapper.ensureNeutralizedMapping())
+        #expect(!mapper.isApplied)
+        #expect(!mapper.isVoiceKeyNeutralized)
+        #expect(service.mappings == original)
+        #expect(lines.contains { $0.contains("writes=fallback") })
+    }
+
+    @Test func ensureNeutralizedMappingThenRestoreResetsStateWithoutWrites() {
+        let service = MappingServiceBox(
+            registryID: 1,
+            mappings: [RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey]
+        )
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { _ in },
+            canWrite: { true },
+            serviceProvider: { [service.service] }
+        )
+
+        #expect(mapper.ensureNeutralizedMapping())
+        #expect(mapper.isVoiceKeyNeutralized)
+        mapper.restore()
+        #expect(service.writeCount == 0)
+        #expect(!mapper.isApplied)
+        #expect(!mapper.isVoiceKeyNeutralized)
     }
 
     @Test func ensureNeutralizedMappingFailsWhenNoServiceExists() {

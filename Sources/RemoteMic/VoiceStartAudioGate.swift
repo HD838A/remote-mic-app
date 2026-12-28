@@ -8,7 +8,9 @@ enum VoiceStartAudioSource: String, Equatable {
 
 enum VoiceStartAudioGateReleaseReason: String, Equatable {
     case readerOpened = "reader_opened"
+    case readerUnavailable = "reader_unavailable"
     case timeout = "timeout"
+    case observationExpired = "observation_expired"
     case stopped = "stopped"
     case bufferOverflow = "buffer_overflow"
 }
@@ -33,6 +35,9 @@ enum VoiceStartAudioGatePolicy {
     /// arrives before input-source preparation finishes. A reader that opens
     /// earlier releases the buffered PCM immediately.
     static let maximumWait: TimeInterval = 0.8
+    /// If no PCM arrives, stop polling after this window and open the gate so
+    /// a late first sample does not wait another fallback interval.
+    static let maximumObservationWait: TimeInterval = 1.2
     static let pollInterval: TimeInterval = 0.04
     static let maximumBufferedSampleCount = 24_000
 }
@@ -49,6 +54,7 @@ struct VoiceStartAudioGate {
     }
 
     private let maximumWait: TimeInterval
+    private let maximumObservationWait: TimeInterval
     private let maximumSampleCount: Int
     private var state: State = .idle
     private var beganAt: TimeInterval?
@@ -60,9 +66,11 @@ struct VoiceStartAudioGate {
 
     init(
         maximumWait: TimeInterval = VoiceStartAudioGatePolicy.maximumWait,
+        maximumObservationWait: TimeInterval = VoiceStartAudioGatePolicy.maximumObservationWait,
         maximumSampleCount: Int = VoiceStartAudioGatePolicy.maximumBufferedSampleCount
     ) {
         self.maximumWait = maximumWait
+        self.maximumObservationWait = maximumObservationWait
         self.maximumSampleCount = maximumSampleCount
     }
 
@@ -97,6 +105,11 @@ struct VoiceStartAudioGate {
         guard state == .waiting else { return .passThrough }
         guard !samples.isEmpty else { return .passThrough }
         if firstSampleAt == nil {
+            if let beganAt, now - beganAt >= maximumObservationWait {
+                bufferedSamples.append(contentsOf: samples)
+                bufferedBatches += 1
+                return .release(release(reason: .observationExpired, now: now))
+            }
             firstSampleAt = now
         }
         let elapsed = now - (firstSampleAt ?? now)
@@ -117,15 +130,21 @@ struct VoiceStartAudioGate {
 
     mutating func poll(
         now: TimeInterval,
-        readerOpen: Bool
+        readerOpen: Bool?
     ) -> VoiceStartAudioGateRelease? {
         guard state == .waiting else { return nil }
-        if readerOpen {
+        if readerOpen == true {
             return release(reason: .readerOpened, now: now)
         }
-        guard let firstSampleAt else { return nil }
-        guard now - firstSampleAt >= maximumWait else { return nil }
-        return release(reason: .timeout, now: now)
+        if readerOpen == nil {
+            return release(reason: .readerUnavailable, now: now)
+        }
+        if let firstSampleAt {
+            guard now - firstSampleAt >= maximumWait else { return nil }
+            return release(reason: .timeout, now: now)
+        }
+        guard let beganAt, now - beganAt >= maximumObservationWait else { return nil }
+        return release(reason: .observationExpired, now: now)
     }
 
     /// Stops waiting and returns buffered PCM so the caller can enqueue it
@@ -189,24 +208,55 @@ enum VoiceStartAudioReaderPolicy {
     }
 }
 
+enum VoiceStartAudioReaderDevicePolicy {
+    static let blackHoleDeviceUID = "BlackHole2ch_UID"
+
+    /// Prefer a loopback device UID that has both output and input scopes.
+    /// Arbitrary external outputs or aggregates may not expose an input under
+    /// the same UID, which would make reader observation impossible.
+    static func readerDeviceUID(selectedUID: String, fallbackUID: String?) -> String {
+        if selectedUID == VirtualMicrophonePolicy.deviceUID || selectedUID == blackHoleDeviceUID {
+            return selectedUID
+        }
+        if let fallbackUID,
+           fallbackUID == VirtualMicrophonePolicy.deviceUID || fallbackUID == blackHoleDeviceUID {
+            return fallbackUID
+        }
+        return VirtualMicrophonePolicy.deviceUID
+    }
+}
+
 /// Public CoreAudio process observation used by the reader-open gate. The
 /// function only reads HAL properties; it does not inspect any other app's
-/// private data or files.
+/// private data or files. A nil result means the OS does not expose the
+/// process-object API, so the gate opens immediately instead of waiting for a
+/// reader that can never be observed.
 enum VoiceStartVirtualAudioReader {
     static func isReaderOpen(deviceUID: String) -> Bool {
-        let processes = runningInputProcesses()
+        probeReader(deviceUID: deviceUID) == true
+    }
+
+    static func probeReader(deviceUID: String) -> Bool? {
+        guard !deviceUID.isEmpty else { return nil }
+        guard let processIDs = objectIDs(
+            objectID: AudioObjectID(kAudioObjectSystemObject),
+            selector: kAudioHardwarePropertyProcessObjectList,
+            scope: kAudioObjectPropertyScopeGlobal
+        ) else { return nil }
+        let processes = runningInputProcesses(
+            processIDs: processIDs,
+            excludingProcessID: getpid()
+        )
         return VoiceStartAudioReaderPolicy.hasReader(
             deviceUID: deviceUID,
             processes: processes
         )
     }
 
-    static func runningInputProcesses() -> [VoiceStartAudioProcess] {
-        let processIDs = objectIDs(
-            objectID: AudioObjectID(kAudioObjectSystemObject),
-            selector: kAudioHardwarePropertyProcessObjectList,
-            scope: kAudioObjectPropertyScopeGlobal
-        )
+    private static func runningInputProcesses(
+        processIDs: [AudioObjectID],
+        excludingProcessID: Int32?
+    ) -> [VoiceStartAudioProcess] {
         var processes: [VoiceStartAudioProcess] = []
         for processID in processIDs {
             guard (uint32Value(
@@ -214,11 +264,13 @@ enum VoiceStartVirtualAudioReader {
                 selector: kAudioProcessPropertyIsRunningInput,
                 scope: kAudioObjectPropertyScopeGlobal
             ) ?? 0) != 0 else { continue }
+            let runningPID = pidValue(objectID: processID) ?? -1
+            if let excludingProcessID, runningPID == excludingProcessID { continue }
             let deviceIDs = objectIDs(
                 objectID: processID,
                 selector: kAudioProcessPropertyDevices,
                 scope: kAudioObjectPropertyScopeInput
-            )
+            ) ?? []
             let uids = deviceIDs.compactMap { deviceID in
                 stringValue(
                     objectID: deviceID,
@@ -227,7 +279,7 @@ enum VoiceStartVirtualAudioReader {
                 )
             }
             processes.append(VoiceStartAudioProcess(
-                processID: pidValue(objectID: processID) ?? -1,
+                processID: runningPID,
                 isRunningInput: true,
                 inputDeviceUIDs: uids
             ))
@@ -288,17 +340,18 @@ enum VoiceStartVirtualAudioReader {
         objectID: AudioObjectID,
         selector: AudioObjectPropertySelector,
         scope: AudioObjectPropertyScope
-    ) -> [AudioObjectID] {
+    ) -> [AudioObjectID]? {
         var address = AudioObjectPropertyAddress(
             mSelector: selector,
             mScope: scope,
             mElement: kAudioObjectPropertyElementMain
         )
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(objectID, &address, 0, nil, &size) == noErr,
-              size > 0
-        else { return [] }
+        guard AudioObjectGetPropertyDataSize(objectID, &address, 0, nil, &size) == noErr else {
+            return nil
+        }
         let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        guard count > 0 else { return [] }
         var values = [AudioObjectID](repeating: 0, count: count)
         let status = values.withUnsafeMutableBufferPointer { buffer -> OSStatus in
             guard let baseAddress = buffer.baseAddress else { return OSStatus(-1) }
@@ -311,6 +364,6 @@ enum VoiceStartVirtualAudioReader {
                 baseAddress
             )
         }
-        return status == noErr ? values : []
+        return status == noErr ? values : nil
     }
 }
