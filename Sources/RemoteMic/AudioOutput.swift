@@ -954,6 +954,31 @@ enum VirtualAudioRecoveryPolicy {
     ) -> Bool {
         details == "properties=default_system_output" && configurationHealthy
     }
+
+    /// A default-output change can move an allocated `AVAudioEngine`'s actual
+    /// output while `CurrentDevice` still reads back the selected virtual
+    /// device. Cached readiness must not survive it.
+    static func invalidatesAllocatedOutput(details: String) -> Bool {
+        guard let names = details.split(separator: "=", maxSplits: 1).last else {
+            return false
+        }
+        return names.split(separator: ",").contains("default_output")
+    }
+
+    /// Only an actually idle allocated output may be invalidated and released
+    /// for a default-output change. Active voice sources, including Chromecast,
+    /// keep the existing recovery path.
+    static func shouldInvalidateIdleAllocatedOutput(
+        details: String,
+        hasAllocatedOutputResources: Bool,
+        isStreaming: Bool,
+        chromecastVoiceInFlight: Bool
+    ) -> Bool {
+        invalidatesAllocatedOutput(details: details) &&
+            hasAllocatedOutputResources &&
+            !isStreaming &&
+            !chromecastVoiceInFlight
+    }
 }
 
 enum VirtualAudioHealthPolicy {
@@ -969,9 +994,10 @@ enum VirtualAudioHealthPolicy {
         hasSelectedDevice: Bool,
         engineRunning: Bool,
         playerPlaying: Bool,
-        boundToSelectedDevice: Bool
+        boundToSelectedDevice: Bool,
+        routeInvalidated: Bool = false
     ) -> Bool {
-        isPlaybackReady(
+        !routeInvalidated && isPlaybackReady(
             hasSelectedDevice: hasSelectedDevice,
             engineRunning: engineRunning,
             playerPlaying: playerPlaying
@@ -1100,6 +1126,7 @@ final class VirtualAudioOutput {
     private struct OutputState {
         var ready = false
         var healthy = false
+        var routeInvalidated = false
         var engineRunning = false
         var playerPlaying = false
         var selectedDevice: AudioDeviceInfo?
@@ -1228,6 +1255,18 @@ final class VirtualAudioOutput {
 
     var isConfigurationHealthyForDiagnostics: Bool {
         cachedOutputState.healthy
+    }
+
+    /// Marks cached readiness stale after the default output changed while an
+    /// idle engine was still allocated. A fresh `configureAsync` is required
+    /// before the next voice session may reuse it.
+    func invalidateReadinessForHardwareRouteChange() {
+        updateOutputState {
+            $0.routeInvalidated = true
+            $0.actualDevice = nil
+            $0.ready = false
+            $0.healthy = false
+        }
     }
 
     func configureAsync(
@@ -1529,7 +1568,11 @@ final class VirtualAudioOutput {
         }
         self.engine = engine
         self.player = player
-        updateOutputState { $0.selectedDevice = device }
+        updateOutputState {
+            $0.selectedDevice = device
+            $0.actualDevice = nil
+            $0.routeInvalidated = false
+        }
         logStage("verify_output")
         refreshOutputStateOnEngineQueue()
         guard isReadyForTestTone else {
@@ -1936,6 +1979,7 @@ final class VirtualAudioOutput {
         updateOutputState {
             $0.selectedDevice = nil
             $0.actualDevice = nil
+            $0.routeInvalidated = false
             $0.ready = false
             $0.healthy = false
             $0.engineRunning = false
@@ -2280,18 +2324,19 @@ final class VirtualAudioOutput {
         let playing = player?.isPlaying == true
         let audibility = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: selected)
         let route = CoreAudioDeviceCatalog.routeDiagnostic()
-        let healthy = VirtualAudioHealthPolicy.isConfigurationHealthy(
-            hasSelectedDevice: selected != nil,
-            engineRunning: running,
-            playerPlaying: playing,
-            boundToSelectedDevice: selected?.id == actual?.id
-        ) && !audibility.requiresAudibilityRepair(
-            targetVolume: VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
-        )
         updateOutputState {
             $0.actualDevice = actual
             $0.engineRunning = running
             $0.playerPlaying = playing
+            let healthy = VirtualAudioHealthPolicy.isConfigurationHealthy(
+                hasSelectedDevice: $0.selectedDevice != nil,
+                engineRunning: running,
+                playerPlaying: playing,
+                boundToSelectedDevice: $0.selectedDevice?.id == actual?.id,
+                routeInvalidated: $0.routeInvalidated
+            ) && !audibility.requiresAudibilityRepair(
+                targetVolume: VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
+            )
             $0.ready = healthy
             $0.healthy = healthy
             $0.route = route

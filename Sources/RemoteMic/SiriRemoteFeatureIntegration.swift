@@ -75,6 +75,26 @@ enum SiriRemoteActivationPolicy {
         enabled && onboardingComplete && activationNeeded
     }
 
+    /// After an app update, an enabled Siri Remote gets one user-initiated
+    /// helper recovery behind the silent startup check. This lets Sparkle
+    /// updates upgrade the system helper without requiring the full PKG.
+    static func shouldRecoverAfterCompletedUpdate(
+        enabled: Bool,
+        onboardingComplete: Bool
+    ) -> Bool {
+        enabled && onboardingComplete
+    }
+
+    /// Statuses that mean the installed or running helper needs an install or
+    /// repair. Audio consent and unrelated helper failures stay user-driven.
+    static func requiresHelperUpgrade(_ status: String) -> Bool {
+        status.contains("authorization_helper_upgrade_")
+            || status.contains("authorization_helper_repair_")
+            || status.hasPrefix("unavailable:hci_helper_unreachable_")
+            || status == "unavailable:hci_helper_interface_unavailable"
+            || status == "unavailable:hci_helper_timed_out"
+    }
+
     static func clearsNeedsUserAction(onStatus status: String) -> Bool {
         status == "ready"
     }

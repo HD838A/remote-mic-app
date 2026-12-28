@@ -510,7 +510,6 @@
 "voice_input.auto_switch.title" = "自动切换输入法";
 "voice_input.auto_switch.current" = "当前输入法";
 "voice_input.auto_switch.current_unknown" = "未知输入法";
-"voice_input.auto_switch.target" = "目标输入法";
 "voice_input.auto_switch.target_label" = "语音输入法";
 "voice_input.auto_switch.shortcut_hint" = "**%@**按住说话快捷键需要是**%@**，且**%@**不能被其他应用使用";
 "voice_input.auto_switch.shortcut_hint_unavailable_target" = "所选语音输入法";
@@ -523,7 +522,6 @@
 "voice_input.auto_switch.ready" = "开始语音输入时自动切换";
 "voice_input.auto_switch.no_target" = "请选择需要自动切换的输入法";
 "voice_input.auto_switch.unavailable_hint" = "所选输入法当前不可用，请重新选择";
-"voice_input.auto_switch.failed_hint" = "未能确认目标输入法已选中，请重试";
 "voice_input.auto_switch.failed_hint_target_label" = "未能确认语音输入法已选中，请重试";
 "voice_input.auto_switch.empty" = "没有可用的系统输入法";
 "voice_input.switch_hint.show_steps" = "查看步骤";
@@ -1031,17 +1029,20 @@
 "onboarding.voice_tool.guide.title" = "按图完成语音工具设置";
 "onboarding.voice_tool.guide.detail" = "只显示当前工具需要的设置；无线麦 SayAll 不会自动修改第三方工具";
 "onboarding.voice_tool.guide.continue_hint" = "请先查看并点击右侧的每一步";
-"onboarding.voice_tool.guide.input_source_hint" = "请选择可用的目标输入法";
+"onboarding.voice_tool.guide.input_source_hint" = "请选择可用的语音输入法";
 "onboarding.voice_tool.guide.select_step" = "请点击上方步骤，查看对应设置说明";
 "onboarding.voice_tool.guide.zoom" = "点击查看大图";
-"onboarding.voice_tool.guide.open_vokie" = "需要打开 Vokie";
-"onboarding.voice_tool.guide.configure_vokie" = "开启实时语音输入";
+"onboarding.voice_tool.guide.vokie_microphone" = "在 Vokie 中选择与 SayAll 相同的麦克风";
+"onboarding.voice_tool.guide.configure_vokie" = "将 Vokie 的“按住说话”设为 Fn";
+"onboarding.voice_tool.guide.vokie_toggle" = "保持 Vokie 的“按一次说话”为 Fn";
 "onboarding.voice_tool.guide.open_typeless" = "打开 Typeless";
 "onboarding.voice_tool.guide.open_typeless.detail" = "启动 Typeless，并保持它在后台运行";
 "onboarding.voice_tool.guide.configure_typeless" = "使用按一次说话";
 "onboarding.voice_tool.guide.configure_typeless.detail" = "Typeless 使用按一下语音键开始，再按一下结束";
 "onboarding.voice_tool.guide.open_other" = "打开语音输入工具";
 "onboarding.voice_tool.guide.open_other.detail" = "打开语音输入工具，在音频设置中将麦克风改为 SayAll";
+"onboarding.voice_tool.guide.other_toggle" = "确认“按一次说话”快捷键为 Fn";
+"onboarding.voice_tool.guide.other_toggle.detail" = "已保留原来的点按设置。请确认语音输入工具中按一下 Fn 开始，再按一下结束";
 "onboarding.voice_tool.guide.configure_other" = "把按住说话快捷键设为 Fn";
 "onboarding.voice_tool.guide.configure_other.detail" = "在语音输入工具的快捷键设置中，将“按住说话”或“长按模式”的快捷键设为 Fn";
 "onboarding.voice_tool.guide.select_microphone" = "选择相同的麦克风";
@@ -1225,7 +1226,7 @@
 "onboarding.voice_test.configuration.audio_output_not_ready" = "%@（尚未连接）";
 "onboarding.voice_test.configuration.other_hold_checkbox" = "我已把语音输入工具的“按住说话”或“长按模式”快捷键设为“Fn”";
 "onboarding.voice_test.configuration.input_method_checkbox" = "如果语音输入工具是输入法，需要先切换输入法或者打开它的全局快捷键或全局唤起语音";
-"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "语音输入前会自动切换到目标输入法；我已确认语音输入工具可以正常使用";
+"onboarding.voice_test.configuration.input_method_auto_switch_checkbox" = "语音输入前会自动切换到语音输入法；我已确认语音输入工具可以正常使用";
 "onboarding.voice_test.configuration.gesture_checkbox.hold" = "我已把%@设为“按住说话”";
 "onboarding.voice_test.configuration.gesture_checkbox.toggle" = "我已把%@设为“按一下开始，再按一下结束”";
 "onboarding.voice_test.configuration.gesture_bridged_hint" = "遥控器只能按住，无线麦 SayAll 会换算成一次点按；工具里仍选“按一下”";
@@ -1872,6 +1873,12 @@
 "voice_input.tool.unavailable.steps_hint" = "安装「%@」后，这里会显示一次性设置和每次使用步骤";
 
 "voice_input.header.typeless" = "Typeless 只支持点按触发";
+"voice_input.header.toggle" = "「%@」已选“按一次说话”";
+"voice_input.vokie.toggle" = "在 Vokie 中将“按一次说话”设为 Fn。";
+"voice_input.vokie.hold" = "在 Vokie 中将“按住说话”设为上方语音键。";
+"voice_input.test.toggle" = "在这里测试语音输入";
+"voice_input.legacy.use_hold" = "切换为按住说话";
+"voice_input.steps.toggle_shortcut" = "在**「%@」**中将“按一次说话”设为 **Fn**";
 "voice_input.header.hold" = "「%@」按住说话即可";
 "voice_input.header.other" = "开口即文字：按住说，松开停，让表达快一步";
 "voice_input.header.missing" = "请先安装「%@」";

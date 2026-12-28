@@ -102,6 +102,10 @@ enum OnboardingScreenshotRenderer {
             defaults.removePersistentDomain(forName: suiteName)
         }
 
+        if ProcessInfo.processInfo.environment["REMOTE_MIC_ONBOARDING_SCREENSHOT_LEGACY_FN_TAP"] == "1" {
+            defaults.set("other", forKey: "onboarding.voiceTool")
+            defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        }
         let settings = AppSettings(defaults: defaults)
         settings.applicationLanguage = screenshotLanguage.appLanguage
         // 模拟「已进入过主页面」的用户从设置页重新打开向导，才能核对整体关闭按钮。

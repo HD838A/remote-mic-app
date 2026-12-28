@@ -326,6 +326,31 @@ struct ActionFeedbackCenterTests {
         #expect(center.presentation == nil)
     }
 
+    @Test func voicePermissionFailureOffersAccessibilitySettingsAndMergesRetries() throws {
+        for language in [AppLanguage.simplifiedChinese, .english] {
+            let (localization, defaults, name) = try makeLocalization(language)
+            defer { defaults.removePersistentDomain(forName: name) }
+            let center = makeCenter()
+            var opened = false
+            center.configureStandardActions(
+                openSystemSettings: { opened = true }, openAutomationSettings: {}, reselectAction: {}
+            )
+            for _ in 0..<2 {
+                center.record(
+                    .voiceAccessibilityRequired(localization: localization),
+                    strings: ActionFeedbackStrings(localization: localization)
+                )
+            }
+            let notice = try #require(center.presentation)
+            #expect(notice.title.contains(localization.text("voice_input.title")))
+            #expect(notice.count == 2)
+            #expect(notice.action == .openSystemSettings)
+            center.perform(.openSystemSettings)
+            #expect(opened)
+            #expect(center.presentation == nil)
+        }
+    }
+
     @Test func automationPermissionFailureOffersAutomationSettingsAction() throws {
         let (localization, defaults, name) = try makeLocalization()
         defer { defaults.removePersistentDomain(forName: name) }

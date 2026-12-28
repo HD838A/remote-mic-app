@@ -365,6 +365,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         ) {
             model.startIfNeeded()
         }
+        if completedUpdate {
+            model.recoverSiriRemoteAfterCompletedUpdate()
+        }
         if model.settings.isOnboardingComplete,
            BridgeAppModel.shouldRecoverHIDAfterCompletedUpdate(
             completedUpdate: completedUpdate,

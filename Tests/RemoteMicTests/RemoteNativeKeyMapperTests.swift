@@ -6,7 +6,7 @@ import Testing
 struct RemoteNativeKeyMapperTests {
     private let unrelated = HIDUsageMapping(source: 0x0000_0007_0000_0004, destination: 5)
 
-    @Test func neutralizesOrdinaryRemoteKeysBeforeAnyReportAndIsIdempotent() throws {
+    @Test func neutralizesOrdinaryRemoteKeysBeforeAnyReportAndRewritesEveryPrepare() throws {
         let store = try testDefaults()
         defer { store.cleanup() }
         let defaults = store.defaults
@@ -17,11 +17,113 @@ struct RemoteNativeKeyMapperTests {
             serviceProvider: { [device.service] }, defaults: defaults, bootSession: "boot-a"
         )
         #expect(mapper.prepare())
-        #expect(device.mappings == [unrelated, RemoteVoiceFunctionMappingPolicy.remoteVoiceKey] + RemoteNativeKeyMapper.mappings.sorted { $0.source < $1.source })
+        #expect(device.mappings == [unrelated, RemoteVoiceFunctionMappingPolicy.remoteVoiceKey] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source })
+        // 第二次 prepare 的回读已经一致，但仍必须重新写入，确保内核投递映射被重新建立。
         #expect(mapper.prepare())
-        #expect(device.writes == 1)
+        #expect(device.writes == 2)
         mapper.restore()
         #expect(device.mappings.sorted { $0.source < $1.source } == original.sorted { $0.source < $1.source })
+    }
+
+    @Test func kernelTableExcludesTVPunctuationAndCleansLegacyNeutralMapping() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let tv = RemoteNativeKeyMapper.mappings[0]
+        #expect(tv.source == 0x0000_0007_0000_0035)
+        #expect(!RemoteNativeKeyMapper.kernelMappings.contains { $0.source == tv.source })
+        let device = NativeServiceBox(id: 1, mappings: [unrelated, tv])
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        #expect(mapper.prepare())
+        #expect(!device.mappings.contains { $0.source == tv.source })
+        #expect(device.mappings == [unrelated] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source })
+        mapper.restore()
+        #expect(device.mappings.sorted { $0.source < $1.source } == [unrelated, tv].sorted { $0.source < $1.source })
+    }
+
+    @Test func serviceRebuildClearsDeliveryMapAndPrepareRewritesWhenReadbackStillMatches() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let device = NativeServiceBox(id: 1, mappings: [unrelated])
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        #expect(mapper.prepare())
+        let expected = [unrelated] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source }
+        #expect(device.mappings == expected)
+        #expect(device.deliveryMappings == expected)
+
+        // HID 服务重建后，内核键盘过滤器的内存表为空，但服务属性回读仍是旧值。
+        device.rebuildService()
+        #expect(device.mappings == expected)
+        #expect(device.deliveryMappings.isEmpty)
+
+        #expect(mapper.prepare())
+        #expect(device.writes == 2)
+        #expect(device.deliveryMappings == expected)
+        #expect(mapper.isPrepared)
+    }
+
+    @Test func activeVoiceCanSkipOnlyMatchingRewriteAndStillWritesMismatch() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let device = NativeServiceBox(id: 1, mappings: [unrelated])
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        #expect(mapper.prepare())
+        let expected = [unrelated] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source }
+        #expect(device.mappings == expected)
+        #expect(device.writes == 1)
+
+        // 语音键按住期间设备重新接管：回读已一致时不额外写整表，避免打断已按住的键。
+        #expect(mapper.prepare(rewriteMatchingMappings: false))
+        #expect(device.writes == 1)
+        #expect(mapper.isPrepared)
+
+        // 回读不一致（例如外部重置）时仍必须写入，保持既有普通键中和行为。
+        device.mappings = [unrelated]
+        device.deliveryMappings = [unrelated]
+        #expect(mapper.prepare(rewriteMatchingMappings: false))
+        #expect(device.writes == 2)
+        #expect(device.mappings == expected)
+        #expect(device.deliveryMappings == expected)
+
+        mapper.restore()
+        #expect(device.mappings == [unrelated])
+    }
+
+    @Test func activationAfterServiceRebuildRewritesNativeMappings() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let device = NativeServiceBox(id: 1, mappings: [unrelated])
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a"
+        )
+        let settings = AppSettings(defaults: store.defaults)
+        settings.customMappingEnabled = true
+        let monitor = HIDRemoteMonitor(
+            settings: settings, ownsEventSuppressor: false, diagnosticLogger: { _ in },
+            prepareNativeKeys: { mapper.prepare() }
+        )
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "first", profileID: settings.selectedRemoteProfileID
+        ))
+        monitor.disconnectSimulatedDevice()
+        let expected = [unrelated] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source }
+        #expect(device.deliveryMappings == expected)
+
+        // 模拟重连后的新 HID 服务：属性仍能回读，但投递映射为空。
+        device.rebuildService()
+        #expect(device.deliveryMappings.isEmpty)
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "reconnect", profileID: settings.selectedRemoteProfileID
+        ))
+        #expect(device.writes == 2)
+        #expect(device.deliveryMappings == expected)
+        monitor.disconnectSimulatedDevice()
+        mapper.restore()
     }
 
     @Test func crashRecoveryRestoresOriginalNativeMappingsAndPreservesExternalChanges() throws {
@@ -112,6 +214,21 @@ struct RemoteNativeKeyMapperTests {
         #expect(!logs.contains { $0.contains("result=verified") })
     }
 
+    @Test func readbackFailureRollsBackLegacyTVAndExternalMappings() throws {
+        let store = try testDefaults()
+        defer { store.cleanup() }
+        let tv = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 8)
+        let first = NativeServiceBox(id: 1, mappings: [unrelated, tv])
+        let second = NativeServiceBox(id: 2, mappings: [], ignoreWrites: true)
+        let mapper = RemoteNativeKeyMapper(
+            serviceProvider: { [first.service, second.service] }, defaults: store.defaults,
+            bootSession: "boot-a"
+        )
+        #expect(!mapper.prepare())
+        #expect(first.mappings.sorted { $0.source < $1.source } == [unrelated, tv].sorted { $0.source < $1.source })
+        #expect(second.mappings.isEmpty)
+    }
+
     @Test func failedRestoreRemainsRecoverableByTheNextInstance() throws {
         let store = try testDefaults()
         defer { store.cleanup() }
@@ -169,7 +286,7 @@ struct RemoteNativeKeyMapperTests {
         let next = NativeServiceBox(id: 2, mappings: [unrelated])
         targets = [next.service]
         #expect(mapper.prepare())
-        #expect(next.mappings == [unrelated] + RemoteNativeKeyMapper.mappings.sorted { $0.source < $1.source })
+        #expect(next.mappings == [unrelated] + RemoteNativeKeyMapper.kernelMappings.sorted { $0.source < $1.source })
         mapper.restore()
         #expect(next.mappings == [unrelated])
     }
@@ -323,6 +440,7 @@ struct RemoteNativeKeyMapperTests {
         let device = NativeServiceBox(id: 1, mappings: oldSources.map { HIDUsageMapping(source: $0, destination: 0) } + [external])
         let mapper = RemoteNativeKeyMapper(serviceProvider: { [device.service] }, defaults: store.defaults, bootSession: "boot-a")
         #expect(mapper.prepare())
+        #expect(!device.mappings.contains { $0.source == tv.source })
         mapper.restore()
         #expect(device.mappings == [tv, external])
     }
@@ -336,7 +454,10 @@ struct RemoteNativeKeyMapperTests {
 
 private final class NativeServiceBox {
     let id: UInt64?
+    /// 服务属性回读（`UserKeyMapping` 保存值）。
     var mappings: [HIDUsageMapping]
+    /// 模拟内核键盘过滤器的内存投递表；服务重建后为空，但属性回读仍可一致。
+    var deliveryMappings: [HIDUsageMapping]
     var ignoreWrites: Bool
     var rejectWrites = false
     var writes = 0
@@ -345,7 +466,12 @@ private final class NativeServiceBox {
     init(id: UInt64?, mappings: [HIDUsageMapping], ignoreWrites: Bool = false) {
         self.id = id
         self.mappings = mappings
+        self.deliveryMappings = mappings
         self.ignoreWrites = ignoreWrites
+    }
+
+    func rebuildService() {
+        deliveryMappings = []
     }
 
     lazy var service = RemoteVoiceMappingService(
@@ -357,7 +483,10 @@ private final class NativeServiceBox {
             beforeWrite()
             writes += 1
             guard !rejectWrites else { return false }
-            if !ignoreWrites { mappings = value }
+            if !ignoreWrites {
+                mappings = value
+                deliveryMappings = value
+            }
             return true
         }
     )
