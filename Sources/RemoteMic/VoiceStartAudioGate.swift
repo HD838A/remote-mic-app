@@ -30,10 +30,8 @@ enum VoiceStartAudioGateAppendOutcome: Equatable {
 }
 
 enum VoiceStartAudioGatePolicy {
-    /// Fallback only. The voice tool has been measured opening the virtual
-    /// input 0–0.7 s after the voice key; keep enough margin when the first PCM
-    /// arrives before input-source preparation finishes. A reader that opens
-    /// earlier releases the buffered PCM immediately.
+    /// Candidate fallback budget. HAL activity does not establish when a
+    /// particular voice tool starts consuming the session.
     static let maximumWait: TimeInterval = 0.8
     /// If no PCM arrives, stop polling after this window and open the gate so
     /// a late first sample does not wait another fallback interval.
@@ -61,6 +59,7 @@ struct VoiceStartAudioGate {
     private var firstSampleAt: TimeInterval?
     private var bufferedSamples: [Int16] = []
     private var bufferedBatches = 0
+    private var recordingStarted = false
     private(set) var source: VoiceStartAudioSource?
     private(set) var deviceUID: String = VirtualMicrophonePolicy.deviceUID
 
@@ -76,7 +75,7 @@ struct VoiceStartAudioGate {
 
     var isWaiting: Bool { state == .waiting }
     var isReleased: Bool { state == .released }
-    var isObserving: Bool { beganAt != nil }
+    var isObserving: Bool { isWaiting && beganAt != nil }
     var bufferedSampleCount: Int { bufferedSamples.count }
     var bufferedBatchCount: Int { bufferedBatches }
 
@@ -87,27 +86,34 @@ struct VoiceStartAudioGate {
         startsObserving: Bool = true
     ) {
         self.source = source
-        self.deviceUID = deviceUID.isEmpty ? VirtualMicrophonePolicy.deviceUID : deviceUID
+        self.deviceUID = deviceUID
         state = .waiting
+        recordingStarted = false
         beganAt = startsObserving ? now : nil
         firstSampleAt = nil
         bufferedSamples.removeAll(keepingCapacity: true)
         bufferedBatches = 0
     }
 
-    /// Starts observation after a synchronous startup phase such as input-source
-    /// preparation. PCM captured before this point stays buffered and gets a
-    /// fresh reader-open timeout instead of expiring before the session starts.
+    /// Recording can start before the virtual output is configured. Return
+    /// the pre-session prefix once and keep its playback copy in order.
+    mutating func startRecording() -> [Int16] {
+        guard isWaiting, !recordingStarted else { return [] }
+        recordingStarted = true
+        return bufferedSamples
+    }
+
+    var configurationOverflow: Bool {
+        isWaiting && !isObserving && bufferedSampleCount > 32_000
+    }
+
     mutating func startObserving(now: TimeInterval) {
-        guard state == .waiting, beganAt == nil else { return }
+        guard isWaiting, !isObserving else { return }
         beganAt = now
-        if firstSampleAt != nil || !bufferedSamples.isEmpty {
-            firstSampleAt = now
-        }
+        if !bufferedSamples.isEmpty { firstSampleAt = now }
     }
 
     mutating func updateDeviceUID(_ deviceUID: String) {
-        guard !deviceUID.isEmpty else { return }
         self.deviceUID = deviceUID
     }
 
@@ -151,14 +157,16 @@ struct VoiceStartAudioGate {
         now: TimeInterval,
         readerOpen: Bool?
     ) -> VoiceStartAudioGateRelease? {
-        guard state == .waiting else { return nil }
+        guard state == .waiting, let beganAt else { return nil }
+        if bufferedSamples.count > maximumSampleCount {
+            return release(reason: .bufferOverflow, now: now)
+        }
         if readerOpen == true {
             return release(reason: .readerOpened, now: now)
         }
         if readerOpen == nil {
             return release(reason: .readerUnavailable, now: now)
         }
-        guard let beganAt else { return nil }
         if let firstSampleAt {
             guard now - firstSampleAt >= maximumWait else { return nil }
             return release(reason: .timeout, now: now)
@@ -217,6 +225,14 @@ struct VoiceStartAudioProcess: Equatable {
 }
 
 enum VoiceStartAudioReaderPolicy {
+    static func observation(
+        deviceUID: String,
+        processes: [VoiceStartAudioProcess?]
+    ) -> Bool? {
+        if hasReader(deviceUID: deviceUID, processes: processes.compactMap({ $0 })) { return true }
+        return processes.contains(nil) ? nil : false
+    }
+
     static func hasReader(
         deviceUID: String,
         processes: [VoiceStartAudioProcess]
@@ -231,18 +247,11 @@ enum VoiceStartAudioReaderPolicy {
 enum VoiceStartAudioReaderDevicePolicy {
     static let blackHoleDeviceUID = "BlackHole2ch_UID"
 
-    /// Prefer a loopback device UID that has both output and input scopes.
-    /// Arbitrary external outputs or aggregates may not expose an input under
-    /// the same UID, which would make reader observation impossible.
-    static func readerDeviceUID(selectedUID: String, fallbackUID: String?) -> String {
-        if selectedUID == VirtualMicrophonePolicy.deviceUID || selectedUID == blackHoleDeviceUID {
-            return selectedUID
-        }
-        if let fallbackUID,
-           fallbackUID == VirtualMicrophonePolicy.deviceUID || fallbackUID == blackHoleDeviceUID {
-            return fallbackUID
-        }
-        return VirtualMicrophonePolicy.deviceUID
+    /// An active route supersedes the stored preference. An unsupported
+    /// output has no known corresponding input, so bypass observation.
+    static func readerDeviceUID(selectedUID: String, activeUID: String?) -> String {
+        let uid = activeUID ?? selectedUID
+        return uid == VirtualMicrophonePolicy.deviceUID || uid == blackHoleDeviceUID ? uid : ""
     }
 }
 
@@ -267,7 +276,7 @@ enum VoiceStartVirtualAudioReader {
             processIDs: processIDs,
             excludingProcessID: getpid()
         )
-        return VoiceStartAudioReaderPolicy.hasReader(
+        return VoiceStartAudioReaderPolicy.observation(
             deviceUID: deviceUID,
             processes: processes
         )
@@ -276,21 +285,31 @@ enum VoiceStartVirtualAudioReader {
     private static func runningInputProcesses(
         processIDs: [AudioObjectID],
         excludingProcessID: Int32?
-    ) -> [VoiceStartAudioProcess] {
-        var processes: [VoiceStartAudioProcess] = []
+    ) -> [VoiceStartAudioProcess?] {
+        var processes: [VoiceStartAudioProcess?] = []
         for processID in processIDs {
-            guard (uint32Value(
+            guard let running = uint32Value(
                 objectID: processID,
                 selector: kAudioProcessPropertyIsRunningInput,
                 scope: kAudioObjectPropertyScopeGlobal
-            ) ?? 0) != 0 else { continue }
-            let runningPID = pidValue(objectID: processID) ?? -1
+            ) else {
+                processes.append(nil)
+                continue
+            }
+            guard running != 0 else { continue }
+            guard let runningPID = pidValue(objectID: processID) else {
+                processes.append(nil)
+                continue
+            }
             if let excludingProcessID, runningPID == excludingProcessID { continue }
-            let deviceIDs = objectIDs(
+            guard let deviceIDs = objectIDs(
                 objectID: processID,
                 selector: kAudioProcessPropertyDevices,
                 scope: kAudioObjectPropertyScopeInput
-            ) ?? []
+            ) else {
+                processes.append(nil)
+                continue
+            }
             let uids = deviceIDs.compactMap { deviceID in
                 stringValue(
                     objectID: deviceID,
@@ -298,6 +317,7 @@ enum VoiceStartVirtualAudioReader {
                     scope: kAudioObjectPropertyScopeGlobal
                 )
             }
+            if uids.count != deviceIDs.count { processes.append(nil) }
             processes.append(VoiceStartAudioProcess(
                 processID: runningPID,
                 isRunningInput: true,
@@ -384,6 +404,7 @@ enum VoiceStartVirtualAudioReader {
                 baseAddress
             )
         }
-        return status == noErr ? values : nil
+        guard status == noErr else { return nil }
+        return Array(values.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 }

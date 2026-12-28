@@ -205,8 +205,9 @@ struct ATVVProtocolTests {
         let appleCapture = try #require(apple.range(of: "siriRemoteFeature.beginCapture()"))
         let appleConfigure = try #require(apple.range(of: "ensureVirtualAudioOutputReady(reason: \"apple_remote_voice_start\")"))
         #expect(appleCapture.lowerBound < appleConfigure.lowerBound)
-        #expect(source.contains("pendingAppleRemoteVoiceAudio.appendIfWaiting(samples)"))
-        #expect(apple.contains("flush_after_configuration"))
+        #expect(apple.contains("appleVoiceStartAudioGate.gate.startRecording()"))
+        #expect(apple.contains("startVoiceStartAudioGatePolling(source: .appleRemote)"))
+        #expect(apple.contains("released_before_audio_ready"))
         #expect(source.contains("APPLE REMOTE VOICE phase=deferred result=pending_tail"))
 
         let chromecastStart = try #require(source.range(of: "private func beginChromecastVoice"))
