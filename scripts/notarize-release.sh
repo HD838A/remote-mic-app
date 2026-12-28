@@ -34,6 +34,7 @@ process_finished() {
   [[ -z "$process_state" || "$process_state" == Z* ]]
 }
 
+# Sparkle native phased rollout: seconds between the 7 update groups; 0 disables.
 SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"
 if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
   print -u2 "SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer"
@@ -725,6 +726,7 @@ print "UNINSTALL PACKAGE: $UNINSTALL_PACKAGE"
 if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   print "SPARKLE ZIP: $UPDATE_ZIP"
   print "APPCAST: $APPCAST"
+  print "SPARKLE PHASED ROLLOUT INTERVAL: $SPARKLE_PHASED_ROLLOUT_INTERVAL"
   print "ZH RELEASE NOTES: $ZH_RELEASE_NOTES"
   print "EN RELEASE NOTES: $EN_RELEASE_NOTES"
 else

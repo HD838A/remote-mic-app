@@ -267,9 +267,12 @@ G-NOTES.unpublished=excluded
 
 ## Sparkle 更新灰度
 
-`scripts/notarize-release.sh` 生成并签名 appcast 时写入 Sparkle 原生 `sparkle:phasedRolloutInterval`。默认 86400 秒（每组间隔 24 小时，7 组约 6 天全量）；可通过 `SPARKLE_PHASED_ROLLOUT_INTERVAL` 或 `mac-release-package.yml` 的 `phased_rollout_interval` 输入修改，`0` 表示不写入（紧急版本全量）。
+正式版 → 下一个正式版的更新使用 Sparkle 原生 `sparkle:phasedRolloutInterval` 逐组放量。`scripts/notarize-release.sh` 生成并签名 appcast 时写入该字段，默认 `86400` 秒，即每组间隔 24 小时：组 0 在 `pubDate` 后立即可见，组 6 约 6 天后可见，约 6 天全量。
 
-该字段只作用于后台检查（正式版 24 小时自动检查、关于页信息查询）；手动“检查更新”绕过灰度。Sparkle 按 7 个随机组逐档放量，不能固定百分比或中途暂停。`pubDate` 为预览构建时间，预览晋升正式版不重建 appcast。预览频道 appcast 同样带有该字段，但预览偏好用户不启用后台检查，手动检查绕过灰度。
+- 生效范围：只作用于后台检查（正式版 24 小时自动检查、关于页信息查询）；手动“检查更新”绕过灰度，立即检查当前 feed。预览偏好用户不启用后台检查，手动检查绕过灰度；预览频道 appcast 同样带有该字段，但当前不触发后台检查。
+- 生效版本：已发布的预览版或正式版 appcast 不会追溯增加该字段，且已签名 appcast 与公开资产不可修改。灰度必须从包含该变更的最新 `origin/main` 重新构建并发布预览版，再晋升正式版。客户端无需升级；当前 2.x 客户端使用 Sparkle 2.9.x，支持该字段，Sparkle <1.25 会忽略并立即更新。
+- 参数与校验：`SPARKLE_PHASED_ROLLOUT_INTERVAL` 或 `mac-release-package.yml` 的 `phased_rollout_interval` 输入修改组间隔，取值 `0` 或 1–18 位正整数（需放入 64 位整数）；`0` 不写入字段，用于紧急版本全量。`scripts/stage-macos-preview.sh` 默认传入 `86400`，非法值在 dispatch 前停止。`notarize-release.sh` 在 `sign_update` 前校验对应元素存在或缺失，`verify-staged-release-assets.sh` 校验两份 appcast 中该元素最多出现一次、为正整数且两架构一致。
+- 时间与回滚：`pubDate` 为预览构建时间，预览晋升正式版不重建 appcast，预览停留越久正式版灰度窗口越短。Sparkle 按 7 个随机组逐档放量，不能固定百分比或中途暂停；已发布 appcast 不可修改，回滚只能回退正式版频道或发布下一个版本。
 
 ## 更新频道同步门禁
 
