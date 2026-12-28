@@ -742,6 +742,7 @@ print -r -- "$phased_input" | /usr/bin/grep -Fq 'type: string'
 /usr/bin/grep -Fq 'phased_rollout_args=(--phased-rollout-interval "$SPARKLE_PHASED_ROLLOUT_INTERVAL")' "$notarize_release"
 /usr/bin/grep -Fq 'Sparkle appcast is missing the configured phased rollout interval' "$notarize_release"
 /usr/bin/grep -Fq 'Sparkle appcast contains an unexpected phased rollout interval' "$notarize_release"
+/usr/bin/grep -Fq 'SPARKLE PHASED ROLLOUT INTERVAL: $SPARKLE_PHASED_ROLLOUT_INTERVAL' "$notarize_release"
 /usr/bin/grep -Fq 'SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"' "$ROOT/scripts/stage-macos-preview.sh"
 /usr/bin/grep -Fq -- 'phased_rollout_interval=$SPARKLE_PHASED_ROLLOUT_INTERVAL' "$ROOT/scripts/stage-macos-preview.sh"
 for invalid_interval in invalid 1234567890123456789; do
@@ -1306,6 +1307,48 @@ cp "$WORK_DIR/canonical-appcast.xml" "$public_dir/appcast.xml"
 write_fixture_manifest
 "$ROOT/scripts/verify-staged-release-assets.sh" "$manifest" "$public_dir" >/dev/null
 print "SPARKLE SAYALL URL AND METADATA FIXTURE PASS"
+cp "$public_dir/appcast-intel.xml" "$WORK_DIR/canonical-appcast-intel.xml"
+write_phased_appcast_fixture() {
+  python3 - "$WORK_DIR/canonical-appcast.xml" "$WORK_DIR/canonical-appcast-intel.xml" \
+    "$public_dir/appcast.xml" "$public_dir/appcast-intel.xml" "$1" <<'PYTHON'
+from pathlib import Path
+import sys
+apple_source, intel_source, apple_dest, intel_dest, mode = sys.argv[1:]
+values = {
+    "valid": ("86400", "86400", False),
+    "mismatch": ("86400", "43200", False),
+    "one-feed": ("86400", None, False),
+    "zero": ("0", "0", False),
+    "text": ("abc", "abc", False),
+    "overflow": ("1234567890123456789", "1234567890123456789", False),
+    "duplicate": ("86400", "86400", True),
+}
+apple_value, intel_value, duplicate = values[mode]
+for source, destination, value in (
+    (apple_source, apple_dest, apple_value),
+    (intel_source, intel_dest, intel_value),
+):
+    element = "" if value is None else f"<sparkle:phasedRolloutInterval>{value}</sparkle:phasedRolloutInterval>"
+    if duplicate:
+        element += element
+    Path(destination).write_text(Path(source).read_text().replace("</item>", element + "\n</item>"))
+PYTHON
+  write_fixture_manifest
+}
+write_phased_appcast_fixture valid
+"$ROOT/scripts/verify-staged-release-assets.sh" "$manifest" "$public_dir" >/dev/null
+for phased_mode in mismatch one-feed zero text overflow duplicate; do
+  write_phased_appcast_fixture "$phased_mode"
+  if "$ROOT/scripts/verify-staged-release-assets.sh" "$manifest" "$public_dir" >"$WORK_DIR/invalid-phased-$phased_mode.log" 2>&1; then
+    print -u2 "manifest accepted invalid phased rollout appcast: $phased_mode"
+    exit 1
+  fi
+  grep -Fq 'Sparkle appcast validation failed:' "$WORK_DIR/invalid-phased-$phased_mode.log"
+done
+cp "$WORK_DIR/canonical-appcast.xml" "$public_dir/appcast.xml"
+cp "$WORK_DIR/canonical-appcast-intel.xml" "$public_dir/appcast-intel.xml"
+write_fixture_manifest
+print "SPARKLE PHASED ROLLOUT APPCAST FIXTURE PASS"
 print -rn -- tampered >> "$public_dir/$published_prefix.zip"
 if "$ROOT/scripts/verify-staged-release-assets.sh" "$manifest" "$public_dir" >/dev/null 2>&1; then
   print -u2 "manifest accepted tampered payload"
