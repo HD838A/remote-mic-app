@@ -345,6 +345,40 @@ final class RemoteVoiceFunctionMapper {
         return isApplied
     }
 
+    /// Verifies the neutralized voice mapping with read-only checks before
+    /// writing. Unchanged mappings avoid the two table writes per service while
+    /// keeping the same neutralization guarantee and fallback policy.
+    @discardableResult
+    func ensureNeutralizedMapping() -> Bool {
+        let verification = verify(expectedNeutralized: true)
+        if verification.isHealthy {
+            mappingOperationID &+= 1
+            voiceMappingReadbackMatched = true
+            preservesPowerKeyMapping = true
+            matchedServiceCount = verification.serviceCount
+            isApplied = true
+            isVoiceKeyNeutralized = true
+            isPowerKeySuppressed = false
+            powerSuppressedLocationIDs = nil
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=completed result=verified_no_write " +
+                    "applied=true neutralized=true matched=\(verification.serviceCount) " +
+                    "operation_id=\(mappingOperationID) writes=0 voice_readback=matched"
+            )
+            return true
+        }
+        diagnosticLogger(
+            "VOICE FN MAPPING phase=verify result=mismatch reason=readback_mismatch " +
+                "matched=\(verification.verifiedCount)/\(verification.serviceCount) " +
+                "operation_id=\(mappingOperationID) writes=fallback"
+        )
+        return apply(
+            suppressPowerKey: false,
+            neutralizeVoiceKey: true,
+            preservePowerKeyMapping: true
+        )
+    }
+
     /// Read-only check. It never writes or changes mapper state.
     func verify(expectedNeutralized: Bool) -> VoiceMappingVerification {
         let expected = expectedNeutralized
