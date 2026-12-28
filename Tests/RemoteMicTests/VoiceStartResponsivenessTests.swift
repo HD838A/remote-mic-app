@@ -58,7 +58,9 @@ struct VoiceStartResponsivenessTests {
         let readinessSource = source[readinessStart.lowerBound..<readinessEnd.lowerBound]
 
         #expect(readinessSource.contains("voiceFunctionMapper.ensureNeutralizedMapping()"))
-        #expect(readinessSource.contains("remoteNativeKeyMapper.prepare()"))
+        #expect(readinessSource.contains("remoteNativeKeyMapper.prepare("))
+        #expect(readinessSource.contains("rewriteMatchingMappings: !voiceActive"))
+        #expect(readinessSource.contains("VoiceMappingHealthPolicy.voiceKeyIsActive("))
         #expect(readinessSource.contains("hidEventSuppressor.start()"))
         #expect(readinessSource.contains("voiceFnTapSession.setEnabled(false)"))
         #expect(readinessSource.contains("SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime("))
@@ -101,6 +103,8 @@ struct VoiceStartResponsivenessTests {
         #expect(function.contains("if captureStarted { siriRemoteFeature.stopCapture(completion: {}) }"))
         #expect(function.contains("cancelVoiceStartAudioGate(source: .appleRemote, reason: \"audio_output_unavailable\")"))
         #expect(function.contains("cancelVoiceStartAudioGate(source: .appleRemote, reason: \"voice_key_press_failed\")"))
+        #expect(function.contains("let stoppedDuringStart = appleRemoteVoiceStopping || !appleRemoteVoiceDevices.contains(device)"))
+        #expect(function.contains("flushPendingAppleRemoteVoiceStartAudio(reason: \"stopped_during_start\")"))
         #expect(function.contains("appleRemoteVoiceCapturePending = true"))
         #expect(function.contains("flushPendingAppleRemoteVoiceStartAudio(reason: \"session_ready\")"))
     }
@@ -174,6 +178,8 @@ struct VoiceStartResponsivenessTests {
             range: configurationUID.upperBound..<startSource.endIndex
         ))
         #expect(configurationUID.lowerBound < configurationRoute.lowerBound)
+        #expect(source.contains("startsObserving: startPollingNow"))
+        #expect(source.contains("runtime.gate.startObserving(now: ProcessInfo.processInfo.systemUptime)"))
     }
 
     @Test func xiaomiStopFlushesGateBeforeTailSnapshotAndDrain() throws {
@@ -612,6 +618,40 @@ struct VoiceStartResponsivenessTests {
             processes: processes
         ))
         #expect(!VoiceStartAudioReaderPolicy.hasReader(deviceUID: "", processes: processes))
+    }
+
+    @Test func gatePreObservationBuffersUntilObservationStarts() {
+        var gate = VoiceStartAudioGate(maximumWait: 0.5, maximumObservationWait: 1.2)
+        gate.begin(
+            source: .xiaomiBluetooth,
+            deviceUID: "MiRemoteV2ch_UID",
+            now: 0,
+            startsObserving: false
+        )
+        #expect(!gate.isObserving)
+        #expect(gate.append([1, 2], now: 0.1) == .buffered)
+        #expect(gate.append([3, 4], now: 1.0) == .buffered)
+        #expect(gate.bufferedSampleCount == 4)
+        #expect(gate.poll(now: 1.1, readerOpen: false) == nil)
+
+        gate.startObserving(now: 2.0)
+        #expect(gate.isObserving)
+        #expect(gate.poll(now: 2.4, readerOpen: false) == nil)
+        let timeout = gate.poll(now: 2.5, readerOpen: false)
+        #expect(timeout?.samples == [1, 2, 3, 4])
+        #expect(timeout?.reason == .timeout)
+        #expect(timeout?.bufferedBatchCount == 2)
+
+        var emptyGate = VoiceStartAudioGate(maximumObservationWait: 1.2)
+        emptyGate.begin(
+            source: .xiaomiBluetooth,
+            deviceUID: "MiRemoteV2ch_UID",
+            now: 0,
+            startsObserving: false
+        )
+        emptyGate.startObserving(now: 2.0)
+        #expect(emptyGate.poll(now: 3.19, readerOpen: false) == nil)
+        #expect(emptyGate.poll(now: 3.2, readerOpen: false)?.reason == .observationExpired)
     }
 
     @Test func gateUnavailableReaderReleasesImmediatelyWithoutWaiting() {

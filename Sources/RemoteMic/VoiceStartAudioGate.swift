@@ -76,21 +76,34 @@ struct VoiceStartAudioGate {
 
     var isWaiting: Bool { state == .waiting }
     var isReleased: Bool { state == .released }
+    var isObserving: Bool { beganAt != nil }
     var bufferedSampleCount: Int { bufferedSamples.count }
     var bufferedBatchCount: Int { bufferedBatches }
 
     mutating func begin(
         source: VoiceStartAudioSource,
         deviceUID: String,
-        now: TimeInterval
+        now: TimeInterval,
+        startsObserving: Bool = true
     ) {
         self.source = source
         self.deviceUID = deviceUID.isEmpty ? VirtualMicrophonePolicy.deviceUID : deviceUID
         state = .waiting
-        beganAt = now
+        beganAt = startsObserving ? now : nil
         firstSampleAt = nil
         bufferedSamples.removeAll(keepingCapacity: true)
         bufferedBatches = 0
+    }
+
+    /// Starts observation after a synchronous startup phase such as input-source
+    /// preparation. PCM captured before this point stays buffered and gets a
+    /// fresh reader-open timeout instead of expiring before the session starts.
+    mutating func startObserving(now: TimeInterval) {
+        guard state == .waiting, beganAt == nil else { return }
+        beganAt = now
+        if firstSampleAt != nil || !bufferedSamples.isEmpty {
+            firstSampleAt = now
+        }
     }
 
     mutating func updateDeviceUID(_ deviceUID: String) {
@@ -104,6 +117,12 @@ struct VoiceStartAudioGate {
     ) -> VoiceStartAudioGateAppendOutcome {
         guard state == .waiting else { return .passThrough }
         guard !samples.isEmpty else { return .passThrough }
+        guard beganAt != nil else {
+            if firstSampleAt == nil { firstSampleAt = now }
+            bufferedSamples.append(contentsOf: samples)
+            bufferedBatches += 1
+            return .buffered
+        }
         if firstSampleAt == nil {
             if let beganAt, now - beganAt >= maximumObservationWait {
                 bufferedSamples.append(contentsOf: samples)
@@ -139,11 +158,12 @@ struct VoiceStartAudioGate {
         if readerOpen == nil {
             return release(reason: .readerUnavailable, now: now)
         }
+        guard let beganAt else { return nil }
         if let firstSampleAt {
             guard now - firstSampleAt >= maximumWait else { return nil }
             return release(reason: .timeout, now: now)
         }
-        guard let beganAt, now - beganAt >= maximumObservationWait else { return nil }
+        guard now - beganAt >= maximumObservationWait else { return nil }
         return release(reason: .observationExpired, now: now)
     }
 

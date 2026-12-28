@@ -9005,11 +9005,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
-        guard !appleRemoteVoiceStopping, appleRemoteVoiceDevices.contains(device) else {
-            pendingAppleRemoteVoiceAudio.cancel()
-            cancelVoiceStartAudioGate(source: .appleRemote, reason: "voice_stopped_during_start")
-            activeAppleRemoteVoiceOperationID = nil
-            activeAppleRemoteVoiceStartedAt = nil
+        let stoppedDuringStart = appleRemoteVoiceStopping || !appleRemoteVoiceDevices.contains(device)
+        guard !stoppedDuringStart else {
+            if appleRemoteVoiceStopping, outputReadyAtStart {
+                beginVoiceSessionIfNeeded()
+                activeAppleRemoteVoiceOperationID = operationID
+                activeAppleRemoteVoiceStartedAt = Date()
+                flushPendingAppleRemoteVoiceStartAudio(reason: "stopped_during_start")
+                AppLogger.shared.write(
+                    "APPLE REMOTE VOICE phase=stopped_during_start " +
+                        "operation_id=\(operationID) result=flushing_audio"
+                )
+            } else {
+                pendingAppleRemoteVoiceStarts.remove(device)
+                pendingAppleRemoteVoiceStopRequested = false
+                pendingAppleRemoteVoiceAudio.cancel()
+                cancelVoiceStartAudioGate(source: .appleRemote, reason: "voice_stopped_during_start")
+                activeAppleRemoteVoiceOperationID = nil
+                activeAppleRemoteVoiceStartedAt = nil
+                AppLogger.shared.write(
+                    "APPLE REMOTE VOICE phase=stopped_during_start " +
+                        "operation_id=\(operationID) result=cancelled"
+                )
+            }
             return
         }
         beginVoiceSessionIfNeeded()
@@ -9715,7 +9733,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "voice_button.status.\(settings.voiceKeyMode.rawValue)_enabled"
                 )
             }
-            powerKeySuppressed = remoteNativeKeyMapper.prepare()
+            let voiceActive = VoiceMappingHealthPolicy.voiceKeyIsActive(
+                isStreaming: isStreaming,
+                bluetoothVoiceActive: bluetoothVoiceActive,
+                isVoiceKeyHeld: voiceKeyLatch.isHeld,
+                isVoiceUsageActive: isVoiceUsageActive
+            )
+            powerKeySuppressed = remoteNativeKeyMapper.prepare(
+                rewriteMatchingMappings: !voiceActive
+            )
         } else {
             powerKeySuppressed = applyVoiceFunctionMapping(neutralizeVoiceKey: false)
             AppLogger.shared.write(
@@ -13187,7 +13213,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         runtime.gate.begin(
             source: source,
             deviceUID: currentVirtualAudioInputDeviceUID,
-            now: now
+            now: now,
+            startsObserving: startPollingNow
         )
         runtime.loggedWaiting = false
         let deviceKind: String
@@ -13217,6 +13244,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func startVoiceStartAudioGatePolling(source: VoiceStartAudioSource) {
         let runtime = voiceStartAudioGateRuntime(for: source)
+        if runtime.gate.isWaiting {
+            runtime.gate.startObserving(now: ProcessInfo.processInfo.systemUptime)
+        }
         guard runtime.gate.isWaiting,
               runtime.pollTimer == nil
         else { return }
