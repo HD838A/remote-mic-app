@@ -57,7 +57,6 @@ struct VoiceInputSettingsView: View {
     @State private var voiceTestText = ""
     @FocusState private var isVoiceTestFieldFocused: Bool
 
-    private let columnSpacing: CGFloat = 0
     private let contentPadding: CGFloat = 28
     private var designAccent: Color { Color(nsColor: .controlAccentColor) }
     private let designGreen = Color(red: 35 / 255, green: 122 / 255, blue: 53 / 255)
@@ -93,20 +92,26 @@ struct VoiceInputSettingsView: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                pageHeader
-                voiceTestCard
-                switchHintCard
-                guidePanel
+        VStack(spacing: 0) {
+            pageHeader
+                .padding(.horizontal, contentPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+            Divider()
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    voiceTestCard
+                    switchHintCard
+                    guidePanel
+                }
+                .padding(.horizontal, contentPadding)
+                .padding(.top, 20)
+                .padding(.bottom, 30)
+                .frame(maxWidth: 1110, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .padding(.horizontal, contentPadding)
-            .padding(.top, 24)
-            .padding(.bottom, 30)
-            .frame(maxWidth: 1110, alignment: .topLeading)
-            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())
+        .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
         .onAppear {
             refreshSystemState(trigger: "appear")
             applyScreenshotFixtureIfNeeded()
@@ -675,22 +680,7 @@ struct VoiceInputSettingsView: View {
                 }
             }
         }
-        .padding(14)
-        .background(
-            LinearGradient(
-                colors: [
-                    designAccent.opacity(colorScheme == .dark ? 0.14 : 0.065),
-                    Color(nsColor: .controlBackgroundColor)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(designAccent.opacity(colorScheme == .dark ? 0.25 : 0.18), lineWidth: 1)
-        }
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -972,37 +962,29 @@ struct VoiceInputSettingsView: View {
     }
 
     private var guidePanel: some View {
-        HStack(alignment: .top, spacing: columnSpacing) {
+        VStack(alignment: .leading, spacing: 22) {
             toolColumn
-            columnDivider
-            triggerColumn
-            columnDivider
-            instructionsColumn
-        }
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+            Divider()
+            HStack(alignment: .top, spacing: 22) {
+                triggerColumn
+                columnDivider
+                instructionsColumn
+            }
         }
     }
 
     private var columnDivider: some View {
         Rectangle()
-            .fill(Color(nsColor: .separatorColor))
+            .fill(Color(nsColor: .separatorColor).opacity(0.55))
             .frame(width: 1)
             .frame(maxHeight: .infinity)
-            .padding(.vertical, 2)
     }
 
     private var toolColumn: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            columnHeader(
-                number: 1,
-                title: "voice_input.column.tool.title",
-                detail: "voice_input.column.tool.detail"
-            )
-            VStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("voice_input.column.tool.title")
+                .font(.system(size: 13, weight: .semibold))
+            HStack(alignment: .top, spacing: 10) {
                 ForEach(visibleTools) { tool in
                     toolButton(tool)
                 }
@@ -1010,13 +992,9 @@ struct VoiceInputSettingsView: View {
             Text(toolSummary)
                 .font(.system(size: 12))
                 .foregroundStyle(toolSummary.hasPrefix(localization.text("voice_input.tool.summary.none"))
-                    ? adaptiveWarn
-                    : .secondary)
+                    ? adaptiveWarn : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 24)
-        .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -1055,16 +1033,16 @@ struct VoiceInputSettingsView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .background(
-                selected ? designAccent.opacity(0.07) : Color(nsColor: .controlBackgroundColor),
-                in: RoundedRectangle(cornerRadius: 13)
+                selected ? designAccent.opacity(0.06) : Color.primary.opacity(0.025),
+                in: RoundedRectangle(cornerRadius: 8)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 13)
-                    .stroke(selected ? designAccent.opacity(0.55) : Color(nsColor: .separatorColor), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(selected ? designAccent.opacity(0.45) : Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 1)
             }
-            .shadow(color: selected ? designAccent.opacity(0.10) : .clear, radius: 3, y: 1)
+            .contentShape(RoundedRectangle(cornerRadius: 8))
             .opacity(blocked ? 0.55 : 1)
         }
         .buttonStyle(.plain)
@@ -1142,9 +1120,6 @@ struct VoiceInputSettingsView: View {
                 }
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 24)
-        .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -1828,9 +1803,6 @@ struct VoiceInputSettingsView: View {
                 }
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 24)
-        .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -2004,20 +1976,13 @@ struct VoiceInputSettingsView: View {
     }
 
     private func columnHeader(number: Int, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Text("\(number)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 25, height: 25)
-                .background(Circle().fill(designAccent))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                Text(detail)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -11,11 +11,11 @@ struct SettingsSidebarRow: View {
             Image(systemName: systemImage)
                 .resizable()
                 .scaledToFit()
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 18, weight: .regular))
                 .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
             title
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: .medium))
                 .multilineTextAlignment(.leading)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)

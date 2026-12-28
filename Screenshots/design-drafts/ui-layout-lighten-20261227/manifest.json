@@ -1,0 +1,168 @@
+{
+  "batch": "ui-layout-lighten-20261227",
+  "date": "2026-12-27",
+  "purpose": "macOS 设置界面轻量化布局方案评审；用户确认前的设计原型，不是生产 UI 或真实硬件验收",
+  "branch": "codex/ui-layout-lighten-20261227",
+  "design_context_commit": "61e1cafac95a7f84f8c51e139053fdc0051f9a04",
+  "pr": null,
+  "approval_status": "approved-A",
+  "approval_requirement": "feature/button-mapping/PRODUCT_SPEC.md:74 — UI 改动必须先展示界面方案，经用户确认后实现。",
+  "storage": "Original prototype and browser JPEG bytes retained outside Git in a persistent local evidence directory; local review links only",
+  "storage_path": "/Users/eric/Pictures/SayAllEvidence/ui-layout-lighten-20261227/prototype",
+  "renderer": "External HTML prototype viewed through the browser; synthetic sample data and in-memory interaction",
+  "window_points": [
+    1067,
+    760
+  ],
+  "variants": [
+    {
+      "key": "A",
+      "name": "双栏工作台",
+      "recommended": true,
+      "purpose": "左侧选按键，右侧直接编辑，持续保留当前上下文"
+    },
+    {
+      "key": "B",
+      "name": "紧凑遥控器总览",
+      "recommended": false,
+      "purpose": "遥控器两侧手势表，下方编辑"
+    },
+    {
+      "key": "C",
+      "name": "极简列表",
+      "recommended": false,
+      "purpose": "完整键位表，当前行展开编辑"
+    }
+  ],
+  "notes": [
+    "All seven JPEG originals were inspected and their format, dimensions, and SHA-256 were verified.",
+    "The images contain sample device, entitlement, permission, version, and usage states; these are not observations of the user's running App.",
+    "Prototype navigation, variant switching, appearance switching, key selection and gesture switching were checked.",
+    "Temporary browser viewport override was reset after inspection.",
+    "No production UI implementation or protocol behavior was changed at this review stage.",
+    "Repository rules take precedence over the prototype skill's throwaway branch capture: temporary prototype source and image bytes remain outside Git.",
+    "external_url is null until a persistent shareable attachment is created; localhost URLs do not satisfy production PR screenshot evidence."
+  ],
+  "artifacts": [
+    {
+      "file": "sayall-ui-prototype.html",
+      "format": "HTML",
+      "sha256": "104e4ac2df328704bec4bbcd4de03e28243b88d81c02ecbd48a396a0e5d5a194",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/sayall-ui-prototype.html?variant=A&page=mapping"
+    },
+    {
+      "file": "assets/AppIcon.png",
+      "source": "Resources/AppIcon.png",
+      "sha256": "3061fdc5e3ca43d1801e9c07a0b25207b1d2d3da5e31ff799d77a1c38d9128bf"
+    },
+    {
+      "file": "assets/RC003-remote-photo.png",
+      "source": "Resources/RC003-remote-photo.png",
+      "sha256": "f2d1e558ba1d05a746c78442e0b2d7e4a4f8df50a282d6bff8b02aadda03878b"
+    }
+  ],
+  "images": [
+    {
+      "file": "screenshots/a-mapping-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "54bf33b509f65e220e0f2d6ae907e1a14f74f5aab87c30cf85d478ec767aa520",
+      "variant": "A",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/a-mapping-light.jpg"
+    },
+    {
+      "file": "screenshots/a-mapping-dark.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "195fd34fdab2dd41fdba443b9a5a0e41350e61ef9c756666e57d36c89149128a",
+      "variant": "A",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/a-mapping-dark.jpg"
+    },
+    {
+      "file": "screenshots/b-mapping-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "4ac6e89648e576d8aabbcf27021f33cce380b6c53f5c6ae286ad72d5d3e45729",
+      "variant": "B",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/b-mapping-light.jpg"
+    },
+    {
+      "file": "screenshots/c-mapping-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "7f0fc8ea9793c69320144e4a9c0e3d1d153e2c0011925b5d851ca26372ce3ce3",
+      "variant": "C",
+      "section": "mapping",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/c-mapping-light.jpg"
+    },
+    {
+      "file": "screenshots/a-connection-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "94df3d113a25daf06b804cd7d32645bd84c0d1421463fec884d20175a54609e9",
+      "variant": "A",
+      "section": "connection",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/a-connection-light.jpg"
+    },
+    {
+      "file": "screenshots/a-voice-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "cf1ff1527de2f03e271a7c88cc4c52bfb7cafca7cef7411bf7ab84e98064d69a",
+      "variant": "A",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/a-voice-light.jpg"
+    },
+    {
+      "file": "screenshots/a-settings-light.jpg",
+      "format": "JPEG",
+      "width": 1067,
+      "height": 760,
+      "sha256": "653d3ca33b7a9c177234e6c095c1e53ba4847cca580cca5647099691a03fb079",
+      "variant": "A",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "external-design-prototype",
+      "external_url": null,
+      "local_preview_url": "http://127.0.0.1:8769/screenshots/a-settings-light.jpg"
+    }
+  ],
+  "approved_variant": "A",
+  "approval_source": "用户在当前会话回复 A，确认双栏工作台方案",
+  "implementation_base_commit": "0c42161a89d5b7c84cd92ba2e2987d383f0d664f"
+}

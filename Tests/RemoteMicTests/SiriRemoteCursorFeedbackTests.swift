@@ -345,7 +345,18 @@ struct SiriRemoteCursorFeedbackTests {
         #expect(settingsView.contains("siriRemoteTouchEnabledControl"))
         #expect(settingsView.contains("siri_remote.touch.enabled.title"))
         #expect(settingsView.contains("set: { model.setSiriRemoteTouchEnabled($0) }"))
-        #expect(settingsView.contains("siriRemoteSelectedControlBinding"))
+        let sharedCanvas = try #require(settingsView.range(
+            of: "private var siriRemoteMappingCanvas"
+        ))
+        let photoCanvas = try #require(settingsView.range(
+            of: "private var siriRemotePhotoCanvas",
+            range: sharedCanvas.upperBound..<settingsView.endIndex
+        ))
+        let workspaceSource = settingsView[sharedCanvas.lowerBound..<photoCanvas.lowerBound]
+        #expect(workspaceSource.contains("RemoteMappingCanvas("))
+        #expect(workspaceSource.contains("selectedButton: $selectedRemoteButton"))
+        #expect(workspaceSource.contains("editSiriRemoteControl(control.rawValue, trigger.rawValue)"))
+        #expect(workspaceSource.contains("editSiriRemoteHold(control.rawValue)"))
         #expect(settingsView.contains("MappingActionFilter.configuredAction("))
     }
 

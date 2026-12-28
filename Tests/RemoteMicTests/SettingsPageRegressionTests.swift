@@ -268,7 +268,7 @@ struct SettingsPageRegressionTests {
         #expect(!chip.contains("cornerRadius: 5"))
     }
 
-    @Test func settingsSidebarAndPageUseTheSameBackgroundColor() throws {
+    @Test func settingsUsesAFlatPageWithTheNativeSidebarBackground() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -280,7 +280,7 @@ struct SettingsPageRegressionTests {
 
         #expect(
             settingsSource.contains(
-                ".background(Color(nsColor: .controlBackgroundColor).ignoresSafeArea())"
+                ".background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())"
             )
         )
         #expect(!settingsSource.contains(
@@ -849,26 +849,17 @@ struct SettingsPageRegressionTests {
 
         let headerStart = try #require(settingsSource.range(of: "private var mappingPageHeader"))
         let headerSource = settingsSource[headerStart.lowerBound..<mappingPage.lowerBound]
-        let title = try #require(headerSource.range(of: "PageHeader(title:"))
-        let subtitle = try #require(headerSource.range(of: "Text(localization.text(\"button_mapping.page.subtitle\"))"))
-        let toggle = try #require(headerSource.range(of: "mappingHeaderToggle"))
-        #expect(title.lowerBound < subtitle.lowerBound)
-        #expect(subtitle.lowerBound < toggle.lowerBound)
-        #expect(headerSource.contains("VStack(alignment: .leading, spacing: 6)"))
-        #expect(!headerSource.contains("HStack(spacing: 16)"))
-        // 卡片按底边对齐页头：底边固定后，页头到工具行的间距不再随控制器卡片高度变化。
-        #expect(mappingSource.contains("HStack(alignment: .bottom, spacing: 14)"))
-        #expect(!mappingSource.contains("HStack(alignment: .top, spacing: 14)"))
-        // 页头参数见产品界面规范「Mac 设置窗口页头」：上 8 / 下 8。
-        #expect(mappingSource.contains(".padding(.top, 8)"))
-        #expect(mappingSource.contains(".padding(.bottom, 8)"))
-
-        #expect(!mappingSource.contains("ViewThatFits(in: .horizontal)"))
-        #expect(mappingSource.contains("private var mappingHeaderToggle"))
-        #expect(!mappingSource.contains(".frame(width: 400)"))
-        #expect(!mappingSource.contains(".frame(width: 320)"))
-        #expect(mappingSource.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
-        #expect(mappingSource.contains(".fixedSize(horizontal: true, vertical: false)"))
+        #expect(headerSource.contains("PageHeader(title:"))
+        #expect(!headerSource.contains("button_mapping.page.subtitle"))
+        let hardwareScroll = try #require(mappingSource.range(of: "ScrollView(.vertical"))
+        let toggle = try #require(mappingSource.range(of: "mappingHeaderToggle"))
+        #expect(toggle.lowerBound < hardwareScroll.lowerBound)
+        let editorHeader = try #require(mappingSource.range(of: "mappingEditorHeader(target)"))
+        let editorScroll = try #require(mappingSource.range(of: "ScrollView(.vertical", range: editorHeader.upperBound..<mappingSource.endIndex))
+        #expect(editorHeader.lowerBound < editorScroll.lowerBound)
+        #expect(mappingSource.contains("mapping-hardware-selector"))
+        #expect(mappingSource.contains("mapping-workspace-editor"))
+        #expect(mappingSource.contains(".id(settings.selectedRemoteProfileID)"))
 
         #expect(settingsSource.contains("hardwareMappingPage {"))
         #expect(settingsSource.contains("mappingTouchSettingsPanel"))
@@ -1721,7 +1712,7 @@ struct SettingsPageRegressionTests {
         )
 
         #expect(canvas.contains("var actionConfigured: ((RemoteButton, ButtonTrigger) -> Bool)?"))
-        #expect(canvas.contains("actionConfigured?(button, trigger) == true"))
+        #expect(canvas.contains("actionConfigured?(button, .singleClick) == true"))
         #expect(canvas.contains("? Color.accentColor"))
         #expect(settings.contains("actionConfigured: { button, trigger in"))
         #expect(settings.contains(
@@ -1951,7 +1942,7 @@ struct SettingsPageRegressionTests {
         ))
         let sidebarSource = source[sidebarStart.lowerBound..<visibleSectionsStart.lowerBound]
         #expect(!sidebarSource.contains(".ignoresSafeArea(.container, edges: .top)"))
-        #expect(source.contains("showsAnchor: activeButtons.contains(placement.button)"))
+        #expect(mappingCanvasSource.contains("let active = activeButtons.contains(button)"))
         #expect(source.contains(".toggleStyle(.switch)"))
         #expect(source.contains("button_mapping.permission_prompt.open"))
         #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
@@ -2001,8 +1992,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("mappingFilterForConfiguredAction("))
         #expect(source.contains("MappingActionFilter.configuredAction("))
         #expect(source.contains("action == .disabled ? nil : action.category"))
-        // 打开编辑器滚到胶囊而不是面板顶部，否则胶囊会被顶出视口。
-        #expect(source.contains("proxy.scrollTo(\"mapping-action-filter\", anchor: .top)"))
+        // 标题、手势和分类固定；打开编辑器只把右栏内容滚回顶部。
+        #expect(source.contains("proxy.scrollTo(\"mapping-page-top\", anchor: .top)"))
         #expect(source.contains("mappingActionFilterControl"))
         #expect(source.contains("customApplicationTargetPicker("))
         // 聚焦方式与滚动区域已迁到独立的「聚焦与翻页」页面，按键编辑区只留只读状态与跳转。
@@ -2067,7 +2058,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("LazyVGrid("))
         #expect(source.contains("button_mapping.action.disable_switch"))
         // 动作编辑面板保留停用开关，但不再提供「关闭」按钮。
-        let editorPanelStart = try #require(settingsSource.range(of: "private func mappingEditorPanel"))
+        let editorPanelStart = try #require(settingsSource.range(of: "private func mappingEditorHeader"))
         let editorPanelEnd = try #require(settingsSource.range(
             of: "private func remoteDeviceSelector",
             range: editorPanelStart.upperBound..<settingsSource.endIndex
@@ -2103,14 +2094,15 @@ struct SettingsPageRegressionTests {
         #expect(!mappingCanvasSource.contains("size: 11"))
         #expect(!mappingCanvasSource.contains("minimumScaleFactor"))
         #expect(source.contains("remoteModel: settings.selectedRemoteProfile?.model"))
-        #expect(source.range(of: "MappingRemotePhoto(model: remoteModel)")!.lowerBound < source.range(of: "connectionLines(metrics: metrics)")!.lowerBound)
+        #expect(mappingCanvasSource.contains("MappingRemotePhoto(model: remoteModel)"))
+        #expect(mappingCanvasSource.contains("photoPoint(placement.anchor, size: geometry.size)"))
 
         let voiceFnToggle = "Toggle(\"connection.voice_fn_tap.enabled\""
         #expect(!source.contains(voiceFnToggle))
         #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
     }
 
-    @Test func mappingCardsKeepThreeActionColumnsAndUseASeparateHoldEditor() throws {
+    @Test func mappingWorkspaceKeepsThreeGesturesAndASeparateHoldEditor() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2132,10 +2124,12 @@ struct SettingsPageRegressionTests {
             encoding: .utf8
         )
 
-        #expect(canvas.contains("ForEach(ButtonTrigger.allCases)"))
+        #expect(settings.contains("ForEach(ButtonTrigger.allCases)"))
+        #expect(settings.contains(".pickerStyle(.segmented)"))
         #expect(canvas.contains("Text(holdSummary(button))"))
         #expect(canvas.contains("onEditHold(button)"))
-        #expect(canvas.contains("let cardHeight: CGFloat = 72"))
+        #expect(canvas.contains("ForEach(buttons)"))
+        #expect(canvas.contains("onEdit(button, .singleClick)"))
         #expect(settings.contains("mappingHoldEditorPanel(button)"))
         #expect(settings.contains("RemoteButtonHoldMode.selectableCases"))
         #expect(settings.contains(".disabled(profileUnsupported || !canWriteMappingHold(button) || !blockers.isEmpty)"))
@@ -3226,7 +3220,9 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("selectedRemoteButton = .ok"))
         #expect(source.contains("editingMappingProfileID = nil"))
         #expect(source.contains("if mappingInteractionBelongsToSelectedRemote,"))
-        #expect(!source.contains("proxy.scrollTo(\"mapping-page-top\", anchor: .top)"))
+        #expect(source.contains("mappingEditingTarget = ShortcutEditingTarget(button: .ok, trigger: .singleClick)"))
+        #expect(source.contains(".accessibilityIdentifier(\"mapping-workspace-editor\")"))
+        #expect(source.contains("proxy.scrollTo(\"mapping-page-top\", anchor: .top)"))
     }
 
     @Test func macroLibraryNavigationKeepsSelectionAndClearsOnlySearch() throws {
