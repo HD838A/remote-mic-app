@@ -407,20 +407,6 @@ if (( publication_deadline - SECONDS < 60 )); then
   echo "Publication verification budget exhausted before becoming public" >&2
   exit 1
 fi
-public_verification_timeout=300
-if [[ "${RELEASE_ALLOW_LOCAL_FIXTURE:-0}" == 1 ]]; then
-  public_verification_timeout="${RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS:-300}"
-fi
-[[ "$public_verification_timeout" =~ ^[1-9][0-9]*$ ]] || exit 2
-public_verification_deadline=$(( SECONDS + public_verification_timeout ))
-if (( public_verification_deadline > publication_deadline )); then
-  public_verification_deadline="$publication_deadline"
-fi
-if (( SECONDS >= public_verification_deadline )); then
-  echo "Publication verification budget exhausted before becoming public" >&2
-  exit 1
-fi
-
 fetch_public_asset() {
   local url="$1" destination="$2" attempt remaining request_timeout
   for attempt in {1..20}; do
@@ -457,6 +443,23 @@ if [[ -n "${PUBLISH_PUBLIC_HOOK:-}" ]]; then
     exit 1
   fi
   echo "PUBLIC RELEASE HOOK PASS"
+fi
+
+# Start the public-verification clock only after the feed hook completes. The
+# hook can legitimately take several minutes; charging that time against the
+# bounded download window leaves no time to verify a just-published Release.
+public_verification_timeout=300
+if [[ "${RELEASE_ALLOW_LOCAL_FIXTURE:-0}" == 1 ]]; then
+  public_verification_timeout="${RELEASE_FIXTURE_PUBLIC_TIMEOUT_SECONDS:-300}"
+fi
+[[ "$public_verification_timeout" =~ ^[1-9][0-9]*$ ]] || exit 2
+public_verification_deadline=$(( SECONDS + public_verification_timeout ))
+if (( public_verification_deadline > publication_deadline )); then
+  public_verification_deadline="$publication_deadline"
+fi
+if (( SECONDS >= public_verification_deadline )); then
+  echo "Publication verification budget exhausted after public release preparation" >&2
+  exit 1
 fi
 
 github_dir="$work_dir/github"

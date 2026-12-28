@@ -2,8 +2,31 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发](./2026-12-25-ok-native-mapping-skipped-after-rebuild.md)
+- [默认输出设备重连后虚拟音频复用旧引擎并播放到蓝牙耳机](./2026-12-24-virtual-audio-follows-default-output.md)
+- [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md)
+- [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md)
+- [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md)
+- [升级或重启后 Fn 点按变为按住](./2026-12-26-fn-tap-persistence.md)
+- [苹果遥控器等待用户操作标记残留导致启动不准备语音且必须点击“启用”](./2026-12-22-siri-remote-stale-authorization-blocks-startup.md)
+- [升级时的键盘布局误作语音目标](./2026-12-26-upgrade-input-source.md)
+- [老版本输入法选择升级后未迁移到自动切换输入法](./2026-12-21-legacy-input-method-auto-switch-migration.md)
+- [小米遥控器 OK 键偶发失效或回退默认行为：代码分析与修复](./2026-12-20-ok-key-intermittent-failure-analysis.md)
+- [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md)
+- [提交窗口内快速重启会话提前恢复原来源](./2026-12-19-rapid-voice-session-commit-window.md)
+- [Onboarding 语音测试等待文字窗口过短导致 Typeless 迟到文字仍判失败](./2026-12-19-onboarding-transcript-deadline.md)
+- [自动切换目标输入源时的恢复窗口与诊断日志](./2026-12-18-auto-switch-restore-window-and-diagnostics.md)
+- [苹果遥控器语音从 Mac 扬声器回放，现有日志无法定位实际输出方](./2026-12-18-apple-remote-voice-speaker-echo-diagnostics.md)
+- [自动切换输入法到豆包后语音启动失败且未恢复原输入法](./2026-12-18-auto-switch-doubao-start-and-restore.md)
+- [自动切换输入法到豆包后语音偶尔不唤起](./2026-12-17-auto-switch-doubao-fn-race.md)
+- [语音输入页第一步工具卡在 Fn 点按排空后仍置灰](./2026-12-17-voice-input-fn-cleanup-disabled.md)
+- [翻页与翻半页滚动距离过大](./2026-12-17-page-scroll-distance-too-large.md)
+- [Onboarding 全路径审计：语音测试门禁、手势选择与重启恢复缺口](./2026-12-17-onboarding-path-audit-gaps.md)
+- [Onboarding 语音测试页把工具侧“按一下”显示成小米遥控器操作](./2026-12-17-onboarding-voice-gesture-prompt.md)
+- [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md)
 - [语音键设为右 Command 时发出的合成事件缺少 flagsChanged 类型](./2026-12-13-right-command-voice-key-missing-flags-changed.md)
 - [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md)
+- [Mac 下载入口测试仍匹配旧版 README](./2026-12-16-readme-mac-download-test.md)
 - [macOS Stable promotion 在 feed 同步前要求 stable channel 已更新](./2026-12-11-mac-stable-feed-order.md)
 - [iPhone 触控板可移动 Mac 光标，但 Mac 不显示光圈](./2026-12-08-phone-pointer-missing-and-no-halo.md)
 - [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md)
@@ -270,6 +293,11 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-23 | [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md) | 候选修复：私有平台恢复用户授权 helper 安装与一次性运行版本修复，公开宿主在更新首次启动静默复核后排队一次恢复；私有平台新版本 pin、真实 Sparkle、管理员授权和实体语音待验收 |
+| 2026-12-22 | [macOS CI 等待 GitHub 托管运行器后被取消](./2026-12-22-mac-ci-hosted-runner.md) | 仅在托管运行器未接单时重跑公开作业，待线上事件验证 |
+| 2026-12-22 | [蓝牙重连时 HID 设备调度崩溃与会话释放竞争](./2026-12-22-hid-device-runloop-release-crash.md) | 候选修复。HID 会话在报告线程管理设备接入与释放，待 macOS 26、27 实机验收 |
+| 2026-12-19 | [Onboarding 小米遥控器停在“正在识别”且普通按键被持续抑制](./2026-12-19-onboarding-xiaomi-model-identity-paused.md) | 候选修复：未知型号档案在 Onboarding 显式按键、BLE identity 绑定或重进步骤时按策略请求一次 manual 有界重连，以解除自动恢复预算暂停并读取 DIS 型号；不改恢复预算核心；定向 154 项、完整 1945 项 / 135 suite 通过，反向验证与治理/边界检查通过；真实 RC001/RC003 首次配对现场验收待完成 |
+| 2026-12-16 | [移动语音在 Typeless 模式下持续按住 Fn](./2026-12-16-mobile-voice-typeless-fn-tap.md) | 候选修复：新增 `MobileVoiceInputSession`，iPhone/Apple Watch/微信小程序/Android App 的移动语音在 Fn 点按模式下按目标就绪→开始 Fn 点按→pre-roll/音频→自然排空→结束 Fn 点按执行；点按失败不改全局开关或 HID 映射，目标取消/开口失败会通知并结束当前会话，Fn 点按模式与实体遥控器互斥；关闭开关保留按住路径，Mac 麦克风不发送语音键；定向 136 项、更新套件 15 项、全量 1831 项通过（附带同步 main 既有 README 下载章节断言）；真实客户端与 Typeless 验收待完成 |
 | 2026-12-12 | [输入法面板观察器同步读取 AX 阻塞语音启动](./2026-12-12-voice-tool-panel-observer-blocks-voice-start.md) | 候选修复：完整移除 `VoiceToolPanelObserver` 及其启动、收尾和退出取消调用；失败会话 `first_callback_offset_ms` 普遍 3000–3031、音频样本完整但整段在松手后到达；保留输入框文字长度时间线、`field_role` 和 `fn_snapshot` 修饰键状态；定向 21 项、全量 1826 项、SelfTest 50 项通过；真实语音工具与遥控器复测待完成 |
 | 2026-12-08 | [macOS 27 状态栏悬停提示残留在屏幕底部](./2026-12-08-status-item-tooltip-stuck-macos27.md) | 已修复：macOS 27 及以后不设置可见 `toolTip`，保留无障碍标签；定向 12 项、本地化 15 项、全量 1857 项通过；Build 527 在 macOS 27.0.1 完成悬停、菜单、Esc、指针移动验证，无残留窗口；macOS 26 悬停基线待实测 |
 | 2026-12-01 | [遥控器只有语音键可用：HID 设备打开被系统拒绝，重启 Mac 才恢复](./2026-12-01-hid-device-open-not-permitted.md) | 调查中：四次新进程均 `HID DEVICE OPEN FAILED seize/monitor=kIOReturnNotPermitted`；重启后对照会话显示同一权限快照（`input=true accessibility=true`）下 open 结果相反，接管恢复为 `mode=monitored`、卡片 `buttons=ready`。本次只补诊断（管理器级失败原先无日志、错误码还原符号名），打开策略与文案未改；具体卡住的系统组件仍待下一次复现指认 |

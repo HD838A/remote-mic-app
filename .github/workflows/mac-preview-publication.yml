@@ -25,7 +25,9 @@ jobs:
   publish:
     name: Publish verified staged Preview
     if: ${{ github.ref_name == 'main' }}
-    runs-on: macos-15
+    # Publication downloads and verifies existing assets; it does not build or
+    # sign. Use the Intel image to avoid the heavily contended arm64 queue.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: Validate publication dispatch

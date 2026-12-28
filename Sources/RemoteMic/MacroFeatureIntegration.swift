@@ -128,13 +128,17 @@ final class MacroFeatureIntegration: ObservableObject {
         accessibilityTrusted: () -> Bool = { KeyboardInjector.isAccessibilityTrusted },
         shortcutSender: (CustomKeyboardShortcut) -> Bool = {
             KeyboardInjector.send(.customShortcut, shortcut: $0)
-        }
+        },
+        operatingSystemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
     ) -> MacroActionExecutionOutcome {
         guard let shortcut = KeyboardInjector.recordedShortcut(
             keyCode: keyCode, modifiers: modifiers, deviceModifierFlags: deviceModifierFlags
         ) else { return .failed("快捷键配置无效") }
         guard accessibilityTrusted() else {
-            return .permissionDenied("需要辅助功能（新名称：设备控制和数据访问）权限")
+            let era = AccessibilityPermissionEra.resolve(
+                operatingSystemVersion: operatingSystemVersion
+            )
+            return .permissionDenied("需要\(era.displayTitle(isEnglish: false))权限")
         }
         return shortcutSender(shortcut)
             ? .userResultUnknown("快捷键已提交，目标App结果未知") : .failed("快捷键投递失败")

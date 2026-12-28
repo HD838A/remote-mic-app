@@ -69,3 +69,17 @@ extension VoiceKeyMode {
         }
     }
 }
+
+/// Decides whether a software-emitted voice key release must keep the target
+/// input source active for the bounded commit window before restoring.
+enum SoftwareVoiceKeyReleaseWindowPolicy {
+    static func shouldWait(
+        mode: VoiceKeyMode,
+        softwareFnHoldRequested: Bool,
+        switchedInputSource: Bool,
+        restoresPrevious: Bool
+    ) -> Bool {
+        guard switchedInputSource, restoresPrevious else { return false }
+        return mode == .function ? softwareFnHoldRequested : !mode.usesHardwareMapping
+    }
+}

@@ -14,6 +14,30 @@ enum PermissionDragHelperPane: String {
     }
 }
 
+enum PermissionHelperPhase: Equatable {
+    case idle
+    case checking
+    case waiting
+    case added
+    case dragFailed
+    case fallback
+}
+
+enum PermissionDragHelperPresentation: Equatable {
+    case dragCard
+    case overrideGuide
+
+    static func resolve(
+        pane: PermissionDragHelperPane,
+        era: AccessibilityPermissionEra
+    ) -> Self {
+        if pane == .accessibility, era.usesProtectionOverrideGuide {
+            return .overrideGuide
+        }
+        return .dragCard
+    }
+}
+
 enum PermissionDragHelperSource: String {
     case onboarding
     case settings
@@ -52,9 +76,9 @@ enum PermissionDragHelperPlacementCalculator {
     static func place(
         windowFrame: CGRect,
         visibleFrame: CGRect,
-        pane: PermissionDragHelperPane
+        pane: PermissionDragHelperPane,
+        cardSize: CGSize = PermissionDragHelperGeometry.cardSize
     ) -> PermissionDragHelperPlacementResult {
-        let cardSize = PermissionDragHelperGeometry.cardSize
         let safe = visibleFrame.insetBy(
             dx: PermissionDragHelperGeometry.visibleMargin,
             dy: PermissionDragHelperGeometry.visibleMargin
@@ -121,14 +145,26 @@ struct PermissionDragHelperTarget {
 struct PermissionDragHelperWindowSnapshot {
     let target: PermissionDragHelperTarget?
     let hasModalWindow: Bool
+    let otherWindowFrames: [CGRect]
+
+    init(
+        target: PermissionDragHelperTarget?,
+        hasModalWindow: Bool,
+        otherWindowFrames: [CGRect] = []
+    ) {
+        self.target = target
+        self.hasModalWindow = hasModalWindow
+        self.otherWindowFrames = otherWindowFrames
+    }
 }
 
 enum PermissionDragHelperWindowLocator {
     private static let ownerNames: Set<String> = ["System Settings", "系统设置"]
 
     /// A sheet such as the authorization prompt is a second System Settings window
-    /// on the same level. The card must hide while it is visible so it never covers
-    /// the system password prompt.
+    /// on the same level. The drag card must hide while it is visible so it never covers
+    /// the system password prompt. The override guide stays visible when it is outside
+    /// the window and cannot overlap the sheet.
     static func snapshot() -> PermissionDragHelperWindowSnapshot {
         guard let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
@@ -156,9 +192,10 @@ enum PermissionDragHelperWindowLocator {
             return CGRect(x: x, y: y, width: width, height: height)
         }
 
-        guard let cgFrame = candidates.max(by: {
-            $0.width * $0.height < $1.width * $1.height
-        }), cgFrame.width >= 600, cgFrame.height >= 600 else {
+        guard let targetIndex = candidates.indices.max(by: {
+            candidates[$0].width * candidates[$0].height
+                < candidates[$1].width * candidates[$1].height
+        }), candidates[targetIndex].width >= 600, candidates[targetIndex].height >= 600 else {
             return PermissionDragHelperWindowSnapshot(
                 target: nil,
                 hasModalWindow: candidates.count > 1
@@ -168,12 +205,18 @@ enum PermissionDragHelperWindowLocator {
         // CGWindowList uses the primary display's top-left origin. AppKit uses the
         // primary display's bottom-left origin.
         let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
-        let windowFrame = CGRect(
-            x: cgFrame.minX,
-            y: primaryHeight - cgFrame.maxY,
-            width: cgFrame.width,
-            height: cgFrame.height
-        )
+        func appKitFrame(_ cgFrame: CGRect) -> CGRect {
+            CGRect(
+                x: cgFrame.minX,
+                y: primaryHeight - cgFrame.maxY,
+                width: cgFrame.width,
+                height: cgFrame.height
+            )
+        }
+        let windowFrame = appKitFrame(candidates[targetIndex])
+        let otherWindowFrames = candidates.indices
+            .filter { $0 != targetIndex }
+            .map { appKitFrame(candidates[$0]) }
         let screen = NSScreen.screens.max { lhs, rhs in
             lhs.frame.intersection(windowFrame).area
                 < rhs.frame.intersection(windowFrame).area
@@ -189,7 +232,8 @@ enum PermissionDragHelperWindowLocator {
                 windowFrame: windowFrame,
                 visibleFrame: screen.visibleFrame
             ),
-            hasModalWindow: candidates.count > 1
+            hasModalWindow: candidates.count > 1,
+            otherWindowFrames: otherWindowFrames
         )
     }
 }
@@ -237,6 +281,9 @@ final class PermissionDragHelperController {
 
     private var panel: NSPanel?
     private var cardView: PermissionDragCardView?
+    private var guideView: PermissionOverrideGuideView?
+    private var presentation: PermissionDragHelperPresentation = .dragCard
+    private var contentSize: CGSize = PermissionDragHelperGeometry.cardSize
     private var pane: PermissionDragHelperPane?
     private var source: PermissionDragHelperSource = .settings
     private var generation = UUID()
@@ -284,12 +331,16 @@ final class PermissionDragHelperController {
         }
 
         let localization = LocalizationStore(settings: settings)
-        let copy = PermissionDragHelperCopy(localization: localization)
         let bundleURL = Bundle.main.bundleURL
         let newGeneration = UUID()
+        let resolvedPresentation = PermissionDragHelperPresentation.resolve(
+            pane: pane,
+            era: .current()
+        )
         generation = newGeneration
         self.pane = pane
         self.source = source
+        presentation = resolvedPresentation
         requestedAt = Date()
         windowFound = false
         shown = false
@@ -299,30 +350,52 @@ final class PermissionDragHelperController {
         permissionGrantedHandled = false
         permissionQueryInFlight = false
 
-        let card = PermissionDragCardView(
-            bundleURL: bundleURL,
-            copy: copy,
-            onClose: { [weak self] in
-                guard let self, self.generation == newGeneration else { return }
-                self.close(reason: "close_button")
-            },
-            onDragStarted: { [weak self] in
-                guard let self, self.generation == newGeneration else { return }
-                self.cardView?.setState(.idle)
-                self.log("action=drag_started pane=\(pane.rawValue) source=\(source.rawValue)")
-            },
-            onDragEnded: { [weak self] accepted in
-                guard let self, self.generation == newGeneration else { return }
-                self.handleDragEnded(accepted: accepted)
-            },
-            onReopen: { [weak self] in
-                guard let self, self.generation == newGeneration else { return }
-                self.reopenSettings()
-            }
-        )
-        let panel = makePanel(cardView: card)
+        let panel: NSPanel
+        switch resolvedPresentation {
+        case .overrideGuide:
+            let guideCopy = PermissionOverrideGuideCopy(localization: localization)
+            contentSize = PermissionOverrideGuideView.preferredSize(for: guideCopy)
+            let guide = PermissionOverrideGuideView(
+                copy: guideCopy,
+                onClose: { [weak self] in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.close(reason: "close_button")
+                },
+                onReopen: { [weak self] in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.reopenSettings()
+                }
+            )
+            guideView = guide
+            panel = makePanel(contentView: guide, contentSize: contentSize)
+        case .dragCard:
+            let copy = PermissionDragHelperCopy(localization: localization)
+            contentSize = PermissionDragHelperGeometry.cardSize
+            let card = PermissionDragCardView(
+                bundleURL: bundleURL,
+                copy: copy,
+                onClose: { [weak self] in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.close(reason: "close_button")
+                },
+                onDragStarted: { [weak self] in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.cardView?.setState(.idle)
+                    self.log("action=drag_started pane=\(pane.rawValue) source=\(source.rawValue)")
+                },
+                onDragEnded: { [weak self] accepted in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.handleDragEnded(accepted: accepted)
+                },
+                onReopen: { [weak self] in
+                    guard let self, self.generation == newGeneration else { return }
+                    self.reopenSettings()
+                }
+            )
+            cardView = card
+            panel = makePanel(contentView: card, contentSize: contentSize)
+        }
         self.panel = panel
-        cardView = card
 
         log("action=requested pane=\(pane.rawValue) source=\(source.rawValue)")
         addKeyMonitor()
@@ -330,8 +403,11 @@ final class PermissionDragHelperController {
         pollWindow()
     }
 
-    private func makePanel(cardView: PermissionDragCardView) -> NSPanel {
-        let size = PermissionDragHelperGeometry.panelSize
+    private func makePanel(contentView: NSView, contentSize: CGSize) -> NSPanel {
+        let size = CGSize(
+            width: contentSize.width + PermissionDragHelperGeometry.panelInset * 2,
+            height: contentSize.height + PermissionDragHelperGeometry.panelInset * 2
+        )
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -355,14 +431,14 @@ final class PermissionDragHelperController {
         let container = NSView(frame: NSRect(origin: .zero, size: size))
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.clear.cgColor
-        cardView.frame = NSRect(
+        contentView.frame = NSRect(
             x: PermissionDragHelperGeometry.panelInset,
             y: PermissionDragHelperGeometry.panelInset,
-            width: PermissionDragHelperGeometry.cardSize.width,
-            height: PermissionDragHelperGeometry.cardSize.height
+            width: contentSize.width,
+            height: contentSize.height
         )
-        cardView.autoresizingMask = []
-        container.addSubview(cardView)
+        contentView.autoresizingMask = []
+        container.addSubview(contentView)
         panel.contentView = container
         return panel
     }
@@ -386,8 +462,14 @@ final class PermissionDragHelperController {
         guard panel != nil, let pane else { return }
         let snapshot = PermissionDragHelperWindowLocator.snapshot()
         if snapshot.hasModalWindow {
-            hideForSystemModal()
-            return
+            let guideStaysVisible = presentation == .overrideGuide
+                && shown
+                && snapshot.target != nil
+                && !guideOverlapsModalWindow(snapshot)
+            if !guideStaysVisible {
+                hideForSystemModal()
+                return
+            }
         }
         if let target = snapshot.target {
             missingWindowPolls = 0
@@ -395,7 +477,8 @@ final class PermissionDragHelperController {
             let placement = PermissionDragHelperPlacementCalculator.place(
                 windowFrame: target.windowFrame,
                 visibleFrame: target.visibleFrame,
-                pane: pane
+                pane: pane,
+                cardSize: contentSize
             )
             show(
                 cardOrigin: placement.cardOrigin,
@@ -423,10 +506,17 @@ final class PermissionDragHelperController {
         let visibleFrame = screen.visibleFrame
         let safeOrigin = CGPoint(
             x: visibleFrame.maxX - PermissionDragHelperGeometry.safeAreaMargin
-                - PermissionDragHelperGeometry.cardSize.width,
+                - contentSize.width,
             y: visibleFrame.minY + PermissionDragHelperGeometry.safeAreaMargin
         )
         show(cardOrigin: safeOrigin, placement: .safeArea)
+    }
+
+    private func guideOverlapsModalWindow(
+        _ snapshot: PermissionDragHelperWindowSnapshot
+    ) -> Bool {
+        guard let panel else { return true }
+        return snapshot.otherWindowFrames.contains { panel.frame.intersects($0) }
     }
 
     private func hideForSystemModal() {
@@ -439,6 +529,15 @@ final class PermissionDragHelperController {
         )
     }
 
+    private func setHelperState(_ state: PermissionHelperPhase) {
+        cardView?.setState(state)
+        guideView?.setState(state)
+    }
+
+    private var helperPhase: PermissionHelperPhase? {
+        cardView?.phase ?? guideView?.phase
+    }
+
     private func show(cardOrigin: CGPoint, placement: PermissionDragHelperPlacement) {
         guard let panel, let pane else { return }
         let panelOrigin = PermissionDragHelperPlacementCalculator.panelOrigin(for: cardOrigin)
@@ -449,7 +548,7 @@ final class PermissionDragHelperController {
         if !shown {
             shown = true
             if fallback {
-                cardView?.setState(.fallback)
+                setHelperState(.fallback)
             }
             panel.orderFrontRegardless()
             log(
@@ -459,16 +558,16 @@ final class PermissionDragHelperController {
         } else if hiddenForSystemModal {
             hiddenForSystemModal = false
             panel.orderFrontRegardless()
-            if wasFallback, !fallback, cardView?.phase == .fallback {
-                cardView?.setState(.idle)
+            if wasFallback, !fallback, helperPhase == .fallback {
+                setHelperState(.idle)
             }
             log(
                 "action=shown reason=system_modal_cleared pane=\(pane.rawValue) "
                     + "source=\(source.rawValue)"
             )
         } else if wasFallback, !fallback {
-            if cardView?.phase == .fallback {
-                cardView?.setState(.idle)
+            if helperPhase == .fallback {
+                setHelperState(.idle)
             }
             log(
                 "action=repositioned pane=\(pane.rawValue) source=\(source.rawValue) "
@@ -503,7 +602,7 @@ final class PermissionDragHelperController {
         let grantGeneration = generation
         let paneToken = pane.rawValue
         log("action=permission_granted pane=\(paneToken) source=\(source.rawValue)")
-        cardView?.setState(.added)
+        setHelperState(.added)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.generation == grantGeneration else { return }
             self.close(reason: "granted")
@@ -583,6 +682,9 @@ final class PermissionDragHelperController {
         panel?.close()
         panel = nil
         cardView = nil
+        guideView = nil
+        presentation = .dragCard
+        contentSize = PermissionDragHelperGeometry.cardSize
         pane = nil
         windowFound = false
         shown = false

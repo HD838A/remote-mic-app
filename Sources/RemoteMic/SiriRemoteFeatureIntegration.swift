@@ -50,6 +50,65 @@ enum SiriRemoteActivationPolicy {
         !enabled || needsUserAction || audioStatus.hasPrefix("unavailable:")
             || (!installerReceiptPresent && !helperInstalled)
     }
+
+    /// Existing startup behavior stays unchanged during onboarding: start
+    /// whenever there is no pending user action. After onboarding, also
+    /// revalidate a persisted "needs user action" flag silently because the
+    /// helper may already have been updated or authorized.
+    static func shouldRevalidateAtStartup(
+        enabled: Bool,
+        needsUserAction: Bool,
+        onboardingComplete: Bool
+    ) -> Bool {
+        enabled && (!needsUserAction || onboardingComplete)
+    }
+
+    /// Pressing the physical voice key after onboarding is an explicit user
+    /// action. Use it to start a missing helper or re-run a deferred
+    /// authorization once instead of asking the user to find the card's
+    /// enable button. Onboarding keeps its explicit recovery controls.
+    static func shouldStartAudioForVoiceKey(
+        enabled: Bool,
+        onboardingComplete: Bool,
+        activationNeeded: Bool
+    ) -> Bool {
+        enabled && onboardingComplete && activationNeeded
+    }
+
+    /// After an app update, an enabled Siri Remote gets one user-initiated
+    /// helper recovery behind the silent startup check. This lets Sparkle
+    /// updates upgrade the system helper without requiring the full PKG.
+    static func shouldRecoverAfterCompletedUpdate(
+        enabled: Bool,
+        onboardingComplete: Bool
+    ) -> Bool {
+        enabled && onboardingComplete
+    }
+
+    /// Statuses that mean the installed or running helper needs an install or
+    /// repair. Audio consent and unrelated helper failures stay user-driven.
+    static func requiresHelperUpgrade(_ status: String) -> Bool {
+        status.contains("authorization_helper_upgrade_")
+            || status.contains("authorization_helper_repair_")
+            || status.hasPrefix("unavailable:hci_helper_unreachable_")
+            || status == "unavailable:hci_helper_interface_unavailable"
+            || status == "unavailable:hci_helper_timed_out"
+    }
+
+    static func clearsNeedsUserAction(onStatus status: String) -> Bool {
+        status == "ready"
+    }
+
+    /// Statuses emitted by a capture attempt while the audio client is still
+    /// preparing. They must not finish an in-flight silent start revalidation.
+    static func isCaptureNotReadyStatus(_ status: String) -> Bool {
+        [
+            "unavailable:helper_not_running",
+            "unavailable:helper_not_ready",
+            "unavailable:packet_stream_not_ready",
+            "unavailable:opus_decoder_missing",
+        ].contains(status)
+    }
 }
 
 struct SiriRemoteDeviceIdentity: Hashable {
@@ -111,6 +170,13 @@ enum SiriRemoteControl: String, CaseIterable, Equatable {
     case volumeDown = "volume_down"
     case mute
     case power
+
+    var isOnTouchSurface: Bool {
+        switch self {
+        case .up, .down, .left, .right, .select: true
+        default: false
+        }
+    }
 
     var remoteButton: RemoteButton? {
         switch self {
@@ -355,6 +421,13 @@ final class SiriRemoteFeatureIntegration {
             return
         }
         feature.setTouchRoutingMode(privateMode)
+        #endif
+    }
+
+    /// 只开关苹果遥控器触摸面；实体按键、语音与手机触控板使用独立路径。
+    func setTouchEnabled(_ enabled: Bool) {
+        #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote) && SAYALL_SIRI_TOUCH_ENABLED
+        feature.setTouchEnabled(enabled)
         #endif
     }
 

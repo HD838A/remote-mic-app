@@ -13,12 +13,20 @@ struct OutputVolumeSlider: View {
     var valueWidth: CGFloat = 54
     var spacing: CGFloat = 14
     var labelFont: Font = .body
+    /// 调用方已按应用内语言取好标题时传入，避免 Onboarding 切语言后回退到系统语言。
+    var localizedTitle: String?
     var accessibilityIdentifier: String = "output.volume"
     var onEditingChanged: ((Bool) -> Void)?
 
     var body: some View {
         HStack(spacing: spacing) {
-            Text("audio.volume.title")
+            Group {
+                if let localizedTitle {
+                    Text(verbatim: localizedTitle)
+                } else {
+                    Text("audio.volume.title")
+                }
+            }
                 .font(labelFont)
                 .frame(width: labelWidth, alignment: .leading)
 

@@ -7,6 +7,10 @@ import SayAllMacRemoteCore
 final class PhonePointerInjectorTests: XCTestCase {
     private final class Recorder {
         var posted: [(type: CGEventType, point: CGPoint)] = []
+        var scrolls: [(dx: Double, dy: Double)] = []
+#if SAYALL_PHONE_TRACKPAD_SWIPES
+        var swipes: [(fingers: Int, direction: PhoneTrackpadSwipeDirection)] = []
+#endif
         var promptCount = 0
     }
 
@@ -16,9 +20,10 @@ final class PhonePointerInjectorTests: XCTestCase {
         cursor: @escaping () -> CGPoint? = { CGPoint(x: 100, y: 100) },
         bounds: @escaping () -> [CGRect] = {
             [CGRect(x: 0, y: 0, width: 1_000, height: 800)]
-        }
+        },
+        swipeSucceeds: Bool = true
     ) -> PhonePointerInjector {
-        PhonePointerInjector(dependencies: .init(
+        var dependencies = PhonePointerInjector.Dependencies(
             accessibilityTrusted: trusted,
             cursorLocation: cursor,
             displayBounds: bounds,
@@ -26,11 +31,22 @@ final class PhonePointerInjectorTests: XCTestCase {
                 recorder.posted.append((type, point))
                 return true
             },
+            postScroll: { dx, dy in
+                recorder.scrolls.append((dx, dy))
+                return true
+            },
             requestAccessibility: {
                 recorder.promptCount += 1
             },
             logger: { _ in }
-        ))
+        )
+#if SAYALL_PHONE_TRACKPAD_SWIPES
+        dependencies.performSwipe = { fingers, direction in
+            recorder.swipes.append((fingers, direction))
+            return swipeSucceeds
+        }
+#endif
+        return PhonePointerInjector(dependencies: dependencies)
     }
 
     func testMoveUsesRelativeDeltaAndClampsToDisplayBounds() {
@@ -56,6 +72,92 @@ final class PhonePointerInjectorTests: XCTestCase {
         )
         XCTAssertEqual(recorder.posted[1].point, CGPoint(x: 0, y: 0))
     }
+
+    func testScrollAccumulatesFractionalDeltasIntoPixelEvents() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+
+        XCTAssertEqual(injector.handle(.scroll(dx: 0.4, dy: -0.6)), .applied)
+        XCTAssertEqual(recorder.scrolls.count, 0)
+
+        XCTAssertEqual(injector.handle(.scroll(dx: 0.7, dy: -0.5)), .applied)
+        XCTAssertEqual(recorder.scrolls.count, 1)
+        XCTAssertEqual(recorder.scrolls[0].dx, 1)
+        XCTAssertEqual(recorder.scrolls[0].dy, -1)
+    }
+
+#if SAYALL_PHONE_TRACKPAD_SWIPES
+    func testSwipeDirectionMapsToMacButtonActions() {
+        XCTAssertEqual(
+            PhonePointerInjector.buttonAction(for: .up),
+            .missionControl
+        )
+        XCTAssertEqual(
+            PhonePointerInjector.buttonAction(for: .down),
+            .applicationWindows
+        )
+        XCTAssertEqual(
+            PhonePointerInjector.buttonAction(for: .left),
+            .spaceLeft
+        )
+        XCTAssertEqual(
+            PhonePointerInjector.buttonAction(for: .right),
+            .spaceRight
+        )
+    }
+
+    func testSwipeMapsThreeAndFourFingersForAllDirections() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+        let directions: [PhoneTrackpadSwipeDirection] = [.up, .down, .left, .right]
+
+        for fingers in 3...4 {
+            for direction in directions {
+                XCTAssertEqual(
+                    injector.handle(.swipe(fingers: fingers, direction: direction)),
+                    .applied
+                )
+            }
+        }
+
+        XCTAssertEqual(recorder.swipes.count, 8)
+        XCTAssertEqual(recorder.swipes[0].fingers, 3)
+        XCTAssertEqual(recorder.swipes[0].direction, .up)
+        XCTAssertEqual(recorder.swipes[7].fingers, 4)
+        XCTAssertEqual(recorder.swipes[7].direction, .right)
+    }
+
+    func testSwipeRejectsUnsupportedFingerCount() {
+        let recorder = Recorder()
+        let injector = makeInjector(recorder: recorder)
+
+        XCTAssertEqual(
+            injector.handle(.swipe(fingers: 2, direction: .up)),
+            .unavailable
+        )
+        XCTAssertEqual(
+            injector.handle(.swipe(fingers: 5, direction: .down)),
+            .unavailable
+        )
+        XCTAssertTrue(recorder.swipes.isEmpty)
+    }
+
+    func testSwipeFailureReturnsUnavailable() {
+        let recorder = Recorder()
+        let injector = makeInjector(
+            recorder: recorder,
+            swipeSucceeds: false
+        )
+
+        XCTAssertEqual(
+            injector.handle(.swipe(fingers: 3, direction: .right)),
+            .unavailable
+        )
+        XCTAssertEqual(recorder.swipes.count, 1)
+        XCTAssertEqual(recorder.swipes[0].fingers, 3)
+        XCTAssertEqual(recorder.swipes[0].direction, .right)
+    }
+#endif
 
     func testPressedStateFollowsButtonEvents() {
         let recorder = Recorder()

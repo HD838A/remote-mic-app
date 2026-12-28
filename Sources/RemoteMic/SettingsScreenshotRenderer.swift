@@ -34,6 +34,7 @@ enum SettingsScreenshotRenderer {
 
     private static let sections: [SettingsSection] = [
         .mapping,
+        .voiceInput,
         .applications,
         .commonPhrases,
         .macros,
@@ -90,9 +91,6 @@ enum SettingsScreenshotRenderer {
         let showsGestureTiming = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_GESTURE_TIMING"
         ] == "1"
-        let opensVoiceSettings = ProcessInfo.processInfo.environment[
-            "REMOTE_MIC_SETTINGS_SCREENSHOT_OPEN_VOICE_SETTINGS"
-        ] == "1"
         let showsStandardKeyboard = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_SHORTCUT_MODE"
         ] == "keyboard"
@@ -104,6 +102,9 @@ enum SettingsScreenshotRenderer {
         ] == "1"
         let usesChromecast = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_CHROMECAST"
+        ] == "1"
+        let usesChromecastVoiceInput = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST"
         ] == "1"
         let showsRemoteCards = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CARDS"
@@ -117,6 +118,9 @@ enum SettingsScreenshotRenderer {
         let membershipAccess = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MEMBERSHIP_ACCESS"
         ]
+        let showsPhoneRemoteInvitation = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_PHONE_REMOTE_INVITATION"
+        ] == "waiting"
         let noticeFixture = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_NOTICE"
         ]
@@ -142,6 +146,11 @@ enum SettingsScreenshotRenderer {
         settings.applicationLanguage = language
         settings.completeOnboarding()
         // 显式截图夹具：默认值由产品设置决定，截图需要同时覆盖开关开/关。
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_SIRI_REMOTE_TOUCH_DISABLED"
+        ] {
+            settings.siriRemoteTouchEnabled = value != "1"
+        }
         if let value = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_CLICK_ON_OK"
         ] {
@@ -268,6 +277,10 @@ enum SettingsScreenshotRenderer {
 #else
         _ = usesChromecast
 #endif
+        if usesChromecastVoiceInput {
+            let profileID = settings.registerChromecastRemote()
+            settings.selectRemoteProfile(profileID)
+        }
         if opensShortcutEditor {
             settings.customMappingEnabled = true
             settings.setAction(.customShortcut, for: .ok, trigger: .singleClick)
@@ -281,6 +294,64 @@ enum SettingsScreenshotRenderer {
             "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE"
         ], let voiceKeyMode = VoiceKeyMode(rawValue: voiceKeyModeValue) {
             settings.voiceKeyMode = voiceKeyMode
+        }
+        if let voiceToolValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL"
+        ], let voiceTool = VoiceInputTool(rawValue: voiceToolValue) {
+            settings.voiceInputTool = voiceTool
+            if let preferredMode = voiceTool.preferredVoiceKeyMode {
+                settings.voiceKeyMode = preferredMode
+                settings.voiceFnTapModeEnabled = false
+            } else if voiceTool.requiresFunctionTap {
+                settings.voiceKeyMode = .function
+                settings.voiceFnTapModeEnabled = true
+            }
+        }
+        if let voiceInputModeValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_INPUT_MODE"
+        ], let voiceInputMode = VoiceInputMode(rawValue: voiceInputModeValue) {
+            settings.voiceInputMode = voiceInputMode
+        }
+        if let value = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE"
+        ] {
+            settings.automaticInputSourceSwitchEnabled = value != "off"
+            let requestedTarget = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID"
+            ]
+            let usesFixtureSources = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES"
+            ] != nil
+            if requestedTarget == "none" {
+                settings.automaticInputSourceTargetID = nil
+            } else {
+                settings.automaticInputSourceTargetID = requestedTarget
+                    ?? (usesFixtureSources
+                        ? VoiceInputSettingsScreenshotFixture.sourceIDPrefix + "1"
+                        : SystemInputSourceCatalog.selectableKeyboardSources().first?.id)
+            }
+            if let restore = ProcessInfo.processInfo.environment[
+                "REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE"
+            ] {
+                settings.restorePreviousInputSourceEnabled = restore != "off"
+            }
+        }
+        if let voiceTriggerValue = ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TRIGGER_SHORTCUT"
+        ] {
+            settings.voiceKeyMode = .function
+            settings.voiceFnTapModeEnabled = true
+            settings.voiceTriggerShortcut = voiceTriggerValue == "chord"
+                ? CustomKeyboardShortcut(
+                    keyCode: 63,
+                    modifierFlags: [.function, .shift],
+                    keyLabel: "Fn"
+                )
+                : CustomKeyboardShortcut(
+                    keyCode: 1,
+                    modifierFlags: [.function, .shift],
+                    keyLabel: "S"
+                )
         }
         seedStatisticsForScreenshot(settings)
         let historyDirectory = outputDirectory.appendingPathComponent(UUID().uuidString)
@@ -339,12 +410,34 @@ enum SettingsScreenshotRenderer {
             recordingAssetStore: recordingStore
         )
         model.configureSettingsScreenshotDefaults()
+        if usesChromecastVoiceInput, let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
+        }
         if let rawModel = ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
         ], let remoteModel = XiaomiRemoteModel(rawValue: rawModel) {
             let profileID = settings.registerHIDRemote(fingerprint: "settings-screenshot-selected-remote")
             settings.updateRemoteProfileModel(profileID, model: remoteModel)
             model.selectRemoteProfile(profileID)
+        }
+        if ProcessInfo.processInfo.environment[
+            "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL"
+        ] != nil,
+           ProcessInfo.processInfo.environment[
+               "REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED"
+           ] == "1",
+           let selectedID = settings.selectedRemoteProfileID {
+            model.configureRemoteCardsForSettingsScreenshot(
+                profileIDs: [selectedID],
+                systemNames: [:],
+                batteryLevels: [:],
+                powerStates: [:]
+            )
         }
         if ProcessInfo.processInfo.environment[
             "REMOTE_MIC_SETTINGS_SCREENSHOT_MOUSE_MOVE"
@@ -484,6 +577,14 @@ enum SettingsScreenshotRenderer {
                 accessDecision: .requiresPlus
             )
         }
+        if showsPhoneRemoteInvitation {
+            model.membershipFeature.applyScreenshotState(
+                isFeatureVisible: true,
+                accessDecision: .allowed(validUntil: .distantFuture),
+                canStartCompanionConnection: true
+            )
+            model.configurePhoneRemoteConnectionForSettingsScreenshot()
+        }
         model.membershipFeature.updateLocaleIdentifier(localization.locale.identifier)
         // 加载方案会按方案重写按住设置，按住相关的种子必须落在加载之后。
         if let holdModeValue = ProcessInfo.processInfo.environment[
@@ -537,7 +638,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName
@@ -588,7 +688,6 @@ enum SettingsScreenshotRenderer {
                 initialShortcutPickerShowsKeyboard: showsStandardKeyboard,
                 initialMappingActionFilter: initialActionFilter,
                 initialMappingScrollsToGestureTiming: section == .mapping && showsGestureTiming,
-                initialMappingVoiceSettingsPresented: section == .mapping && opensVoiceSettings,
                 initialConfigurationDropTargeted: showsConfigurationDropTarget && section == .about,
                 supplementalSettings: supplementalSettings,
                 sidebarAccountDisplayName: sidebarAccountDisplayName,
@@ -687,6 +786,14 @@ enum SettingsScreenshotRenderer {
                 tier: .error,
                 title: localization.text("common_phrases.error.input_unavailable"),
                 dismissal: .manual
+            ))
+        case "automation-permission-denied":
+            NoticeCenter.shared.show(Notice(
+                tier: .error,
+                title: localization.text("action_feedback.failure.automation_permission_denied.context"),
+                text: localization.text("permission.automation.denied_notice"),
+                dismissal: .manual,
+                position: .bottom
             ))
         default:
             return

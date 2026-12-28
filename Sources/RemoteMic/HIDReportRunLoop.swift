@@ -21,7 +21,7 @@ final class HIDReportRunLoop {
     /// 这样「就绪超时」与「已停止」走同一条撤销路径，都不会留下驻留线程。
     private var cancelled = true
     /// 当前工作线程的退出信号，供 `stop(waitTimeout:)` 有界等待。
-    private var exitSignal: DispatchSemaphore?
+    private var exitSignal: DispatchGroup?
 
     /// 启动专用线程并返回它的 run loop；重复调用返回同一个实例。
     ///
@@ -44,7 +44,8 @@ final class HIDReportRunLoop {
         generation &+= 1
         let startGeneration = generation
         cancelled = false
-        let exitSignal = DispatchSemaphore(value: 0)
+        let exitSignal = DispatchGroup()
+        exitSignal.enter()
         self.exitSignal = exitSignal
         lock.unlock()
 
@@ -55,20 +56,20 @@ final class HIDReportRunLoop {
         let thread = Thread { [weak self] in
             guard let runLoop = CFRunLoopGetCurrent() else {
                 ready.signal()
-                exitSignal.signal()
+                exitSignal.leave()
                 return
             }
             let keepAlive = Self.makeKeepAliveSource()
             guard self?.publish(runLoop: runLoop, keepAlive: keepAlive, generation: startGeneration) == true else {
                 if let keepAlive { CFRunLoopRemoveSource(runLoop, keepAlive, .commonModes) }
                 ready.signal()
-                exitSignal.signal()
+                exitSignal.leave()
                 return
             }
             ready.signal()
             CFRunLoopRun()
             self?.clearAfterExit(generation: startGeneration)
-            exitSignal.signal()
+            exitSignal.leave()
         }
         thread.name = "sayall.hid.reports"
         thread.qualityOfService = QualityOfService.userInteractive
@@ -106,7 +107,6 @@ final class HIDReportRunLoop {
         self.runLoop = nil
         self.keepAliveSource = nil
         let exitSignal = self.exitSignal
-        self.exitSignal = nil
         self.thread = nil
         lock.unlock()
 
@@ -130,7 +130,7 @@ final class HIDReportRunLoop {
 
     /// 监视器若因异常路径未显式 `stop()` 就释放，专用线程会驻留；
     /// 这里兜住这一条，避免设置页反复重建监视器时累积失控线程。
-    deinit { _ = stop(waitTimeout: 0.5) }
+    deinit { _ = stop(waitTimeout: 0) }
 
     private func publish(
         runLoop: CFRunLoop,

@@ -53,10 +53,15 @@ enum ActionFeedbackScreenshotRenderer {
                 (NSAppearance.Name.aqua, "light"),
                 (NSAppearance.Name.darkAqua, "dark"),
             ] {
+                let permission = try presentation(
+                    event: .voiceAccessibilityRequired(localization: localization),
+                    strings: strings,
+                    handlers: ActionFeedbackActionHandlers()
+                )
                 for (kind, presentation) in try presentations(
                     language: language,
                     strings: strings
-                ) {
+                ) + [("voice-permission", permission)] {
                     let view = ZStack {
                         appearanceSuffix == "light"
                             ? Color(hex: 0xF2F2F4)
@@ -161,7 +166,11 @@ enum ActionFeedbackScreenshotRenderer {
         background.orderFront(nil)
 
         let center = ActionFeedbackCenter()
-        center.configureStandardActions(openSystemSettings: {}, reselectAction: {})
+        center.configureStandardActions(
+            openSystemSettings: {},
+            openAutomationSettings: {},
+            reselectAction: {}
+        )
         let coordinator = ActionFeedbackWindowCoordinator(center: center)
         coordinator.start()
 
@@ -240,6 +249,7 @@ enum ActionFeedbackScreenshotRenderer {
         )
         center.configureStandardActions(
             openSystemSettings: {},
+            openAutomationSettings: {},
             reselectAction: {}
         )
         center.record(event, strings: strings, handlers: handlers)

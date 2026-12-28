@@ -1,0 +1,51 @@
+{
+  "batch": "voice-input-chromecast-20261216",
+  "date": "2026-12-16",
+  "purpose": "工具状态卡位于步骤 3 顶部且不含“打开设置”链接；Chromecast 语音键模式在语音输入页，覆盖语音输入工具、Vokie、Typeless 的静态界面证据。",
+  "branch": "codex/voice-input-settings-20261212",
+  "sourceCommit": "c6e72433",
+  "sourceDirty": true,
+  "storage": "external-persistent-directory",
+  "storage_path": "/Users/andy/Pictures/SayAllEvidence/voice-input-settings-20261212/chromecast-evidence/",
+  "window_points": {
+    "width": 1067,
+    "height": 760
+  },
+  "pixel_size": {
+    "width": 2134,
+    "height": 1520
+  },
+  "renderer": "production SettingsScreenshotRenderer, voiceInput section, isolated settings, Chromecast profile connected fixture",
+  "images": [
+    {
+      "file": "voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "4053a1152496234573042c3225ae8dbef32a569611ee71da5837f54b01b994cf",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "语音输入工具，Chromecast 已连接，按一次说话选中"
+    },
+    {
+      "file": "vokie/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f55614fe362fac8fa44849a6b5c933569b60bdfad0e4211a222278ff5cfde8a5",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Vokie，Chromecast 已连接，语音键模式可见且按住可用"
+    },
+    {
+      "file": "typeless/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e25fd8b2fc6bbb4b31bc2db30a6d91633637175a6893e4664688cd95742c50f2",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Typeless，Chromecast 已连接，语音键模式可见且不显示 Fn 点按模拟开关"
+    }
+  ]
+}

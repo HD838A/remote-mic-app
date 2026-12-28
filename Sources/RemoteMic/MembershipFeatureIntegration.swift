@@ -84,6 +84,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     @Published private(set) var serviceEnvironmentForDiagnostics = "unavailable"
 
     private var localeIdentifier: String
+    private var screenshotCanStartCompanionConnection: Bool?
     #if canImport(SayAllHostBridge)
     /// 把私有侧的展示请求翻译成公开仓气泡；只在私有桥存在时编译。
     /// 一致性继承了 `@MainActor`，所以只能惰性创建，不能在属性初始化阶段构造。
@@ -93,12 +94,18 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     private var adapter: MembershipHostAdapter?
     private var subscriptions = Set<AnyCancellable>()
     #endif
+    #if DEBUG
+    private var testRemoteSessionAuthorization: (() async throws -> HostRemoteSessionAuthorization)?
+    #endif
 
     var supportsRemoteSessionAuthorization: Bool {
+        #if DEBUG
+        if testRemoteSessionAuthorization != nil { return true }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
-        true
+        return true
         #else
-        false
+        return false
         #endif
     }
 
@@ -114,10 +121,23 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
 
     /// 截图 harness 专用：不启动真实会员适配器，只固定可审计的门禁状态。
     @MainActor
-    func applyScreenshotState(isFeatureVisible: Bool, accessDecision: HostButtonProfilesAccessDecision) {
+    func applyScreenshotState(
+        isFeatureVisible: Bool,
+        accessDecision: HostButtonProfilesAccessDecision,
+        canStartCompanionConnection: Bool? = nil
+    ) {
         self.isFeatureVisible = isFeatureVisible
         self.buttonProfilesAccessDecision = accessDecision
+        self.screenshotCanStartCompanionConnection = canStartCompanionConnection
     }
+
+    #if DEBUG
+    func _testSetRemoteSessionAuthorization(
+        _ handler: (() async throws -> HostRemoteSessionAuthorization)?
+    ) {
+        testRemoteSessionAuthorization = handler
+    }
+    #endif
 
     @MainActor var sectionTitle: String {
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
@@ -243,10 +263,13 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     }
 
     var canStartCompanionConnection: Bool {
+        if let screenshotCanStartCompanionConnection {
+            return screenshotCanStartCompanionConnection
+        }
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
-        adapter?.canStartCompanionConnection ?? false
+        return adapter?.canStartCompanionConnection ?? false
         #else
-        false
+        return false
         #endif
     }
 
@@ -284,6 +307,11 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         clientContractVersion: Int = 1,
         testMembershipBypass: Bool = false
     ) async throws -> HostRemoteSessionAuthorization {
+        #if DEBUG
+        if let testRemoteSessionAuthorization {
+            return try await testRemoteSessionAuthorization()
+        }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
         guard let adapter else { throw HostRemoteSessionFailure.unavailable }
         do {

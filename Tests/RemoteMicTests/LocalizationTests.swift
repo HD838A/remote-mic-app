@@ -27,8 +27,8 @@ struct LocalizationTests {
                 .contains("MiRemoteV 2ch") == true)
             let recommendation = try #require(copy["onboarding.voice_tool.other.detail"])
             #expect(recommendation == (language == "en"
-                ? "We recommend a keyboard with voice typing"
-                : "推荐使用支持语音输入功能的输入法"))
+                ? "Hold to send with the voice key"
+                : "按住发送；沿用当前语音键"))
             let shortcut = try #require(copy["onboarding.voice_tool.guide.configure_other.detail"])
             for term in language == "en" ? ["Hold to Talk", "Long Press Mode", "Fn"] : ["按住说话", "长按模式", "Fn"] {
                 #expect(shortcut.contains(term))
@@ -96,6 +96,94 @@ struct LocalizationTests {
         #expect(english["permission.helper.accessibility_label"]?.contains("SayAll") == true)
         #expect(chinese["permission.helper.product"]?.contains("Remote Mic") == false)
         #expect(english["permission.helper.product"] == "SayAll")
+    }
+
+    @Test func accessibilityPermissionCopyFollowsMacOSVersion() throws {
+        let suiteName = "RemoteMicTests.Localization.AccessibilityEra.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+
+        let versions: [(OperatingSystemVersion, String, String)] = [
+            (
+                OperatingSystemVersion(majorVersion: 26, minorVersion: 6, patchVersion: 2),
+                "辅助功能",
+                "Accessibility"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 1),
+                "辅助功能（新名称：设备控制和数据访问）",
+                "Accessibility (new name: Device Control and Data Access)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+                "辅助功能（新名称：设备控制和数据访问）",
+                "Accessibility (new name: Device Control and Data Access)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0),
+                "辅助功能（新名称：系统与 App 保护覆盖）",
+                "Accessibility (new name: System & App Protection Override)"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0),
+                "辅助功能（新名称：系统与 App 保护覆盖）",
+                "Accessibility (new name: System & App Protection Override)"
+            ),
+        ]
+
+        for (version, expectedChinese, expectedEnglish) in versions {
+            settings.applicationLanguage = .simplifiedChinese
+            let chinese = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            #expect(chinese.text("permission.accessibility.title") == expectedChinese)
+            let chineseStatus = chinese.text("button_mapping.permission.accessibility_required")
+            #expect(chineseStatus.contains(expectedChinese))
+            #expect(!chineseStatus.contains("%{"))
+
+            settings.applicationLanguage = .english
+            let english = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            #expect(english.text("permission.accessibility.title") == expectedEnglish)
+            let englishStatus = english.text("button_mapping.permission.accessibility_required")
+            #expect(englishStatus.contains(expectedEnglish))
+            #expect(!englishStatus.contains("%{"))
+        }
+
+        let latest = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+        settings.applicationLanguage = .simplifiedChinese
+        let chinese = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+            operatingSystemVersion: latest
+        )
+        #expect(chinese.text("voice_input.permission.title") == "需要「系统与 App 保护覆盖」权限")
+        #expect(chinese.text("permission.guide.title") == "系统与 App 保护覆盖")
+        #expect(chinese.text("permission.guide.step.add") == "点列表下方的“+”")
+        #expect(chinese.text("permission.guide.step.choose_app").contains("最近请求"))
+        #expect(chinese.text("permission.guide.step.override").contains("覆盖系统保护"))
+        #expect(chinese.text("permission.guide.step.confirm").contains("允许系统与 App 保护覆盖"))
+        #expect(chinese.text("permission.guide.scope.title") == "SayAll 会做什么，不会做什么")
+        #expect(chinese.text("permission.guide.scope.body").contains("不会读取你的照片"))
+        #expect(chinese.text("permission.guide.scope.body").contains("不会在后台操作其他 App"))
+
+        settings.applicationLanguage = .english
+        let english = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+            operatingSystemVersion: latest
+        )
+        #expect(english.text("permission.guide.title") == "System & App Protection Override")
+        #expect(english.text("permission.guide.step.confirm")
+            .contains("Allow System & App Protection Override"))
+        #expect(english.text("permission.guide.scope.title") == "What SayAll does and does not do")
+        #expect(english.text("permission.guide.scope.body").contains("does not read your photos"))
     }
 
     @Test func communityHelpCopyUsesUnifiedProductNaming() throws {
@@ -187,14 +275,36 @@ struct LocalizationTests {
             AppLinks.chineseIOSAppStore.absoluteString)
         #expect(AppLinks.iOSAppStore(for: Locale(identifier: "en")).absoluteString ==
             "https://apps.apple.com/app/sayall/id6797208067")
+        #expect(AppLinks.androidDownload.absoluteString ==
+            "https://www.pgyer.com/sayall-android")
+        #expect(AppLinks.mobileDownloadPage.absoluteString ==
+            "https://sayall.app/mobile/")
+        #expect(AppLinks.androidGooglePlay.absoluteString ==
+            "https://play.google.com/store/apps/details?id=app.sayall.android")
+    }
+
+    @Test func simplifiedChineseCopyAvoidsForwardSlashes() throws {
+        let chinese = try strings(
+            at: repositoryRoot.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")
+        )
+        for (key, value) in chinese {
+            #expect(!value.contains("/"), Comment(rawValue: key))
+        }
     }
 
     @Test func readmesUseVersionIndependentMacDownloadEntries() throws {
-        let stableURL = "https://download.sayall.app/mac"
-        let previewURL = "https://github.com/HD838A/remote-mic-app/releases"
+        let stableURLs = [
+            "https://download.sayall.app/mac/stable/apple",
+            "https://download.sayall.app/mac/stable/intel",
+        ]
+        let previewURLs = [
+            "https://download.sayall.app/mac/preview/apple",
+            "https://download.sayall.app/mac/preview/intel",
+        ]
+        let releasesURL = "https://github.com/HD838A/remote-mic-app/releases"
         let expectations = [
-            ("README.md", "## 下载与安装", "- 最新正式版（Apple Silicon）：", "- 最新预览版（Apple Silicon / Intel）："),
-            ("README.en.md", "## Download and install", "- Latest stable release (Apple Silicon):", "- Latest pre-release (Apple Silicon / Intel):"),
+            ("README.md", "## 下载与安装", "- 最新正式版：", "- 最新预览版："),
+            ("README.en.md", "## Download and install", "- Latest stable release:", "- Latest preview:"),
         ]
 
         for (readmeName, sectionHeading, stablePrefix, previewPrefix) in expectations {
@@ -213,9 +323,14 @@ struct LocalizationTests {
                 downloadSection.split(separator: "\n").first { $0.hasPrefix(previewPrefix) }
             )
 
-            #expect(stableEntry.contains("](\(stableURL))"))
+            for stableURL in stableURLs {
+                #expect(stableEntry.contains("](\(stableURL))"))
+            }
             #expect(!stableEntry.contains("/releases/"))
-            #expect(previewEntry.contains("](\(previewURL))"))
+            for previewURL in previewURLs {
+                #expect(previewEntry.contains("](\(previewURL))"))
+            }
+            #expect(previewEntry.contains("](\(releasesURL))"))
             #expect(!previewEntry.contains("/releases/tag/"))
         }
     }
@@ -253,7 +368,7 @@ struct LocalizationTests {
         #expect(english["onboarding.remote.button_waiting_detail"] == "Press the center OK button or an arrow button. Do not press the microphone/voice button")
         #expect(english["onboarding.remote.voice_button_mistake.title"] == "That was the voice button")
         #expect(english["onboarding.remote.voice_button_mistake.detail"] == "This step checks button controls. Press the center OK button or an arrow button instead")
-        #expect(english["onboarding.voice_tool.other.title"] == "Other Voice App")
+        #expect(english["onboarding.voice_tool.other.title"] == "Voice Input Tool")
         #expect(english["onboarding.controls.siri.detail"]?.contains("Apple Remote") == true)
         #expect(english["onboarding.controls.siri.detail"]?.contains("Siri Remote") == false)
         #expect(chinese["onboarding.controls.siri.detail"]?.contains("苹果遥控器") == true)
@@ -273,6 +388,7 @@ struct LocalizationTests {
         #expect(english["siri_remote.activation.open_membership"] == "Unlock membership feature")
         #expect(english["remote.button.full.play_pause"] == "Play/Pause")
         #expect(english["connection.web.title"] == "SayAll WeChat Mini Program")
+        #expect(english["connection.phone.download_page"] == "Download iOS or Android App")
         #expect(
             english["connection.web.help_short"]?.contains("WeChat") == true
         )
@@ -303,7 +419,7 @@ struct LocalizationTests {
                 #expect(localized["about.support.feedback"] == "问题反馈")
                 #expect(localized["onboarding.remote.first_pairing.wake"] == "长按 TV 键约 2 秒，直到遥控器底部白灯开始闪烁")
                 #expect(localized["onboarding.remote.first_pairing.pair"] == "同时长按 Home（主页）+ Menu（菜单）键，进入蓝牙配对模式")
-                #expect(localized["onboarding.remote.button_waiting_detail"] == "请短按圆盘中间的确定键或任意方向键，不要按麦克风/语音键")
+                #expect(localized["onboarding.remote.button_waiting_detail"] == "请短按圆盘中间的确定键或任意方向键，不要按语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.title"] == "刚才按的是语音键")
                 #expect(localized["onboarding.remote.voice_button_mistake.detail"] == "这一步检查普通控制键。请改为短按圆盘中间的确定键或任意方向键")
                 #expect(localized["onboarding.voice_tool.system_fn.conflict"] == "系统仍在使用 Fn")
@@ -311,6 +427,7 @@ struct LocalizationTests {
                 #expect(localized["remote.device.model.apple_siri_remote_a2540"] == "苹果遥控器 Lightning")
                 #expect(localized["siri_remote.activation.open_membership"] == "点击开通会员功能")
                 #expect(localized["connection.web.title"] == "无线麦 SayAll 微信小程序")
+                #expect(localized["connection.phone.download_page"] == "下载 iOS 或 Android App")
                 #expect(localized["connection.web.help_short"]?.contains("微信小程序") == false)
             }
             #expect(Set(localized.keys) == Set(english.keys))

@@ -76,11 +76,11 @@ This guide explains names that may appear during installation, device selection,
 
 **When you may see it:** System Settings → Privacy & Security → Input Monitoring.
 
-### Accessibility (new name: Device Control and Data Access) permission
+### Accessibility permission
 
 **Plain-language explanation:** Allows the app to turn remote buttons into shortcuts and send them to the current app.
 
-**When you may see it:** System Settings → Privacy & Security → Accessibility (new name: Device Control and Data Access).
+**When you may see it:** System Settings → Privacy & Security → Accessibility. macOS 27.0–27.2 calls it Device Control and Data Access, and macOS 27.3 and later calls it System & App Protection Override; the app shows the matching name and steps for your macOS version.
 
 ## Installer files
 

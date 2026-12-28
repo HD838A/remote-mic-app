@@ -1,0 +1,89 @@
+{
+  "batch": "voice-input-settings-20261213",
+  "date": "2026-12-13",
+  "purpose": "PR #1356 语音输入页：安装状态、公开设置入口、切换交接和缺失状态",
+  "branch": "codex/voice-input-settings-20261212",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1356",
+  "sourceCommit": "971b970c87ec3155f937afb3432a1963b7f26554",
+  "appVersion": "2.0.21",
+  "storage": "external-persistent-directory-and-github-pr-attachments",
+  "storage_path": "~/Pictures/SayAllEvidence/voice-input-settings-20261212/final-shots/",
+  "contentSize": {
+    "width": 1067,
+    "height": 760
+  },
+  "generation": "public-mode production SettingsView offscreen renderer, isolated settings and tool availability/handoff fixtures",
+  "realHardwareAcceptance": "pending",
+  "notes": [
+    "图片字节不入库，本文件只记录文本索引和 PR 附件链接。",
+    "截图来自生产 SettingsView 离屏入口，不是交互式窗口；只证明静态布局、状态文案和截图夹具。",
+    "千问已从可见工具列表移除；截图不包含千问页面。",
+    "交接状态由隔离模型夹具生成；本机 Accessibility 交互另验证了 Typeless 设置打开、标记启用和侧边栏提醒清除。",
+    "真实 RC003、音频、Typeless/按住工具文字上屏、输入法切换后上屏和权限恢复仍未验收。"
+  ],
+  "files": [
+    {
+      "file": "voice-input-zh-typeless-light.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "694bbb1193b392fb0a91c117c203c3e8884e1301e0416f2c42b4a76015eb66ef",
+      "url": "https://github.com/user-attachments/assets/a963e557-a9b3-40af-94ce-80edd9bc1009",
+      "state": "Typeless 翻译，中文浅色"
+    },
+    {
+      "file": "voice-input-zh-typeless-dark.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a493da5583d871e9e673e88411ddb4cf57056703c2528153ca15f75ea7f690f3",
+      "url": "https://github.com/user-attachments/assets/9f4ba259-15f5-4ae1-af17-059f2a8678c3",
+      "state": "Typeless 翻译，中文深色"
+    },
+    {
+      "file": "voice-input-en-vokie-light.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "be42e87de3f02d7b8ed12c2762acfc929ab855c1660743704402ce4bf6adbd62",
+      "url": "https://github.com/user-attachments/assets/1d2d8eb2-313b-4283-a1d2-6c61cad0c897",
+      "state": "Vokie 按住工具，英文浅色"
+    },
+    {
+      "file": "voice-input-en-vokie-dark.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "ac0930febb1418ef8189ff6f4f71a0473a7673ad24cdc16d46ff1bf8914526cf",
+      "url": "https://github.com/user-attachments/assets/0bdcd5ea-e401-455b-8df7-33c53d052b71",
+      "state": "Vokie 按住工具，英文深色"
+    },
+    {
+      "file": "voice-input-zh-handoff.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f66333209881bc8d020ad3c39a67c002e4d7d7a82d5b21aac71b38dc455f9680",
+      "url": "https://github.com/user-attachments/assets/708be74d-ddcf-4ea6-9e97-49dab232d16c",
+      "state": "Vokie 切换交接，中文浅色"
+    },
+    {
+      "file": "voice-input-zh-input-method-handoff.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f5689a39368481a2128874fd75142ad7a8e2c48b69c79be09c1da2d8b94ec0e5",
+      "url": "https://github.com/user-attachments/assets/72f710ee-456c-468b-ade9-b862aa9dfd50",
+      "state": "豆包输入法切换交接，中文浅色"
+    },
+    {
+      "file": "voice-input-zh-missing.png",
+      "format": "png",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "497c7789f3a8c9bfac1d659e0e20b8a9ad7d3687b5ca24ed62f71f930e1d2362",
+      "url": "https://github.com/user-attachments/assets/363ecec0-d22f-4a9a-903d-82e9ebfd4b3c",
+      "state": "Typeless 未安装，中文浅色"
+    }
+  ]
+}

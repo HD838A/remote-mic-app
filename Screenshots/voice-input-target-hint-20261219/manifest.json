@@ -1,0 +1,151 @@
+{
+  "batch": "voice-input-target-hint-20261219",
+  "date": "2026-12-19",
+  "purpose": "PR #1408: rename the automatic switch card target label to 语音输入法 and add the dynamic shortcut hint at the bottom of the card",
+  "branch": "feat/voice-input-target-hint-20261219",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1408",
+  "source_commit": "1de56392e72199a7f806280deb2fe267d445f734",
+  "app_version": "2.1.0",
+  "app_build": "591",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ],
+    "wide": [
+      1600,
+      1200
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 1de56392e72199a7f806280deb2fe267d445f734.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence; normal launches read live system names through public Text Input Source Services.",
+    "Screenshots cover the renamed label, dynamic hint with left Option and Fn, no-target fallback, unavailable target, off state, expanded list, English layout and 1600x1200 point wide layout.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "target-hint-left-option-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "81c6209c54c780b6b1bd4e9a5f3c35bb684553c7e284f708b5828eb91ea117d7",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, auto-restore-on, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/115b1e27-ad38-49ef-844f-9b0ba13867b7"
+    },
+    {
+      "file": "target-hint-left-option-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "bd1f0dafccceb6ad85d852d438c683dd020b33d21575730e4cf68acb2f114b5b",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, auto-restore-on, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/025ea013-ae18-49a7-aad7-133ef31ad9d1"
+    },
+    {
+      "file": "target-hint-left-option-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "18360096cf5e7fa7cb19c39c012ab3af02000891e1cd58ba072ad007c7b45a0f",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, auto-restore-on, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/9fa5fdc4-5f16-4fb3-97b8-3bcc1157fcb3"
+    },
+    {
+      "file": "target-hint-fn-off-no-target-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "504ff132aeb1481a4e6b3bff41fabe49b8ee2c8e004099976c31e31e4e5eafe1",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-fn, auto-switch-off, no-target, current-source-来源 A, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/5e5c1ec4-e74a-4bdc-8516-c8c7142f665e"
+    },
+    {
+      "file": "target-hint-fn-on-no-target-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e14ca01110c8d09d4760831d73580d81110e19d6fc04272bec8c1bf92853311b",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-fn, auto-switch-on, no-target, current-source-来源 A, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/74db7d3a-9395-4972-adf0-e2f24d31001a"
+    },
+    {
+      "file": "target-hint-unavailable-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "98a9d21bb1edbe9b075a30c9cb1dc727ea4d8e8f0eedb52bd5d563643ac80bd9",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, unavailable-target, current-source-来源 A, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/1f96b3d3-846e-490a-87cb-0493c43bce64"
+    },
+    {
+      "file": "target-hint-list-expanded-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "b22b388c5b64d1b3d58851d5b13c4bee9a9ba3414d760f3ddf7df46b605ec458",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-expanded, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/52bdcd57-9b0f-4ee9-a58b-9067c7f25b58"
+    },
+    {
+      "file": "target-hint-wide-zh-light.png",
+      "format": "PNG",
+      "width": 3200,
+      "height": 2400,
+      "sha256": "280fd8af7a5be4659d7f4bbeed89105cfe9eeca741ece3b760ad400d849885e4",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1600, 1200],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, auto-restore-on, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/96e40d6c-46c7-493c-aa5a-abc5c0a09d8c"
+    }
+  ]
+}

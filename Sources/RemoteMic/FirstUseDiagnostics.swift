@@ -301,6 +301,9 @@ struct FirstUseVoiceAttemptDiagnostic: Equatable {
 }
 
 enum FirstUseVoiceAttemptPolicy {
+    /// 松键后等待第三方语音工具提交文字的上限；Typeless 等云端工具可能超过 3 秒才出字。
+    static let transcriptDeadlineSeconds: TimeInterval = 10
+
     static func terminalResultAfterSession(
         manualInputObserved: Bool,
         samplesReceived: Bool,

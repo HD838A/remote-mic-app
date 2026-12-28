@@ -56,7 +56,7 @@ struct RemoteMicRootView: View {
                     setDockIconVisible: setDockIconVisible,
                     setStatusBarIconVisible: setStatusBarIconVisible,
                     syncEntryPointVisibility: syncEntryPointVisibility,
-                    initialSection: initialSettingsSection
+                    initialSection: returnedSettingsSection
                 )
             } else {
                 OnboardingView(model: model)
@@ -78,5 +78,17 @@ struct RemoteMicRootView: View {
             step: step
         ) else { return }
         model.startIfNeeded()
+    }
+
+    /// 从设置页或连接页重新运行的向导被整体关闭后，回到原来的主页面入口。
+    private var returnedSettingsSection: SettingsSection? {
+        switch settings.lastOnboardingExitDestination {
+        case .settings:
+            return .about
+        case .connection:
+            return .connection
+        case nil:
+            return initialSettingsSection
+        }
     }
 }

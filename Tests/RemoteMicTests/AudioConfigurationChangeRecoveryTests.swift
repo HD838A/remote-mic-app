@@ -69,6 +69,18 @@ struct AudioConfigurationChangeRecoveryTests {
         ))
     }
 
+    /// A hardware route change invalidates cached readiness even when the stale
+    /// `CurrentDevice` readback still equals the selected virtual device.
+    @Test func invalidatedHardwareRouteStaysUnhealthyUntilRebind() {
+        #expect(!VirtualAudioHealthPolicy.isConfigurationHealthy(
+            hasSelectedDevice: true,
+            engineRunning: true,
+            playerPlaying: true,
+            boundToSelectedDevice: true,
+            routeInvalidated: true
+        ))
+    }
+
     /// Current main deliberately recovers a stopped player during live voice delivery. The idle
     /// loop fix must not replace that newer protection with a binding-only decision.
     @Test func anUnhealthyActiveOutputStillNeedsRecovery() {

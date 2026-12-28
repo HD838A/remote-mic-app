@@ -31,9 +31,18 @@ public enum PhonePointerPhase: String, Equatable, Sendable {
     case release
 }
 
+public enum PhoneTrackpadSwipeDirection: String, Equatable, Sendable {
+    case up
+    case down
+    case left
+    case right
+}
+
 public enum PhonePointerEvent: Equatable, Sendable {
     case move(dx: Double, dy: Double)
     case button(PhonePointerButton, PhonePointerPhase)
+    case scroll(dx: Double, dy: Double)
+    case swipe(fingers: Int, direction: PhoneTrackpadSwipeDirection)
 }
 
 public enum PhonePointerEventResult: Equatable, Sendable {

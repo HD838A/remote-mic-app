@@ -36,7 +36,7 @@ struct SiriCapabilityContractTests {
         )
         #expect(resolved.supportsTouchSurface)
         #expect(!resolved.supportsToggleVoiceRecording)
-        // 有触摸面 → 触摸类设置可以出现；没有「按一次收音」→ 「Fn 点按」开关仍在。
+        // 有触摸面 → 触摸类设置可以出现；没有「按一次收音」→ 通用「Fn 点按」转换仍适用。
         #expect(
             TouchSurfaceControlApplicability.isApplicable(
                 capabilities: resolved,

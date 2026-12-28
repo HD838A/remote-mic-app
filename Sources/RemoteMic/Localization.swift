@@ -95,11 +95,19 @@ final class LocalizationStore: ObservableObject {
 
     private let settings: AppSettings
     private let resourceBundle: Bundle
+    private let accessibilityPermissionEra: AccessibilityPermissionEra
     private var localeObserver: NSObjectProtocol?
 
-    init(settings: AppSettings, resourceBundle: Bundle = .main) {
+    init(
+        settings: AppSettings,
+        resourceBundle: Bundle = .main,
+        operatingSystemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) {
         self.settings = settings
         self.resourceBundle = resourceBundle
+        accessibilityPermissionEra = AccessibilityPermissionEra.resolve(
+            operatingSystemVersion: operatingSystemVersion
+        )
         language = settings.applicationLanguage
         locale = Self.resolvedLocale(
             for: settings.applicationLanguage,
@@ -132,6 +140,17 @@ final class LocalizationStore: ObservableObject {
     }
 
     func text(_ key: String) -> String {
+        let template = rawText(key)
+        guard template.contains("%{accessibility") else { return template }
+        let isEnglish = locale.language.languageCode?.identifier == "en"
+        let name = accessibilityPermissionEra.systemName(isEnglish: isEnglish)
+        let title = accessibilityPermissionEra.displayTitle(isEnglish: isEnglish)
+        return template
+            .replacingOccurrences(of: "%{accessibility_name}", with: name)
+            .replacingOccurrences(of: "%{accessibility}", with: title)
+    }
+
+    private func rawText(_ key: String) -> String {
         if let localizedBundle = bundle(for: locale.identifier) {
             let value = localizedBundle.localizedString(
                 forKey: key,

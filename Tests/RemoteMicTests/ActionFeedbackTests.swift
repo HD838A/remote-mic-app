@@ -312,6 +312,7 @@ struct ActionFeedbackCenterTests {
         var performed: ActionFeedbackAction?
         center.configureStandardActions(
             openSystemSettings: {},
+            openAutomationSettings: {},
             reselectAction: { performed = .reselectAction }
         )
         center.record(
@@ -322,6 +323,54 @@ struct ActionFeedbackCenterTests {
         #expect(center.presentation?.actionTitle == "Choose Again")
         center.perform(.reselectAction)
         #expect(performed == .reselectAction)
+        #expect(center.presentation == nil)
+    }
+
+    @Test func voicePermissionFailureOffersAccessibilitySettingsAndMergesRetries() throws {
+        for language in [AppLanguage.simplifiedChinese, .english] {
+            let (localization, defaults, name) = try makeLocalization(language)
+            defer { defaults.removePersistentDomain(forName: name) }
+            let center = makeCenter()
+            var opened = false
+            center.configureStandardActions(
+                openSystemSettings: { opened = true }, openAutomationSettings: {}, reselectAction: {}
+            )
+            for _ in 0..<2 {
+                center.record(
+                    .voiceAccessibilityRequired(localization: localization),
+                    strings: ActionFeedbackStrings(localization: localization)
+                )
+            }
+            let notice = try #require(center.presentation)
+            #expect(notice.title.contains(localization.text("voice_input.title")))
+            #expect(notice.count == 2)
+            #expect(notice.action == .openSystemSettings)
+            center.perform(.openSystemSettings)
+            #expect(opened)
+            #expect(center.presentation == nil)
+        }
+    }
+
+    @Test func automationPermissionFailureOffersAutomationSettingsAction() throws {
+        let (localization, defaults, name) = try makeLocalization()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let center = makeCenter()
+        var openedAutomationSettings = false
+        center.configureStandardActions(
+            openSystemSettings: {},
+            openAutomationSettings: { openedAutomationSettings = true },
+            reselectAction: {}
+        )
+        center.record(
+            event(result: .failure(.automationPermissionDenied)),
+            strings: ActionFeedbackStrings(localization: localization)
+        )
+        #expect(center.presentation?.context == "Automation permission is missing")
+        #expect(center.presentation?.detail?.contains("System Events") == true)
+        #expect(center.presentation?.action == .openAutomationSettings)
+        #expect(center.presentation?.actionTitle == "Open System Settings")
+        center.perform(.openAutomationSettings)
+        #expect(openedAutomationSettings)
         #expect(center.presentation == nil)
     }
 

@@ -1,0 +1,114 @@
+{
+  "batch": "voice-input-final-20261217",
+  "date": "2026-12-17",
+  "purpose": "语音输入页最终审查候选：测试输入框自动聚焦、步骤 3 工具状态卡与「打开 Vokie / 打开 Typeless」按钮、自动切换输入法的关闭/开启/目标不可用、Chromecast 语音键模式、暗色和英文；无切换交接卡和侧边栏数字",
+  "branch": "codex/voice-input-settings-20261212",
+  "sourceCommit": "cbe93945",
+  "sourceDirty": false,
+  "build": 595,
+  "storage": "external-persistent-directory",
+  "storage_path": "/Users/andy/Pictures/SayAllEvidence/voice-input-settings-20261212/final-evidence-20261217/",
+  "window_points": {
+    "width": 1067,
+    "height": 760
+  },
+  "pixel_size": {
+    "width": 2134,
+    "height": 1520
+  },
+  "renderer": "production SettingsScreenshotRenderer, voiceInput section, isolated settings, public build 595",
+  "images": [
+    {
+      "file": "zh-light-other-off/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "af994e743b3890fd3c671e6ac7311f108c4d94b2eae887ef81ab6d8f0cdb74f2",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "语音输入工具，自动切换关闭，RC003 已连接夹具",
+      "url": "https://github.com/user-attachments/assets/c77dc0c3-037f-43a9-8fe6-47085f707fa7"
+    },
+    {
+      "file": "zh-light-other-on/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "8ff00f6db8c4448f2cfd5433710f536a95de618eb77015ce06fdb1c9497c79ad",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "语音输入工具，自动切换开启，目标 ABC，RC003 已连接夹具",
+      "url": "https://github.com/user-attachments/assets/ebca782d-9963-4461-9660-f2b9ad62c733"
+    },
+    {
+      "file": "zh-light-other-unavailable/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "8c670e92c509d7c82fce6dac59dc12ec22f49e05539306d925f3ed9424075165",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "语音输入工具，自动切换目标输入源不可用",
+      "url": "https://github.com/user-attachments/assets/1e728dae-4d9c-4fa7-8ae0-1b6d013a0ef0"
+    },
+    {
+      "file": "zh-light-vokie/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "6452816bd858a5f6debbb4260383862aa102d6906696725b364dde90a7483c1b",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Vokie 已安装，工具状态卡显示「打开 Vokie」",
+      "url": "https://github.com/user-attachments/assets/9a6c4371-fed0-4fcc-b036-d7ea983cb45d"
+    },
+    {
+      "file": "zh-light-typeless/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "58048d03adda6467507d57f89fcfff9b60dfaeb54cb6d2d83d61a736a02fdbbb",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Typeless 已安装，工具状态卡显示「打开 Typeless」",
+      "url": "https://github.com/user-attachments/assets/8161530f-ca23-4252-b294-61c10af495b7"
+    },
+    {
+      "file": "zh-light-chromecast/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "50b940bfcf67280bc3764eebb20f17869dc26afb7faa98503d6883da04b41286",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "Chromecast 已连接夹具，第二列显示语音键模式（按一次说话 / 按住说话）",
+      "url": "https://github.com/user-attachments/assets/9c4d7a4c-e02c-49b1-90b4-0b4966679b8a"
+    },
+    {
+      "file": "zh-dark-other-on/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "c4c6ac70cac14edf7b70079bebf823072c8a5a5b17eada3d90332b93ff4b4e9b",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "state": "语音输入工具，自动切换开启，目标 ABC，暗色",
+      "url": "https://github.com/user-attachments/assets/266f4f33-290f-41b2-9b12-b49c24a030c3"
+    },
+    {
+      "file": "en-light-vokie/voiceInput-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "0e5be2f09d605448288d54dd64f7adc28d690d7640069d906614edc9a7d4d526",
+      "language": "en",
+      "appearance": "light",
+      "state": "Vokie 已安装，英文「Open Vokie」",
+      "url": "https://github.com/user-attachments/assets/d1474786-c36a-415c-9d99-9bcf2ead2c71"
+    }
+  ],
+  "notes": [
+    "截图来自 cbe93945 构建的公开模式 release App（build 595），使用生产 SettingsView 离屏入口和隔离设置；不读取用户输入法或第三方数据。",
+    "截图只证明静态 UI；真实 TIS 切换、首字/尾字、Fn 透传、连续会话、第三方文字上屏和 Chromecast 真机仍待现场验收。"
+  ]
+}

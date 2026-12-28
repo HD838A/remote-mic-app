@@ -1,0 +1,137 @@
+{
+  "batch": "voice-input-card-feedback-20261219",
+  "date": "2026-12-19",
+  "purpose": "PR #1413: refine the voice input settings page from local trial feedback: full current input source name, matching third-column voice input source name, bold names, remove 我已关闭, remove default Fn hint and add icons to all five trigger keys",
+  "branch": "feat/voice-input-card-feedback-20261219",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1413",
+  "source_commit": "0df4f46d463f2df8adc6d8ead1191a83153c4852",
+  "app_version": "2.1.0",
+  "app_build": "591",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ],
+    "wide": [
+      1600,
+      1200
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 0df4f46d463f2df8adc6d8ead1191a83153c4852.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence; normal launches read live system names through public Text Input Source Services.",
+    "The long-name screenshot overrides the current input source display name with a neutral long Chinese name to verify full wrapping without truncation.",
+    "The expanded hint screenshot uses the neutral previous tool Typeless and verifies that the 我已关闭 button is absent.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "feedback-left-option-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "71d0bf806cf75b75fc460d24232c590f677b1e0a1cccd8687b76d92b37cfaa3a",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-expanded, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/4f1bd232-58e8-4d2e-8e3e-86c5e8a3d306"
+    },
+    {
+      "file": "feedback-long-current-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "26c7937a311c2291c36111e1d8e9593d9f43ce699825ba3ec72883fd4c95e5cc",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-expanded, current-source-long-neutral-name, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/7dafd2fe-2afb-40ab-8ad4-a312314ad4d2"
+    },
+    {
+      "file": "feedback-fn-off-no-target-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "cf4118424b7d67c59a9690800e9d5b6a5ca7980d29fe44b7a74d4fc74a03c095",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-fn, auto-switch-off, no-target, current-source-来源 A, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/8a0be7b9-0dfd-488f-8dc7-4e84f3a9b0f0"
+    },
+    {
+      "file": "feedback-hint-expanded-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "c5d00a3b62836725567c4a19af05322e028aa284acb7ab79827d5aa0cdb0e02c",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-fn, auto-switch-off, previous-tool-typeless, switch-hint-expanded, current-source-来源 A, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/0fbb95c4-4554-41d4-bcca-f72c3bcd0eeb"
+    },
+    {
+      "file": "feedback-left-option-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "7edd66517bcbfea4206c72a7a801482f4dfda729085ab2207e170580fbec30b0",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-collapsed, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/51f76b08-ad44-4a8b-86e5-5f8997514c20"
+    },
+    {
+      "file": "feedback-left-option-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "db4d470ea166d24e4e855b8df63c0abc10f0bdeaad7d8b3a182fe4aa7385c3da",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-collapsed, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/d0be8f57-b007-4afc-9bf8-c242617f1f3a"
+    },
+    {
+      "file": "feedback-left-option-wide-zh-light.png",
+      "format": "PNG",
+      "width": 3200,
+      "height": 2400,
+      "sha256": "23b98a9be9f7b24852682996cfa61247e57a1837fafa8c5020de4af53d30220e",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1600, 1200],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, voice-key-left_option, auto-switch-on, target-list-collapsed, current-source-来源 A, target-source-来源 B, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/5cb65b4b-064c-4aa4-a06a-a80fbfff1389"
+    }
+  ]
+}
