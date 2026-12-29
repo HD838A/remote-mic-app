@@ -60,13 +60,23 @@ PUBLIC_EVENT ... component=voice ... phase=failed result=failed reason=no_sample
 - `origin/main` = `9a0def16d13ca5c9b5a14a614851da161927ec72`（2026-12-29 18:00 +0800，2.1.6 Build 712）：上述 1–5 均未修复；2026-09-12 的前序修复仍只覆盖启动时的历史选择恢复。
 - 已扫描全部 Open PR 标题与标签：未发现本问题的重复修复。#1017 是空闲释放后的后台恢复门禁，#1453 是 Chromecast 的 CoreAudio 状态闭环，#1450 是设置 UI 进程拆分，均不涉及空输出选择自愈或 Picker 回写保护。
 
-## 建议的最小修复（本记录未实施）
+## 最小修复方向（本记录未实施）
 
-- **运行期空选择恢复**：在语音启动、硬件变化和系统唤醒入口复用 `VirtualAudioSelectionRecoveryPolicy`，空选择时按 `lastKnownAudioDeviceUID` 与可用受支持候选恢复并写回；没有可恢复候选时保持明确失败并提示。
-- **Picker 写入保护**：区分用户明确选择“已停用”与非用户回写；设备列表暂未包含当前选择或视图重排时，不得把空 tag 写回持久设置。若最终保留用户明确停用语义，应只影响音频配置，不让所有恢复路径永久失效。
-- **恢复入口**：空选择且存在历史可恢复设备时，卡片显示“恢复语音”并执行选择恢复；或明确引导用户到连接页重新选择音频输出。
-- **状态行一致**：连接页底部“语音已就绪”改为读取卡片就绪状态。
-- **诊断**：记录 `selectedAudioDeviceUID` 写入来源（picker / recovery / import）与是否为空，便于下次确认触发源。
+修复约束：`不输出语音` 是有效用户选择，`Testing/MacIdleSleepAudioRelease.md`（用例六）和 `Testing/BluetoothDisconnectAudioRelease.md`（用例 4）要求休眠唤醒、断连重连后不得自动把空选择改回旧设备。因此最小修复不在语音启动、硬件变化、唤醒等自动路径恢复空选择，只修正“状态表达 + 用户主动恢复”。
+
+1. **空选择时提供恢复入口**：`RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery` 不再用 `!selectedAudioDeviceUID.isEmpty` 一刀切；空选择时由 `VirtualAudioSelectionRecoveryPolicy.resolve(selectedUID: "", rememberedUID: settings.lastKnownAudioDeviceUID, availableDevices: audioDevices, hasHistoricalConfiguration: settings.hasHistoricalAudioConfiguration)` 得到非空 UID 才视为可恢复。有历史可恢复设备时卡片显示“恢复语音”；无可恢复候选时不显示，保持现有测试语义。非空选择的失败场景判定不变。
+2. **用户点击时先恢复选择再配置**：`BridgeAppModel.recoverRemoteVoiceAudio()` 在 `selectedAudioDeviceUID.isEmpty` 时先按同一策略取回 UID；成功则写回 `settings.selectedAudioDeviceUID`，记录 `AUDIO SELECTION RECOVERY phase=completed result=restored source=... trigger=user_recovery kind=...`，再执行现有 `ensureVirtualAudioOutputReady`；取不回时记录 `not_restored` 后结束，不用空 UID 调用配置。该路径是运行期唯一写回空选择的入口，且必须由用户点击触发。
+3. **状态表达不再误导**：连接页底部状态行在 `selectedAudioDeviceUID.isEmpty` 时不再显示“语音已就绪，按住麦克风键即可说话”，改为显示 `audio.output.disabled`（不输出语音）或当前 `audioStatus`；其余状态保持现状。
+4. **诊断写入来源**：在音频输出 Picker 写入处记录 `AUDIO SELECTION phase=changed source=settings_picker cleared=<bool>`（不带 UID）。下次若再出现“合盖后变空”，日志可直接区分用户选择还是窗口跨显示器时系统回写；若证实是系统回写，再单独补写保护（例如显式禁用标记或更换控件写法），本次不预先猜测。
+
+明确不做：不改 `AppSettings` 持久化格式；不在自动路径恢复空选择；不改 Picker 选项、顺序或布局；不处理 `selected_unavailable` 等其他语音失败类型；卡片“语音异常”详情文案的中英文调整列为可选后续，不阻塞本修复。
+
+实现时验证：
+
+- 单测：`RemoteDeviceCardStatusTests` 覆盖空选择且可恢复时显示入口、空选择且不可恢复时不显示、原有非空用例不变；`AudioSelectionRecoveryTests` 覆盖空选择恢复判定与用户触发恢复的写回/日志边界。
+- 静态检查：`git diff --check`、`bash scripts/verify-repository-governance.sh`、`zsh scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`。
+- UI：连接页状态行属于用户可见 UI 变更，实现后需补生产界面实际运行截图再转 Ready。
+- 真机：在反馈场景的空选择状态下点击“恢复语音”应无需重启即恢复语音；回归“不输出语音”在睡眠唤醒、断连重连后仍不会自动恢复旧设备。
 
 ## 验证边界
 
