@@ -1529,7 +1529,7 @@ struct AutomaticInputSourceSettingsTests {
         #expect(fixture.targetInputSourceID == "screenshot.source.1")
     }
 
-    @Test func toolSummaryDoesNotClaimNoVoiceToolIsAvailable() throws {
+    @Test func toolColumnDoesNotShowInstalledAppSummary() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -1547,26 +1547,14 @@ struct AutomaticInputSourceSettingsTests {
             encoding: .utf8
         )
 
-        #expect(zh.contains(
-            "\"voice_input.tool.summary.none\" = \"Vokie 和 Typeless 均未安装；语音输入工具可手动配置\";"
-        ))
-        #expect(en.contains(
-            "\"voice_input.tool.summary.none\" = \"Vokie and Typeless are not installed; Voice Input Tool can be configured manually\";"
-        ))
+        #expect(!voiceSource.contains("toolSummary"))
+        #expect(!voiceSource.contains("voice_input.tool.summary"))
+        #expect(!zh.contains("voice_input.tool.summary"))
+        #expect(!en.contains("voice_input.tool.summary"))
         #expect(!zh.contains("还没有安装语音工具"))
-        #expect(!zh.contains("先安装 Vokie 或 Typeless"))
+        #expect(!zh.contains("Vokie 和 Typeless 均未安装"))
         #expect(!en.contains("No voice tools installed"))
-        #expect(voiceSource.contains("? localization.text(\"voice_input.tool.summary.none\")"))
-
-        let summaryStart = try #require(voiceSource.range(of: "Text(toolSummary)"))
-        let summaryEnd = try #require(voiceSource.range(
-            of: "private func toolButton",
-            range: summaryStart.upperBound..<voiceSource.endIndex
-        ))
-        let summarySource = voiceSource[summaryStart.lowerBound..<summaryEnd.lowerBound]
-        #expect(summarySource.contains(".foregroundStyle(.secondary)"))
-        #expect(!summarySource.contains("adaptiveWarn"))
-        #expect(!summarySource.contains("hasPrefix"))
+        #expect(!en.contains("Vokie and Typeless are not installed"))
     }
 
     @Test func switchHintUIAndLogsStayPrivacySafe() throws {

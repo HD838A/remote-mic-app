@@ -440,15 +440,6 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private var toolSummary: String {
-        let count = visibleTools.filter {
-            $0 != .other && installationState(for: $0) == .installed
-        }.count
-        return count == 0
-            ? localization.text("voice_input.tool.summary.none")
-            : String(format: localization.text("voice_input.tool.summary"), count)
-    }
-
     private func selectTool(_ tool: VoiceInputTool) {
         guard !model.isVoiceTriggerShortcutEditingBlocked else { return }
         let previousTool = settings.voiceInputTool
@@ -1007,10 +998,6 @@ struct VoiceInputSettingsView: View {
                     toolButton(tool)
                 }
             }
-            Text(toolSummary)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 26)
         .padding(.top, 24)
