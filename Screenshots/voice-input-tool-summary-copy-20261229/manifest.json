@@ -1,0 +1,74 @@
+{
+  "batch": "voice-input-tool-summary-copy-20261229",
+  "date": "2026-12-29",
+  "purpose": "PR #1488: replace the misleading no-voice-tools summary with a neutral statement that Vokie and Typeless are not installed and Voice Input Tool can be configured manually",
+  "branch": "fix/voice-input-tool-summary-copy-20261229",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1488",
+  "source_commit": "4653ea6d5d6618e4f4e7d60845aad30a58324e1b",
+  "app_version": "2.1.6",
+  "app_build": "712",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 4653ea6d5d6618e4f4e7d60845aad30a58324e1b.",
+    "Voice-tool availability fixture is none (REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none) so the both-app-tools-missing summary is visible without uninstalling real apps.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence.",
+    "The summary uses secondary text color, states only that Vokie and Typeless are not installed, and states that Voice Input Tool can be configured manually; it no longer claims that no voice tools are installed or asks the user to install Vokie or Typeless.",
+    "Screenshots prove static UI only; real Launch Services install detection remains a manual field check.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "01-tool-summary-none-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "5a1a8faa2bcf9bf8cc43d79b737a33f8f86acbb3a368ae8c92cdbc13985c8aa5",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/ad66f699-6971-4c4e-a1d2-0f08a149b95b"
+    },
+    {
+      "file": "02-tool-summary-none-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "24908e86d74e09ca6d1691629c7b9a1daee5dd4cdda15ac9be286b426f7fb2d6",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/1b15ecd2-b772-47f8-86fc-6a6faea9d07a"
+    },
+    {
+      "file": "03-tool-summary-none-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f1e327f7069074118cc9f7916abc1f89ab7dfe83c06bd2d1b512f640ad7eccfa",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/5e666d20-6c09-4431-b707-ce85f5ae54b8"
+    }
+  ]
+}
