@@ -1,7 +1,7 @@
 # 运行中音频输出选择被清空后语音异常且无法自愈
 
 - 时间：2026-12-29
-- 状态：直接原因已确认，清空触发条件待复现；本记录不含代码改动，修复待单独开发与验证
+- 状态：候选修复完成，自动化与本地静态检查通过；等待连接页 UI 截图与真机复验。直接原因已确认，清空触发条件仍待复现
 - 影响范围：macOS 公开版 2.0.22（Build 561）现场；最新 `origin/main`（2.1.6 Build 712，`9a0def16`）仍存在。所有依赖共享虚拟音频输出的语音来源（小米蓝牙、苹果遥控器、Chromecast、手机/Web 远程、Mac 麦克风）都会受影响
 - 功能点：连接页“音频输出”选择、运行期音频输出重绑与恢复、遥控器卡片语音状态
 - 简单描述：运行中 `selectedAudioDeviceUID` 被写成空值后，所有语音会话以 `audio_output_unavailable` 失败，卡片持续“语音异常”；历史选择只在下一次启动恢复，运行中无自愈，空选择时“恢复语音”入口也不显示
@@ -56,33 +56,28 @@ PUBLIC_EVENT ... component=voice ... phase=failed result=failed reason=no_sample
 4. **全局单一选择放大影响**：所有遥控器共享同一个音频输出选择，因此同一时刻两台遥控器都异常；重连或切换遥控器不会修复，只能手动重选输出设备或重启。
 5. **附带界面矛盾**：连接页底部状态行只在 `isStreaming` 时切换文案（`SettingsView.swift:1874-1878`），非流式时始终显示“语音已就绪，按住麦克风键即可说话”，与卡片“语音异常”同屏矛盾；2.0.22 与最新 main 一致。
 
-## 最新代码核对
+## 修复前代码核对
 
-- `origin/main` = `9a0def16d13ca5c9b5a14a614851da161927ec72`（2026-12-29 18:00 +0800，2.1.6 Build 712）：上述 1–5 均未修复；2026-09-12 的前序修复仍只覆盖启动时的历史选择恢复。
+- `origin/main` = `9a0def16d13ca5c9b5a14a614851da161927ec72`（2026-12-29 18:00 +0800，2.1.6 Build 712）：修复前上述 1–5 均存在；2026-09-12 的前序修复仍只覆盖启动时的历史选择恢复。
 - 已扫描全部 Open PR 标题与标签：未发现本问题的重复修复。#1017 是空闲释放后的后台恢复门禁，#1453 是 Chromecast 的 CoreAudio 状态闭环，#1450 是设置 UI 进程拆分，均不涉及空输出选择自愈或 Picker 回写保护。
 
-## 最小修复方向（本记录未实施）
+## 最小修复（已实现，PR #1489）
 
 修复约束：`不输出语音` 是有效用户选择，`Testing/MacIdleSleepAudioRelease.md`（用例六）和 `Testing/BluetoothDisconnectAudioRelease.md`（用例 4）要求休眠唤醒、断连重连后不得自动把空选择改回旧设备。因此最小修复不在语音启动、硬件变化、唤醒等自动路径恢复空选择，只修正“状态表达 + 用户主动恢复”。
 
-1. **空选择时提供恢复入口**：`RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery` 不再用 `!selectedAudioDeviceUID.isEmpty` 一刀切；空选择时由 `VirtualAudioSelectionRecoveryPolicy.resolve(selectedUID: "", rememberedUID: settings.lastKnownAudioDeviceUID, availableDevices: audioDevices, hasHistoricalConfiguration: settings.hasHistoricalAudioConfiguration)` 得到非空 UID 才视为可恢复。有历史可恢复设备时卡片显示“恢复语音”；无可恢复候选时不显示，保持现有测试语义。非空选择的失败场景判定不变。
-2. **用户点击时先配置候选设备，成功后再写回**：沿用启动恢复的成功判定。`recoverRemoteVoiceAudio()` 在 `selectedAudioDeviceUID.isEmpty` 时先用 `VirtualAudioSelectionRecoveryPolicy.resolve(...)` 取得候选 UID（先不改设置），用候选 UID 执行现有配置/`ensureVirtualAudioOutputReady` 流程；仅当配置成功且 `settings.selectedAudioDeviceUID` 仍为空（用户期间未改选）时写回 `settings.selectedAudioDeviceUID = uid`，并记录 `AUDIO SELECTION RECOVERY phase=completed result=restored source=... trigger=user_recovery kind=...`；取不到候选或配置失败时保留原空选择，记录 `not_restored` 与具体原因。该路径是运行期唯一写回空选择的入口，必须由用户点击触发。
-3. **状态表达不再误导**：连接页底部状态行在 `selectedAudioDeviceUID.isEmpty` 时不再显示“语音已就绪，按住麦克风键即可说话”，改为显示 `audio.output.disabled`（不输出语音）或当前 `audioStatus`；其余状态保持现状。
-4. **诊断记录可观测信息并区分来源未知**：在 Picker 写入处分别记录可观测的用户操作分类、变更前后是否为空、设备列表刷新与显示器变化时间（带稳定 `operation_id` 关联，不记录 UID）；`source=settings_picker` 只能证明经过同一 setter。缺少独立操作证据时把触发来源标为未知。真机对照三种场景：主动选择“不输出语音”、外接显示器合盖/开盖、跨屏移动窗口，确认后再决定是否需要回写保护。
+1. **空选择时提供恢复入口**：`RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery` 增加 `canRestoreAudioSelection` 参数；空选择时由 `BridgeAppModel.recoverableAudioSelection()`（内部调用 `VirtualAudioSelectionRecoveryPolicy.resolve(selectedUID: "", rememberedUID: settings.lastKnownAudioDeviceUID, availableDevices: audioDevices, hasHistoricalConfiguration: settings.hasHistoricalAudioConfiguration)`）得到非空 UID 才允许显示“恢复语音”；无可恢复候选时不显示，原有非空选择失败场景判定不变。
+2. **用户点击时先配置候选设备，成功后再写回**：`recoverRemoteVoiceAudio()` 在 `selectedAudioDeviceUID.isEmpty` 时先解析候选 UID（不改设置），通过 `configureVirtualAudioOutput(reason:selectionOverrideUID:)` 用候选设备执行现有配置；仅当配置成功且 `settings.selectedAudioDeviceUID` 仍为空（用户期间未改选）时写回 `settings.selectedAudioDeviceUID = uid`，记录 `AUDIO SELECTION RECOVERY phase=completed result=restored source=... trigger=user_recovery kind=...`，再刷新卡片状态并记录恢复后状态；取不到候选、配置失败或期间用户已改选时保留原选择，记录 `phase=failed|completed result=not_restored` 与 `reason=configure_failed|selection_changed`。判定收敛在 `VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(configured:candidateUID:currentSelectedUID:)`。该路径是运行期唯一写回空选择的入口，且必须由用户点击触发。
+3. **状态表达不再误导**：连接页底部状态行在 `selectedAudioDeviceUID.isEmpty` 时显示 `audio.output.disabled`（不输出语音），不再显示“语音已就绪，按住麦克风键即可说话”；其他状态保持原逻辑。
+4. **诊断记录可观测信息并区分来源未知**：音频输出 Picker 写入处记录 `AUDIO SELECTION phase=changed source=settings_picker changed=<bool> before_empty=<bool> after_empty=<bool> interaction=pointer|keyboard|other|unknown`；显示器参数变化记录 `DISPLAY CHANGE phase=observed source=did_change_screen_parameters`；设备列表刷新沿用 `AUDIO DEVICES refresh_requested/refreshed`。`source=settings_picker` 只能证明经过同一 setter，缺少独立操作证据时触发来源仍应标为未知。真机对照三种场景：主动选择“不输出语音”、外接显示器合盖/开盖、跨屏移动窗口，确认后再决定是否需要回写保护。
 
 明确不做：不改 `AppSettings` 持久化格式；不在自动路径恢复空选择；不改 Picker 选项、顺序或布局；不处理 `selected_unavailable` 等其他语音失败类型；卡片“语音异常”详情文案的中英文调整列为可选后续，不阻塞本修复。
 
-实现时验证：
+## 验证结果与边界
 
-- 单测：`RemoteDeviceCardStatusTests` 覆盖空选择且可恢复时显示入口、空选择且不可恢复时不显示、原有非空用例不变；`AudioSelectionRecoveryTests` 覆盖空选择恢复判定、用户主动恢复成功/失败/期间改选时不写回的写回与日志边界。
-- 静态检查：`git diff --check`、`bash scripts/verify-repository-governance.sh`、`zsh scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`。
-- UI：连接页状态行属于用户可见 UI 变更，实现后需补生产界面实际运行截图再转 Ready。
-- 真机：在反馈场景的空选择状态下点击“恢复语音”应无需重启即恢复语音；回归“不输出语音”在睡眠唤醒、断连重连后仍不会自动恢复旧设备；并对照主动停用、合盖/开盖、跨屏移动窗口三种场景确认清空触发条件。
-
-## 验证边界
-
-- 本记录只完成日志调查和代码核对，未改业务代码、未构建、未跑测试，也未在反馈机复现“合盖触发空值写入”。
-- 修复实现后至少需要：空选择可恢复判定与用户主动恢复的自动化测试；连接页状态行修复及截图；三种清空场景的真机对照，以及“不输出语音”不被自动改回的回归。
+- 定向测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --filter 'AudioSelectionRecoveryTests|RemoteDeviceCardStatusTests'`，26 项 / 2 个 Suite 通过；覆盖空选择可恢复/不可恢复时的入口显示、非空旧用例不变、用户恢复写回的成功/失败/期间改选边界，以及恢复路径与诊断日志的静态接线。
+- 完整测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --skip BuildSigningTests`，2057 项 / 138 个 Suite 通过。
+- 静态检查：`git diff --check`、`bash scripts/verify-repository-governance.sh`、`zsh scripts/check-repository-boundaries.sh`、`./scripts/verify-localizations.sh` 均通过；复用现有本地化键，无新增文案。
+- 未覆盖边界：连接页状态行属用户可见 UI 变更，尚未补生产界面实际运行截图，PR 保持 Draft；未在反馈机或真实外接显示器上复现“合盖触发空值写入”并验证点击“恢复语音”后的真机恢复；未真机回归“不输出语音”在睡眠唤醒、断连重连后的保持语义；卡片“语音异常”详情文案未改。
 
 ## 相关文件
 

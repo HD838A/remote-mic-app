@@ -181,6 +181,22 @@ enum VirtualAudioSelectionRecoveryPolicy {
             supportedCandidateCount: supported.count
         )
     }
+
+    /// A user-initiated recovery may configure a remembered candidate without
+    /// persisting it first. Only persist the candidate after configuration
+    /// succeeds and the user has not picked another selection meanwhile.
+    static func userRecoveryRestoredUID(
+        configured: Bool,
+        candidateUID: String?,
+        currentSelectedUID: String
+    ) -> String? {
+        guard configured,
+              let candidateUID,
+              !candidateUID.isEmpty,
+              currentSelectedUID.isEmpty
+        else { return nil }
+        return candidateUID
+    }
 }
 
 extension VirtualAudioOutputDiagnosticSnapshot {

@@ -104,6 +104,60 @@ struct AudioSelectionRecoveryTests {
         #expect(afterImport.lastKnownAudioDeviceUID == miRemote.uid)
     }
 
+    @Test func userRecoveryPersistsCandidateOnlyAfterSuccessfulConfigurationWithoutNewSelection() {
+        #expect(VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: true,
+            candidateUID: miRemote.uid,
+            currentSelectedUID: ""
+        ) == miRemote.uid)
+        #expect(VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: false,
+            candidateUID: miRemote.uid,
+            currentSelectedUID: ""
+        ) == nil)
+        #expect(VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: true,
+            candidateUID: miRemote.uid,
+            currentSelectedUID: blackHole.uid
+        ) == nil)
+        #expect(VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: true,
+            candidateUID: nil,
+            currentSelectedUID: ""
+        ) == nil)
+        #expect(VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: true,
+            candidateUID: "",
+            currentSelectedUID: ""
+        ) == nil)
+    }
+
+    @Test func userRecoveryPathResolvesCandidateAndLogsObservableSelectionChanges() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let settingsSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/SettingsView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(modelSource.contains("canRestoreAudioSelection:"))
+        #expect(modelSource.contains("trigger=user_recovery"))
+        #expect(modelSource.contains("VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID("))
+        #expect(modelSource.contains("selectionOverrideUID: candidateUID"))
+        #expect(modelSource.contains("DISPLAY CHANGE phase=observed source=did_change_screen_parameters"))
+        #expect(settingsSource.contains("AUDIO SELECTION phase=changed source=settings_picker"))
+        #expect(settingsSource.contains("before_empty="))
+        #expect(settingsSource.contains("after_empty="))
+        #expect(settingsSource.contains("interaction="))
+        #expect(settingsSource.contains("settings.selectedAudioDeviceUID.isEmpty"))
+    }
+
     @Test func startupPathInvokesRecoveryAndLogsFailureBoundary() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
