@@ -1529,6 +1529,34 @@ struct AutomaticInputSourceSettingsTests {
         #expect(fixture.targetInputSourceID == "screenshot.source.1")
     }
 
+    @Test func toolColumnDoesNotShowInstalledAppSummary() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+
+        #expect(!voiceSource.contains("toolSummary"))
+        #expect(!voiceSource.contains("voice_input.tool.summary"))
+        #expect(!zh.contains("voice_input.tool.summary"))
+        #expect(!en.contains("voice_input.tool.summary"))
+        #expect(!zh.contains("还没有安装语音工具"))
+        #expect(!zh.contains("Vokie 和 Typeless 均未安装"))
+        #expect(!en.contains("No voice tools installed"))
+        #expect(!en.contains("Vokie and Typeless are not installed"))
+    }
+
     @Test func switchHintUIAndLogsStayPrivacySafe() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

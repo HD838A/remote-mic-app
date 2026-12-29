@@ -1896,8 +1896,6 @@
 "voice_input.steps.hint.native_tap" = "Native tap · no simulation";
 "voice_input.steps.hint.hold" = "Hold to talk";
 "voice_input.steps.hint.custom" = "Custom trigger";
-"voice_input.tool.summary" = "%d voice tools installed";
-"voice_input.tool.summary.none" = "No voice tools installed; Install Vokie or Typeless; Voice Input Tool can be configured manually";
 "voice_input.tool.installed.app_detail" = "Use Open %@ when needed";
 "voice_input.capability.hold.title" = "Hold the remote voice button";
 "voice_input.capability.hold.detail" = "No extra setup is needed";

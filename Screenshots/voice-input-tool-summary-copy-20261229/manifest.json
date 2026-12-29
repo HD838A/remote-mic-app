@@ -1,0 +1,74 @@
+{
+  "batch": "voice-input-tool-summary-copy-20261229",
+  "date": "2026-12-29",
+  "purpose": "PR #1488: remove the installed-app summary from the voice-input tool column so selecting Voice Input Tool never mentions Vokie or Typeless installation state",
+  "branch": "fix/voice-input-tool-summary-copy-20261229",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1488",
+  "source_commit": "df83db53236af74c1bce446e205a597063356ea7",
+  "app_version": "2.1.6",
+  "app_build": "712",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit df83db53236af74c1bce446e205a597063356ea7.",
+    "The Voice Input Tool is selected and the voice-tool availability fixture is none (REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none) so the previous both-app-tools-missing case is exercised without uninstalling real apps.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence.",
+    "The first tool column now contains only the three tool cards; it shows no installed-app count, no missing-app summary, and no mention of whether Vokie or Typeless is installed while Voice Input Tool is selected.",
+    "Screenshots prove static UI only; real Launch Services install detection and selected-tool status cards remain a manual field check.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "01-tool-column-without-summary-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "fb220368fe742968e641b521e15321be1c2a12f50992d6a2acbcd8e90e6fd983",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/6edee739-ee47-4f99-8cc4-d9683cc46ca7"
+    },
+    {
+      "file": "02-tool-column-without-summary-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "d38273982cc991c12b9a3cb1102bc2462101250438f9eed44e642d013dcf5f73",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/5c3975dd-cc57-4f27-9d68-1f2f3be98802"
+    },
+    {
+      "file": "03-tool-column-without-summary-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a75ced218acae5185e7cab85da973bdf3c34d93b5447e8c26a980097e5c6dba9",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, voice-tool-availability-none, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/61282535-d556-42a9-8dc4-8e1711c2d3ce"
+    }
+  ]
+}
