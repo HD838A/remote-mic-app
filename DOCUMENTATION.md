@@ -50,6 +50,7 @@
 - 根目录 [`Testing/`](Testing/) 存放当前测试手册、跨平台合同、候选准备记录和历史测试报告。除明确命名为合同的文件外，测试手册只定义验证方法和证据。
 - 常用语本地候选测试步骤、失败判定和验证边界见 [`Testing/CommonPhrases.md`](Testing/CommonPhrases.md)。
 - 语音输入设置页的测试步骤、失败判定和验证边界见 [`Testing/VoiceInputSettings.md`](Testing/VoiceInputSettings.md)；产品规则见 [`feature/voice-input-settings/PRODUCT_SPEC.md`](feature/voice-input-settings/PRODUCT_SPEC.md)。
+- Sparkle 更新灰度的 appcast 字段、频道字节、晋升保留和客户端分组验收见 [`Testing/SparklePhasedRollout.md`](Testing/SparklePhasedRollout.md)；发布规则见 [`RELEASING.md` 的 Sparkle 更新灰度](RELEASING.md#sparkle-更新灰度)。
 - 临时探针、手工采集及实验包启动器的入库限制见 [`AGENTS.md` 的临时测试工具入库边界](AGENTS.md#临时测试工具入库边界)；正常产品回归与统一发布检查继续保留。
 - 截图、设计稿和界面录制只以 PR 附件或持久链接提供，仓库内只保留 `manifest.json` 索引；规则见 [`AGENTS.md` 的截图与设计稿归档规范](AGENTS.md#截图与设计稿归档规范)。
 - [`Bugs/README.md`](Bugs/README.md) 是证据驱动调查的记录格式和索引；具体调查位于 `Bugs/`。
