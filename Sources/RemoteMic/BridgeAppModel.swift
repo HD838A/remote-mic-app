@@ -7138,6 +7138,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 _ = registerBluetoothBridgeIfNeeded(bridge)
                 refreshBluetoothPresentation()
             }
+            // 健康链路在场时，唤醒恢复和发现回投不得重建；用户显式手动重连保持原路径。
+            if bridge.isVoiceLinkReady, !manual {
+                AppLogger.shared.write(
+                    "BLE RECOVERY phase=skipped " +
+                        "trigger=\(recoveryTrigger?.rawValue ?? RemoteConnectionRecoveryTrigger.automatic.rawValue) " +
+                        "reason=link_ready source=connect_bluetooth_identifier"
+                )
+                return
+            }
             if let recoveryTrigger {
                 bridge.start(trigger: recoveryTrigger)
             } else if manual {
