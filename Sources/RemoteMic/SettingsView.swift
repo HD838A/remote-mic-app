@@ -1863,6 +1863,7 @@ struct SettingsView: View {
 
                 if let profile = settings.selectedRemoteProfile,
                    model.isRemoteConnected(profile.id) {
+                    let hint = model.isStreaming ? nil : remoteCardPresentation(profile).hint
                     VStack(alignment: .leading, spacing: 9) {
                         connectionStatusLine(
                             symbol: "antenna.radiowaves.left.and.right",
@@ -1874,9 +1875,10 @@ struct SettingsView: View {
                             text: localization.text(
                                 model.isStreaming
                                     ? "connection.status.voice_streaming"
-                                    : "connection.status.voice_ready"
+                                    : hint?.statusKey ?? "connection.status.voice_ready"
                             ),
-                            tint: model.isStreaming ? .orange : .blue
+                            tint: model.isStreaming ? .orange : .blue,
+                            font: hint == nil ? .caption : .system(size: 12)
                         )
                         connectionStatusLine(
                             symbol: "mic.fill",
@@ -2051,13 +2053,13 @@ struct SettingsView: View {
         }
     }
 
-    private func connectionStatusLine(symbol: String, text: String, tint: Color) -> some View {
+    private func connectionStatusLine(symbol: String, text: String, tint: Color, font: Font = .caption) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
                 .frame(width: 18)
             Text(text)
-                .font(.caption)
+                .font(font)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -2104,7 +2106,19 @@ struct SettingsView: View {
                     Picker("", selection: Binding(
                         get: { settings.selectedAudioDeviceUID },
                         set: { value in
+                            let previous = settings.selectedAudioDeviceUID
                             settings.selectedAudioDeviceUID = value
+                            let event: String
+                            switch NSApp.currentEvent?.type {
+                            case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp: event = "pointer"
+                            case .keyDown, .keyUp: event = "keyboard"
+                            case nil: event = "unknown"
+                            default: event = "other"
+                            }
+                            AppLogger.shared.write(
+                                "AUDIO SELECTION phase=assigned source=settings_picker event=\(event) " +
+                                "changed=\(previous != value) before_empty=\(previous.isEmpty) after_empty=\(value.isEmpty)"
+                            )
                             model.applyAudioSettings()
                         }
                     )) {
@@ -4192,20 +4206,16 @@ struct SettingsView: View {
         history: Bool = false
     ) -> some View {
         let connected = model.isRemoteConnected(profile.id)
-        let status = model.remoteCardStatus(for: profile, history: history)
+        let (status, appleNeedsEnable, canRecoverVoice, hint) = remoteCardPresentation(profile, history: history)
+        let outputHint = status == .voiceFailed ? hint : nil
         let recovering = status == .connecting
-        let appleNeedsEnable = profile.model.isAppleSiriRemote && model.siriRemoteActivationNeeded
-        let canRecoverVoice = !appleNeedsEnable && model.remoteCardCanRecoverAudio(
-            for: profile,
-            status: status,
-            history: history
-        )
         let level = connected ? model.batteryLevel(for: profile.id) : nil
         let power = connected ? model.powerState(for: profile.id) : nil
         return RemoteDeviceCard(
             modelName: remoteModelName(profile), systemName: remoteSystemName(profile),
             status: status,
-            statusDetail: localization.text("remote.card.detail.\(status.rawValue)"),
+            statusDetail: localization.text(outputHint?.helpKey ?? "remote.card.detail.\(status.rawValue)"),
+            outputHint: outputHint,
             statusDisplayOverride: model.remoteCardStatusDisplayOverride(for: profile.id),
             settlesTransientStatus: !history && !SettingsVisualRenderingPolicy.isScreenshotHarness,
             selected: !history && settings.selectedRemoteProfileID == profile.id,
@@ -4236,6 +4246,25 @@ struct SettingsView: View {
                 else { model.connectRemoteProfile(profile.id) }
             }
         )
+    }
+
+    private func remoteCardPresentation(
+        _ profile: RemoteDeviceProfile,
+        history: Bool = false
+    ) -> (status: RemoteDeviceCardStatus, appleNeedsEnable: Bool, canRecoverVoice: Bool, hint: VoiceOutputHint?) {
+        let status = model.remoteCardStatus(for: profile, history: history)
+        let appleNeedsEnable = profile.model.isAppleSiriRemote && model.siriRemoteActivationNeeded
+        let canRecoverVoice = !appleNeedsEnable && model.remoteCardCanRecoverAudio(
+            for: profile,
+            status: status,
+            history: history
+        )
+        let hint = VoiceOutputHint(
+            selectionEmpty: settings.selectedAudioDeviceUID.isEmpty,
+            statusKey: model.audioStatus.key,
+            showsRecovery: canRecoverVoice
+        )
+        return (status, appleNeedsEnable, canRecoverVoice, hint)
     }
 
     private func requiresSiriRemoteMembership(for profile: RemoteDeviceProfile) -> Bool {
