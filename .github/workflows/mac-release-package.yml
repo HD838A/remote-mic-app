@@ -158,7 +158,7 @@ jobs:
       PARALLEL_RELEASE_VARIANTS: 1
       PARALLEL_PACKAGE_NOTARIZATION: 1
       RELEASE_STAGE_TIMEOUTS: 1
-      SIGNED_RELEASE_TIMEOUT_SECONDS: 1200
+      SIGNED_RELEASE_TIMEOUT_SECONDS: 1620
       RELEASE_MODE: ${{ inputs.mode }}
       INCLUDE_SAYALL_AI: ${{ inputs.include_ai && '1' || '0' }}
       SPARKLE_PHASED_ROLLOUT_INTERVAL: ${{ inputs.phased_rollout_interval }}

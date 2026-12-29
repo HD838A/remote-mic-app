@@ -90,7 +90,7 @@ if (( run_multi == 1 )); then
   PARALLEL_RELEASE_VARIANTS="${PARALLEL_RELEASE_VARIANTS:-0}"
   RELEASE_VARIANT_RUNNER="${RELEASE_VARIANT_RUNNER:-$ROOT/scripts/notarize-release.sh}"
   RELEASE_STAGE_TIMEOUTS="${RELEASE_STAGE_TIMEOUTS:-0}"
-  RELEASE_VARIANT_TIMEOUT_SECONDS="${RELEASE_VARIANT_TIMEOUT_SECONDS:-1140}"
+  RELEASE_VARIANT_TIMEOUT_SECONDS="${RELEASE_VARIANT_TIMEOUT_SECONDS:-1500}"
   RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
   # 并行模式下两条 lane 的输出会交错，失败时无法判断是哪条 lane 出的问题。
   # 每条 lane 额外写一份独立日志（实时输出照旧），退出码仍取 lane 本身。
@@ -279,12 +279,12 @@ RELEASE_STAPLE_TIMEOUT_SECONDS="${RELEASE_STAPLE_TIMEOUT_SECONDS:-45}"
 RELEASE_CODESIGN_TIMEOUT_SECONDS="${RELEASE_CODESIGN_TIMEOUT_SECONDS:-45}"
 RELEASE_VERIFY_TIMEOUT_SECONDS="${RELEASE_VERIFY_TIMEOUT_SECONDS:-60}"
 # Both architectures can incur a cold SwiftPM dependency build and dSYM
-# generation. Keep one bounded budget for both lanes so a transiently slower
-# runner cannot terminate a valid release build at the previous 420s limit.
-RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-600}"
+# generation. Keep one bounded budget for both lanes with enough margin for the
+# growing app sources; the previous 600s budget was exceeded on cold builds.
+RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-900}"
 # The app-build envelope wraps the cold Swift build. Keep it above the Swift
 # budget so the outer timer cannot kill a valid build before the inner budget.
-RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-900}"
+RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-1080}"
 RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
 PRIVATE_PRODUCTION_ENV="$ROOT/Apps/MobileWeb/.private/production.env"
 CDN_DOWNLOAD_PREFIX="${RELEASE_DOWNLOAD_PREFIX:-https://download.sayall.app/mac/releases/$RELEASE_TAG/}"
