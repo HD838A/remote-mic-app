@@ -107,6 +107,7 @@ enum VirtualAudioSelectionRecoverySource: String, Equatable {
 enum VirtualAudioSelectionRecoveryReason: String, Equatable {
     case noHistory = "no_history"
     case rememberedDeviceUnavailable = "remembered_device_unavailable"
+    case rememberedDeviceUnsupported = "remembered_device_unsupported"
     case noSupportedCandidate = "no_supported_candidate"
     case multipleSupportedCandidates = "multiple_supported_candidates"
 }
@@ -146,11 +147,30 @@ enum VirtualAudioSelectionRecoveryPolicy {
 
         if !rememberedUID.isEmpty {
             let rememberedDevice = availableDevices.first { $0.uid == rememberedUID }
+            let kind = VirtualAudioDeviceDiagnosticKind.classify(rememberedDevice)
+            if rememberedDevice == nil {
+                return VirtualAudioSelectionRecoveryDecision(
+                    uid: nil,
+                    source: .none,
+                    reason: .rememberedDeviceUnavailable,
+                    kind: .unavailable,
+                    supportedCandidateCount: supported.count
+                )
+            }
+            guard kind == .miRemoteV2ch || kind == .blackHole2ch else {
+                return VirtualAudioSelectionRecoveryDecision(
+                    uid: nil,
+                    source: .none,
+                    reason: .rememberedDeviceUnsupported,
+                    kind: kind,
+                    supportedCandidateCount: supported.count
+                )
+            }
             return VirtualAudioSelectionRecoveryDecision(
                 uid: rememberedDevice?.uid,
-                source: rememberedDevice == nil ? .none : .rememberedSelection,
-                reason: rememberedDevice == nil ? .rememberedDeviceUnavailable : nil,
-                kind: VirtualAudioDeviceDiagnosticKind.classify(rememberedDevice),
+                source: .rememberedSelection,
+                reason: nil,
+                kind: kind,
                 supportedCandidateCount: supported.count
             )
         }
@@ -188,11 +208,13 @@ enum VirtualAudioSelectionRecoveryPolicy {
     static func userRecoveryRestoredUID(
         configured: Bool,
         candidateUID: String?,
+        candidateKind: VirtualAudioDeviceDiagnosticKind,
         currentSelectedUID: String
     ) -> String? {
         guard configured,
               let candidateUID,
               !candidateUID.isEmpty,
+              candidateKind == .miRemoteV2ch || candidateKind == .blackHole2ch,
               currentSelectedUID.isEmpty
         else { return nil }
         return candidateUID

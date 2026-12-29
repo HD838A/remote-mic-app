@@ -50,8 +50,11 @@
    - 预期：日志先出现 `REMOTE CARD_ACTION phase=requested action=recover_voice` 与 `AUDIO SELECTION RECOVERY phase=candidate source=remembered_selection|unique_historical_candidate ... trigger=user_recovery`；
    - 候选设备配置成功后出现 `AUDIO SELECTION RECOVERY phase=completed result=restored ... trigger=user_recovery`，无需重启即可完成一次短语音，卡片恢复“已连接”，底部状态行恢复“语音已就绪”。
 4. 候选设备不可用或配置失败时（例如点击前设备刚消失）：保留原空选择，日志出现 `AUDIO SELECTION RECOVERY ... result=not_restored` 与具体 `reason=`，不得把选择写成其他设备。
-5. 点击恢复后、候选配置完成前立即在“音频输出”选择另一设备：以用户新选择为准，不写回候选，日志出现 `result=not_restored reason=selection_changed`。
-6. 检查诊断：音频输出选择变更出现 `AUDIO SELECTION phase=changed source=settings_picker changed=... before_empty=... after_empty=... interaction=pointer|keyboard|other|unknown`；显示器配置变化出现 `DISPLAY CHANGE phase=observed source=did_change_screen_parameters`；两者都不含设备 UID 或用户内容。
+5. 历史 `lastKnownAudioDeviceUID` 为物理扬声器等非虚拟输出时：确认不把该设备作为恢复候选、不显示“恢复语音”，日志出现 `reason=remembered_device_unsupported`，需由用户在“音频输出”手动选择虚拟设备。
+6. 点击恢复后、候选配置完成前立即在“音频输出”选择另一设备：以用户新选择为准，不写回候选，日志出现 `result=not_restored reason=selection_changed`。
+7. 空选择期间移除并恢复虚拟输出设备（或触发硬件变化）：确认设备列表刷新、恢复按钮同步消失/出现，且期间不会自动改回旧设备。
+8. 若此前系统默认输入被应用回退到物理麦克风：点击“恢复语音”成功后确认出现虚拟输入恢复日志，系统默认输入回到虚拟设备。
+9. 检查诊断：音频输出选择变更出现 `AUDIO SELECTION phase=changed source=settings_picker changed=... before_empty=... after_empty=... interaction=pointer|keyboard|other|unknown`；显示器配置变化出现 `DISPLAY CHANGE phase=observed source=did_change_screen_parameters`；两者都不含设备 UID 或用户内容。
 
 失败判定：语音键、唤醒或重连自动把空选择改回旧设备；点击“恢复语音”后仍无法恢复或把选择写成错误设备；空选择时连接页仍显示“语音已就绪”；日志缺少 Picker 变更或显示器变化记录。
 
