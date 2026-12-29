@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing public tag for a no-deployment readiness check
+        description: Candidate or existing public tag for a no-deployment readiness check
         required: true
         type: string
 

@@ -802,6 +802,10 @@ struct BuildSigningTests {
             contentsOf: root.appendingPathComponent("scripts/stage-macos-preview.sh"),
             encoding: .utf8
         )
+        let readinessSource = try String(
+            contentsOf: root.appendingPathComponent("scripts/verify-release-readiness.sh"),
+            encoding: .utf8
+        )
         let publicationSource = try String(
             contentsOf: root.appendingPathComponent("scripts/publish-preview-release.sh"),
             encoding: .utf8
@@ -852,7 +856,11 @@ struct BuildSigningTests {
         #expect(stagingSource.contains("--raw-field \"mode=$MODE\""))
         #expect(stagingSource.contains("run_title=\"mac-release $MODE $source_branch $commit\""))
         #expect(stagingSource.contains("--include"))
-        #expect(stagingSource.contains("releases/latest"))
+        #expect(stagingSource.contains("verify-release-readiness.sh"))
+        #expect(readinessSource.contains("mac-update-feed-preflight.yml"))
+        #expect(readinessSource.contains("actions/runners"))
+        #expect(readinessSource.contains("releases/latest"))
+        #expect(readinessSource.contains("baseline.zip"))
         #expect(stagingSource.contains("verify-release-dependency-pins.sh\" tokens"))
         #expect(stagingSource.contains("--ref main"))
         #expect(stagingSource.contains("source_branch=$source_branch"))
