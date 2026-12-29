@@ -1009,9 +1009,7 @@ struct VoiceInputSettingsView: View {
             }
             Text(toolSummary)
                 .font(.system(size: 12))
-                .foregroundStyle(toolSummary.hasPrefix(localization.text("voice_input.tool.summary.none"))
-                    ? adaptiveWarn
-                    : .secondary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 26)

@@ -1529,6 +1529,46 @@ struct AutomaticInputSourceSettingsTests {
         #expect(fixture.targetInputSourceID == "screenshot.source.1")
     }
 
+    @Test func toolSummaryDoesNotClaimNoVoiceToolIsAvailable() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+
+        #expect(zh.contains(
+            "\"voice_input.tool.summary.none\" = \"Vokie 和 Typeless 均未安装；语音输入工具可手动配置\";"
+        ))
+        #expect(en.contains(
+            "\"voice_input.tool.summary.none\" = \"Vokie and Typeless are not installed; Voice Input Tool can be configured manually\";"
+        ))
+        #expect(!zh.contains("还没有安装语音工具"))
+        #expect(!zh.contains("先安装 Vokie 或 Typeless"))
+        #expect(!en.contains("No voice tools installed"))
+        #expect(voiceSource.contains("? localization.text(\"voice_input.tool.summary.none\")"))
+
+        let summaryStart = try #require(voiceSource.range(of: "Text(toolSummary)"))
+        let summaryEnd = try #require(voiceSource.range(
+            of: "private func toolButton",
+            range: summaryStart.upperBound..<voiceSource.endIndex
+        ))
+        let summarySource = voiceSource[summaryStart.lowerBound..<summaryEnd.lowerBound]
+        #expect(summarySource.contains(".foregroundStyle(.secondary)"))
+        #expect(!summarySource.contains("adaptiveWarn"))
+        #expect(!summarySource.contains("hasPrefix"))
+    }
+
     @Test func switchHintUIAndLogsStayPrivacySafe() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

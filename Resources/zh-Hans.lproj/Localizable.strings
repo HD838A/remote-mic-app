@@ -1896,7 +1896,7 @@
 "voice_input.steps.hint.hold" = "按住说话";
 "voice_input.steps.hint.custom" = "自定义触发";
 "voice_input.tool.summary" = "已安装 %d 个语音工具";
-"voice_input.tool.summary.none" = "还没有安装语音工具；先安装 Vokie 或 Typeless；语音输入工具可手动配置";
+"voice_input.tool.summary.none" = "Vokie 和 Typeless 均未安装；语音输入工具可手动配置";
 "voice_input.tool.installed.app_detail" = "需要时点「打开 %@」";
 "voice_input.capability.hold.title" = "按住遥控器语音键";
 "voice_input.capability.hold.detail" = "无需额外设置";
