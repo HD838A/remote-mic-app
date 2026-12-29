@@ -543,8 +543,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    private(set) var audioSelectionRevision: UInt64 = 0
+
     @Published var selectedAudioDeviceUID: String {
         didSet {
+            if selectedAudioDeviceUID != oldValue {
+                audioSelectionRevision &+= 1
+            }
             defaults.set(selectedAudioDeviceUID, forKey: Keys.selectedAudioDeviceUID)
             if !selectedAudioDeviceUID.isEmpty {
                 lastKnownAudioDeviceUID = selectedAudioDeviceUID

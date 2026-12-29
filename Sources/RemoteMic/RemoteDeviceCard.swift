@@ -128,6 +128,7 @@ enum RemoteVoiceRecoveryPolicy {
         cardStatus: RemoteDeviceCardStatus,
         audioOutputReady: Bool,
         selectedAudioDeviceUID: String,
+        canRestoreAudioSelection: Bool = false,
         audioStatusKey: String
     ) -> Bool {
         guard connected,
@@ -135,7 +136,7 @@ enum RemoteVoiceRecoveryPolicy {
               voiceRequired,
               cardStatus == .voiceFailed,
               !audioOutputReady,
-              !selectedAudioDeviceUID.isEmpty
+              (!selectedAudioDeviceUID.isEmpty || canRestoreAudioSelection)
         else { return false }
         return audioStatusKey.hasPrefix("audio.output.") &&
             audioStatusKey != "audio.output.current_format"

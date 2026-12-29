@@ -1874,7 +1874,9 @@ struct SettingsView: View {
                             text: localization.text(
                                 model.isStreaming
                                     ? "connection.status.voice_streaming"
-                                    : "connection.status.voice_ready"
+                                    : (settings.selectedAudioDeviceUID.isEmpty
+                                        ? "audio.output.disabled"
+                                        : "connection.status.voice_ready")
                             ),
                             tint: model.isStreaming ? .orange : .blue
                         )
@@ -2087,6 +2089,18 @@ struct SettingsView: View {
         .font(.system(size: 12))
     }
 
+    private static func audioOutputPickerInteractionClass() -> String {
+        guard let event = NSApp.currentEvent else { return "unknown" }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp:
+            return "pointer"
+        case .keyDown, .keyUp:
+            return "keyboard"
+        default:
+            return "other"
+        }
+    }
+
     /// 音频输出面板：设备选择 + 唯一的用户音量（0–1000%）+ 状态与刷新。
     private var audioSettingsPanel: some View {
         GlassPanel {
@@ -2104,7 +2118,13 @@ struct SettingsView: View {
                     Picker("", selection: Binding(
                         get: { settings.selectedAudioDeviceUID },
                         set: { value in
+                            let previous = settings.selectedAudioDeviceUID
                             settings.selectedAudioDeviceUID = value
+                            AppLogger.shared.write(
+                                "AUDIO SELECTION phase=changed source=settings_picker " +
+                                    "changed=\(previous != value) before_empty=\(previous.isEmpty) " +
+                                    "after_empty=\(value.isEmpty) interaction=\(Self.audioOutputPickerInteractionClass())"
+                            )
                             model.applyAudioSettings()
                         }
                     )) {

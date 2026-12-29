@@ -124,6 +124,49 @@ struct RemoteDeviceCardStatusTests {
         ))
     }
 
+    @Test func emptyAudioSelectionOffersRecoveryOnlyWhenRestorable() {
+        #expect(RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery(
+            connected: true,
+            history: false,
+            voiceRequired: true,
+            cardStatus: .voiceFailed,
+            audioOutputReady: false,
+            selectedAudioDeviceUID: "",
+            canRestoreAudioSelection: true,
+            audioStatusKey: "audio.output.none_selected"
+        ))
+        #expect(!RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery(
+            connected: true,
+            history: false,
+            voiceRequired: true,
+            cardStatus: .voiceFailed,
+            audioOutputReady: false,
+            selectedAudioDeviceUID: "",
+            canRestoreAudioSelection: false,
+            audioStatusKey: "audio.output.none_selected"
+        ))
+        #expect(!RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery(
+            connected: true,
+            history: false,
+            voiceRequired: true,
+            cardStatus: .voiceFailed,
+            audioOutputReady: false,
+            selectedAudioDeviceUID: "",
+            canRestoreAudioSelection: true,
+            audioStatusKey: "audio.output.current_format"
+        ))
+        #expect(!RemoteVoiceRecoveryPolicy.shouldOfferAudioRecovery(
+            connected: true,
+            history: false,
+            voiceRequired: true,
+            cardStatus: .voiceFailed,
+            audioOutputReady: false,
+            selectedAudioDeviceUID: "",
+            canRestoreAudioSelection: true,
+            audioStatusKey: "siri_remote.audio.unavailable"
+        ))
+    }
+
     @Test func HIDWarningsAndPermissionsAreNotReportedAsHealthy() {
         #expect(RemoteFunctionReadiness.buttons(statusKey: "button_mapping.status.connected") == .ready)
         #expect(RemoteFunctionReadiness.buttons(statusKey: "button_mapping.status.connected_system_actions_may_remain") == .failed)

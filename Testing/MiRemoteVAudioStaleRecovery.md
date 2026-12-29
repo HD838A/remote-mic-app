@@ -42,6 +42,26 @@
 
 失败判定：启动后仍反复出现 `audio.output.none_selected`，恢复候选配置失败却没有 `phase=failed result=not_restored`，或必须重新进入设置页选择设备才能恢复。
 
+## 用例 1B：运行中空音频选择的手动恢复
+
+1. 保持遥控器已连接且已选择 `MiRemoteV 2ch`，在连接页“音频输出”选择“不输出语音”；确认卡片显示“语音异常”，底部状态行显示“不输出语音”而不是“语音已就绪”。
+2. 不重启 App，按一次遥控器语音键：确认不会自动恢复旧设备，卡片仍为“语音异常”，日志出现 `AUDIO RECOVERY ignored ... no_selected_device` 或 `ATVV STREAM ... audio_output_unavailable`。
+3. 在卡片点击“恢复语音”：
+   - 预期：日志先出现 `REMOTE CARD_ACTION phase=requested action=recover_voice` 与 `AUDIO SELECTION RECOVERY phase=candidate source=remembered_selection|unique_historical_candidate ... trigger=user_recovery`；
+   - 候选设备配置成功后出现 `AUDIO SELECTION RECOVERY phase=completed result=restored ... trigger=user_recovery`，无需重启即可完成一次短语音，卡片恢复“已连接”，底部状态行恢复“语音已就绪”。
+4. 候选设备不可用或配置失败时（例如点击前设备刚消失）：保留原空选择，日志出现 `AUDIO SELECTION RECOVERY ... result=not_restored` 与具体 `reason=`，不得把选择写成其他设备。
+5. 历史 `lastKnownAudioDeviceUID` 为物理扬声器等非虚拟输出时：确认不显示“恢复语音”，不会自动恢复或写回该物理设备；由用户在“音频输出”手动选择虚拟设备。本场景只验证不提供恢复入口（界面隐藏按钮时不一定产生恢复日志，不要求 `remembered_device_unsupported` 日志）。
+6. 点击恢复后，在设备枚举返回前立即在“音频输出”选择另一设备（例如 `BlackHole 2ch`），随后再选择“不输出语音”：确认旧恢复请求被取消、不会再次配置或写回候选，日志出现 `AUDIO SELECTION RECOVERY ... result=not_restored reason=selection_changed`；最终保持“不输出语音”。
+7. 点击恢复后在候选配置完成前立即在“音频输出”选择另一设备：以用户新选择为准，不写回候选，日志出现 `result=not_restored reason=selection_changed`。
+8. 点击“恢复语音”后，在枚举完成、配置尚未完成时立即按遥控器语音键（或让第二台已配对遥控器就绪）：确认语音启动不会以空 UID 发起第二次配置，日志出现 `AUDIO HEALTH waiting_for_user_recovery`；恢复成功后语音复用该配置继续（已缓冲音频排空），恢复与语音都成功。
+9. 空选择期间移除并恢复虚拟输出设备（或触发硬件变化）：确认设备列表刷新、恢复按钮同步消失/出现，且期间不会自动改回旧设备。
+10. 若此前系统默认输入被应用回退到物理麦克风：点击“恢复语音”成功后确认出现虚拟输入恢复日志，系统默认输入回到虚拟设备。
+11. 枚举或配置期间进入屏幕休眠/系统挂起：确认恢复请求被取消、记录 `result=not_restored reason=system_suspended`，不写回选择，迟到配置回调不会重新启动/持有音频；唤醒后保持原选择状态，由用户再次点击恢复或在“音频输出”手动选择。
+12. 枚举超时边界（需注入或可控环境复现 CoreAudio 枚举卡死）：约 2 秒（`AudioEngineStartCoordinator.defaultTimeout`）后记录 `reason=device_enumeration_timeout`，恢复状态释放、按钮可再次操作，迟到枚举结果被忽略且不写回。
+13. 检查诊断：音频输出选择变更出现 `AUDIO SELECTION phase=changed source=settings_picker changed=... before_empty=... after_empty=... interaction=pointer|keyboard|other|unknown`；显示器配置变化出现 `DISPLAY CHANGE phase=observed source=did_change_screen_parameters`；两者都不含设备 UID 或用户内容。
+
+失败判定：语音键、唤醒或重连自动把空选择改回旧设备；点击“恢复语音”后仍无法恢复或把选择写成错误设备；枚举或配置期间改选设备/停用后仍被旧请求写回或重复配置；恢复配置期间按语音键/第二台遥控器就绪导致恢复与语音同时失败；恢复期间进入休眠后音频仍被重新启动或恢复仍写回；枚举卡死时恢复按钮永久失效；空选择时连接页仍显示“语音已就绪”；日志缺少 Picker 变更或显示器变化记录。
+
 ## 用例 2：播放器/路由异常后的自动恢复
 
 1. 保持遥控器已连接，依次切换系统默认输入、默认输出，插拔 USB/蓝牙音频设备，并修改 MiRemoteV 2ch 可用的采样率设置。
