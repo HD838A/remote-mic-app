@@ -76,6 +76,7 @@ PUBLIC_EVENT ... component=voice ... phase=failed result=failed reason=no_sample
 
 - 定向测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --filter 'AudioSelectionRecoveryTests|RemoteDeviceCardStatusTests'`，26 项 / 2 个 Suite 通过；覆盖空选择可恢复/不可恢复时的入口显示、非空旧用例不变、用户恢复写回的成功/失败/期间改选边界，以及恢复路径与诊断日志的静态接线。
 - 完整测试：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --skip BuildSigningTests`，2057 项 / 138 个 Suite 通过。
+- 反向验证：临时还原 `shouldOfferAudioRecovery` 的空选择条件后 `emptyAudioSelectionOffersRecoveryOnlyWhenRestorable` 失败；临时让 `userRecoveryRestoredUID` 恒返回 nil 后 `userRecoveryPersistsCandidateOnlyAfterSuccessfulConfigurationWithoutNewSelection` 失败；恢复文件后 26 项定向测试重新通过。
 - 静态检查：`git diff --check`、`bash scripts/verify-repository-governance.sh`、`zsh scripts/check-repository-boundaries.sh`、`./scripts/verify-localizations.sh` 均通过；复用现有本地化键，无新增文案。
 - 未覆盖边界：连接页状态行属用户可见 UI 变更，尚未补生产界面实际运行截图，PR 保持 Draft；未在反馈机或真实外接显示器上复现“合盖触发空值写入”并验证点击“恢复语音”后的真机恢复；未真机回归“不输出语音”在睡眠唤醒、断连重连后的保持语义；卡片“语音异常”详情文案未改。
 
