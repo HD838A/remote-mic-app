@@ -224,6 +224,7 @@ enum VirtualAudioSelectionRecoveryPolicy {
 struct UserAudioRecoveryRequest: Equatable {
     let generation: UInt64
     let selectionRevision: UInt64
+    let selectedUID: String
 }
 
 enum UserAudioRecoveryRequestGate {
@@ -232,8 +233,26 @@ enum UserAudioRecoveryRequestGate {
         case cancelled(reason: String)
     }
 
-    static func begin(generation: UInt64, selectionRevision: UInt64) -> UserAudioRecoveryRequest {
-        UserAudioRecoveryRequest(generation: generation, selectionRevision: selectionRevision)
+    static func begin(
+        generation: UInt64,
+        selectionRevision: UInt64,
+        selectedUID: String = ""
+    ) -> UserAudioRecoveryRequest {
+        UserAudioRecoveryRequest(
+            generation: generation,
+            selectionRevision: selectionRevision,
+            selectedUID: selectedUID
+        )
+    }
+
+    static func activeRequestCanServeAudioPreparation(
+        request: UserAudioRecoveryRequest?,
+        currentSelectedUID: String,
+        currentSelectionRevision: UInt64
+    ) -> Bool {
+        guard let request else { return false }
+        return currentSelectedUID == request.selectedUID &&
+            currentSelectionRevision == request.selectionRevision
     }
 
     /// A device enumeration runs asynchronously after the user clicks recovery.
@@ -247,16 +266,22 @@ enum UserAudioRecoveryRequestGate {
         currentSelectionRevision: UInt64,
         selectedUID: String,
         isStreaming: Bool,
-        isPlayingTestTone: Bool
+        isPlayingTestTone: Bool,
+        systemSuspended: Bool
     ) -> EnumerationOutcome {
         guard let activeRequest, activeRequest == request else {
             return .cancelled(reason: "superseded")
         }
-        guard selectedUID.isEmpty, currentSelectionRevision == request.selectionRevision else {
+        guard selectedUID.isEmpty,
+              selectedUID == request.selectedUID,
+              currentSelectionRevision == request.selectionRevision else {
             return .cancelled(reason: "selection_changed")
         }
         guard started else {
             return .cancelled(reason: "app_stopped")
+        }
+        guard !systemSuspended else {
+            return .cancelled(reason: "system_suspended")
         }
         guard !isStreaming, !isPlayingTestTone else {
             return .cancelled(reason: "audio_in_use")
@@ -270,9 +295,12 @@ enum UserAudioRecoveryRequestGate {
         candidateKind: VirtualAudioDeviceDiagnosticKind,
         currentSelectedUID: String,
         currentSelectionRevision: UInt64,
+        systemSuspended: Bool,
         request: UserAudioRecoveryRequest
     ) -> String? {
-        guard currentSelectionRevision == request.selectionRevision else { return nil }
+        guard !systemSuspended,
+              currentSelectionRevision == request.selectionRevision
+        else { return nil }
         return VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
             configured: configured,
             candidateUID: candidateUID,
@@ -286,8 +314,10 @@ enum UserAudioRecoveryRequestGate {
         candidateUID: String,
         currentSelectedUID: String,
         currentSelectionRevision: UInt64,
+        systemSuspended: Bool,
         request: UserAudioRecoveryRequest
     ) -> String? {
+        if systemSuspended { return "system_suspended" }
         if ready,
            currentSelectedUID == candidateUID,
            currentSelectionRevision != request.selectionRevision {

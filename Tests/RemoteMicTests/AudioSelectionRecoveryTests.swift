@@ -233,7 +233,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 10,
             selectedUID: "",
             isStreaming: false,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .proceed)
 
         // 枚举期间改选其他设备：旧请求失效，不能再次配置。
@@ -244,7 +245,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 11,
             selectedUID: blackHole.uid,
             isStreaming: false,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .cancelled(reason: "selection_changed"))
 
         // 改选设备后又选回“不输出语音”：选择仍为空但序号变化，旧请求同样失效。
@@ -255,7 +257,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 12,
             selectedUID: "",
             isStreaming: false,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .cancelled(reason: "selection_changed"))
 
         // 枚举期间启动语音：不得再触发音频配置。
@@ -266,7 +269,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 10,
             selectedUID: "",
             isStreaming: true,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .cancelled(reason: "audio_in_use"))
 
         // 应用停止后迟到的枚举结果直接失效。
@@ -277,7 +281,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 10,
             selectedUID: "",
             isStreaming: false,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .cancelled(reason: "app_stopped"))
 
         // 超时或新请求替换后，迟到的枚举结果被忽略。
@@ -288,7 +293,8 @@ struct AudioSelectionRecoveryTests {
             currentSelectionRevision: 10,
             selectedUID: "",
             isStreaming: false,
-            isPlayingTestTone: false
+            isPlayingTestTone: false,
+            systemSuspended: false
         ) == .cancelled(reason: "superseded"))
     }
 
@@ -300,6 +306,7 @@ struct AudioSelectionRecoveryTests {
             candidateKind: .miRemoteV2ch,
             currentSelectedUID: "",
             currentSelectionRevision: 10,
+            systemSuspended: false,
             request: request
         ) == miRemote.uid)
         #expect(UserAudioRecoveryRequestGate.restoredUIDAfterConfiguration(
@@ -308,6 +315,7 @@ struct AudioSelectionRecoveryTests {
             candidateKind: .miRemoteV2ch,
             currentSelectedUID: blackHole.uid,
             currentSelectionRevision: 11,
+            systemSuspended: false,
             request: request
         ) == nil)
         #expect(UserAudioRecoveryRequestGate.restoredUIDAfterConfiguration(
@@ -316,6 +324,7 @@ struct AudioSelectionRecoveryTests {
             candidateKind: .miRemoteV2ch,
             currentSelectedUID: "",
             currentSelectionRevision: 12,
+            systemSuspended: false,
             request: request
         ) == nil)
         #expect(UserAudioRecoveryRequestGate.restoredUIDAfterConfiguration(
@@ -324,6 +333,7 @@ struct AudioSelectionRecoveryTests {
             candidateKind: .other,
             currentSelectedUID: "",
             currentSelectionRevision: 10,
+            systemSuspended: false,
             request: request
         ) == nil)
 
@@ -332,6 +342,7 @@ struct AudioSelectionRecoveryTests {
             candidateUID: miRemote.uid,
             currentSelectedUID: "",
             currentSelectionRevision: 12,
+            systemSuspended: false,
             request: request
         ) == "selection_changed")
         #expect(UserAudioRecoveryRequestGate.configurationFailureReason(
@@ -339,6 +350,7 @@ struct AudioSelectionRecoveryTests {
             candidateUID: miRemote.uid,
             currentSelectedUID: "",
             currentSelectionRevision: 10,
+            systemSuspended: false,
             request: request
         ) == "configure_failed")
         #expect(UserAudioRecoveryRequestGate.configurationFailureReason(
@@ -346,8 +358,125 @@ struct AudioSelectionRecoveryTests {
             candidateUID: miRemote.uid,
             currentSelectedUID: miRemote.uid,
             currentSelectionRevision: 11,
+            systemSuspended: false,
             request: request
         ) == nil)
+    }
+
+    @Test func systemSuspendCancelsRecoveryDuringEnumerationAndConfiguration() {
+        let request = UserAudioRecoveryRequestGate.begin(
+            generation: 3,
+            selectionRevision: 8
+        )
+        #expect(UserAudioRecoveryRequestGate.enumerationOutcome(
+            request: request,
+            activeRequest: request,
+            started: true,
+            currentSelectionRevision: 8,
+            selectedUID: "",
+            isStreaming: false,
+            isPlayingTestTone: false,
+            systemSuspended: true
+        ) == .cancelled(reason: "system_suspended"))
+        #expect(UserAudioRecoveryRequestGate.restoredUIDAfterConfiguration(
+            configured: true,
+            candidateUID: miRemote.uid,
+            candidateKind: .miRemoteV2ch,
+            currentSelectedUID: "",
+            currentSelectionRevision: 8,
+            systemSuspended: true,
+            request: request
+        ) == nil)
+        #expect(UserAudioRecoveryRequestGate.configurationFailureReason(
+            ready: true,
+            candidateUID: miRemote.uid,
+            currentSelectedUID: "",
+            currentSelectionRevision: 8,
+            systemSuspended: true,
+            request: request
+        ) == "system_suspended")
+    }
+
+    @Test func voiceStartReusesOnlyMatchingActiveRecoveryRequest() {
+        let emptyRequest = UserAudioRecoveryRequestGate.begin(
+            generation: 4,
+            selectionRevision: 11,
+            selectedUID: ""
+        )
+        #expect(UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: emptyRequest,
+            currentSelectedUID: "",
+            currentSelectionRevision: 11
+        ))
+        #expect(!UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: emptyRequest,
+            currentSelectedUID: blackHole.uid,
+            currentSelectionRevision: 12
+        ))
+        #expect(!UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: emptyRequest,
+            currentSelectedUID: "",
+            currentSelectionRevision: 12
+        ))
+        #expect(!UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: nil,
+            currentSelectedUID: "",
+            currentSelectionRevision: 11
+        ))
+        let selectedRequest = UserAudioRecoveryRequestGate.begin(
+            generation: 5,
+            selectionRevision: 13,
+            selectedUID: miRemote.uid
+        )
+        #expect(UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: selectedRequest,
+            currentSelectedUID: miRemote.uid,
+            currentSelectionRevision: 13
+        ))
+    }
+
+    @Test func asyncEnumerationSchedulerCancelsWhenSystemSuspendsDuringWait() async throws {
+        let request = UserAudioRecoveryRequestGate.begin(generation: 9, selectionRevision: 5)
+        let workerGate = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        let callbackQueue = DispatchQueue(label: "RemoteMicTests.voiceRecovery.suspend.callback")
+        let outcomeBox = RecoveryTestBox<UserAudioRecoveryRequestGate.EnumerationOutcome?>(nil)
+        let configureCountBox = RecoveryTestBox(0)
+        let scheduler = UserAudioRecoveryEnumerationScheduler(
+            timeout: 2,
+            queueFactory: { _ in DispatchQueue(label: "RemoteMicTests.voiceRecovery.suspend.worker") },
+            callbackQueue: callbackQueue
+        )
+        scheduler.start(
+            request: request,
+            enumerate: {
+                workerGate.wait()
+                return [self.miRemote]
+            },
+            onResult: { _, _ in
+                let outcome = UserAudioRecoveryRequestGate.enumerationOutcome(
+                    request: request,
+                    activeRequest: request,
+                    started: true,
+                    currentSelectionRevision: 5,
+                    selectedUID: "",
+                    isStreaming: false,
+                    isPlayingTestTone: false,
+                    systemSuspended: true
+                )
+                if outcome == .proceed {
+                    configureCountBox.withLock { $0 += 1 }
+                }
+                outcomeBox.withLock { $0 = outcome }
+                finished.signal()
+            },
+            onTimeout: { _ in finished.signal() }
+        )
+        workerGate.signal()
+        #expect(finished.wait(timeout: .now() + 2) == .success)
+        scheduler.cancel()
+        #expect(outcomeBox.withLock { $0 } == .cancelled(reason: "system_suspended"))
+        #expect(configureCountBox.withLock { $0 } == 0)
     }
 
     @Test func managedDefaultInputRestoreRequiresSelectionCommittedFirst() {
@@ -402,6 +531,11 @@ struct AudioSelectionRecoveryTests {
         #expect(modelSource.contains("UserAudioRecoveryEnumerationScheduler"))
         #expect(modelSource.contains("reason=device_enumeration_timeout"))
         #expect(modelSource.contains("voiceRecoveryDeviceEnumerationTimedOut"))
+        #expect(modelSource.contains("AUDIO HEALTH waiting_for_user_recovery"))
+        #expect(modelSource.contains("voiceRecoveryReadyWaiters"))
+        #expect(modelSource.contains("cancelActiveVoiceRecoveryForSystemSuspend"))
+        #expect(modelSource.contains("configure_stale_while_suspended"))
+        #expect(modelSource.contains("activeRequestCanServeAudioPreparation("))
         #expect(audioSource.contains("final class UserAudioRecoveryEnumerationScheduler"))
         #expect(audioSource.contains("RemoteMic.voiceRecovery.enumerate."))
         #expect(audioSource.contains("case rememberedDeviceUnsupported = \"remembered_device_unsupported\""))
@@ -422,6 +556,17 @@ struct AudioSelectionRecoveryTests {
         #expect(commit.lowerBound < restoreDefaultInput.lowerBound)
         #expect(configureBody.contains("restoredUIDAfterConfiguration("))
         #expect(configureBody.contains("UserAudioRecoveryRequestGate.restoredUIDAfterConfiguration("))
+        let ensureStart = try #require(modelSource.range(of: "private func ensureVirtualAudioOutputReady(\n        reason: String,\n        completion:"))
+        let ensureEnd = try #require(
+            modelSource.range(of: "private func activeUserVoiceRecoveryCanServeAudioPreparation()", range: ensureStart.upperBound..<modelSource.endIndex)
+        )
+        let ensureBody = String(modelSource[ensureStart.lowerBound..<ensureEnd.lowerBound])
+        let waitCall = try #require(ensureBody.range(of: "waitForActiveUserVoiceRecoveryIfNeeded("))
+        let configureCall = try #require(ensureBody.range(of: "configureVirtualAudioOutput(reason: reason, completion: completion)"))
+        #expect(waitCall.lowerBound < configureCall.lowerBound)
+        let syncEnsureStart = try #require(modelSource.range(of: "private func ensureVirtualAudioOutputReady(reason: String) -> Bool"))
+        let syncEnsureBody = String(modelSource[syncEnsureStart.lowerBound...].prefix(1_200))
+        #expect(syncEnsureBody.contains("activeUserVoiceRecoveryCanServeAudioPreparation()"))
 
         let scheduleStart = try #require(modelSource.range(of: "private func scheduleAudioRecovery("))
         let scheduleEnd = try #require(
@@ -467,7 +612,8 @@ struct AudioSelectionRecoveryTests {
                     currentSelectionRevision: settings.audioSelectionRevision,
                     selectedUID: settings.selectedAudioDeviceUID,
                     isStreaming: false,
-                    isPlayingTestTone: false
+                    isPlayingTestTone: false,
+                    systemSuspended: false
                 )
                 if outcome == .proceed {
                     configureCountBox.withLock { $0 += 1 }
@@ -516,7 +662,8 @@ struct AudioSelectionRecoveryTests {
                     currentSelectionRevision: 4,
                     selectedUID: "",
                     isStreaming: false,
-                    isPlayingTestTone: false
+                    isPlayingTestTone: false,
+                    systemSuspended: false
                 )
                 if outcome == .proceed {
                     progressedBox.withLock { $0 = true }

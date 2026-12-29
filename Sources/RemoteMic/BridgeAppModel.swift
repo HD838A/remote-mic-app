@@ -803,6 +803,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var isRemoteVoiceRecoveryInFlight = false
     private var voiceRecoveryGeneration: UInt64 = 0
     private var activeVoiceRecoveryRequest: UserAudioRecoveryRequest?
+    private var voiceRecoveryReadyWaiters: [(Bool) -> Void] = []
     private let voiceRecoveryEnumerator = UserAudioRecoveryEnumerationScheduler()
     @Published private(set) var isStreaming = false
     @Published private(set) var voiceSessionWarningLevel: VoiceSessionWarningLevel = .none
@@ -4321,6 +4322,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             pendingUserWakeVoiceLinkRecoveryEvent = nil
         }
         guard started, changed else { return }
+        if systemAudioSuspensionState.isSuspended {
+            cancelActiveVoiceRecoveryForSystemSuspend(event: event.rawValue)
+        }
         if event.isSuspending { macMicrophoneSession.stop(failure: .interrupted) }
         setBluetoothSystemSuspended(
             systemAudioSuspensionState.isSuspended,
@@ -4441,10 +4445,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         audioOutput.configureAsync(deviceUID: deviceUID) { [weak self] configured in
             DispatchQueue.main.async {
-                guard let self,
-                      self.started,
+                guard let self else {
+                    completion(false)
+                    return
+                }
+                guard self.started,
                       self.audioConfigurationGeneration == generation
                 else {
+                    if self.systemAudioSuspensionState.isSuspended {
+                        self.releaseVirtualAudioOutputIfUnused(reason: "configure_stale_while_suspended")
+                    }
                     completion(false)
                     return
                 }
@@ -4461,6 +4471,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                        candidateKind: selection.kind,
                        currentSelectedUID: self.settings.selectedAudioDeviceUID,
                        currentSelectionRevision: self.settings.audioSelectionRevision,
+                       systemSuspended: self.systemAudioSuspensionState.isSuspended,
                        request: request
                    ) {
                     self.settings.selectedAudioDeviceUID = restoredUID
@@ -4536,6 +4547,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return true
         }
+        if activeUserVoiceRecoveryCanServeAudioPreparation() {
+            AppLogger.shared.write(
+                "AUDIO HEALTH waiting_for_user_recovery reason=\(reason) " +
+                    "state={\(audioOutput.diagnosticState())}"
+            )
+            return false
+        }
         AppLogger.shared.write(
             "AUDIO HEALTH stale reason=\(reason) state={\(audioOutput.diagnosticState())}"
         )
@@ -4553,10 +4571,34 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             completion(true)
             return
         }
+        if waitForActiveUserVoiceRecoveryIfNeeded(reason: reason, completion: completion) {
+            return
+        }
         AppLogger.shared.write(
             "AUDIO HEALTH stale reason=\(reason) state={\(audioOutput.diagnosticState())}"
         )
         configureVirtualAudioOutput(reason: reason, completion: completion)
+    }
+
+    private func activeUserVoiceRecoveryCanServeAudioPreparation() -> Bool {
+        UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: activeVoiceRecoveryRequest,
+            currentSelectedUID: settings.selectedAudioDeviceUID,
+            currentSelectionRevision: settings.audioSelectionRevision
+        )
+    }
+
+    private func waitForActiveUserVoiceRecoveryIfNeeded(
+        reason: String,
+        completion: @escaping (Bool) -> Void
+    ) -> Bool {
+        guard activeUserVoiceRecoveryCanServeAudioPreparation() else { return false }
+        AppLogger.shared.write(
+            "AUDIO HEALTH waiting_for_user_recovery reason=\(reason) " +
+                "state={\(audioOutput.diagnosticState())}"
+        )
+        voiceRecoveryReadyWaiters.append(completion)
+        return true
     }
 
     private func startObservingAudioHardware() {
@@ -11065,10 +11107,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
+        guard !systemAudioSuspensionState.isSuspended else {
+            AppLogger.shared.write(
+                "REMOTE CARD_ACTION phase=cancelled action=recover_voice result=blocked reason=system_suspended"
+            )
+            return
+        }
         voiceRecoveryGeneration &+= 1
         let request = UserAudioRecoveryRequestGate.begin(
             generation: voiceRecoveryGeneration,
-            selectionRevision: settings.audioSelectionRevision
+            selectionRevision: settings.audioSelectionRevision,
+            selectedUID: settings.selectedAudioDeviceUID
         )
         activeVoiceRecoveryRequest = request
         isRemoteVoiceRecoveryInFlight = true
@@ -11122,7 +11171,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             currentSelectionRevision: settings.audioSelectionRevision,
             selectedUID: settings.selectedAudioDeviceUID,
             isStreaming: isStreaming,
-            isPlayingTestTone: isPlayingTestTone
+            isPlayingTestTone: isPlayingTestTone,
+            systemSuspended: systemAudioSuspensionState.isSuspended
         )
         switch outcome {
         case .cancelled(let reason):
@@ -11187,6 +11237,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                candidateUID: candidateUID,
                currentSelectedUID: settings.selectedAudioDeviceUID,
                currentSelectionRevision: settings.audioSelectionRevision,
+               systemSuspended: systemAudioSuspensionState.isSuspended,
                request: request
            ) {
             let phase = ready ? "completed" : "failed"
@@ -11200,6 +11251,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "REMOTE CARD_ACTION phase=completed action=recover_voice " +
                 "result=\(ready ? "ready" : "failed")"
         )
+        let waiters = voiceRecoveryReadyWaiters
+        voiceRecoveryReadyWaiters.removeAll()
+        for waiter in waiters { waiter(ready) }
+    }
+
+    private func cancelActiveVoiceRecoveryForSystemSuspend(event: String) {
+        guard let request = activeVoiceRecoveryRequest else { return }
+        AppLogger.shared.write(
+            "AUDIO SELECTION RECOVERY phase=failed result=not_restored " +
+                "reason=system_suspended event=\(event) trigger=user_recovery"
+        )
+        // Invalidate any in-flight recovery configuration callback so a late
+        // success cannot commit the selection or retain audio resources.
+        audioConfigurationGeneration &+= 1
+        finishUserRequestedVoiceRecovery(request: request, ready: false, candidateUID: nil, selection: nil)
     }
 
     /// Screenshot-only presentation override; production returns nil and lets
