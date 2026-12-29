@@ -411,6 +411,13 @@
 "connection.voice_key_compatibility.other_detail" = "Another keyboard, mouse, or device-remapping tool may be using the remote. Check and pause those tools, then recheck.";
 "connection.voice_key_compatibility.recheck" = "Recheck voice button";
 "connection.status.waiting_voice_button" = "Waiting for the microphone button";
+"audio.hint.empty.card" = "No output selected";
+"audio.hint.empty.status" = "Select an output device under Voice devices.";
+"audio.hint.empty.help" = "Audio Output Off is selected. Go to Connection → Voice devices and select an output device. If the device isn’t listed, click Refresh Devices.";
+"audio.hint.unavailable.status" = "The selected output device is unavailable. Click Refresh Devices.";
+"audio.hint.unavailable.help" = "The selected output device is unavailable. Go to Connection → Voice devices, click Refresh Devices, then reselect the output device.";
+"audio.hint.failed.status" = "Voice output failed to start. Click Restore.";
+"audio.hint.failed.help" = "Voice output failed to start. Click Restore on the remote card. If that doesn’t help, go to Connection → Voice devices and reselect the output device.";
 "connection.status.voice_active" = "Microphone in use";
 "common.status.ready" = "Ready";
 "connection.status.voice_trigger" = "Voice trigger";

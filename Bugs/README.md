@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [未选输出设备时连接页仍提示语音已就绪](./2026-12-30-voice-output-hints.md)
 - [Preview staging 冷 Swift 编译超过 600 秒超时](./2026-12-29-release-swift-build-timeout.md)
 - [苹果与小米遥控器语音首字丢失：分层调查与修复方案](./2026-12-28-voice-first-word-loss-preroll.html)
 - [重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发](./2026-12-25-ok-native-mapping-skipped-after-rebuild.md)
@@ -294,6 +295,7 @@
 
 | 时间 | Bug | 状态 |
 | --- | --- | --- |
+| 2026-12-30 | [未选输出设备时连接页仍提示语音已就绪](./2026-12-30-voice-output-hints.md) | 候选修正仅涉及提示和日志，选择变空的原因待查 |
 | 2026-12-29 | [Preview staging 冷 Swift 编译超过 600 秒超时](./2026-12-29-release-swift-build-timeout.md) | 已修复：Swift 编译预算升至 900 秒，App 组装 1080 秒，lane 1500 秒，supervisor 1620 秒；本地夹具通过，等待同版本 staging 复验 |
 | 2026-12-28 | [苹果与小米遥控器语音首字丢失：分层调查与修复方案](./2026-12-28-voice-first-word-loss-preroll.html) | 调查中：小米存在启动阻塞、回调入口供给不足与低音量；苹果重复短语在归档中只保留一次，开读时刻未知。[候选修复](./2026-12-29-voice-start-gate.md)待真机验证 |
 | 2026-12-23 | [Sparkle 更新后 Siri Remote helper 仍为旧版本](./2026-12-23-sparkle-update-keeps-old-siri-helper.md) | 候选修复：私有平台恢复用户授权 helper 安装与一次性运行版本修复，公开宿主在更新首次启动静默复核后排队一次恢复；私有平台新版本 pin、真实 Sparkle、管理员授权和实体语音待验收 |

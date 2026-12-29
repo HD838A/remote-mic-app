@@ -2258,6 +2258,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            AppLogger.shared.write("DISPLAY CHANGE phase=observed source=did_change_screen_parameters")
             self?.mousePointerMotion.stopAll(reason: "display_changed")
             self?.mouseCursorIndicator.hide(reason: "display_changed")
 #if SAYALL_PHONE_POINTER_EVENTS
@@ -11182,7 +11183,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let status: RemoteDeviceCardStatus
         switch scenario {
         case "buttons": status = .buttonsFailed
-        case "voice", "apple-voice", "audio": status = .voiceFailed
+        case "voice", "apple-voice", "audio", "audio-empty", "audio-start": status = .voiceFailed
         case "device": status = .deviceFailed
         case "checking": status = .checking
         case "confirming", "verifying": status = .confirming
@@ -11196,7 +11197,14 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         isConnected = !connectedRemoteProfileIDs.isEmpty
         settings.selectedAudioDeviceUID = "screenshot-output"
         audioDevices = [AudioDeviceInfo(id: 0, uid: "screenshot-output", name: "SayAll")]
-        if scenario == "audio" {
+        if scenario == "audio-empty" {
+            settings.selectedAudioDeviceUID = ""
+            audioStatus = LocalizedMessage("audio.output.none_selected")
+            isAudioOutputReady = false
+        } else if scenario == "audio-start" {
+            audioStatus = LocalizedMessage("audio.output.start_failed", arguments: ["-1"])
+            isAudioOutputReady = false
+        } else if scenario == "audio" {
             audioStatus = LocalizedMessage("audio.output.selected_unavailable")
             isAudioOutputReady = false
         } else {
