@@ -221,6 +221,151 @@ enum VirtualAudioSelectionRecoveryPolicy {
     }
 }
 
+struct UserAudioRecoveryRequest: Equatable {
+    let generation: UInt64
+    let selectionRevision: UInt64
+}
+
+enum UserAudioRecoveryRequestGate {
+    enum EnumerationOutcome: Equatable {
+        case proceed
+        case cancelled(reason: String)
+    }
+
+    static func begin(generation: UInt64, selectionRevision: UInt64) -> UserAudioRecoveryRequest {
+        UserAudioRecoveryRequest(generation: generation, selectionRevision: selectionRevision)
+    }
+
+    /// A device enumeration runs asynchronously after the user clicks recovery.
+    /// The request is only valid while it is still active, the app is running,
+    /// audio is not busy, and the user has not changed the selection (including
+    /// clearing, selecting another device, and disabling output again).
+    static func enumerationOutcome(
+        request: UserAudioRecoveryRequest,
+        activeRequest: UserAudioRecoveryRequest?,
+        started: Bool,
+        currentSelectionRevision: UInt64,
+        selectedUID: String,
+        isStreaming: Bool,
+        isPlayingTestTone: Bool
+    ) -> EnumerationOutcome {
+        guard let activeRequest, activeRequest == request else {
+            return .cancelled(reason: "superseded")
+        }
+        guard selectedUID.isEmpty, currentSelectionRevision == request.selectionRevision else {
+            return .cancelled(reason: "selection_changed")
+        }
+        guard started else {
+            return .cancelled(reason: "app_stopped")
+        }
+        guard !isStreaming, !isPlayingTestTone else {
+            return .cancelled(reason: "audio_in_use")
+        }
+        return .proceed
+    }
+
+    static func restoredUIDAfterConfiguration(
+        configured: Bool,
+        candidateUID: String?,
+        candidateKind: VirtualAudioDeviceDiagnosticKind,
+        currentSelectedUID: String,
+        currentSelectionRevision: UInt64,
+        request: UserAudioRecoveryRequest
+    ) -> String? {
+        guard currentSelectionRevision == request.selectionRevision else { return nil }
+        return VirtualAudioSelectionRecoveryPolicy.userRecoveryRestoredUID(
+            configured: configured,
+            candidateUID: candidateUID,
+            candidateKind: candidateKind,
+            currentSelectedUID: currentSelectedUID
+        )
+    }
+
+    static func configurationFailureReason(
+        ready: Bool,
+        candidateUID: String,
+        currentSelectedUID: String,
+        currentSelectionRevision: UInt64,
+        request: UserAudioRecoveryRequest
+    ) -> String? {
+        if ready,
+           currentSelectedUID == candidateUID,
+           currentSelectionRevision != request.selectionRevision {
+            // The successful recovery commit itself advanced the revision.
+            return nil
+        }
+        if !currentSelectedUID.isEmpty || currentSelectionRevision != request.selectionRevision {
+            return "selection_changed"
+        }
+        return ready ? "restore_not_committed" : "configure_failed"
+    }
+}
+
+/// Runs the recovery device enumeration on a one-shot queue and bounds how
+/// long the caller waits for it. Core Audio enumeration can block forever, so
+/// a timeout releases the recovery action while late results are ignored by
+/// the request gate.
+final class UserAudioRecoveryEnumerationScheduler: @unchecked Sendable {
+    static let defaultTimeout: TimeInterval = AudioEngineStartCoordinator.defaultTimeout
+    typealias QueueFactory = (UInt64) -> DispatchQueue
+
+    private let timeout: TimeInterval
+    private let queueFactory: QueueFactory
+    private let callbackQueue: DispatchQueue
+    private let lock = NSLock()
+    private var timeoutWorkItem: DispatchWorkItem?
+
+    init(
+        timeout: TimeInterval = UserAudioRecoveryEnumerationScheduler.defaultTimeout,
+        queueFactory: @escaping QueueFactory = { generation in
+            DispatchQueue(
+                label: "RemoteMic.voiceRecovery.enumerate.\(generation)",
+                qos: .userInitiated
+            )
+        },
+        callbackQueue: DispatchQueue = .main
+    ) {
+        self.timeout = timeout
+        self.queueFactory = queueFactory
+        self.callbackQueue = callbackQueue
+    }
+
+    func start(
+        request: UserAudioRecoveryRequest,
+        enumerate: @escaping () -> [AudioDeviceInfo],
+        onResult: @escaping ([AudioDeviceInfo], UserAudioRecoveryRequest) -> Void,
+        onTimeout: @escaping (UserAudioRecoveryRequest) -> Void
+    ) {
+        cancel()
+        let timeoutItem = DispatchWorkItem { [weak self] in
+            self?.clearTimeoutWorkItem()
+            onTimeout(request)
+        }
+        lock.lock()
+        timeoutWorkItem = timeoutItem
+        lock.unlock()
+        callbackQueue.asyncAfter(deadline: .now() + timeout, execute: timeoutItem)
+        queueFactory(request.generation).async { [callbackQueue] in
+            let devices = enumerate()
+            callbackQueue.async { onResult(devices, request) }
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        let item = timeoutWorkItem
+        timeoutWorkItem = nil
+        lock.unlock()
+        item?.cancel()
+    }
+
+    private func clearTimeoutWorkItem() {
+        lock.lock()
+        timeoutWorkItem = nil
+        lock.unlock()
+    }
+}
+
 extension VirtualAudioOutputDiagnosticSnapshot {
     var configurationHealthy: Bool {
         VirtualAudioHealthPolicy.isConfigurationHealthy(
