@@ -15,7 +15,7 @@
 
 ## 用例 1：staged appcast 字段与签名
 
-1. 检查两份 appcast 的 `<item>`：`sparkle:version`、`sparkle:shortVersionString`、`pubDate`、`enclosure` 与 manifest 一致。
+1. 检查两份 appcast 的 `<item>`：`sparkle:version`、`sparkle:shortVersionString`、`enclosure` 与 manifest 一致；记录 `pubDate`，并与构建或 staging 时间核对。
 2. 当 `phased_rollout_interval` 非 0 时，确认两份 appcast 各恰好有一个 `<sparkle:phasedRolloutInterval>N</sparkle:phasedRolloutInterval>`，且 `N` 等于输入值。
 3. 当输入为 `0` 时，确认两份 appcast 都没有该元素。
 4. 运行 `scripts/verify-staged-release-assets.sh <manifest> <public-dir>`，确认通过。
@@ -27,13 +27,13 @@
 
 ## 用例 2：Preview publication 与频道字节
 
-1. Preview publication 成功后，请求 `/mac/channels/preview/appcast.xml` 与 `/mac/channels/preview/appcast-intel.xml`，不自动跟随重定向。
-2. 记录 `Location`、`Cache-Control`，跟随下载后与 GitHub 固定 Tag appcast 比较 SHA-256 和逐字节内容。
-3. 检查 stable 两份频道仍指向发布前记录的正式版，且未被本次 Preview 发布修改。
+1. Preview publication 成功后，请求 `/mac/channels/preview/appcast.xml` 与 `/mac/channels/preview/appcast-intel.xml`。
+2. 记录状态码、`Cache-Control`、`x-sayall-feed-sha256` 和响应体；与 GitHub 固定 Tag appcast 比较 SHA-256 和逐字节内容。
+3. 检查 stable 两份频道仍返回发布前记录的正式版，且未被本次 Preview 发布修改。
 
-预期结果：preview 两份字节与固定 Tag 完全一致，保留 `sparkle:phasedRolloutInterval` 和 Sparkle 签名；stable 字节保持不变。
+预期结果：preview 两份返回 `200`、`Cache-Control: no-cache` 和匹配的 `x-sayall-feed-sha256`；响应体与固定 Tag 完全一致，保留 `sparkle:phasedRolloutInterval` 和 Sparkle 签名；stable 字节保持不变。
 
-失败判定：preview 字节不同、字段被剥离、stable 被修改或指向 Pre-release。
+失败判定：preview 返回非 200、响应体不同、`x-sayall-feed-sha256` 不匹配、字段被剥离、stable 被修改或指向 Pre-release。
 
 ## 用例 3：Stable promotion 字段保留
 
@@ -84,7 +84,7 @@
 
 ## 自动化、代理实测与用户实测边界
 
-自动化覆盖字段校验、双架构一致性、publication/promotion 字节保留和 fixture。代理实测覆盖真实 `generate_appcast`、签名、公证、Preview publication、频道同步和 Stable promotion。真实用户分组延迟和手动检查需在真实 App 与生产 feed 上验收，不能由 fixture 替代。
+自动化覆盖字段校验、双架构一致性、Preview publication 与 Stable promotion 的控制面静态门禁，以及 stable 频道字节比较 fixture。代理实测覆盖真实 `generate_appcast`、签名、公证、Preview publication 和 preview 频道同步；Stable promotion 尚未实测，需发布运行时验收。真实用户分组延迟和手动检查需在真实 App 与生产 feed 上验收，不能由 fixture 替代。
 
 ## 已执行记录
 
@@ -93,7 +93,7 @@
 - 源码 Commit：`2b16c791842aa2a5ae6d092a2768203ebb3a6029`（`origin/main`）。
 - Staging Run：`52461547337`；Publication Run：`52469105680`；Release `v2.1.6` 为 Pre-release。
 - 两份 appcast 均包含 `<sparkle:phasedRolloutInterval>86400</sparkle:phasedRolloutInterval>`；`pubDate` 为 2026-12-29 06:36:05 UTC（Apple Silicon）和 06:36:03 UTC（Intel）。
-- GitHub 固定 Tag appcast 与 Cloudflare preview 频道两份字节 SHA-256 一致：
+- Cloudflare preview 频道返回 `200`、`Cache-Control: no-cache`，两份响应体与 `x-sayall-feed-sha256` 均与 GitHub 固定 Tag appcast 一致：
   - `appcast.xml`：`c78aa685e1e2a335312408911b62320c4dbe6fe90b8053bcbbd700336e2e64cc`
   - `appcast-intel.xml`：`0d8c7dd2eb3d0eaa308a38b0bbb034b28a48aa8f22c8d035642db1c7d418c188`
 - stable 频道仍为 `2.0.22`，不带 `sparkle:phasedRolloutInterval`。
