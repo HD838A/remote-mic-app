@@ -11126,7 +11126,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             startEmptySelectionVoiceRecovery(request)
             return
         }
-        ensureVirtualAudioOutputReady(reason: "user_requested_voice_recovery") { [weak self] ready in
+        if audioOutput.isReadyForTestTone {
+            isAudioOutputReady = true
+            invalidatePendingAudioRecovery()
+            AppLogger.shared.write(
+                "AUDIO HEALTH ready reason=user_requested_voice_recovery " +
+                    "state={\(audioOutput.diagnosticState())}"
+            )
+            finishUserRequestedVoiceRecovery(
+                request: request,
+                ready: true,
+                candidateUID: nil,
+                selection: nil
+            )
+            return
+        }
+        AppLogger.shared.write(
+            "AUDIO HEALTH stale reason=user_requested_voice_recovery " +
+                "state={\(audioOutput.diagnosticState())}"
+        )
+        // The request is already active; calling ensureVirtualAudioOutputReady
+        // here would register this recovery as a waiter on itself and never
+        // start configuration.
+        configureVirtualAudioOutput(reason: "user_requested_voice_recovery") { [weak self] ready in
             self?.finishUserRequestedVoiceRecovery(
                 request: request,
                 ready: ready,

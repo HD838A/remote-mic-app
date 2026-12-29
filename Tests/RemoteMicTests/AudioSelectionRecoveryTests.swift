@@ -397,6 +397,37 @@ struct AudioSelectionRecoveryTests {
         ) == "system_suspended")
     }
 
+    @Test func nonEmptySelectionRecoveryStartsConfigurationDirectlyWithoutSelfWaiting() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let modelSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let request = UserAudioRecoveryRequestGate.begin(
+            generation: 6,
+            selectionRevision: 14,
+            selectedUID: miRemote.uid
+        )
+        // A non-empty recovery request matches the current selection, so the
+        // generic ensure entry would treat it as something to wait for.
+        #expect(UserAudioRecoveryRequestGate.activeRequestCanServeAudioPreparation(
+            request: request,
+            currentSelectedUID: miRemote.uid,
+            currentSelectionRevision: 14
+        ))
+
+        let start = try #require(modelSource.range(of: "func recoverRemoteVoiceAudio() {"))
+        let end = try #require(
+            modelSource.range(of: "private func startEmptySelectionVoiceRecovery", range: start.upperBound..<modelSource.endIndex)
+        )
+        let body = String(modelSource[start.lowerBound..<end.lowerBound])
+        #expect(body.contains("configureVirtualAudioOutput(reason: \"user_requested_voice_recovery\")"))
+        #expect(!body.contains("ensureVirtualAudioOutputReady(reason: \"user_requested_voice_recovery\")"))
+    }
+
     @Test func voiceStartReusesOnlyMatchingActiveRecoveryRequest() {
         let emptyRequest = UserAudioRecoveryRequestGate.begin(
             generation: 4,
