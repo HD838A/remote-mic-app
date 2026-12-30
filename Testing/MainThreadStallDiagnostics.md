@@ -27,7 +27,7 @@
 | `MAIN STALL phase=detected stall_id=N ...` | 发现卡顿；`elapsed_ms` 为距最后一次正常心跳的时长，`last_phase` 为卡顿前最后进入的阶段，`last_phase_ms` 为该阶段已持续时间，`recent` 为最近阶段序列 |
 | `MAIN STALL phase=sample stall_id=N elapsed_ms=... frames=...` | 主线程栈采样；`模块!符号+偏移` 或 `模块+偏移`，最多 20 帧 |
 | `MAIN STALL phase=ended stall_id=N duration_ms=...` | 心跳恢复；`duration_ms` 为估计阻塞时长（心跳间隔差减一个心跳周期） |
-| `MAIN STALL DIAGNOSTICS phase=resync gap_ms=...` | 心跳缺口超过 10 秒（休眠/调试器暂停），只重置基线不记卡顿 |
+| `MAIN STALL DIAGNOSTICS phase=resync gap_ms=...` | 心跳缺口超过 10 秒（休眠、调试器暂停或极长阻塞），只重置基线不记卡顿 |
 
 阶段标签（仅开启时打点）：
 
