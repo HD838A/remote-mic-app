@@ -41,7 +41,7 @@ final class AppLogger: PublicDiagnosticEventSink {
         category: "AppLogger"
     )
     static let defaultMaximumFileSize: UInt64 = 10_000_000
-    private static let maximumPublicEvents = 256
+    private static let maximumPublicEvents = PublicDiagnosticEventStore.defaultCapacity
 
     private let queue = DispatchQueue(label: "RemoteMic.logger")
     private let queueKey = DispatchSpecificKey<UInt8>()
@@ -116,7 +116,7 @@ final class AppLogger: PublicDiagnosticEventSink {
         fileManager: FileManager = .default,
         retirementHandler: RetirementHandler? = nil,
         maximumDirectorySize: UInt64 = 32 * 1_024 * 1_024,
-        retentionInterval: TimeInterval = 7 * 24 * 60 * 60,
+        retentionInterval: TimeInterval = 14 * 24 * 60 * 60,
         now: @escaping () -> Date = Date.init,
         reportFailure: ((String) -> Void)? = nil,
         publicKeyDataProvider: @escaping () -> Data? = {
