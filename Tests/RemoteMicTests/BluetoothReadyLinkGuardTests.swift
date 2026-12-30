@@ -19,14 +19,23 @@ struct BluetoothReadyLinkGuardTests {
         )
 
         #expect(bridgeSource.contains("var isVoiceLinkReady: Bool { lifecycle.isReady }"))
-        #expect(modelSource.contains("if bridge.isVoiceLinkReady, !manual {"))
-        #expect(modelSource.contains("reason=link_ready source=connect_bluetooth_identifier"))
-        #expect(modelSource.contains("bridge.reconnectNow(manual: true)"))
 
-        let guardRange = try #require(modelSource.range(of: "if bridge.isVoiceLinkReady, !manual {"))
-        let triggerStartRange = try #require(modelSource.range(of: "bridge.start(trigger: recoveryTrigger)"))
-        let manualRange = try #require(modelSource.range(of: "bridge.reconnectNow(manual: true)"))
-        #expect(guardRange.lowerBound < triggerStartRange.lowerBound)
+        let functionStart = try #require(modelSource.range(of: "private func connectBluetoothIdentifier("))
+        let nextFunctionStart = try #require(
+            modelSource.range(
+                of: "private func reconcileStaleRemoteIdentity(",
+                range: functionStart.upperBound..<modelSource.endIndex
+            )
+        )
+        let body = modelSource[functionStart.lowerBound..<nextFunctionStart.lowerBound]
+
+        let guardRange = try #require(body.range(of: "if bridge.isVoiceLinkReady, !manual {"))
+        #expect(body.contains("BLE RECOVERY phase=skipped"))
+        let logRange = try #require(body.range(of: "reason=link_ready source=connect_bluetooth_identifier"))
+        let triggerStartRange = try #require(body.range(of: "bridge.start(trigger: recoveryTrigger)"))
+        let manualRange = try #require(body.range(of: "bridge.reconnectNow(manual: true)"))
+        #expect(guardRange.lowerBound < logRange.lowerBound)
+        #expect(logRange.lowerBound < triggerStartRange.lowerBound)
         #expect(guardRange.lowerBound < manualRange.lowerBound)
     }
 }
