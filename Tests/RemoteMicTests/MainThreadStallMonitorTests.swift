@@ -192,6 +192,32 @@ struct MainThreadStallMonitorTests {
         #expect(MainThreadStallTracker.formatRecent(["a b", "c"]) == "a_b>c")
     }
 
+    @Test @MainActor func enableThenDisableStopsTimersAndLeavesNoResidualLogging() async throws {
+        let lock = NSLock()
+        var logs: [String] = []
+        var configuration = MainThreadStallConfiguration()
+        configuration.thresholdMilliseconds = 5_000
+        let monitor = MainThreadStallMonitor(configuration: configuration, log: { line in
+            lock.lock(); logs.append(line); lock.unlock()
+        })
+        #expect(!monitor.isEnabled)
+
+        monitor.setEnabled(true)
+        #expect(monitor.isEnabled)
+        try await Task.sleep(nanoseconds: 120_000_000)
+
+        monitor.setEnabled(false)
+        #expect(!monitor.isEnabled)
+        lock.lock(); let stoppedCount = logs.count; let snapshot = logs; lock.unlock()
+        #expect(snapshot.contains { $0.contains("MAIN STALL DIAGNOSTICS phase=started") })
+        #expect(snapshot.contains { $0.contains("MAIN STALL DIAGNOSTICS phase=stopped") })
+
+        // 关闭后看门狗与心跳不再运行，也不会再写任何日志。
+        try await Task.sleep(nanoseconds: 150_000_000)
+        lock.lock(); let afterStop = logs.count; lock.unlock()
+        #expect(afterStop == stoppedCount)
+    }
+
     @Test func monitorIsDisabledByDefault() {
         let monitor = MainThreadStallMonitor(log: { _ in })
         #expect(!monitor.isEnabled)
