@@ -2,24 +2,25 @@ import Foundation
 import Testing
 @testable import RemoteMic
 
-/// 这些用例把「每个接入的遥控器都有真机图」从口头约定变成 CI 门禁：
-/// 目录是「支持哪些遥控器」的唯一事实源，新增一款型号如果忘了放图，这里会直接红。
+/// 目录是「支持哪些遥控器」的唯一事实源。图片资源名只是远程图位路由键：
+/// 旧真机照片不再内置进任何包（见远程图片机制设计），这里锁住「不回流旧文件」。
 @Suite("Voice remote catalog")
 struct VoiceRemoteCatalogTests {
 
-    @Test func everyCatalogEntryHasAPhotoResourceOnDisk() {
+    @Test func catalogPhotoResourcesAreRoutingKeysWithoutBundledFiles() {
         // #filePath = <repo>/Tests/RemoteMicTests/VoiceRemoteCatalogTests.swift
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()  // RemoteMicTests
             .deletingLastPathComponent()  // Tests
             .deletingLastPathComponent()  // repo root
         for entry in VoiceRemoteCatalog.entries {
+            #expect(!entry.photoResource.isEmpty)
             let path = repoRoot
                 .appendingPathComponent("Resources/\(entry.photoResource).png")
                 .path
             #expect(
-                FileManager.default.fileExists(atPath: path),
-                "型号 \(entry.model.rawValue) 声明的真机图不存在：Resources/\(entry.photoResource).png"
+                !FileManager.default.fileExists(atPath: path),
+                "型号 \(entry.model.rawValue) 的图片不得再以旧真机照片形式内置：Resources/\(entry.photoResource).png"
             )
         }
     }
@@ -66,7 +67,7 @@ struct VoiceRemoteCatalogTests {
     }
 
     @Test func photoResourceIsExplicitPerModelAndAbsentForUnrecognized() {
-        // 每款型号显式声明自己的真机图，不默认套用别款。
+        // 每款型号显式声明自己的图位路由键，不默认套用别款。
         #expect(VoiceRemoteCatalog.photoResource(for: .rc001) == "RC001-remote-photo")
         #expect(VoiceRemoteCatalog.photoResource(for: .rc003) == "RC003-remote-photo")
         // 未识别型号 / 走私有包链路的型号：目录里没有，调用方必须显示占位。

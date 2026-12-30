@@ -20,6 +20,7 @@ REQUIRE_SAYALL_BUTTON_PROFILES="${REQUIRE_SAYALL_BUTTON_PROFILES:-0}"
 REQUIRE_SAYALL_MAC_REMOTE_PACKAGE="${REQUIRE_SAYALL_MAC_REMOTE_PACKAGE:-0}"
 REQUIRE_SAYALL_PRIVATE_ARTIFACT_PACKAGE="${REQUIRE_SAYALL_PRIVATE_ARTIFACT_PACKAGE:-0}"
 REQUIRE_SAYALL_CHROMECAST="${REQUIRE_SAYALL_CHROMECAST:-0}"
+REQUIRE_SAYALL_REMOTE_ARTWORK="${REQUIRE_SAYALL_REMOTE_ARTWORK:-0}"
 REQUIRE_DIAGNOSTIC_PUBLIC_KEY="${REQUIRE_DIAGNOSTIC_PUBLIC_KEY:-0}"
 REQUIRE_DIAGNOSTIC_SERVICE="${REQUIRE_DIAGNOSTIC_SERVICE:-0}"
 REQUIRE_RELEASE_BUILD_CHANNEL="${REQUIRE_RELEASE_BUILD_CHANNEL:-0}"
@@ -30,8 +31,10 @@ SAYALL_MAC_REMOTE_PACKAGE_PATH="${SAYALL_MAC_REMOTE_PACKAGE_PATH:-}"
 SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH="${SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH:-}"
 SAYALL_SIRI_REMOTE_PACKAGE_PATH="${SAYALL_SIRI_REMOTE_PACKAGE_PATH:-}"
 SAYALL_CHROMECAST_PACKAGE_PATH="${SAYALL_CHROMECAST_PACKAGE_PATH:-}"
+SAYALL_REMOTE_ARTWORK_PACKAGE_PATH="${SAYALL_REMOTE_ARTWORK_PACKAGE_PATH:-}"
 SAYALL_SIRI_REMOTE_INCLUDED=false
 SAYALL_CHROMECAST_INCLUDED=false
+SAYALL_REMOTE_ARTWORK_INCLUDED=false
 SAYALL_MAC_REMOTE_INCLUDED=false
 SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64="${SAYALL_DIAGNOSTIC_PUBLIC_KEY_BASE64:-}"
 SAYALL_CLIENT_PROOF_KEY="${SAYALL_CLIENT_PROOF_KEY:-}"
@@ -101,6 +104,10 @@ esac
 case "$REQUIRE_SAYALL_CHROMECAST" in
   0|1) ;;
   *) print -u2 "REQUIRE_SAYALL_CHROMECAST must be 0 or 1"; exit 1 ;;
+esac
+case "$REQUIRE_SAYALL_REMOTE_ARTWORK" in
+  0|1) ;;
+  *) print -u2 "REQUIRE_SAYALL_REMOTE_ARTWORK must be 0 or 1"; exit 1 ;;
 esac
 case "$SAYALL_TEST_BUTTON_PROFILES_FREE" in
   0|1) ;;
@@ -204,7 +211,7 @@ for private_input in \
   SAYALL_AI_PACKAGE_PATH SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH SAYALL_COMBINATION_ACTIONS_PATH \
   SAYALL_BUTTON_PROFILES_PACKAGE_PATH SAYALL_MAC_REMOTE_PACKAGE_PATH \
   SAYALL_SIRI_REMOTE_PACKAGE_PATH SAYALL_CHROMECAST_PACKAGE_PATH \
-  SAYALL_PRIVATE_PLATFORM_PACKAGE_PATH; do
+  SAYALL_REMOTE_ARTWORK_PACKAGE_PATH SAYALL_PRIVATE_PLATFORM_PACKAGE_PATH; do
   [[ -z "${(P)private_input:-}" ]] || PRIVATE_PATHS_PROVIDED=true
 done
 if [[ "$PRIVATE_PATHS_PROVIDED" == true && -z "${SAYALL_PRIVATE_PLATFORM_MODE:-}" ]]; then
@@ -243,12 +250,14 @@ if [[ "$PRIVATE_PATHS_PROVIDED" == false ]]; then
       export SAYALL_MAC_REMOTE_PACKAGE_PATH="$PRIVATE_CHECKOUT/packages/macos-remote"
       export SAYALL_SIRI_REMOTE_PACKAGE_PATH="$PRIVATE_CHECKOUT/packages/audio-input-kit/siri-remote"
       export SAYALL_CHROMECAST_PACKAGE_PATH="$PRIVATE_CHECKOUT/packages/audio-input-kit/chromecast"
+      export SAYALL_REMOTE_ARTWORK_PACKAGE_PATH="$PRIVATE_CHECKOUT/packages/macos-remote-artwork"
     fi
     REQUIRE_SAYALL_PRIVATE_ARTIFACT_PACKAGE=1
     REQUIRE_SAYALL_COMBINATION_ACTIONS=1
     REQUIRE_SAYALL_BUTTON_PROFILES=1
     REQUIRE_SAYALL_MAC_REMOTE_PACKAGE=1
     REQUIRE_SAYALL_CHROMECAST=1
+    REQUIRE_SAYALL_REMOTE_ARTWORK=1
     print "PRIVATE PLATFORM integrated from manifest tag"
   else
     print "PRIVATE PLATFORM public compatibility build (private components unavailable or explicitly disabled)"
@@ -261,7 +270,8 @@ fi
 if [[ "$SAYALL_BUILD_CHANNEL" == release || "$SAYALL_BUILD_CHANNEL" == internalQA ]]; then
   for private_source_input in SAYALL_AI_PACKAGE_PATH SAYALL_COMBINATION_ACTIONS_PATH \
     SAYALL_BUTTON_PROFILES_PACKAGE_PATH SAYALL_MAC_REMOTE_PACKAGE_PATH \
-    SAYALL_SIRI_REMOTE_PACKAGE_PATH SAYALL_CHROMECAST_PACKAGE_PATH SAYALL_PRIVATE_PLATFORM_PACKAGE_PATH; do
+    SAYALL_SIRI_REMOTE_PACKAGE_PATH SAYALL_CHROMECAST_PACKAGE_PATH \
+    SAYALL_REMOTE_ARTWORK_PACKAGE_PATH SAYALL_PRIVATE_PLATFORM_PACKAGE_PATH; do
     if [[ -n "${(P)private_source_input:-}" ]]; then
       print -u2 "Distribution packaging requires published private binaries; source inputs are restricted to local builds"
       exit 1
@@ -295,7 +305,6 @@ if [[ -n "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH" && -d "$SAYALL_PRIVATE_ARTIFACT
   export SAYALL_ENABLE_SIRI_REMOTE=1
   APPLE_REMOTE_AUDIO_HELPER_PATH="$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Helpers/AppleRemoteAudioCapture"
   APPLE_REMOTE_HCI_SERVICE_PATH="$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Helpers/AppleRemoteHCIService"
-  SIRI_REMOTE_RESOURCE_BUNDLE="$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
 elif [[ -n "$SAYALL_SIRI_REMOTE_PACKAGE_PATH" ]]; then
   if [[ ! -f "$SAYALL_SIRI_REMOTE_PACKAGE_PATH/Package.swift" ]]; then
     print -u2 "SAYALL_SIRI_REMOTE_PACKAGE_PATH must contain Package.swift"
@@ -308,22 +317,7 @@ elif [[ -n "$SAYALL_SIRI_REMOTE_PACKAGE_PATH" ]]; then
   unset SAYALL_SIRI_REMOTE_UI_ONLY
   export SAYALL_ENABLE_SIRI_REMOTE=1
   SAYALL_SIRI_REMOTE_INCLUDED=true
-  SIRI_REMOTE_SOURCE_ROOT="$SAYALL_SIRI_REMOTE_PACKAGE_PATH/Sources/SayAllSiriRemote"
-  SIRI_REMOTE_RESOURCE_RESOLVER="$SIRI_REMOTE_SOURCE_ROOT/SiriRemoteResources.swift"
-  if [[ ! -f "$SIRI_REMOTE_RESOURCE_RESOLVER" ]] || \
-      ! /usr/bin/grep -Eq 'Bundle\.main\.resourceURL' "$SIRI_REMOTE_RESOURCE_RESOLVER"; then
-    print -u2 "Siri Remote resource resolver is missing or does not prefer the packaged App resource bundle"
-    exit 1
-  fi
-  for siri_remote_source in \
-    SiriRemoteDeviceCapabilities.swift \
-    SiriRemoteConnectionPhoto.swift \
-    SiriRemoteMappingPage.swift; do
-    if /usr/bin/grep -Eq 'Bundle\.module' "$SIRI_REMOTE_SOURCE_ROOT/$siri_remote_source"; then
-      print -u2 "Siri Remote source bypasses the packaged resource resolver: $siri_remote_source"
-      exit 1
-    fi
-  done
+  # 遥控器图片由远程图片组件提供，不再随私有包以资源 bundle 打进 App。
 elif [[ "$SAYALL_SIRI_REMOTE_INCLUDED" != "true" ]]; then
   unset SAYALL_ENABLE_SIRI_REMOTE
   SAYALL_SIRI_REMOTE_INCLUDED=false
@@ -339,7 +333,6 @@ fi
 # 因此不要求 Developer ID 签名，ad-hoc 构建即可用于真机验证。
 if [[ -n "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH" && -d "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Artifacts/SayAllChromecast.xcframework" ]]; then
   SAYALL_CHROMECAST_INCLUDED=true
-  CHROMECAST_RESOURCE_BUNDLE="$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Resources/SayAllChromecast_SayAllChromecast.bundle"
 elif [[ -n "$SAYALL_CHROMECAST_PACKAGE_PATH" ]]; then
   if [[ ! -f "$SAYALL_CHROMECAST_PACKAGE_PATH/Package.swift" ]]; then
     print -u2 "SAYALL_CHROMECAST_PACKAGE_PATH must contain Package.swift"
@@ -348,28 +341,31 @@ elif [[ -n "$SAYALL_CHROMECAST_PACKAGE_PATH" ]]; then
   SAYALL_CHROMECAST_PACKAGE_PATH="${SAYALL_CHROMECAST_PACKAGE_PATH:A}"
   export SAYALL_CHROMECAST_PACKAGE_PATH
   SAYALL_CHROMECAST_INCLUDED=true
-  # 按键页的遥控器素材随私有包打进 App，因此解析器必须优先读 App 的 Resources；
-  # 退回 SwiftPM 内嵌的构建机路径会让发布包找不到图片，界面只会显示占位块。
-  CHROMECAST_SOURCE_ROOT="$SAYALL_CHROMECAST_PACKAGE_PATH/Sources/SayAllChromecast"
-  CHROMECAST_RESOURCE_RESOLVER="$CHROMECAST_SOURCE_ROOT/ChromecastResources.swift"
-  if [[ ! -f "$CHROMECAST_RESOURCE_RESOLVER" ]] || \
-      ! /usr/bin/grep -Eq 'Bundle\.main\.resourceURL' "$CHROMECAST_RESOURCE_RESOLVER"; then
-    print -u2 "Chromecast resource resolver is missing or does not prefer the packaged App resource bundle"
-    exit 1
-  fi
-  # 只检查画布源文件；解析器本身必须保留 `Bundle.module` 作为兜底分支。
-  for chromecast_source in \
-    ChromecastMappingPage.swift; do
-    if /usr/bin/grep -Eq 'Bundle\.module' "$CHROMECAST_SOURCE_ROOT/$chromecast_source"; then
-      print -u2 "Chromecast source bypasses the packaged resource resolver: $chromecast_source"
-      exit 1
-    fi
-  done
+  # 遥控器图片由远程图片组件提供，不再随私有包以资源 bundle 打进 App。
 elif [[ "$SAYALL_CHROMECAST_INCLUDED" != "true" ]]; then
   SAYALL_CHROMECAST_INCLUDED=false
 fi
 if [[ "$REQUIRE_SAYALL_CHROMECAST" == "1" && "$SAYALL_CHROMECAST_INCLUDED" != "true" ]]; then
   print -u2 "A SayAll Chromecast package is required for this build"
+  exit 1
+fi
+
+# 远程图片组件只提供代码图片解析（内置通用图在组件内），不产出资源 bundle。
+if [[ -n "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH" && -d "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH/Artifacts/SayAllRemoteArtwork.xcframework" ]]; then
+  SAYALL_REMOTE_ARTWORK_INCLUDED=true
+elif [[ -n "$SAYALL_REMOTE_ARTWORK_PACKAGE_PATH" && -z "$SAYALL_PRIVATE_ARTIFACT_PACKAGE_PATH" ]]; then
+  if [[ ! -f "$SAYALL_REMOTE_ARTWORK_PACKAGE_PATH/Package.swift" ]]; then
+    print -u2 "SAYALL_REMOTE_ARTWORK_PACKAGE_PATH must contain Package.swift"
+    exit 1
+  fi
+  SAYALL_REMOTE_ARTWORK_PACKAGE_PATH="${SAYALL_REMOTE_ARTWORK_PACKAGE_PATH:A}"
+  export SAYALL_REMOTE_ARTWORK_PACKAGE_PATH
+  SAYALL_REMOTE_ARTWORK_INCLUDED=true
+else
+  SAYALL_REMOTE_ARTWORK_INCLUDED=false
+fi
+if [[ "$REQUIRE_SAYALL_REMOTE_ARTWORK" == "1" && "$SAYALL_REMOTE_ARTWORK_INCLUDED" != "true" ]]; then
+  print -u2 "A SayAll remote artwork package is required for this build"
   exit 1
 fi
 
@@ -522,7 +518,8 @@ if [[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" == "true" ]]; then
   PRIVATE_SOURCE_ROOT="${SAYALL_PRIVATE_SOURCE_ROOT:-}"
 fi
 for private_source in "$SAYALL_COMBINATION_ACTIONS_PATH" "$SAYALL_BUTTON_PROFILES_PACKAGE_PATH" \
-  "$SAYALL_MAC_REMOTE_PACKAGE_PATH" "$SAYALL_SIRI_REMOTE_PACKAGE_PATH" "$SAYALL_CHROMECAST_PACKAGE_PATH"; do
+  "$SAYALL_MAC_REMOTE_PACKAGE_PATH" "$SAYALL_SIRI_REMOTE_PACKAGE_PATH" "$SAYALL_CHROMECAST_PACKAGE_PATH" \
+  "$SAYALL_REMOTE_ARTWORK_PACKAGE_PATH"; do
   [[ -n "$private_source" ]] || continue
   source_root="$(git -C "$private_source" rev-parse --show-toplevel)"
   if [[ -n "$PRIVATE_SOURCE_ROOT" && "$source_root" != "$PRIVATE_SOURCE_ROOT" ]]; then
@@ -574,6 +571,9 @@ fi
 if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" ]]; then
   SCRATCH_FLAVOR="${SCRATCH_FLAVOR}-chromecast"
 fi
+if [[ "$SAYALL_REMOTE_ARTWORK_INCLUDED" == "true" ]]; then
+  SCRATCH_FLAVOR="${SCRATCH_FLAVOR}-remote-artwork"
+fi
 if [[ "$SAYALL_TEST_BUTTON_PROFILES_FREE" == "1" ]]; then
   SCRATCH_FLAVOR="${SCRATCH_FLAVOR}-free-button-profiles-test"
 fi
@@ -617,16 +617,6 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" && "$SAYALL_PRIVATE_ARTIFACT_INCL
     --scratch-path "$SIRI_HCI_SCRATCH_PATH" --cache-path "$BUILD_CACHE_PATH" \
     -c "$CONFIGURATION" --triple "$RELEASE_TRIPLE" --show-bin-path)"
   APPLE_REMOTE_HCI_SERVICE_PATH="$SIRI_HCI_BIN_DIR/AppleRemoteHCIService"
-fi
-if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
-  if [[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" != "true" ]]; then
-    SIRI_REMOTE_RESOURCE_BUNDLE="$BIN_DIR/SayAllSiriRemote_SayAllSiriRemote.bundle"
-  fi
-fi
-if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" ]]; then
-  if [[ "$SAYALL_PRIVATE_ARTIFACT_INCLUDED" != "true" ]]; then
-    CHROMECAST_RESOURCE_BUNDLE="$BIN_DIR/SayAllChromecast_SayAllChromecast.bundle"
-  fi
 fi
 
 thin_helper_to_release_arch() {
@@ -681,20 +671,6 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
     "$APPLE_REMOTE_HCI_SERVICE_PATH" "$APP_DIR/Contents/Helpers/SayAllAppleRemoteHCIService"
   thin_helper_to_release_arch "$APP_DIR/Contents/Helpers/SayAllAppleRemoteHCIService"
   strip -S -x "$APP_DIR/Contents/Helpers/SayAllAppleRemoteHCIService"
-  if [[ ! -d "$SIRI_REMOTE_RESOURCE_BUNDLE" ]]; then
-    print -u2 "SayAllSiriRemote resource bundle is missing from the Swift build"
-    exit 1
-  fi
-  ditto --norsrc --noextattr --noqtn --noacl \
-    "$SIRI_REMOTE_RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
-fi
-if [[ "$SAYALL_CHROMECAST_INCLUDED" == "true" ]]; then
-  if [[ ! -d "$CHROMECAST_RESOURCE_BUNDLE" ]]; then
-    print -u2 "SayAllChromecast resource bundle is missing from the Swift build"
-    exit 1
-  fi
-  ditto --norsrc --noextattr --noqtn --noacl \
-    "$CHROMECAST_RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/SayAllChromecast_SayAllChromecast.bundle"
 fi
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
@@ -777,6 +753,9 @@ if [[ "$SAYALL_SIRI_REMOTE_INCLUDED" == "true" ]]; then
 fi
 plutil -remove SayAllChromecastIncluded "$APP_DIR/Contents/Info.plist" 2>/dev/null || true
 plutil -insert SayAllChromecastIncluded -bool "$SAYALL_CHROMECAST_INCLUDED" \
+  "$APP_DIR/Contents/Info.plist"
+plutil -remove SayAllRemoteArtworkIncluded "$APP_DIR/Contents/Info.plist" 2>/dev/null || true
+plutil -insert SayAllRemoteArtworkIncluded -bool "$SAYALL_REMOTE_ARTWORK_INCLUDED" \
   "$APP_DIR/Contents/Info.plist"
 if [[ "$RELEASE_VARIANT" == "intel" ]]; then
   plutil -replace LSMinimumSystemVersion -string "$RELEASE_MIN_SYSTEM_VERSION" \
@@ -872,17 +851,21 @@ ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/首次安装说明.en.md" \
   "$APP_DIR/Contents/Resources/FirstInstallGuide.md"
 ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/Resources/RC001-remote-photo.png" \
-  "$APP_DIR/Contents/Resources/RC001-remote-photo.png"
-ditto --norsrc --noextattr --noqtn --noacl \
-  "$ROOT/Resources/RC003-remote-photo.png" \
-  "$APP_DIR/Contents/Resources/RC003-remote-photo.png"
-ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/community-help-douyin-qr.png" \
   "$APP_DIR/Contents/Resources/community-help-douyin-qr.png"
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/community-help-xiaohongshu-qr.png" \
   "$APP_DIR/Contents/Resources/community-help-xiaohongshu-qr.png"
+# 图位规范占位图（公开模式无私有组件时的四图位占位，与远程图同模板）
+for placeholder_png in \
+  rc001-placeholder.png \
+  rc003-placeholder.png \
+  siri_remote-placeholder.png \
+  chromecast-placeholder.png; do
+  ditto --norsrc --noextattr --noqtn --noacl \
+    "$ROOT/Resources/$placeholder_png" \
+    "$APP_DIR/Contents/Resources/$placeholder_png"
+done
 ditto --norsrc --noextattr --noqtn --noacl \
   "$ROOT/Resources/Onboarding" \
   "$APP_DIR/Contents/Resources/Onboarding"

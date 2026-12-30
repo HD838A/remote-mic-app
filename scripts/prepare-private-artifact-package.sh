@@ -61,9 +61,8 @@ EXPECTED_ARCHIVES=(
   ChromecastAudioCore.xcframework.zip
   ChromecastATVVProtocol.xcframework.zip
   SayAllChromecast.xcframework.zip
+  SayAllRemoteArtwork.xcframework.zip
   SayAllCommonPhrases_SayAllCommonPhrases.bundle.zip
-  SayAllSiriRemote_SayAllSiriRemote.bundle.zip
-  SayAllChromecast_SayAllChromecast.bundle.zip
   Helpers/AppleRemoteHCIService
   Helpers/AppleRemoteAudioCapture
 )
@@ -105,15 +104,14 @@ if ! jq -e '
     "SayAllSiriRemote",
     "ChromecastAudioCore",
     "ChromecastATVVProtocol",
-    "SayAllChromecast"
+    "SayAllChromecast",
+    "SayAllRemoteArtwork"
   ] and
   .resource_bundles == [
     "SayAllMembership_SayAllMembershipUI.bundle",
     "SayAllCombinationActions_SayAllMacroRemoteMic.bundle",
     "SayAllButtonProfiles_SayAllButtonProfiles.bundle",
-    "SayAllCommonPhrases_SayAllCommonPhrases.bundle",
-    "SayAllSiriRemote_SayAllSiriRemote.bundle",
-    "SayAllChromecast_SayAllChromecast.bundle"
+    "SayAllCommonPhrases_SayAllCommonPhrases.bundle"
   ] and
   .helpers == ["AppleRemoteHCIService", "AppleRemoteAudioCapture"]
 ' "$RELEASE_DIRECTORY/provenance.json" >/dev/null; then
@@ -184,7 +182,8 @@ for module_name in \
   SayAllSiriRemote \
   ChromecastAudioCore \
   ChromecastATVVProtocol \
-  SayAllChromecast; do
+  SayAllChromecast \
+  SayAllRemoteArtwork; do
   unzip -q "$RELEASE_DIRECTORY/$module_name.xcframework.zip" \
     -d "$STAGING_DIRECTORY/Artifacts"
   framework="$STAGING_DIRECTORY/Artifacts/$module_name.xcframework/macos-arm64_x86_64/$module_name.framework"
@@ -224,10 +223,6 @@ test -f "$STAGING_DIRECTORY/Resources/SayAllButtonProfiles_SayAllButtonProfiles.
 unzip -q "$RELEASE_DIRECTORY/SayAllCommonPhrases_SayAllCommonPhrases.bundle.zip" \
   -d "$STAGING_DIRECTORY/Resources"
 test -f "$STAGING_DIRECTORY/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle/Contents/Resources/CommonPhrases.json"
-unzip -q "$RELEASE_DIRECTORY/SayAllSiriRemote_SayAllSiriRemote.bundle.zip" -d "$STAGING_DIRECTORY/Resources"
-test -d "$STAGING_DIRECTORY/Resources/SayAllSiriRemote_SayAllSiriRemote.bundle"
-unzip -q "$RELEASE_DIRECTORY/SayAllChromecast_SayAllChromecast.bundle.zip" -d "$STAGING_DIRECTORY/Resources"
-test -d "$STAGING_DIRECTORY/Resources/SayAllChromecast_SayAllChromecast.bundle"
 mkdir -p "$STAGING_DIRECTORY/Helpers"
 cp "$RELEASE_DIRECTORY/Helpers/AppleRemoteHCIService" "$STAGING_DIRECTORY/Helpers/AppleRemoteHCIService"
 cp "$RELEASE_DIRECTORY/Helpers/AppleRemoteAudioCapture" "$STAGING_DIRECTORY/Helpers/AppleRemoteAudioCapture"
@@ -285,6 +280,10 @@ let package = Package(
             name: "SayAllChromecast",
             targets: ["ChromecastAudioCore", "ChromecastATVVProtocol", "SayAllChromecast"]
         ),
+        .library(
+            name: "SayAllRemoteArtwork",
+            targets: ["SayAllRemoteArtwork"]
+        ),
     ],
     targets: [
         .binaryTarget(name: "SayAllHostBridge", path: "Artifacts/SayAllHostBridge.xcframework"),
@@ -317,6 +316,7 @@ let package = Package(
         .binaryTarget(name: "ChromecastAudioCore", path: "Artifacts/ChromecastAudioCore.xcframework"),
         .binaryTarget(name: "ChromecastATVVProtocol", path: "Artifacts/ChromecastATVVProtocol.xcframework"),
         .binaryTarget(name: "SayAllChromecast", path: "Artifacts/SayAllChromecast.xcframework"),
+        .binaryTarget(name: "SayAllRemoteArtwork", path: "Artifacts/SayAllRemoteArtwork.xcframework"),
     ]
 )
 SWIFT
