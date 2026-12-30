@@ -45,4 +45,11 @@ source: 2026-12-30 · macOS · RC003 · 2.1.6（712）脱敏日志和版本对�
 3. 原生切到软件映射失败后，原实现继续把按键锁定为 native，原生 Fn 已进入旧输入法。现在按下前同时检查当前输入法与目标输入法；期望软件路径但映射未中和时返回 `unconfirmed`，拒绝本次语音并修复。
 4. 唤醒恢复和原生键修复把普通键按住纳入 `voiceKeyIsActive`，导致取消整条修复链。现在这两条修复只在真实语音活跃时取消；普通键按住只阻止路由切换。
 
-复现时定向断言中未确认 native、失败切换仍按 native、整表跳过单条写入、普通键取消修复四项均成立。修复后定向 79 项测试通过；全量公开测试结果见 PR。
+复现时定向断言中未确认 native、失败切换仍按 native、整表跳过单条写入、普通键取消修复四项均成立。修复后定向 79 项测试通过；补全日志后定向 81 项测试通过；全量公开测试结果见 PR。
+
+## 日志补全
+
+- 按下锁定记录 `cause`、`target_match`、`pending_target`、`neutralized`、`native_readback`、`services_verified`、`mapping_applied` 和 `mapping_operation_id`；拒绝行补充 `cause` 与 `mapping_operation_id`。
+- 路由切换记录 `write_not_authorized`、`not_applied`、`no_service` 或 `service_state_unconfirmed` 失败原因。回滚记录 `route`、失败 `stage`、服务数、表写入数、写入/读回接受状态和 `restored=x/y`；成功记录 `services_written` 与 `table_writes`。
+- 映射忙延后记录 `busy_reason`；空闲修复记录 `phase=repair result=deferred|started|completed`，并以原语音 `operation_id` 关联；路由重试耗尽记录 `result=exhausted`。
+- 蓝牙启动记录 `phase=started`、`route`、`replay`、`released` 和 `mapping_operation_id`；排队日志记录 `fn_route`，重放标记 `replay=true`。

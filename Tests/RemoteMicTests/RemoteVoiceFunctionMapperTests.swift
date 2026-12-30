@@ -157,7 +157,12 @@ struct RemoteVoiceFunctionMapperTests {
         let tvKey = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0)
         let neutral = RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
         let box = MappingServiceBox(registryID: 93, mappings: [tvKey, neutral])
-        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }, serviceProvider: { [box.service] })
+        var lines = [String]()
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { lines.append($0) },
+            canWrite: { true },
+            serviceProvider: { [box.service] }
+        )
         #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
         box.writes.removeAll()
         #expect(mapper.switchFnRoute(.native))
@@ -165,6 +170,15 @@ struct RemoteVoiceFunctionMapperTests {
             [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey],
             [tvKey, RemoteVoiceFunctionMappingPolicy.remoteVoiceKey],
         ])
+        #expect(lines.contains {
+            $0.contains("phase=completed") &&
+                $0.contains("result=route_verified") &&
+                $0.contains("route=native") &&
+                $0.contains("services=1") &&
+                $0.contains("services_written=1") &&
+                $0.contains("table_writes=2") &&
+                $0.contains("native_delivery=unknown")
+        })
     }
 
     @Test func switchRouteRestoresVoiceOnlyWriteWhenMergedWriteFails() {
@@ -186,7 +200,12 @@ struct RemoteVoiceFunctionMapperTests {
                 return true
             }
         )
-        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }) { [service] }
+        var lines = [String]()
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { lines.append($0) },
+            canWrite: { true },
+            serviceProvider: { [service] }
+        )
         #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
         writes.removeAll()
         rejectNextMergedWrite = true
@@ -198,6 +217,65 @@ struct RemoteVoiceFunctionMapperTests {
             [tvKey, RemoteVoiceFunctionMappingPolicy.remoteVoiceKey],
             [tvKey, neutral],
         ])
+        #expect(lines.contains {
+            $0.contains("phase=rollback") &&
+                $0.contains("result=restored") &&
+                $0.contains("reason=route_write") &&
+                $0.contains("route=native") &&
+                $0.contains("stage=merged_write") &&
+                $0.contains("services=1") &&
+                $0.contains("written=0") &&
+                $0.contains("table_writes=1") &&
+                $0.contains("voice_only_accepted=true") &&
+                $0.contains("merged_accepted=false") &&
+                $0.contains("readback_matched=false") &&
+                $0.contains("restored=1/1")
+        })
+    }
+
+    @Test func switchRouteGuardFailuresLogStableReasons() {
+        var lines = [String]()
+        var authorized = false
+        var services = [RemoteVoiceMappingService]()
+        let mapper = RemoteVoiceFunctionMapper(
+            diagnosticLogger: { lines.append($0) },
+            canWrite: { authorized },
+            serviceProvider: { services }
+        )
+
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(lines.contains {
+            $0.contains("phase=switch result=skipped reason=write_not_authorized") &&
+                $0.contains("route=native") &&
+                $0.contains("operation_id=0")
+        })
+
+        authorized = true
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(lines.contains {
+            $0.contains("phase=switch result=failed reason=not_applied") &&
+                $0.contains("route=native")
+        })
+
+        let box = MappingServiceBox(registryID: 95, mappings: RemoteNativeKeyMapper.kernelMappings)
+        services = [box.service]
+        #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
+        services = []
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(lines.contains {
+            $0.contains("phase=switch result=failed reason=no_service") &&
+                $0.contains("services=0")
+        })
+
+        services = [box.service]
+        box.mappings = []
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(lines.contains {
+            $0.contains("phase=switch result=failed reason=service_state_unconfirmed") &&
+                $0.contains("services=1") &&
+                $0.contains("missing_original=0") &&
+                $0.contains("invalid_voice_entries=1")
+        })
     }
 
     @Test func externalReplacementDuringPressDoesNotRepairLiveMapping() {
