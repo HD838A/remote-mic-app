@@ -1,7 +1,7 @@
 # 苹果遥控器在 Typeless Fn 点按模式下持续按住 Fn
 
-- 时间：2026-12-30 排查，2026-12-31 修复
-- 状态：候选修复完成，定向与全量自动化通过；等待真实苹果遥控器与 Typeless 验收
+- 时间：2026-12-30 排查，2026-12-31 修复与真机验证
+- 状态：候选修复完成，自动化通过；本机 2.1.7（714）苹果遥控器 + Typeless 真机 3 次通过（2026-12-31）；等待合入与发布
 - 影响范围：语音工具为 Typeless（自动启用「语音键模拟 Fn 点按」）且使用苹果 Siri Remote（A2854）发起语音
 - 功能点：苹果遥控器语音、Fn 点按、虚拟音频、尾音排空
 - 简单描述：苹果遥控器按 Siri 键时，Mac 把 Fn 从按下一直保持到音频排空完成后才松开（约 1.8–2.6 秒）。Typeless 只认短按一次开始、再短按一次停止，所以不出字。
@@ -41,10 +41,21 @@ Typeless 不支持长按收音（`VoiceInputCapabilityMatrix.swift:44-49`），�
 - 全量回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`：2112 项、141 个 suite 全部通过。
 - 静态检查：`git diff --check`、`zsh scripts/check-repository-boundaries.sh`、`bash scripts/verify-repository-governance.sh`。
 
-## 真机验证边界
+## 真机验证（2026-12-31）
 
-自动化只证明源码接线和既有回归，不能证明 macOS 投递的 Fn 点按被 Typeless 识别、虚拟音频被实际识别或文字上屏。合入后需用本地测试包或正式包按 [`Testing/AppleRemoteHardwareInterface.md`](../Testing/AppleRemoteHardwareInterface.md)「用例三之一」执行真机验收：
+- 本地测试包：`~/Applications/SayAll.app`，2.1.7（714），源码 `7670a2c3`（`dirty=false`），`SayAllBuildChannel=local`，包含会员、按键方案和苹果遥控器组件（私有平台 2.29.0），Developer ID 签名（Team `L3QHLDRPAY`）。
+- 会话 `13E41C76`（pid 62083），解密副本 `/Users/andy/SayAllEvidence/local-build-714-apple-remote-typeless-20261231/13E41C76.log`：`SIRI REMOTE COMPONENT ... component_installed=true`，登录后 `MEMBERSHIP ACCESS state=authorized`。
+- 3 次苹果遥控器 + Typeless 会话（时间 UTC，本地 00:36–00:37）：
+  - 16:36:23.287 按下：开始点按 down → up 121 ms（`phase=start_tap` → `phase=start_released`）；16:36:31.580 尾音排空完成，16:36:31.583–.585 结束点按（`phase=stop_tap pressed=true`）；`APPLE REMOTE VOICE phase=completed ... audio_batches=393 audio_samples=125760 enqueue_failures=0`。
+  - 16:36:38.792 按下：开始点按 122 ms；16:36:46.494–.495 结束点按；`audio_batches=365 audio_samples=116800 enqueue_failures=0`。
+  - 16:36:53.953 按下：开始点按 124 ms；16:37:01.289–.290 结束点按；`audio_batches=345 audio_samples=110400 enqueue_failures=0`。
+- 用户实测结论：3 次均正常开始、出字并停止。
 
-1. 苹果遥控器 + Typeless：短按和按住各 10 次，日志出现两组 `fn_drive=taps` 与约 120 ms 的 Fn 点按，文字完整上屏；
-2. 按住期间退出 App、停用遥控器、断连，Fn 不残留；
-3. 切回豆包输入法、微信输入法等长按工具仍为按住式。
+## 真机验收边界
+
+自动化只证明源码接线和既有回归。本轮真机只验证苹果遥控器 + Typeless 在 2.1.7（714）本地包上连续 3 次正常出字与停止。以下项目仍未实测：
+
+1. 短按（小于 150 ms）Siri 键；
+2. 按住期间退出 App、停用遥控器、断连后 Fn 不残留；
+3. 切回豆包输入法、微信输入法等长按工具仍为按住式；
+4. 正式签名发布包。步骤见 [`Testing/AppleRemoteHardwareInterface.md`](../Testing/AppleRemoteHardwareInterface.md)「用例三之一」。
