@@ -1276,9 +1276,22 @@ private final class TranscriptAllowedAppsPickerDelegate: NSObject, NSOpenSavePan
     }
 }
 
-private enum TranscriptApplicationIconCache {
-    private static let applicationURLs = NSCache<NSString, NSURL>()
-    private static let images = NSCache<NSString, NSImage>()
+enum TranscriptApplicationIconCache {
+    private static let applicationURLs: NSCache<NSString, NSURL> = {
+        let cache = NSCache<NSString, NSURL>()
+        cache.countLimit = 128
+        return cache
+    }()
+    private static let images: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 128
+        return cache
+    }()
+
+    static func removeAll() {
+        applicationURLs.removeAllObjects()
+        images.removeAllObjects()
+    }
 
     static func applicationURL(for bundleIdentifier: String) -> URL? {
         guard !bundleIdentifier.isEmpty else { return nil }

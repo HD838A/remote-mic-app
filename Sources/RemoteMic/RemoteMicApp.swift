@@ -122,6 +122,7 @@ final class ButtonProfileImportRequestStore: ObservableObject {
 enum RemoteMicApp {
     @MainActor
     static func main() {
+        if CoreProcess.runIfRequested() { return }
         if ProcessInfo.processInfo.arguments.contains("--agent-configure") {
             let arguments = Array(ProcessInfo.processInfo.arguments.dropFirst())
             exit(AgentConfigurationCommand.run(arguments: arguments))
@@ -190,6 +191,13 @@ enum RemoteMicApp {
         }
         let bundleIdentifier = Bundle.main.bundleIdentifier
             ?? ApplicationInstanceGuard.fallbackBundleIdentifier
+        // 后台核心进程在跑时，先让它退出，由当前 UI 进程接管。
+        guard CoreProcess.stopRunningCore() else {
+            AppLogger.shared.write(
+                "APP INSTANCE phase=blocked result=core_stop_failed"
+            )
+            return
+        }
         // runningApplications includes this process; expose the other-instance count
         // explicitly so a normal existing_instances=1 is not mistaken for a duplicate.
         let runningInstances = NSRunningApplication.runningApplications(
@@ -246,12 +254,12 @@ enum RemoteMicApp {
 
         let application = NSApplication.shared
         let delegate = RemoteMicAppDelegate()
+        delegate.instanceLock = instanceLock
+        instanceLock = nil
         application.delegate = delegate
         delegate.updateDockActivationPolicy(source: "launch")
-        withExtendedLifetime(instanceLock) {
-            withExtendedLifetime(delegate) {
-                application.run()
-            }
+        withExtendedLifetime(delegate) {
+            application.run()
         }
     }
 }
@@ -286,6 +294,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private var activeStatusMenuOperation: (id: UInt, startedAt: TimeInterval, menu: NSMenu)?
     private var settingsWindowController: NSWindowController?
     private var isSettingsWindowOpen = false
+    private var isTerminating = false
+    fileprivate var instanceLock: ApplicationInstanceLock?
+    private var didStopModelForCoreHandoff = false
     private var subscriptions = Set<AnyCancellable>()
     private var terminationSignalSources: [DispatchSourceSignal] = []
     private var applicationShortcutMonitor: Any?
@@ -422,6 +433,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        isTerminating = true
         let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
         FnKeyDiagnostics.logSnapshot(
             source: "terminate_begin",
@@ -431,7 +443,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             accessibilityGranted: accessibilityGranted
         )
         model.privateFeature.hideHUDImmediately()
-        model.stop()
+        if !didStopModelForCoreHandoff {
+            model.stop()
+        }
         actionFeedbackWindow.stop()
         FnKeyDiagnostics.logSnapshot(
             source: "terminate_end",
@@ -1393,6 +1407,62 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         model.macroFeature.setEditorActive(false)
         isSettingsWindowOpen = false
         updateDockActivationPolicy(source: "window_close")
+        // 后台常驻只需要蓝牙、HID 与音频链路。设置窗口关闭后释放窗口、
+        // NSHostingController 和整棵 SwiftUI 视图树，以及窗口期间按需
+        // 加载的图片缓存；下次打开设置时重新创建窗口。
+        let closingWindow = window
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  self.settingsWindowController?.window === closingWindow
+            else { return }
+            closingWindow.contentViewController = nil
+            self.settingsWindowController = nil
+            TranscriptApplicationIconCache.removeAll()
+            OnboardingView.clearImageCache()
+            self.appIconController.releaseBackgroundImages()
+            Self.relieveMallocPressure()
+            if !self.isTerminating,
+               self.model.settings.isOnboardingComplete,
+               !self.model.settings.showDockIcon,
+               !self.model.settings.showStatusBarIcon {
+                self.handOffToCore()
+            }
+        }
+    }
+
+    private func handOffToCore() {
+        didStopModelForCoreHandoff = true
+        model.stop()
+        instanceLock = nil
+        if CoreProcess.handOffToCore() {
+            NSApp.terminate(nil)
+            return
+        }
+        // 交接失败：恢复当前进程的 runtime；如果已有其他实例接管，则直接退出。
+        didStopModelForCoreHandoff = false
+        if let lock = CoreProcess.acquireInstanceLock(timeout: 0) {
+            instanceLock = lock
+            model.startIfNeeded()
+            AppLogger.shared.write(
+                "CORE HANDOFF phase=resumed result=ui_runtime_restarted"
+            )
+        } else {
+            AppLogger.shared.write(
+                "CORE HANDOFF phase=resumed result=no_instance_lock"
+            )
+            didStopModelForCoreHandoff = true
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// SwiftUI 视图树释放后，malloc arena 里的空闲页仍会算进进程物理内存。
+    /// 分两次把空闲页还给系统，避免窗口关闭后内存数字不回落。
+    private static func relieveMallocPressure() {
+        for delay in [0.5, 2.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                malloc_zone_pressure_relief(nil, 0)
+            }
+        }
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
