@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [苹果遥控器在 Typeless Fn 点按模式下持续按住 Fn](./2026-12-30-apple-remote-typeless-fn-tap.md)
 - [未选输出设备时连接页仍提示语音已就绪](./2026-12-30-voice-output-hints.md)
 - [Preview staging 冷 Swift 编译超过 600 秒超时](./2026-12-29-release-swift-build-timeout.md)
 - [小米遥控器已在目标输入法时仍使用软件 Fn](./2026-12-30-xiaomi-fn-route.html)
