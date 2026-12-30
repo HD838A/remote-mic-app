@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreBluetooth
 import Darwin
+import SayAllMacRemoteCore
 import Sparkle
 import SwiftUI
 
@@ -280,6 +281,12 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private var statusItemOperationID: UInt = 0
     private var statusItemWarningBlinkTimer: Timer?
     private var statusItemWarningBlinkVisible = true
+#if SAYALL_CONTENT_TRANSFER
+    private var contentTransferStatusBadgeVisible = false
+    private var contentTransferStatusBadgeReset: DispatchWorkItem?
+    private var contentTransferTerminalBadgeSignature: String?
+    private static let contentTransferTerminalBadgeDuration: TimeInterval = 6
+#endif
     private var entryPointOperationID: UInt = 0
     private var statusMenu: NSMenu?
     private var statusMenuOperationID: UInt = 0
@@ -317,6 +324,19 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private let audioItem = NSMenuItem()
     private let hidItem = NSMenuItem()
     private let macMicrophoneItem = NSMenuItem()
+#if SAYALL_CONTENT_TRANSFER
+    private let contentTransferStatusItem = NSMenuItem()
+    private let contentTransferFilesItem = NSMenuItem()
+    private let contentTransferClipboardItem = NSMenuItem()
+    private let contentTransferStopItem = NSMenuItem()
+    private let contentTransferRetentionItem = NSMenuItem()
+    private let contentTransferResumeItem = NSMenuItem()
+    private let contentTransferDiscardItem = NSMenuItem()
+    private let contentTransferOpenAppItem = NSMenuItem()
+    private let contentTransferFailureMenu = NSMenu()
+    private let contentTransferNotifications = ContentTransferNotificationController()
+    private let contentTransferHUD = ContentTransferHUDController()
+#endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppLogger.shared.write(
@@ -348,6 +368,32 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         installTerminationSignalHandlers()
         configureApplicationMenu()
         configureActionFeedback()
+#if SAYALL_CONTENT_TRANSFER
+        contentTransferNotifications.onOpenDetails = { [weak self] in
+            self?.openConnectionSettings()
+        }
+        contentTransferNotifications.onRevealInFinder = { [weak self] in
+            self?.revealContentTransferFolder()
+        }
+        contentTransferNotifications.onResume = { [weak self] in
+            self?.model.resumeContentTransfer()
+        }
+        contentTransferNotifications.onDiscard = { [weak self] in
+            self?.model.discardContentTransferResume()
+        }
+        contentTransferHUD.onStop = { [weak self] in
+            self?.model.cancelContentTransfer()
+        }
+        contentTransferHUD.onResume = { [weak self] in
+            self?.model.resumeContentTransfer()
+        }
+        contentTransferHUD.onDiscard = { [weak self] in
+            self?.model.discardContentTransferResume()
+        }
+        model.onContentTransferInitiated = { [weak self] screen in
+            self?.contentTransferHUD.prepareForInitiation(on: screen)
+        }
+#endif
         installApplicationKeyboardShortcuts()
         applyStatusBarIconVisibility(
             model.settings.showStatusBarIcon,
@@ -552,6 +598,24 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             // 纯状态查询：打开「编辑」菜单本身不得产生聚焦副作用。
             return searchFocusCoordinator.hasRegisteredSearchField
         }
+#if SAYALL_CONTENT_TRANSFER
+        if menuItem === contentTransferStatusItem {
+            return menuItem.submenu != nil
+        }
+        if menuItem === contentTransferFilesItem
+            || menuItem === contentTransferClipboardItem {
+            return model.canSendContentTransfer
+        }
+        if menuItem === contentTransferStopItem {
+            return model.contentTransferSnapshot.isCancellable
+        }
+        if menuItem === contentTransferResumeItem {
+            return model.canResumeContentTransfer
+        }
+        if menuItem === contentTransferDiscardItem {
+            return model.canDiscardContentTransferResume
+        }
+#endif
         return menuItem !== macMicrophoneItem || model.macMicrophoneState != .stopping
     }
 
@@ -612,6 +676,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             "UI STATUS_MENU operation_id=\(operationID) phase=requested source=\(source)"
         )
         refreshMenuStatus()
+#if SAYALL_CONTENT_TRANSFER
+        refreshContentTransferMenu()
+#endif
         AppLogger.shared.write(
             "UI STATUS_MENU operation_id=\(operationID) phase=started result=opening"
         )
@@ -690,8 +757,44 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
         let menu = NSMenu()
         menu.delegate = self
+
+#if SAYALL_CONTENT_TRANSFER
+        contentTransferStatusItem.isEnabled = false
+        menu.addItem(contentTransferStatusItem)
+
+        contentTransferRetentionItem.isEnabled = false
+        menu.addItem(contentTransferRetentionItem)
+
+        contentTransferFilesItem.target = self
+        contentTransferFilesItem.action = #selector(sendContentFilesToPhone)
+        menu.addItem(contentTransferFilesItem)
+
+        contentTransferClipboardItem.target = self
+        contentTransferClipboardItem.action = #selector(sendContentClipboardToPhone)
+        menu.addItem(contentTransferClipboardItem)
+
+        contentTransferStopItem.target = self
+        contentTransferStopItem.action = #selector(cancelContentTransfer)
+        menu.addItem(contentTransferStopItem)
+
+        contentTransferResumeItem.target = self
+        contentTransferResumeItem.action = #selector(resumeContentTransfer)
+        menu.addItem(contentTransferResumeItem)
+
+        contentTransferDiscardItem.target = self
+        contentTransferDiscardItem.action = #selector(discardContentTransferResume)
+        menu.addItem(contentTransferDiscardItem)
+
+        menu.addItem(.separator())
+        contentTransferOpenAppItem.target = self
+        contentTransferOpenAppItem.action = #selector(showSettingsFromStatusMenu)
+        menu.addItem(contentTransferOpenAppItem)
+
+        menu.addItem(.separator())
+#else
         menu.addItem(menuItem("menu.open_settings", action: #selector(showSettingsFromStatusMenu)))
         menu.addItem(.separator())
+#endif
         menu.addItem(connectionItem)
         menu.addItem(audioItem)
         menu.addItem(hidItem)
@@ -713,6 +816,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         statusMenu = menu
         statusItem?.menu = menu
         refreshMenuStatus()
+#if SAYALL_CONTENT_TRANSFER
+        refreshContentTransferMenu()
+#endif
     }
 
     private func configureApplicationMenu() {
@@ -977,6 +1083,31 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         }
         .store(in: &subscriptions)
 
+#if SAYALL_CONTENT_TRANSFER
+        Publishers.CombineLatest(
+            model.$contentTransferSnapshot,
+            model.$isPhoneRemoteConnected
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] snapshot, isPhoneConnected in
+            guard let self else { return }
+            self.contentTransferNotifications.update(
+                snapshot,
+                isPhoneConnected: isPhoneConnected,
+                localization: self.localization
+            )
+            self.contentTransferHUD.update(
+                snapshot,
+                isPhoneConnected: isPhoneConnected,
+                localization: self.localization
+            )
+            self.updateContentTransferStatusBadge(for: snapshot)
+            self.refreshContentTransferMenu()
+            self.refreshStatusItemPresentation()
+        }
+        .store(in: &subscriptions)
+#endif
+
         model.privateFeature.$hudShouldBeVisible
         .removeDuplicates()
         .receive(on: RunLoop.main)
@@ -1010,6 +1141,21 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 if self.statusItem != nil {
                     self.rebuildStatusMenu()
                 }
+#if SAYALL_CONTENT_TRANSFER
+                let snapshot = self.model.contentTransferSnapshot
+                let isPhoneConnected = self.model.isPhoneRemoteConnected
+                self.contentTransferNotifications.update(
+                    snapshot,
+                    isPhoneConnected: isPhoneConnected,
+                    localization: self.localization
+                )
+                self.contentTransferHUD.update(
+                    snapshot,
+                    isPhoneConnected: isPhoneConnected,
+                    localization: self.localization
+                )
+                self.refreshContentTransferMenu()
+#endif
                 self.updateInformation.reloadReleaseNotes(
                     localeIdentifier: self.localization.locale.identifier
                 )
@@ -1162,8 +1308,302 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         macMicrophoneItem.isHidden = !model.macMicrophoneSelectedDeviceIsReady
     }
 
+#if SAYALL_CONTENT_TRANSFER
+    private func refreshContentTransferMenu() {
+        guard statusMenu != nil else { return }
+        let snapshot = model.contentTransferSnapshot
+        let presentation = ContentTransferPresentation.make(
+            snapshot: snapshot,
+            isPhoneConnected: model.isPhoneRemoteConnected,
+            localization: localization
+        )
+        contentTransferStatusItem.title = contentTransferStatusTitle(snapshot)
+        contentTransferStatusItem.image = contentTransferStatusImage(snapshot)
+        refreshContentTransferFailureMenu(snapshot)
+
+        let isResumable = snapshot.phase == .resumable
+        contentTransferFilesItem.title = localization.text(
+            "content_transfer.menu.send_files"
+        )
+        contentTransferClipboardItem.title = localization.text(
+            "content_transfer.menu.send_clipboard"
+        )
+        contentTransferFilesItem.isEnabled = presentation.canSend
+        contentTransferClipboardItem.isEnabled = presentation.canSend
+        contentTransferFilesItem.isHidden = presentation.isHUDVisible
+        contentTransferClipboardItem.isHidden = presentation.isHUDVisible
+        contentTransferStopItem.isHidden = !snapshot.isCancellable
+        contentTransferStopItem.isEnabled = snapshot.isCancellable
+        contentTransferStopItem.title = localization.text(
+            snapshot.direction == .receiving
+                ? "content_transfer.menu.stop_receive"
+                : "content_transfer.menu.stop_send"
+        )
+
+        contentTransferRetentionItem.isHidden = !isResumable
+        if isResumable {
+            if let retention = presentation.retention {
+                contentTransferRetentionItem.title = String(
+                    format: localization.text(
+                        "content_transfer.menu.retention"
+                    ),
+                    retention
+                )
+            } else {
+                contentTransferRetentionItem.title = localization.text(
+                    "content_transfer.resume.retention_days"
+                )
+            }
+        }
+
+        contentTransferResumeItem.isHidden = !(
+            isResumable && snapshot.direction == .sending
+        )
+        contentTransferResumeItem.isEnabled = model.canResumeContentTransfer
+        contentTransferResumeItem.title = localization.text(
+            "content_transfer.menu.continue"
+        )
+
+        contentTransferDiscardItem.isHidden = !isResumable
+        contentTransferDiscardItem.isEnabled = model.canDiscardContentTransferResume
+        contentTransferDiscardItem.title = localization.text(
+            "content_transfer.menu.discard"
+        )
+
+        contentTransferOpenAppItem.title = localization.text(
+            "content_transfer.menu.open_app"
+        )
+    }
+
+    private func updateContentTransferStatusBadge(
+        for snapshot: PhoneContentTransferSnapshot
+    ) {
+        switch snapshot.phase {
+        case .preparing, .sending, .receiving, .finishing, .resumable:
+            cancelContentTransferStatusBadgeReset()
+            contentTransferStatusBadgeVisible = true
+            contentTransferTerminalBadgeSignature = nil
+        case .succeeded, .failed:
+            let signature = contentTransferTerminalSignature(snapshot)
+            guard signature != contentTransferTerminalBadgeSignature else {
+                return
+            }
+            cancelContentTransferStatusBadgeReset()
+            contentTransferTerminalBadgeSignature = signature
+            contentTransferStatusBadgeVisible = true
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.contentTransferStatusBadgeVisible = false
+                self.contentTransferStatusBadgeReset = nil
+                self.refreshStatusItemPresentation()
+            }
+            contentTransferStatusBadgeReset = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + Self.contentTransferTerminalBadgeDuration,
+                execute: work
+            )
+        case .unavailable, .ready:
+            cancelContentTransferStatusBadgeReset()
+            contentTransferStatusBadgeVisible = false
+        }
+    }
+
+    private func cancelContentTransferStatusBadgeReset() {
+        contentTransferStatusBadgeReset?.cancel()
+        contentTransferStatusBadgeReset = nil
+    }
+
+    private func contentTransferTerminalSignature(
+        _ snapshot: PhoneContentTransferSnapshot
+    ) -> String {
+        [
+            snapshot.phase.rawValue,
+            snapshot.direction?.rawValue ?? "none",
+            String(snapshot.fraction ?? 0),
+            snapshot.failure?.reason.rawValue ?? "none",
+            String(snapshot.failure?.savedFileCount ?? 0),
+            snapshot.failure?.unsavedFileNames.joined(separator: "\u{0}") ?? "",
+            String(snapshot.isTextOnly),
+        ].joined(separator: "|")
+    }
+
+    private func refreshContentTransferFailureMenu(
+        _ snapshot: PhoneContentTransferSnapshot
+    ) {
+        guard snapshot.phase == .failed,
+              let failure = snapshot.failure
+        else {
+            contentTransferStatusItem.submenu = nil
+            contentTransferStatusItem.isEnabled = false
+            return
+        }
+
+        contentTransferFailureMenu.removeAllItems()
+        let reason = NSMenuItem(
+            title: ContentTransferFailureCopy.reason(
+                failure,
+                localization: localization
+            ),
+            action: nil,
+            keyEquivalent: ""
+        )
+        reason.isEnabled = false
+        contentTransferFailureMenu.addItem(reason)
+
+        let saved = NSMenuItem(
+            title: ContentTransferFailureCopy.savedCount(
+                failure,
+                isTextOnly: snapshot.isTextOnly,
+                localization: localization
+            ),
+            action: nil,
+            keyEquivalent: ""
+        )
+        saved.isEnabled = false
+        contentTransferFailureMenu.addItem(saved)
+
+        if !failure.unsavedFileNames.isEmpty {
+            contentTransferFailureMenu.addItem(.separator())
+            for name in failure.unsavedFileNames.prefix(20) {
+                let item = NSMenuItem(
+                    title: Self.menuName(name),
+                    action: nil,
+                    keyEquivalent: ""
+                )
+                item.isEnabled = false
+                contentTransferFailureMenu.addItem(item)
+            }
+            if failure.unsavedFileNames.count > 20 {
+                let more = NSMenuItem(
+                    title: String(
+                        format: localization.text(
+                            "content_transfer.menu.more_unsaved"
+                        ),
+                        failure.unsavedFileNames.count - 20
+                    ),
+                    action: nil,
+                    keyEquivalent: ""
+                )
+                more.isEnabled = false
+                contentTransferFailureMenu.addItem(more)
+            }
+        }
+
+        contentTransferFailureMenu.addItem(.separator())
+        let details = NSMenuItem(
+            title: localization.text(
+                "content_transfer.menu.open_details"
+            ),
+            action: #selector(openContentTransferDetails),
+            keyEquivalent: ""
+        )
+        details.target = self
+        contentTransferFailureMenu.addItem(details)
+
+        contentTransferStatusItem.submenu = contentTransferFailureMenu
+        contentTransferStatusItem.isEnabled = true
+    }
+
+    private static func menuName(_ name: String) -> String {
+        let limit = 120
+        guard name.count > limit else { return name }
+        return String(name.prefix(limit - 1)) + "…"
+    }
+
+    private func contentTransferStatusTitle(
+        _ snapshot: PhoneContentTransferSnapshot
+    ) -> String {
+        switch snapshot.phase {
+        case .unavailable:
+            return localization.text(
+                model.isPhoneRemoteConnected
+                    ? "content_transfer.menu.not_ready"
+                    : "content_transfer.menu.not_connected"
+            )
+        case .ready:
+            return localization.text("content_transfer.menu.ready")
+        case .preparing:
+            return localization.text("content_transfer.menu.preparing")
+        case .sending:
+            return localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.menu.sending_text"
+                    : "content_transfer.menu.sending"
+            )
+        case .receiving:
+            return localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.menu.receiving_text"
+                    : "content_transfer.menu.receiving"
+            )
+        case .finishing:
+            return localization.text("content_transfer.menu.finishing")
+        case .resumable:
+            return localization.text(
+                snapshot.direction == .receiving
+                    ? "content_transfer.menu.resumable_receive"
+                    : "content_transfer.menu.resumable_send"
+            )
+        case .succeeded:
+            return localization.text(
+                snapshot.isTextOnly
+                    ? "content_transfer.menu.text_copied"
+                    : snapshot.direction == .receiving
+                        ? "content_transfer.menu.received"
+                        : "content_transfer.menu.succeeded"
+            )
+        case .failed:
+            let reason = snapshot.failure.map {
+                localization.text($0.reason.localizationKey)
+            } ?? localization.text("content_transfer.failure.unknown")
+            return String(
+                format: localization.text("content_transfer.menu.failed"),
+                reason
+            )
+        }
+    }
+
+    private func contentTransferStatusImage(
+        _ snapshot: PhoneContentTransferSnapshot? = nil
+    ) -> NSImage? {
+        let snapshot = snapshot ?? model.contentTransferSnapshot
+        switch snapshot.phase {
+        case .preparing, .sending, .receiving, .finishing, .resumable,
+             .succeeded, .failed:
+            return ContentTransferBadgeRenderer.image(
+                phase: snapshot.phase,
+                fraction: snapshot.phase == .resumable
+                    ? (snapshot.resumption?.fraction ?? snapshot.fraction)
+                    : snapshot.fraction,
+                size: 18
+            )
+        case .unavailable, .ready:
+            return nil
+        }
+    }
+#endif
+
     private func refreshStatusItemPresentation() {
         guard let button = statusItem?.button else { return }
+#if SAYALL_CONTENT_TRANSFER
+        if contentTransferStatusBadgeVisible,
+           let transferImage = contentTransferStatusImage() {
+            stopStatusItemWarningBlinking()
+            button.alphaValue = 1
+            transferImage.size = NSSize(width: 18, height: 18)
+            button.image = transferImage
+            button.title = ""
+            button.appearsDisabled = false
+            button.contentTintColor = nil
+            let description = contentTransferStatusTitle(model.contentTransferSnapshot)
+            button.toolTip = StatusItemPresentation.supportsHoverTooltip()
+                ? description
+                : nil
+            button.setAccessibilityLabel(description)
+            appliedStatusItemPresentation = nil
+            return
+        }
+#endif
         let description = LocalizedMessage(
             statusItemPresentation.descriptionKey,
             arguments: [localization.text("app.name")]
@@ -1241,6 +1681,100 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     @objc private func reconnect() {
         model.reconnect()
     }
+
+#if SAYALL_CONTENT_TRANSFER
+    @objc private func sendContentFilesToPhone() {
+        guard model.canSendContentTransfer else { return }
+        let originScreen = contentTransferMenuBarScreen
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = false
+        panel.message = localization.text("content_transfer.picker.message")
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        model.sendContentFiles(panel.urls, initiatedFrom: originScreen)
+    }
+
+    @objc private func sendContentClipboardToPhone() {
+        guard model.canSendContentTransfer else { return }
+        let originScreen = contentTransferMenuBarScreen
+        guard model.sendContentClipboard(initiatedFrom: originScreen) else {
+            NoticeCenter.shared.show(
+                Notice(
+                    tier: .tip,
+                    title: localization.text("content_transfer.clipboard_empty")
+                )
+            )
+            return
+        }
+    }
+
+    private var contentTransferMenuBarScreen: NSScreen? {
+        let screens = NSScreen.screens
+        let availableDisplayIDs = screens.compactMap {
+            ContentTransferHUDController.displayID(for: $0)
+        }
+        guard let displayID = ContentTransferHUDLayout.originDisplayID(
+            statusItemDisplayID: statusItem?.button?.window?.screen.flatMap {
+                ContentTransferHUDController.displayID(for: $0)
+            },
+            keyWindowDisplayID: NSApp.keyWindow?.screen.flatMap {
+                ContentTransferHUDController.displayID(for: $0)
+            },
+            availableDisplayIDs: availableDisplayIDs
+        ) else {
+            return nil
+        }
+        return screens.first {
+            ContentTransferHUDController.displayID(for: $0) == displayID
+        }
+    }
+
+    @objc private func cancelContentTransfer() {
+        model.cancelContentTransfer()
+    }
+
+    @objc private func resumeContentTransfer() {
+        guard model.canResumeContentTransfer else { return }
+        model.resumeContentTransfer()
+    }
+
+    @objc private func discardContentTransferResume() {
+        guard model.canDiscardContentTransferResume else { return }
+        model.discardContentTransferResume()
+    }
+
+    @objc private func openContentTransferDetails() {
+        openConnectionSettings()
+    }
+#endif
+
+    private func openConnectionSettings() {
+        showSettingsWindow()
+        settingsNavigation.request(section: .connection)
+    }
+
+#if SAYALL_CONTENT_TRANSFER
+    private func revealContentTransferFolder() {
+        guard let downloads = FileManager.default.urls(
+            for: .downloadsDirectory,
+            in: .userDomainMask
+        ).first else {
+            return
+        }
+        let folder = downloads.appendingPathComponent(
+            "SayAll",
+            isDirectory: true
+        )
+        if FileManager.default.fileExists(atPath: folder.path) {
+            NSWorkspace.shared.open(folder)
+        } else {
+            NSWorkspace.shared.open(downloads)
+        }
+    }
+#endif
 
     @objc private func showSettingsFromStatusMenu() {
         showSettingsWindow()

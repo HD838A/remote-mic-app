@@ -165,6 +165,17 @@ if privateArtifactsAvailable {
 } else {
     phoneTrackpadSwipesAvailable = phonePointerEventsAvailable
 }
+/// 内容互传、续传与主机身份签名从私有平台 2.29.0 起提供。
+/// 固定构件低于该版本时关闭整块宿主接入，本地私有源码与公开兼容层继续编译。
+let phoneContentTransferSince: (Int, Int, Int) = (2, 29, 0)
+let phoneContentTransferAvailable: Bool
+if privateArtifactsAvailable {
+    phoneContentTransferAvailable = privatePlatformManifestVersion.map {
+        $0 >= phoneContentTransferSince
+    } ?? false
+} else {
+    phoneContentTransferAvailable = true
+}
 /// Apple Remote 触摸面总开关从私有平台 2.23.0 起提供。
 /// 旧构件不编译新接口，公开构建继续走兼容层；不得用文件是否存在判断契约边界。
 let siriTouchEnabledSince: (Int, Int, Int) = (2, 23, 0)
@@ -388,6 +399,9 @@ if phonePointerEventsAvailable {
 if phoneTrackpadSwipesAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_PHONE_TRACKPAD_SWIPES"))
 }
+if phoneContentTransferAvailable {
+    remoteMicSwiftSettings.append(.define("SAYALL_CONTENT_TRANSFER"))
+}
 if siriTouchEnabledAvailable {
     remoteMicSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))
 }
@@ -542,6 +556,9 @@ if phonePointerEventsAvailable {
 }
 if phoneTrackpadSwipesAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_PHONE_TRACKPAD_SWIPES"))
+}
+if phoneContentTransferAvailable {
+    remoteMicTestSwiftSettings.append(.define("SAYALL_CONTENT_TRANSFER"))
 }
 if siriTouchEnabledAvailable {
     remoteMicTestSwiftSettings.append(.define("SAYALL_SIRI_TOUCH_ENABLED"))

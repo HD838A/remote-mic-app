@@ -883,6 +883,9 @@ struct SettingsView: View {
     @State private var isClearTrustedPhonesConfirmationPresented = false
     @State private var isWebRemoteSessionPresented = false
     @State private var isCommunityHelpPresented = false
+#if SAYALL_CONTENT_TRANSFER
+    @State private var isContentTransferFailureExpanded = false
+#endif
     @State private var isMappingPermissionAlertPresented = false
     @State private var isWaitingForMappingPermissions = false
     @State private var expandedShareSection: SettingsSection?
@@ -1586,6 +1589,9 @@ struct SettingsView: View {
                         .frame(width: SettingsPageBehavior.mappingRemoteCardWidth + 32, alignment: .top)
                     VStack(spacing: 14) {
                         phoneConnectionsPanel
+#if SAYALL_CONTENT_TRANSFER
+                        contentTransferPanel
+#endif
                         audioSettingsPanel
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1852,6 +1858,293 @@ struct SettingsView: View {
             }
         }
     }
+
+#if SAYALL_CONTENT_TRANSFER
+    private var contentTransferPanel: some View {
+        let presentation = ContentTransferPresentation.make(
+            snapshot: model.contentTransferSnapshot,
+            isPhoneConnected: model.isPhoneRemoteConnected,
+            localization: localization
+        )
+        return GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(localization.text("content_transfer.title"))
+                        .font(.headline)
+                    if model.contentTransferSnapshot.phase == .succeeded {
+                        Text(presentation.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.green)
+                    }
+                }
+
+                if presentation.isHUDVisible {
+                    contentTransferActiveCard(presentation)
+                } else {
+                    contentTransferSendRow(presentation)
+                }
+
+                if model.contentTransferSnapshot.phase == .failed,
+                   let failure = model.contentTransferSnapshot.failure {
+                    contentTransferFailureBanner(
+                        failure,
+                        presentation: presentation
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("content-transfer-send-row")
+        .onChange(of: model.contentTransferSnapshot.phase) { _, phase in
+            if phase != .failed {
+                isContentTransferFailureExpanded = false
+            }
+        }
+    }
+
+    private func contentTransferSendRow(
+        _ presentation: ContentTransferPresentation
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(presentation.sendTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(presentation.sendDetail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("content_transfer.send_files") {
+                chooseAndSendContentFiles()
+            }
+            .compatibilityButtonStyle(.prominent)
+            .disabled(!presentation.canSend)
+            .accessibilityIdentifier("content-transfer-send-files")
+
+            Button("content_transfer.send_clipboard") {
+                sendContentClipboard()
+            }
+            .compatibilityButtonStyle(.standard)
+            .disabled(!presentation.canSend)
+            .accessibilityIdentifier("content-transfer-send-clipboard")
+        }
+    }
+
+    private func contentTransferActiveCard(
+        _ presentation: ContentTransferPresentation
+    ) -> some View {
+        HStack(alignment: .center, spacing: 11) {
+            ContentTransferRing(
+                fraction: presentation.fraction,
+                style: contentTransferRingStyle(presentation),
+                size: 30,
+                accessibilityLabel: presentation.ringAccessibilityLabel
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(presentation.title)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(presentation.detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            contentTransferCardActions(presentation)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .background(
+            contentTransferTint(presentation.tone),
+            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+        )
+    }
+
+    @ViewBuilder
+    private func contentTransferCardActions(
+        _ presentation: ContentTransferPresentation
+    ) -> some View {
+        if presentation.canStop {
+            Button(
+                model.contentTransferSnapshot.direction == .receiving
+                    ? "content_transfer.stop_receiving"
+                    : "content_transfer.stop_sending"
+            ) {
+                model.cancelContentTransfer()
+            }
+            .compatibilityButtonStyle(.standard)
+        } else if presentation.isPaused {
+            if presentation.direction == .sending {
+                Button("content_transfer.resume.continue") {
+                    model.resumeContentTransfer()
+                }
+                .compatibilityButtonStyle(.prominent)
+                .disabled(!presentation.canResume)
+                .accessibilityIdentifier("content-transfer-resume")
+            }
+            if presentation.canDiscard {
+                Button("content_transfer.resume.discard") {
+                    model.discardContentTransferResume()
+                }
+                .compatibilityButtonStyle(.standard)
+                .accessibilityIdentifier("content-transfer-discard")
+            }
+        }
+    }
+
+    private func contentTransferFailureBanner(
+        _ failure: PhoneContentTransferFailure,
+        presentation: ContentTransferPresentation
+    ) -> some View {
+        let isReceiving = model.contentTransferSnapshot.direction == .receiving
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(localization.text(
+                        isReceiving
+                            ? "content_transfer.failure.last_receive"
+                            : "content_transfer.failure.last_send"
+                    ))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    Text(ContentTransferFailureCopy.summary(
+                        failure,
+                        isTextOnly: model.contentTransferSnapshot.isTextOnly,
+                        localization: localization
+                    ))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(isContentTransferFailureExpanded ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button(localization.text(
+                    isContentTransferFailureExpanded
+                        ? "content_transfer.failure.hide_details"
+                        : "content_transfer.failure.details"
+                )) {
+                    isContentTransferFailureExpanded.toggle()
+                }
+                .compatibilityButtonStyle(.standard)
+                .controlSize(.small)
+                .accessibilityIdentifier("content-transfer-failure-toggle")
+            }
+
+            if isContentTransferFailureExpanded {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(ContentTransferFailureCopy.savedCount(
+                        failure,
+                        isTextOnly: model.contentTransferSnapshot.isTextOnly,
+                        localization: localization
+                    ))
+                    .fontWeight(.medium)
+                    if !failure.unsavedFileNames.isEmpty {
+                        Text(localization.text(
+                            "content_transfer.unsaved_heading"
+                        ))
+                        .fontWeight(.medium)
+                        ScrollView(.vertical) {
+                            LazyVStack(alignment: .leading, spacing: 3) {
+                                ForEach(
+                                    Array(failure.unsavedFileNames.enumerated()),
+                                    id: \.offset
+                                ) { _, name in
+                                    Text(name)
+                                        .textSelection(.enabled)
+                                        .frame(
+                                            maxWidth: .infinity,
+                                            alignment: .leading
+                                        )
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 140)
+                        .accessibilityIdentifier(
+                            "content-transfer-unsaved-files"
+                        )
+                    }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 21)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .background(
+            Color.red.opacity(0.06),
+            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+        )
+    }
+
+    private func contentTransferRingStyle(
+        _ presentation: ContentTransferPresentation
+    ) -> ContentTransferRingStyle {
+        if presentation.isPaused {
+            return .paused
+        }
+        if presentation.isFinishing {
+            return .finishing
+        }
+        if presentation.phase == .succeeded {
+            return .success
+        }
+        if presentation.phase == .failed {
+            return .failure
+        }
+        return .active
+    }
+
+    private func contentTransferTint(
+        _ tone: ContentTransferTone
+    ) -> Color {
+        switch tone {
+        case .neutral:
+            return Color.primary.opacity(0.04)
+        case .active:
+            return Color(red: 0.18, green: 0.43, blue: 0.84).opacity(0.07)
+        case .paused:
+            return Color(red: 0.72, green: 0.46, blue: 0.12).opacity(0.08)
+        case .success:
+            return Color.green.opacity(0.07)
+        case .failure:
+            return Color.red.opacity(0.07)
+        }
+    }
+
+    private func chooseAndSendContentFiles() {
+        let originScreen = contentTransferOriginScreen
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = false
+        panel.message = localization.text("content_transfer.picker.message")
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        model.sendContentFiles(panel.urls, initiatedFrom: originScreen)
+    }
+
+    private func sendContentClipboard() {
+        guard model.sendContentClipboard(
+            initiatedFrom: contentTransferOriginScreen
+        ) else {
+            NoticeCenter.shared.show(
+                Notice(
+                    tier: .tip,
+                    title: localization.text("content_transfer.clipboard_empty")
+                )
+            )
+            return
+        }
+    }
+
+    private var contentTransferOriginScreen: NSScreen? {
+        NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen
+    }
+#endif
 
     private var connectionDevicePanel: some View {
         GlassPanel {
