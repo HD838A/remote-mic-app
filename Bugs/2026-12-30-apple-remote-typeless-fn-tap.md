@@ -1,7 +1,7 @@
 # 苹果遥控器在 Typeless Fn 点按模式下持续按住 Fn
 
 - 时间：2026-12-30 排查，2026-12-31 修复与真机验证
-- 状态：候选修复完成，自动化通过；本机 2.1.7（714）苹果遥控器 + Typeless 真机正常按住 3 次、短按和长按工具回归均通过（2026-12-31）；等待合入与发布
+- 状态：候选修复完成，自动化通过；本机 2.1.7（714、715）苹果遥控器 + Typeless 正常按住、短按、长按工具回归和会话中退出 SayAll 均通过（2026-12-31）；等待合入与发布
 - 影响范围：语音工具为 Typeless（自动启用「语音键模拟 Fn 点按」）且使用苹果 Siri Remote（A2854）发起语音
 - 功能点：苹果遥控器语音、Fn 点按、虚拟音频、尾音排空
 - 简单描述：苹果遥控器按 Siri 键时，Mac 把 Fn 从按下一直保持到音频排空完成后才松开（约 1.8–2.6 秒）。Typeless 只认短按一次开始、再短按一次停止，所以不出字。
@@ -51,15 +51,23 @@ Typeless 不支持长按收音（`VoiceInputCapabilityMatrix.swift:44-49`），�
   - 16:36:53.953 按下：开始点按 124 ms；16:37:01.289–.290 结束点按；`audio_batches=345 audio_samples=110400 enqueue_failures=0`。
 - 用户实测结论：3 次均正常开始、出字并停止。
 
+### 本地包 2.1.7（715）复测
+
+- 会话 `0A39500C` 与 `AA0A4EBD`（pid 9948、12080），含本修复（该次本地构建同时包含 Chromecast 语音键模式可见性修复），解密副本在 `/Users/andy/SayAllEvidence/local-build-715-chromecast-visibility-20261231/`。两次启动期间 Chromecast 语音遥控器都处于连接状态（`CHROMECAST LINK state=connected`），苹果遥控器也已连接并被选中。
+- 豆包输入法按住 2 次：`software_fn_hold`，按住 5.1–5.6 秒，`APPLE REMOTE VOICE phase=completed ... enqueue_failures=0`，长按工具路径未变。
+- Typeless 第 1 次（16:52:47.371–16:52:53.007）：开始点按 123 ms；排空后结束点按 `stop_tap pressed=true`；`audio_batches=235 audio_samples=75200 enqueue_failures=0`。
+- Typeless 第 2 次（16:53:01.769 开始）：开始点按 122 ms；会话进行中 16:53:06.799 退出 SayAll（`VOICE KEY fn_snapshot source=terminate_begin`）。退出流程记录 `APPLE REMOTE VOICE fn_drive=taps phase=reset_stop reason=app_stop`，补发完整结束点按（16:53:06.845 down → up，`stop_tap pressed=true`），`terminate_end fn_flag=false`，Fn 未残留。
+
 ## 真机验收边界
 
-自动化只证明源码接线和既有回归。本地包 2.1.7（714）于 2026-12-31 已真机验证：
+自动化只证明源码接线和既有回归。本地包 2.1.7（714、715）于 2026-12-31 已真机验证：
 
-1. 苹果遥控器 + Typeless 正常按住 3 次，日志见上；
+1. 苹果遥控器 + Typeless 正常按住 3 次（714），日志见上；
 2. 用户实测短按（小于 150 ms）Siri 键正常；
-3. 用户实测切回豆包输入法等长按工具仍为按住式。
+3. 用户实测切回豆包输入法等长按工具仍为按住式（714、715）；
+4. 按住 Siri 键期间退出 SayAll，补发结束点按且 Fn 不残留（715，会话 `AA0A4EBD`）。
 
 仍未实测：
 
-1. 按住 Siri 键期间退出 SayAll、停用苹果遥控器、遥控器断连后 Fn 不残留；
+1. 按住 Siri 键期间停用苹果遥控器、遥控器断连后 Fn 不残留；
 2. 正式签名发布包。步骤见 [`Testing/AppleRemoteHardwareInterface.md`](../Testing/AppleRemoteHardwareInterface.md)「用例三之一」。
