@@ -44,6 +44,7 @@ xcrun swiftc \
   "$ROOT/Sources/RemoteMic/AccessibilityPermissionEra.swift" \
   "$ROOT/Sources/RemoteMic/Localization.swift" \
   "$ROOT/Sources/RemoteMic/VoiceFunctionKeyLatch.swift" \
+  "$ROOT/Sources/RemoteMic/VoiceMappingHealthPolicy.swift" \
   "$ROOT/Sources/RemoteMic/AXSelfTargetPolicy.swift" \
   "$ROOT/Sources/RemoteMic/VoiceInputDestinationCoordinator.swift" \
   "$ROOT/Sources/RemoteMic/VoiceFnTapSessionController.swift" \

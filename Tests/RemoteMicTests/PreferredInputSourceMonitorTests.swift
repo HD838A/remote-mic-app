@@ -34,6 +34,27 @@ struct PreferredInputSourceMonitorTests {
         #expect(finishes == ["original"])
     }
 
+    @Test func physicalFunctionKeyUpWithoutManagedSessionNotifiesIdle() {
+        var current = "original"
+        var idleCount = 0
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { current = $0; return .selected },
+            automaticTarget: { AutomaticInputSourceTarget(inputSourceID: "target", restoresPrevious: true) },
+            prepareAutomaticInputSource: { current = $0; return .selected },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+        monitor.onInputSourceIdle = { idleCount += 1 }
+        monitor.handleFunctionKeyPressed(true)
+        #expect(monitor.hasPhysicalFunctionKeyDown)
+        monitor.handleFunctionKeyPressed(false)
+        monitor.handleFunctionKeyPressed(false)
+        #expect(!monitor.hasPhysicalFunctionKeyDown)
+        #expect(idleCount == 1)
+    }
+
     @Test func catalogUsesSystemEnabledInputSourcesNotification() {
         #expect(
             SystemInputSourceCatalog.enabledInputSourcesDidChangeNotification.rawValue

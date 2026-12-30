@@ -1195,6 +1195,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         },
         onSessionIdle: { [weak self] in
             self?.notifyVoiceFnTapCleanupStateChanged()
+            DispatchQueue.main.async { [weak self] in
+                self?.resumeXiaomiFnRouteIfNeeded()
+            }
         },
         logger: { AppLogger.shared.write($0) }
     )
@@ -1340,6 +1343,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var startingXiaomiVoice = false
     private var xiaomiRuntimeRepairPending = false
     private var xiaomiRepairOriginOperationID: UInt64?
+    private var xiaomiDeferredHIDAllowVoiceKeyModeFallback = false
+    private var xiaomiDeferredHIDRestartSiriRemote = false
     private var bluetoothVoiceActive = false
     private var voiceSessionWarningTasks: [DispatchWorkItem] = []
     private var voiceSessionWarningGeneration: UInt64 = 0
@@ -2329,6 +2334,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         xiaomiRouteRefreshPending = false
         xiaomiRuntimeRepairPending = false
         xiaomiRepairOriginOperationID = nil
+        xiaomiDeferredHIDAllowVoiceKeyModeFallback = false
+        xiaomiDeferredHIDRestartSiriRemote = false
         preferredInputSourceMonitor.stop()
         voiceTargetActivityMonitor.stop()
         transcriptCaptureCoordinator.cancel()
@@ -5044,6 +5051,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
            permissionSnapshot.accessibilityGranted, xiaomiMappingBusy {
             xiaomiRouteRefreshPending = true
             xiaomiRuntimeRepairPending = true
+            xiaomiDeferredHIDAllowVoiceKeyModeFallback =
+                xiaomiDeferredHIDAllowVoiceKeyModeFallback || allowVoiceKeyModeFallback
+            xiaomiDeferredHIDRestartSiriRemote =
+                xiaomiDeferredHIDRestartSiriRemote || restartSiriRemote
             return
         }
         appliedHIDPermissionSnapshot = permissionSnapshot
@@ -5091,6 +5102,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             }
             return
         }
+        xiaomiRuntimeRepairPending = false
+        xiaomiRouteRefreshPending = false
+        xiaomiRepairOriginOperationID = nil
+        xiaomiDeferredHIDAllowVoiceKeyModeFallback = false
+        xiaomiDeferredHIDRestartSiriRemote = false
         requestNextHIDPermissionIfNeeded(
             voiceFnTapModeRequested: requestedFnTapMode,
             voiceKeyModeRequested: requestedVoiceKeyMode
@@ -6692,10 +6708,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             xiaomiRuntimeRepairPending = false
             xiaomiRouteRefreshPending = false
             xiaomiRepairOriginOperationID = nil
+            xiaomiDeferredHIDAllowVoiceKeyModeFallback = false
+            xiaomiDeferredHIDRestartSiriRemote = false
             return
         }
         if xiaomiRuntimeRepairPending {
             if let busyReason = xiaomiMappingBusyReason {
+                xiaomiRouteRefreshPending = true
                 AppLogger.shared.write(
                     "VOICE INPUT fn_route operation_id=\(xiaomiRepairOriginOperationID ?? 0) " +
                         "phase=repair result=deferred reason=mapping_busy busy_reason=\(busyReason) " +
@@ -6704,17 +6723,31 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 return
             }
             let originOperationID = xiaomiRepairOriginOperationID ?? 0
+            let allowVoiceKeyModeFallback = xiaomiDeferredHIDAllowVoiceKeyModeFallback
+            let restartSiriRemote = xiaomiDeferredHIDRestartSiriRemote
             xiaomiRuntimeRepairPending = false
             xiaomiRouteRefreshPending = false
             xiaomiRepairOriginOperationID = nil
+            xiaomiDeferredHIDAllowVoiceKeyModeFallback = false
+            xiaomiDeferredHIDRestartSiriRemote = false
             AppLogger.shared.write(
                 "VOICE INPUT fn_route operation_id=\(originOperationID) phase=repair result=started " +
-                    "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID)"
-            )
-            applyHIDSettings(allowVoiceKeyModeFallback: false, restartSiriRemote: false)
-            AppLogger.shared.write(
-                "VOICE INPUT fn_route operation_id=\(originOperationID) phase=repair result=completed " +
                     "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID) " +
+                    "allow_mode_fallback=\(allowVoiceKeyModeFallback) " +
+                    "restart_siri=\(restartSiriRemote)"
+            )
+            applyHIDSettings(
+                allowVoiceKeyModeFallback: allowVoiceKeyModeFallback,
+                restartSiriRemote: restartSiriRemote
+            )
+            let mappingReady = xiaomiFnRoute == .software
+                ? voiceFunctionMapper.isVoiceKeyNeutralized
+                : voiceFunctionMapper.isApplied
+            AppLogger.shared.write(
+                "VOICE INPUT fn_route operation_id=\(originOperationID) " +
+                    "phase=repair result=\(mappingReady ? "completed" : "incomplete") " +
+                    "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID) " +
+                    "mapping_ready=\(mappingReady) " +
                     "mapping_applied=\(voiceFunctionMapper.isApplied) " +
                     "mapping_neutralized=\(voiceFunctionMapper.isVoiceKeyNeutralized)"
             )
@@ -6762,6 +6795,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "VOICE FN MAPPING phase=route result=exhausted reason=mapping_unconfirmed " +
                     "operation_id=\(mapper.mappingOperationID) retry=false"
             )
+            xiaomiRuntimeRepairPending = true
+            xiaomiRouteRefreshPending = true
+            DispatchQueue.main.async { [weak self] in self?.resumeXiaomiFnRouteIfNeeded() }
         }
     }
 
@@ -9799,6 +9835,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         var routeNeutralized = false
         var routeNativeReadback = "not_observed"
         var routeServicesVerified = "unknown"
+        var routeVerifyMilliseconds = 0
         var routeCause = "none"
         if automaticFnHoldEnabled {
             let current = OnboardingInputSourceSwitcher.currentInputSourceID()
@@ -9813,7 +9850,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             var nativeReadback = "skipped"
             var servicesVerified = "unknown"
             if !neutralized, targetMatch {
+                let verifyStartedAt = ProcessInfo.processInfo.systemUptime
                 let verification = voiceFunctionMapper.verify(expectedNeutralized: false)
+                routeVerifyMilliseconds = max(
+                    0,
+                    Int((ProcessInfo.processInfo.systemUptime - verifyStartedAt) * 1_000)
+                )
                 servicesVerified = "\(verification.verifiedCount)/\(verification.serviceCount)"
                 if verification.serviceCount == 0 {
                     nativeReadback = "no_service"
@@ -9829,18 +9871,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             routeNeutralized = neutralized
             routeNativeReadback = nativeReadback
             routeServicesVerified = servicesVerified
-            if !neutralized {
-                if pendingTarget {
-                    routeCause = "pending_target"
-                } else if !targetAvailable {
-                    routeCause = "target_unavailable"
-                } else if !targetMatch {
-                    routeCause = "target_mismatch"
-                } else if nativeReadback == "no_service" {
-                    routeCause = "no_service"
-                } else if nativeReadback == "mismatched" {
-                    routeCause = "readback_mismatch"
-                }
+            if pendingTarget {
+                routeCause = "pending_target"
+            } else if !targetAvailable {
+                routeCause = "target_unavailable"
+            } else if !targetMatch {
+                routeCause = "target_mismatch"
+            } else if neutralized {
+                routeCause = "neutralized"
+            } else if nativeReadback == "no_service" {
+                routeCause = "no_service"
+            } else if nativeReadback == "mismatched" {
+                routeCause = "readback_mismatch"
             }
             fnRoute = XiaomiFnRoute.atPress(
                 automatic: true,
@@ -9858,7 +9900,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "route=\(fnRoute.rawValue) cause=\(routeCause) " +
                     "target_match=\(routeTargetMatch) pending_target=\(routePendingTarget) " +
                     "neutralized=\(routeNeutralized) native_readback=\(routeNativeReadback) " +
-                    "services_verified=\(routeServicesVerified) mapping_applied=\(voiceFunctionMapper.isApplied) " +
+                    "services_verified=\(routeServicesVerified) verify_ms=\(routeVerifyMilliseconds) " +
+                    "mapping_applied=\(voiceFunctionMapper.isApplied) " +
                     "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID) target_response=unknown"
             )
             // Recheck after drain even if the input-source notification was
@@ -9936,8 +9979,19 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let startedAt = ProcessInfo.processInfo.systemUptime
         let permissionSnapshot = HIDPermissionSnapshot.current
         appliedHIDPermissionSnapshot = permissionSnapshot
-        guard permissionSnapshot.accessibilityGranted,
-              voiceFunctionMapper.ensureNeutralizedMapping(allowRepair: false) else {
+        let verifyStartedAt = ProcessInfo.processInfo.systemUptime
+        let mappingNeutralized = permissionSnapshot.accessibilityGranted &&
+            voiceFunctionMapper.ensureNeutralizedMapping(allowRepair: false)
+        let verifyMilliseconds = max(
+            0,
+            Int((ProcessInfo.processInfo.systemUptime - verifyStartedAt) * 1_000)
+        )
+        guard mappingNeutralized else {
+            AppLogger.shared.write(
+                "VOICE INPUT fn_hold_readiness phase=deferred " +
+                    "reason=\(permissionSnapshot.accessibilityGranted ? "voice_mapping_unconfirmed" : "accessibility_denied") " +
+                    "verify_ms=\(verifyMilliseconds)"
+            )
             xiaomiRuntimeRepairPending = true
             return false
         }
@@ -9952,6 +10006,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             hasDiscoveryMonitor: discoveryHIDMonitor != nil,
             allProfileMonitorsPresent: expectedFingerprints.allSatisfy({ hidMonitors[$0] != nil })
         ) else {
+            AppLogger.shared.write(
+                "VOICE INPUT fn_hold_readiness phase=deferred reason=runtime_not_ready " +
+                    "verify_ms=\(verifyMilliseconds)"
+            )
             xiaomiRuntimeRepairPending = true
             return true
         }
@@ -9973,7 +10031,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let eventTapStarted = hidEventSuppressor.start()
         guard eventTapStarted else {
             AppLogger.shared.write(
-                "VOICE INPUT fn_hold_readiness phase=deferred reason=event_tap_unavailable"
+                "VOICE INPUT fn_hold_readiness phase=deferred reason=event_tap_unavailable " +
+                    "verify_ms=\(verifyMilliseconds)"
             )
             xiaomiRuntimeRepairPending = true
             return true
@@ -9987,6 +10046,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "VOICE INPUT fn_hold_ready phase=completed " +
                 "mapping_neutralized=\(voiceFunctionMapper.isVoiceKeyNeutralized) " +
                 "native_prepared=\(hidPowerKeySuppressed) tap_running=\(eventTapStarted) " +
+                "verify_ms=\(verifyMilliseconds) " +
                 "monitor_rebuild=false siri_restart=false elapsed_ms=\(elapsed)"
         )
         DispatchQueue.main.async { [weak self] in
@@ -10002,14 +10062,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         startingXiaomiVoice = true
         defer {
             startingXiaomiVoice = false
+            if xiaomiRuntimeRepairPending {
+                xiaomiRouteRefreshPending = true
+            }
             resumeXiaomiFnRouteIfNeeded()
         }
-        AppLogger.shared.write(
-            "VOICE INPUT fn_route operation_id=\(diagnostic.operationID) phase=started " +
-                "route=\(fnRoute?.rawValue ?? "none") replay=\(replay) " +
-                "released=\(replayReleasedVoiceKey) " +
-                "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID) target_response=unknown"
-        )
         if isOnboardingXiaomiSelectionLocked,
            let selectedModel = settings.onboardingXiaomiRemoteModel,
            let profileID = registerBluetoothBridgeIfNeeded(bridge) {
@@ -10147,6 +10204,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
         guard activeBluetoothVoiceDiagnostic === diagnostic else { return }
+        AppLogger.shared.write(
+            "VOICE INPUT fn_route operation_id=\(diagnostic.operationID) phase=started " +
+                "route=\(fnRoute?.rawValue ?? "none") replay=\(replay) " +
+                "released=\(replayReleasedVoiceKey) " +
+                "mapping_operation_id=\(voiceFunctionMapper.mappingOperationID) target_response=unknown"
+        )
         let model = profileID
             .flatMap { id in settings.remoteDeviceProfiles.first(where: { $0.id == id })?.model }
             ?? .unknown

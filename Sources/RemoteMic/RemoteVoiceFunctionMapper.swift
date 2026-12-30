@@ -437,13 +437,15 @@ final class RemoteVoiceFunctionMapper {
                     }
                 }
                 if !restored { resetAppliedState() }
+                let rollbackResult = restored ? "restored" : "failed"
+                let rollbackSummary =
+                    "route=\(route.rawValue) stage=\(stage) services=\(services.count) " +
+                    "written=\(written.count) table_writes=\(tableWrites) " +
+                    "voice_only_accepted=\(voiceOnlyAccepted) merged_accepted=\(mergedAccepted) " +
+                    "readback_matched=\(readbackMatched) restored=\(restoredCount)/\(rollbackTargets)"
                 diagnosticLogger(
                     "VOICE FN MAPPING phase=rollback operation_id=\(mappingOperationID) " +
-                        "result=\(restored ? "restored" : "failed") reason=route_write " +
-                        "route=\(route.rawValue) stage=\(stage) services=\(services.count) " +
-                        "written=\(written.count) table_writes=\(tableWrites) " +
-                        "voice_only_accepted=\(voiceOnlyAccepted) merged_accepted=\(mergedAccepted) " +
-                        "readback_matched=\(readbackMatched) restored=\(restoredCount)/\(rollbackTargets)"
+                        "result=\(rollbackResult) reason=route_write \(rollbackSummary)"
                 )
                 return false
             }

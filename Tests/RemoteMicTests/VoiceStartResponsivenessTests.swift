@@ -67,6 +67,7 @@ struct VoiceStartResponsivenessTests {
         #expect(readinessSource.contains("completeHIDMappingRecoveryIfNeeded()"))
         #expect(readinessSource.contains("refreshVoiceKeyCompatibilityWarning()"))
         #expect(readinessSource.contains("reason=event_tap_unavailable"))
+        #expect(readinessSource.contains("verify_ms=\\(verifyMilliseconds)"))
         #expect(!readinessSource.contains("startHIDMonitors("))
         #expect(!readinessSource.contains("stopHIDMonitors("))
         #expect(!readinessSource.contains("siriRemoteFeature"))
@@ -283,6 +284,7 @@ struct VoiceStartResponsivenessTests {
         #expect(pressSource.contains("neutralized=\\(routeNeutralized)"))
         #expect(pressSource.contains("native_readback=\\(routeNativeReadback)"))
         #expect(pressSource.contains("services_verified=\\(routeServicesVerified)"))
+        #expect(pressSource.contains("verify_ms=\\(routeVerifyMilliseconds)"))
         #expect(pressSource.contains("mapping_applied=\\(voiceFunctionMapper.isApplied)"))
         #expect(pressSource.contains("fn_route=\\(fnRoute?.rawValue ?? \"none\")"))
 
@@ -299,13 +301,29 @@ struct VoiceStartResponsivenessTests {
         #expect(source.contains("private var xiaomiMappingBusyReason: String?"))
         #expect(refreshSource.contains("busy_reason=\\(busyReason)"))
         #expect(refreshSource.contains("phase=repair result=started"))
-        #expect(refreshSource.contains("phase=repair result=completed"))
+        #expect(refreshSource.contains("allow_mode_fallback=\\(allowVoiceKeyModeFallback)"))
+        #expect(refreshSource.contains("restart_siri=\\(restartSiriRemote)"))
+        #expect(refreshSource.contains("phase=repair result=\\(mappingReady ? \"completed\" : \"incomplete\")"))
+        #expect(refreshSource.contains("mapping_ready=\\(mappingReady)"))
         #expect(refreshSource.contains("result=exhausted reason=mapping_unconfirmed"))
+        #expect(refreshSource.contains("xiaomiRuntimeRepairPending = true"))
+        let repairStart = try #require(refreshSource.range(of: "if xiaomiRuntimeRepairPending {"))
+        let repairEnd = try #require(refreshSource.range(
+            of: "guard appliedHIDPermissionSnapshot",
+            range: repairStart.upperBound..<refreshSource.endIndex
+        ))
+        let repairSource = refreshSource[repairStart.lowerBound..<repairEnd.lowerBound]
+        #expect(repairSource.contains("phase=repair result=deferred"))
+        #expect(repairSource.contains("xiaomiRouteRefreshPending = true"))
 
         let start = try #require(source.range(of: "private func startBluetoothVoice("))
         let stop = try #require(source.range(of: "func bluetoothBridgeDidStopVoice", range: start.upperBound..<source.endIndex))
         let startSource = source[start.lowerBound..<stop.lowerBound]
-        #expect(startSource.contains("phase=started"))
+        let acceptedGuard = try #require(startSource.range(
+            of: "guard activeBluetoothVoiceDiagnostic === diagnostic"
+        ))
+        let startedLog = try #require(startSource.range(of: "phase=started"))
+        #expect(acceptedGuard.lowerBound < startedLog.lowerBound)
         #expect(startSource.contains("replay=\\(replay)"))
         #expect(startSource.contains("released=\\(replayReleasedVoiceKey)"))
 

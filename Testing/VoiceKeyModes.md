@@ -84,9 +84,9 @@
 
 使用 RC003 和 RC001。选择「语音输入工具」、Fn 按住、自动切换。将豆包输入法设为目标。分别验证豆包免按快捷键 Fn（长按快捷键留空、麦克风自动检测）和正常按住说话。后者需选用支持按住的工具配置。仅使用测试文本和未发送草稿。
 
-1. 当前已经选中目标。连续输入 10 句，包含补说、短按和切到微信后立即按键。核对每次物理操作只触发一次，日志为 `VOICE INPUT fn_route phase=locked route=native`，并带 `target_match=true`、`neutralized=false`、`native_readback=matched`、`services_verified=x/y`、`mapping_operation_id`；不补发软件 Fn。检查实际唤醒和结束状态。若原生映射读回失败，本次操作应记录 `fn_mapping_unconfirmed`、`cause=no_service|readback_mismatch` 并拒绝音频；空闲后出现 `phase=repair result=started|completed`，下一次重试恢复。
-2. 切换到另一输入法，等系统选中后再按。预期 `route=software`，目标激活并完成就绪等待后仅提交一次按下。确认尾音排空后才抬键。分别在恢复窗口内重按、窗口后重按、关闭恢复后重按。窗口内保持原路径。关闭恢复并完成收尾后，下一次在目标输入法用原生 Fn。
-3. 交替切换输入法并立即按键。覆盖按住时切换、冷启动排队后松开、断连和重连、权限撤销与恢复。按操作号核对映射、按键、音频和释放。发现 `late_switch`、`fn_mapping_unconfirmed`、`busy_reason`、`phase=switch` 或回滚时，记录时间、外部结果和下一次能否恢复。候选路径与当前/目标输入法不一致或映射未确认时，本次语音必须拒绝音频并记录 `fn_mapping_unconfirmed` 与 `cause=target_mismatch|pending_target|target_unavailable`；不得继续播放音频或补发软件 Fn。松开按键后确认空闲修复完成。排队重放应出现 `VOICE INPUT fn_route phase=started ... replay=true released=...`；映射切换成功/失败应记录服务数、表写入数和失败阶段。缺失或重复触发、残留 Fn 均判失败。
+1. 当前已经选中目标。连续输入 10 句，包含补说、短按和切到微信后立即按键。核对每次物理操作只触发一次，日志为 `VOICE INPUT fn_route phase=locked route=native`，并带 `target_match=true`、`neutralized=false`、`native_readback=matched`、`services_verified=x/y`、`verify_ms`、`mapping_operation_id`；不补发软件 Fn。检查实际唤醒和结束状态。若原生映射读回失败，本次操作应记录 `fn_mapping_unconfirmed`、`cause=no_service|readback_mismatch` 并拒绝音频；空闲后出现 `phase=repair result=started|completed|incomplete`，下一次重试恢复。
+2. 切换到另一输入法，等系统选中后再按。预期 `route=software`，并带 `cause=neutralized|pending_target|target_unavailable|target_mismatch` 与软件就绪 `verify_ms`；目标激活并完成就绪等待后仅提交一次按下。确认尾音排空后才抬键。分别在恢复窗口内重按、窗口后重按、关闭恢复后重按。窗口内保持原路径。关闭恢复并完成收尾后，下一次在目标输入法用原生 Fn。
+3. 交替切换输入法并立即按键。覆盖按住时切换、冷启动排队后松开、断连和重连、权限撤销与恢复。按操作号核对映射、按键、音频和释放。发现 `late_switch`、`fn_mapping_unconfirmed`、`busy_reason`、`phase=switch` 或回滚时，记录时间、外部结果和下一次能否恢复。候选路径与当前/目标输入法不一致或映射未确认时，本次语音必须拒绝音频并记录 `fn_mapping_unconfirmed` 与 `cause=target_mismatch|pending_target|target_unavailable`；不得继续播放音频或补发软件 Fn。松开按键后确认空闲修复完成；出现 `phase=route result=exhausted` 后应再出现 `phase=repair result=started|completed|incomplete`。排队重放应出现 `VOICE INPUT fn_route phase=started ... replay=true released=...`；映射切换成功/失败应记录服务数、表写入数和失败阶段。缺失或重复触发、残留 Fn 均判失败。
 4. 每句使用不同首字和尾字。核对目标文字和实际音频，检查首尾、重复和丢样。另在按住方向键或 OK 时切换输入法，检查方向、OK、返回、音量、回车和自定义键均无漏发、双发或原生穿透。在屏幕唤醒后的补写窗口内按住方向键或 OK，松开后补写应继续完成，不得因普通键按住取消整条修复链。验证关闭自动切换、Fn 点按、Command/Option、苹果和 Chromecast 的原有行为。
 
 映射读回、事件提交或样本数一致均不能代替目标输入法和输入框的实测。以下单独验证 F5 → Fn 的用例，先关闭自动切换或确认已稳定选中目标。

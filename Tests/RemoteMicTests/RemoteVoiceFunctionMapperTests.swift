@@ -330,6 +330,20 @@ struct RemoteVoiceFunctionMapperTests {
         #expect(mapper.verify(expectedNeutralized: false).isHealthy)
     }
 
+    @Test func rejectedMergedSwitchRestoresEveryService() {
+        let tvKey = HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0)
+        let a = MappingServiceBox(registryID: 35, mappings: [tvKey])
+        let b = MappingServiceBox(registryID: 36, mappings: [tvKey])
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }, serviceProvider: { [a.service, b.service] })
+        #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
+        b.rejectNextMergedWrite = true
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(mapper.isVoiceKeyNeutralized)
+        #expect(mapper.verify(expectedNeutralized: true).isHealthy)
+        #expect(mapper.switchFnRoute(.native))
+        #expect(mapper.verify(expectedNeutralized: false).isHealthy)
+    }
+
     @Test func replacesOnlyTheRemoteF5Mapping() {
         let unrelated = HIDUsageMapping(
             source: 0x0000_0007_0000_0004,
@@ -757,6 +771,7 @@ private final class MappingServiceBox {
     let locationID: UInt32?
     var mappings: [HIDUsageMapping]
     var acceptsWrites: Bool
+    var rejectNextMergedWrite = false
     var writeCount = 0
     var writes: [[HIDUsageMapping]] = []
 
@@ -780,6 +795,10 @@ private final class MappingServiceBox {
             writeCount += 1
             writes.append(mappings)
             guard acceptsWrites else { return false }
+            if rejectNextMergedWrite, mappings.count > 1 {
+                rejectNextMergedWrite = false
+                return false
+            }
             self.mappings = mappings
             return true
         }
