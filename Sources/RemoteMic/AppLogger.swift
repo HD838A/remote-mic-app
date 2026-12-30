@@ -116,7 +116,7 @@ final class AppLogger: PublicDiagnosticEventSink {
         fileManager: FileManager = .default,
         retirementHandler: RetirementHandler? = nil,
         maximumDirectorySize: UInt64 = 32 * 1_024 * 1_024,
-        retentionInterval: TimeInterval = 7 * 24 * 60 * 60,
+        retentionInterval: TimeInterval = 14 * 24 * 60 * 60,
         now: @escaping () -> Date = Date.init,
         reportFailure: ((String) -> Void)? = nil,
         publicKeyDataProvider: @escaping () -> Data? = {
