@@ -30,6 +30,7 @@ final class PreferredInputSourceMonitor {
     private var monitor: Any?
     private var functionKeyIsPressed = false
     private var explicitVoiceSessionActivationPending = false
+    var onInputSourceIdle: (() -> Void)?
     private var managedInputSourceSession: ManagedInputSourceSession?
     private var pendingRestoreConfirmation: PendingRestoreConfirmation?
     private var restoreConfirmationGeneration: UInt64 = 0
@@ -59,6 +60,8 @@ final class PreferredInputSourceMonitor {
 
     private(set) var lastFunctionKeyDownAtForDiagnostics: TimeInterval?
     private(set) var lastFunctionKeyUpAtForDiagnostics: TimeInterval?
+
+    var hasPhysicalFunctionKeyDown: Bool { functionKeyIsPressed }
 
     var functionKeyIsPressedForDiagnostics: Bool {
         functionKeyIsPressed
@@ -178,7 +181,11 @@ final class PreferredInputSourceMonitor {
             // drain callback, so restore immediately. Once a voice session has
             // started, keep waiting even if endVoiceSession() already removed
             // the explicit owner before the Fn key-up event arrives.
-            let voiceSessionStarted = managedInputSourceSession?.voiceSessionStarted == true
+            guard let session = managedInputSourceSession else {
+                onInputSourceIdle?()
+                return
+            }
+            let voiceSessionStarted = session.voiceSessionStarted
             finishManagedInputSourceSession(
                 reason: "function_key_up",
                 owner: .functionKey,
@@ -473,6 +480,7 @@ final class PreferredInputSourceMonitor {
             }
         }
         managedInputSourceSession = nil
+        defer { onInputSourceIdle?() }
 
         guard session.restoresPrevious else {
             logger("VOICE INPUT auto_session_end reason=\(reason) restore=disabled")

@@ -35,7 +35,7 @@ struct VoiceStartResponsivenessTests {
 
         // The software Fn hold path must not run the full applyHIDSettings path.
         #expect(!startSource.contains("settings.voiceFnTapModeEnabled || softwareFnHoldRequested"))
-        #expect(startSource.contains("} else if softwareFnHoldRequested {"))
+        #expect(startSource.contains("} else if fnRoute == .software {"))
         let readiness = try #require(startSource.range(of: "prepareSoftwareFnHoldVoiceStartReadiness()"))
         let accepted = try #require(startSource.range(of: "bluetoothVoiceActive = true"))
         #expect(readiness.lowerBound < accepted.lowerBound)
@@ -57,16 +57,17 @@ struct VoiceStartResponsivenessTests {
         ))
         let readinessSource = source[readinessStart.lowerBound..<readinessEnd.lowerBound]
 
-        #expect(readinessSource.contains("voiceFunctionMapper.ensureNeutralizedMapping()"))
-        #expect(readinessSource.contains("remoteNativeKeyMapper.prepare("))
-        #expect(readinessSource.contains("rewriteMatchingMappings: !voiceActive"))
-        #expect(readinessSource.contains("VoiceMappingHealthPolicy.voiceKeyIsActive("))
+        #expect(readinessSource.contains("voiceFunctionMapper.ensureNeutralizedMapping(allowRepair: false)"))
+        #expect(!readinessSource.contains("remoteNativeKeyMapper.prepare("))
+        #expect(!readinessSource.contains("applyVoiceFunctionMapping("))
+        #expect(readinessSource.contains("xiaomiRuntimeRepairPending = true"))
         #expect(readinessSource.contains("hidEventSuppressor.start()"))
         #expect(readinessSource.contains("voiceFnTapSession.setEnabled(false)"))
         #expect(readinessSource.contains("SoftwareFnHoldVoiceStartReadinessPolicy.canReuseHealthyRuntime("))
         #expect(readinessSource.contains("completeHIDMappingRecoveryIfNeeded()"))
         #expect(readinessSource.contains("refreshVoiceKeyCompatibilityWarning()"))
         #expect(readinessSource.contains("reason=event_tap_unavailable"))
+        #expect(readinessSource.contains("verify_ms=\\(verifyMilliseconds)"))
         #expect(!readinessSource.contains("startHIDMonitors("))
         #expect(!readinessSource.contains("stopHIDMonitors("))
         #expect(!readinessSource.contains("siriRemoteFeature"))
@@ -79,7 +80,7 @@ struct VoiceStartResponsivenessTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/RemoteVoiceFunctionMapper.swift"),
             encoding: .utf8
         )
-        #expect(mapperSource.contains("func ensureNeutralizedMapping()"))
+        #expect(mapperSource.contains("func ensureNeutralizedMapping(allowRepair: Bool"))
     }
 
     @Test func appleRemoteStartsCaptureBeforeInputSourcePreparation() throws {
@@ -243,7 +244,7 @@ struct VoiceStartResponsivenessTests {
         #expect(source.contains("operation_id=\\(runtime.operationID)"))
     }
 
-    @Test func xiaomiReadinessFallbackCallsFullApplyWhenRuntimeIsNotHealthy() throws {
+    @Test func xiaomiUnconfirmedSoftwarePressCannotRewriteLiveFn() throws {
         let source = try Self.source
         let start = try #require(source.range(of: "private func startBluetoothVoice("))
         let stop = try #require(source.range(
@@ -251,14 +252,102 @@ struct VoiceStartResponsivenessTests {
             range: start.upperBound..<source.endIndex
         ))
         let startSource = source[start.lowerBound..<stop.lowerBound]
-        let holdBranch = try #require(startSource.range(of: "} else if softwareFnHoldRequested {"))
+        let holdBranch = try #require(startSource.range(of: "} else if fnRoute == .software {"))
         let failureCheck = try #require(startSource.range(
             of: "if let failure = Self.bluetoothVoiceStartFailure(",
             range: holdBranch.upperBound..<startSource.endIndex
         ))
         let holdSource = startSource[holdBranch.lowerBound..<failureCheck.lowerBound]
         #expect(holdSource.contains("if !prepareSoftwareFnHoldVoiceStartReadiness()"))
-        #expect(holdSource.contains("applyHIDSettings(allowVoiceKeyModeFallback: false)"))
+        #expect(!holdSource.contains("applyHIDSettings("))
+        #expect(holdSource.contains("rejectUnconfirmedXiaomiVoice("))
+
+        let helperStart = try #require(source.range(of: "private func rejectUnconfirmedXiaomiVoice("))
+        let helperEnd = try #require(source.range(
+            of: "private func prepareSoftwareFnHoldVoiceStartReadiness(",
+            range: helperStart.upperBound..<source.endIndex
+        ))
+        let helperSource = source[helperStart.lowerBound..<helperEnd.lowerBound]
+        #expect(helperSource.contains("fn_mapping_unconfirmed"))
+        #expect(helperSource.contains("rejectBluetoothVoice("))
+        #expect(helperSource.contains("resumeXiaomiFnRouteIfNeeded()"))
+    }
+
+    @Test func xiaomiRouteLogsExposeCauseBusyRepairAndReplay() throws {
+        let source = try Self.source
+        let pressStart = try #require(source.range(of: "func bluetoothBridgeDidStartVoice("))
+        let pressEnd = try #require(source.range(of: "private func rejectBluetoothVoice(", range: pressStart.upperBound..<source.endIndex))
+        let pressSource = source[pressStart.lowerBound..<pressEnd.lowerBound]
+        #expect(pressSource.contains("route=\\(fnRoute.rawValue) cause=\\(routeCause)"))
+        #expect(pressSource.contains("target_match=\\(routeTargetMatch)"))
+        #expect(pressSource.contains("pending_target=\\(routePendingTarget)"))
+        #expect(pressSource.contains("neutralized=\\(routeNeutralized)"))
+        #expect(pressSource.contains("native_readback=\\(routeNativeReadback)"))
+        #expect(pressSource.contains("services_verified=\\(routeServicesVerified)"))
+        #expect(pressSource.contains("verify_ms=\\(routeVerifyMilliseconds)"))
+        #expect(pressSource.contains("mapping_applied=\\(voiceFunctionMapper.isApplied)"))
+        #expect(pressSource.contains("fn_route=\\(fnRoute?.rawValue ?? \"none\")"))
+
+        let helperStart = try #require(source.range(of: "private func rejectUnconfirmedXiaomiVoice("))
+        let helperEnd = try #require(source.range(of: "/// Lightweight readiness", range: helperStart.upperBound..<source.endIndex))
+        let helperSource = source[helperStart.lowerBound..<helperEnd.lowerBound]
+        #expect(helperSource.contains("xiaomiRepairOriginOperationID = diagnostic.operationID"))
+        #expect(helperSource.contains("cause=\\(resolvedCause)"))
+        #expect(helperSource.contains("mapping_operation_id=\\(voiceFunctionMapper.mappingOperationID)"))
+
+        let refreshStart = try #require(source.range(of: "private func refreshXiaomiFnRoute("))
+        let refreshEnd = try #require(source.range(of: "private func resumeXiaomiFnRouteIfNeeded(", range: refreshStart.upperBound..<source.endIndex))
+        let refreshSource = source[refreshStart.lowerBound..<refreshEnd.lowerBound]
+        #expect(source.contains("private var xiaomiMappingBusyReason: String?"))
+        #expect(refreshSource.contains("busy_reason=\\(busyReason)"))
+        #expect(refreshSource.contains("phase=repair result=started"))
+        #expect(refreshSource.contains("allow_mode_fallback=\\(allowVoiceKeyModeFallback)"))
+        #expect(refreshSource.contains("restart_siri=\\(restartSiriRemote)"))
+        #expect(refreshSource.contains("phase=repair result=\\(mappingReady ? \"completed\" : \"incomplete\")"))
+        #expect(refreshSource.contains("mapping_ready=\\(mappingReady)"))
+        #expect(refreshSource.contains("result=exhausted reason=mapping_unconfirmed"))
+        #expect(refreshSource.contains("xiaomiRuntimeRepairPending = true"))
+        let repairStart = try #require(refreshSource.range(of: "if xiaomiRuntimeRepairPending {"))
+        let repairEnd = try #require(refreshSource.range(
+            of: "guard appliedHIDPermissionSnapshot",
+            range: repairStart.upperBound..<refreshSource.endIndex
+        ))
+        let repairSource = refreshSource[repairStart.lowerBound..<repairEnd.lowerBound]
+        #expect(repairSource.contains("phase=repair result=deferred"))
+        #expect(repairSource.contains("xiaomiRouteRefreshPending = true"))
+
+        let start = try #require(source.range(of: "private func startBluetoothVoice("))
+        let stop = try #require(source.range(of: "func bluetoothBridgeDidStopVoice", range: start.upperBound..<source.endIndex))
+        let startSource = source[start.lowerBound..<stop.lowerBound]
+        let acceptedGuard = try #require(startSource.range(
+            of: "guard activeBluetoothVoiceDiagnostic === diagnostic"
+        ))
+        let startedLog = try #require(startSource.range(of: "phase=started"))
+        #expect(acceptedGuard.lowerBound < startedLog.lowerBound)
+        #expect(startSource.contains("replay=\\(replay)"))
+        #expect(startSource.contains("released=\\(replayReleasedVoiceKey)"))
+
+        let replayStart = try #require(source.range(of: "private func replayQueuedBluetoothVoice("))
+        let replayEnd = try #require(source.range(of: "private func cancelQueuedBluetoothVoice(", range: replayStart.upperBound..<source.endIndex))
+        let replaySource = source[replayStart.lowerBound..<replayEnd.lowerBound]
+        #expect(replaySource.contains("replay: true"))
+    }
+
+    @Test func xiaomiNativePressRequiresVerifiedMappingAndStableTarget() throws {
+        let source = try Self.source
+        let pressStart = try #require(source.range(of: "func bluetoothBridgeDidStartVoice("))
+        let pressEnd = try #require(source.range(
+            of: "private func rejectBluetoothVoice(",
+            range: pressStart.upperBound..<source.endIndex
+        ))
+        let pressSource = source[pressStart.lowerBound..<pressEnd.lowerBound]
+        #expect(pressSource.contains("voiceFunctionMapper.verify(expectedNeutralized: false)"))
+        #expect(pressSource.contains("verification.isHealthy"))
+        #expect(pressSource.contains("XiaomiFnRoute.preferred(current: current, target: target) == .native"))
+        #expect(pressSource.contains("if fnRoute == .unconfirmed"))
+        let rejection = try #require(pressSource.range(of: "if fnRoute == .unconfirmed"))
+        let queue = try #require(pressSource.range(of: "pendingBluetoothVoiceStopReason != nil"))
+        #expect(rejection.lowerBound < queue.lowerBound)
     }
 
     @Test func appleRapidRepressKeepsGateAndBridgeDisconnectCancelsXiaomiGate() throws {

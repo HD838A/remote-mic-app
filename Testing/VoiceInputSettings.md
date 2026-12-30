@@ -136,6 +136,7 @@
 6. 单独按 Mac 自带键盘 Fn 或物理 Fn（不开始语音会话），再松开。
    - 预期：当前输入法不切换，日志只记录 `VOICE INPUT function_key edge=down/up`，不出现 `source_prepare` 或 `source_restore`。
 7. 把目标设为豆包输入法，当前输入法设为其他输入法，关闭豆包输入法的全局快捷键；选中「语音输入工具」、语音键为 Fn，连续 10 次按住遥控器语音键并松开。
+   - 小米 Fn 按住还需执行[自动切换输入法的按键、首尾音和补说验证](./VoiceKeyModes.md#2b-补充验证小米自动切换输入法)。验证已在目标输入法、切换中和恢复后各自的触发路径。
    - 预期：每次发生输入源切换时先切到豆包输入法并确认选中，经过 `source_ready_settle` 有界就绪窗口后再发送软件 Fn 按下；松键排空后发送 Fn 释放，等待 1.5 s 有界提交窗口后再恢复原输入法；每次都能唤起豆包语音，文字正常提交，不留下带下划线的未完成组合状态，并且原输入法稳定恢复，不被后续会话继续卡在豆包。
    - 日志顺序：`VOICE INPUT source_prepare phase=requested`（含 `target_present/target_enabled/target_select_capable/target_keyboard` 与 `error_domain/error_code`）→ `source_prepare phase=completed result=selected` →（实际切换时）`source_ready_settle mode=automatic` → `source_ready trigger=software_fn_hold source_switched=true` → `VOICE KEY fn_submit mode=fn edge=down ... event_type=... event_flags=...` → 松键后 `fn_hold phase=released` 与 `fn_submit edge=up` → `voice_key_release phase=scheduled mode=fn` → `voice_key_release phase=settled mode=fn` → `source_restore`；不得在 `source_prepare` 前出现 `fn_submit edge=down`，`fn_observe synthetic=true` 不得触发 `VOICE INPUT function_key edge=down/up`，也不得在 `voice_key_release phase=settled` 前恢复输入源。
    - 同时记录 `ATVV AUDIO diagnostic ... software_down_to_first_pcm_ms`、`source_prepare elapsed_ms` 和 `source_ready_settle settle_ms`，确认软件 Fn 与首 PCM 延迟满足首字延迟要求。

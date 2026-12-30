@@ -4,6 +4,7 @@
 
 - [未选输出设备时连接页仍提示语音已就绪](./2026-12-30-voice-output-hints.md)
 - [Preview staging 冷 Swift 编译超过 600 秒超时](./2026-12-29-release-swift-build-timeout.md)
+- [小米遥控器已在目标输入法时仍使用软件 Fn](./2026-12-30-xiaomi-fn-route.html)
 - [苹果与小米遥控器语音首字丢失：分层调查与修复方案](./2026-12-28-voice-first-word-loss-preroll.html)
 - [重连或服务重建后原生键中和未重写，导致 OK 自定义动作双发](./2026-12-25-ok-native-mapping-skipped-after-rebuild.md)
 - [默认输出设备重连后虚拟音频复用旧引擎并播放到蓝牙耳机](./2026-12-24-virtual-audio-follows-default-output.md)
