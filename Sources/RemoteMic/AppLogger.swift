@@ -41,7 +41,7 @@ final class AppLogger: PublicDiagnosticEventSink {
         category: "AppLogger"
     )
     static let defaultMaximumFileSize: UInt64 = 10_000_000
-    private static let maximumPublicEvents = 256
+    private static let maximumPublicEvents = PublicDiagnosticEventStore.defaultCapacity
 
     private let queue = DispatchQueue(label: "RemoteMic.logger")
     private let queueKey = DispatchSpecificKey<UInt8>()

@@ -120,7 +120,7 @@ swift test --disable-keychain --filter DiagnosticLogUploaderTests
 
 预期：重启后可发送此前的配置错误；失败保留待发送事件。
 成功后只移除本批事件。文件权限为 `0600`，目录权限为 `0700`。
-最多保留 256 条、7 天，普通 `.rmlog` 不读取、不上传、不删除。
+最多保留 1024 条、14 天，普通 `.rmlog` 不读取、不上传、不删除。
 丢失未过期事件、失败后清空、重复上传已确认事件或上传原始错误正文均判定失败。
 
 自动化：`swift test --disable-keychain --filter PublicDiagnosticEventStoreTests`。
