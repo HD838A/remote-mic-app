@@ -330,12 +330,14 @@ final class MainThreadStallMonitor {
         configuration: MainThreadStallConfiguration = MainThreadStallConfiguration(),
         log: @escaping (String) -> Void = { AppLogger.shared.write($0) },
         clock: @escaping () -> UInt64 = MainThreadStallMonitor.monotonicMilliseconds,
-        sampler: MainThreadStackSampler = MainThreadStackSampler()
+        sampler: MainThreadStackSampler? = nil
     ) {
         self.configuration = configuration
         self.log = log
         self.clock = clock
-        self.sampler = sampler
+        self.sampler = sampler ?? MainThreadStackSampler(
+            maxFrames: configuration.maxSampleFrames
+        )
         tracker = MainThreadStallTracker(configuration: configuration)
     }
 
