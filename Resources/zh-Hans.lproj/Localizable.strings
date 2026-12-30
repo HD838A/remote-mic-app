@@ -812,6 +812,8 @@
 "menu.remote_battery" = "遥控器电量：%@";
 "menu.named_remote_battery" = "%@ 电量：%@";
 "menu.show_logs" = "显示日志";
+"menu.developer" = "开发";
+"menu.developer.main_thread_stall" = "卡顿检测";
 "menu.about" = "关于无线麦 SayAll";
 "menu.file" = "文件";
 "menu.edit" = "编辑";

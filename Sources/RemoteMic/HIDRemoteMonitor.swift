@@ -1089,6 +1089,8 @@ final class HIDRemoteMonitor {
     }
 
     private func process(usages: Set<UInt16>, timestampNanoseconds: UInt64) {
+        MainThreadStallMonitor.enterPhase(.hidProcess)
+        defer { MainThreadStallMonitor.leavePhase(.hidProcess) }
         let reportMilliseconds = HIDReportClock.milliseconds(
             fromUptimeNanoseconds: timestampNanoseconds
         )
