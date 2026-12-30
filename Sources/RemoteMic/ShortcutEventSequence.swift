@@ -315,6 +315,8 @@ enum ShortcutEventSequence {
         emitPrimaryKey: Bool = true,
         functionFirst: Bool = false
     ) -> Bool {
+        MainThreadStallMonitor.enterPhase(.shortcutSend)
+        defer { MainThreadStallMonitor.leavePhase(.shortcutSend) }
         lock.lock()
         defer { lock.unlock() }
         let operationID = UUID().uuidString

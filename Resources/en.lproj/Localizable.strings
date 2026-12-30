@@ -812,6 +812,8 @@
 "menu.remote_battery" = "Remote battery: %@";
 "menu.named_remote_battery" = "%@ battery: %@";
 "menu.show_logs" = "Show Logs";
+"menu.developer" = "Developer";
+"menu.developer.main_thread_stall" = "Stall Detection";
 "menu.about" = "About SayAll";
 "menu.file" = "File";
 "menu.edit" = "Edit";
