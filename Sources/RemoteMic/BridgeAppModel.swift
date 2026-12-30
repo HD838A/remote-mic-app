@@ -1479,6 +1479,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         qos: .userInitiated
     )
     private var appleRemoteVoiceStopOperation: UInt64 = 0
+    private var appleRemoteVoiceFnTapActive = false
+    private var appleRemoteVoiceFnTapReleaseWorkItem: DispatchWorkItem?
+    private static let appleRemoteVoiceFnTapDuration: TimeInterval = 0.12
     private var appleRemoteVoiceCaptureRetryAttempt = 0
     private var appleRemoteVoiceCapturePending = false
     private var appleRemoteVoiceCaptureRetryWorkItem: DispatchWorkItem?
@@ -9203,6 +9206,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
+        appleRemoteVoiceFnTapActive = settings.voiceFnTapModeEnabled
+        if appleRemoteVoiceFnTapActive {
+            // 点按式工具（如 Typeless）只认一次短按：按下时立即发一次 Fn 点按，
+            // 120 ms 后松开，而不是把 Fn 一直按到遥控器松键。
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE fn_drive=taps phase=start_tap release_after_ms=" +
+                    "\(Int(Self.appleRemoteVoiceFnTapDuration * 1_000))"
+            )
+            scheduleAppleRemoteVoiceFnTapRelease()
+        }
         guard pendingAppleRemoteVoiceStarts.contains(device),
               appleVoiceStartAudioGate.operationID == operationID else { return }
         beginVoiceSessionIfNeeded()
@@ -9440,7 +9453,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let deferredDevices = appleRemoteVoiceDevices
         appleRemoteVoiceDevices.removeAll()
         appleRemoteVoiceCapturePending = false
-        let released = releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
+        let released: Bool
+        if appleRemoteVoiceFnTapActive {
+            released = completeAppleRemoteVoiceFnTap()
+        } else {
+            released = releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
+        }
+        appleRemoteVoiceFnTapActive = false
         appleRemoteVoiceStopping = false
         siriRemoteFeature.setVoiceTouchSuppressed(false)
         _ = scheduleInputSourceRestoreAfterSoftwareVoiceKeyReleaseIfNeeded(
@@ -9490,6 +9509,41 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if !deferredDevices.isEmpty {
             deferredDevices.forEach { beginAppleRemoteVoice(for: $0) }
         }
+    }
+
+    private func scheduleAppleRemoteVoiceFnTapRelease() {
+        appleRemoteVoiceFnTapReleaseWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.appleRemoteVoiceFnTapActive else { return }
+            self.appleRemoteVoiceFnTapReleaseWorkItem = nil
+            _ = self.releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
+            AppLogger.shared.write("APPLE REMOTE VOICE fn_drive=taps phase=start_released")
+        }
+        appleRemoteVoiceFnTapReleaseWorkItem = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.appleRemoteVoiceFnTapDuration,
+            execute: work
+        )
+    }
+
+    /// 结束点按：在音频自然排空后补一次完整的 Fn 按下 / 松开，让点按式工具停止收音。
+    private func completeAppleRemoteVoiceFnTap() -> Bool {
+        appleRemoteVoiceFnTapReleaseWorkItem?.cancel()
+        appleRemoteVoiceFnTapReleaseWorkItem = nil
+        // 极短按下可能在开始点按的延迟松开前就已结束：先补完这次松开，再发结束点按。
+        _ = releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
+        let pressed = updateVoiceKeyState(
+            streaming: true,
+            forceSoftware: true,
+            owner: .appleRemote
+        )
+        let released = pressed
+            ? releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)
+            : false
+        AppLogger.shared.write(
+            "APPLE REMOTE VOICE fn_drive=taps phase=stop_tap pressed=\(pressed)"
+        )
+        return released
     }
 
     private func receiveAppleRemoteAudio(_ samples: [Int16]) {
@@ -9611,6 +9665,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func resetAllAppleRemoteState(reason: String) {
+        if appleRemoteVoiceFnTapActive {
+            AppLogger.shared.write(
+                "APPLE REMOTE VOICE fn_drive=taps phase=reset_stop reason=\(reason)"
+            )
+            _ = completeAppleRemoteVoiceFnTap()
+            appleRemoteVoiceFnTapActive = false
+        } else {
+            appleRemoteVoiceFnTapReleaseWorkItem?.cancel()
+            appleRemoteVoiceFnTapReleaseWorkItem = nil
+        }
         let devices = Set(appleRemoteProfileIDs.keys)
             .union(appleRemoteGestureRecognizers.keys)
             .union(appleRemoteVoiceDevices)

@@ -1,0 +1,50 @@
+# 苹果遥控器在 Typeless Fn 点按模式下持续按住 Fn
+
+- 时间：2026-12-30 排查，2026-12-31 修复
+- 状态：候选修复完成，定向与全量自动化通过；等待真实苹果遥控器与 Typeless 验收
+- 影响范围：语音工具为 Typeless（自动启用「语音键模拟 Fn 点按」）且使用苹果 Siri Remote（A2854）发起语音
+- 功能点：苹果遥控器语音、Fn 点按、虚拟音频、尾音排空
+- 简单描述：苹果遥控器按 Siri 键时，Mac 把 Fn 从按下一直保持到音频排空完成后才松开（约 1.8–2.6 秒）。Typeless 只认短按一次开始、再短按一次停止，所以不出字。
+
+## 原始记录与证据
+
+- 本地 Mac `/Applications/SayAll.app` 2.1.7（713）会话 `4E38AE4D`（pid 26914），日志 `/Users/andy/SayAllEvidence/local-mac-2.1.7-apple-remote-voice-20261230/4E38AE4D-v2.log`：
+  - 15:24:18 启动快照 `VOICE KEY fn_snapshot ... voice_key_mode=fn voice_fn_tap=false voice_tool=other`（当时是豆包输入法）。
+  - 15:25:05.750 `VOICE INPUT tool_change completed tool=typeless mode=dictation`，按 `AppSettings.swift` 的工具切换逻辑自动打开「语音键模拟 Fn 点按」。
+  - 15:25:14.057 第一次 Siri 键：`VOICE INPUT source_ready mode=fn trigger=software_fn_tap source_switched=false fn_neutralized=true`，随后 `VOICE KEY fn_submit mode=fn edge=down ... event_flags=8388608`；`APPLE REMOTE VOICE phase=started`、语音开始门控 26 ms 后释放、`APPLE REMOTE AUDIO routed ... accepted=true`。
+  - 15:25:16.643 才出现 `VOICE KEY fn_submit mode=fn edge=up ... event_flags=0`，距按下 2586 ms，与 `APPLE REMOTE CONTROL control=siri phase=ended` → `APPLE REMOTE AUDIO capture_stop phase=completed` → `AUDIO DRAIN phase=completed` 对齐。
+  - 同会话 4 次苹果遥控器语音的 Fn 按下到松开分别为 2586、2044、1936、1758 ms；音频链路全部正常（`APPLE REMOTE VOICE phase=completed ... enqueue_failures=0 route=MiRemoteV_2ch`，`PUBLIC_EVENT ... result=passed`）。
+  - 对照同会话 15:36 的小米 RC003（`ATVV AUDIO routed ... route=fn_tap`）：Fn 按下到松开为 123、123、125、122、120 ms；停止时另有一对 120–123 ms 的按下 / 松开。
+- 2026-12-26 用户提供的 2.0.18（509）日志解密副本 `/Users/andy/SayAllEvidence/bug-2.1.7-apple-remote-voice-20261230/decrypted.log`：其中 17 对软件 Fn 按下 / 松开同样在 `APPLE REMOTE CONTROL control=siri phase=ended`、`APPLE REMOTE AUDIO capture_stop phase=completed` 和 `AUDIO DRAIN phase=completed` 之后才松开（如 12:59:57.350 按下 → 13:00:00.328 松开，持续 2978 ms），日志出现 15 次 `external_tool_no_commit`。这不是 2.1.7 的回归。
+- 现场对照：同一 2.1.7 安装，苹果遥控器 + Typeless 不出字；切到微信输入法（长按式）后同一按键路径正常出字。
+
+## 代码根因
+
+`BridgeAppModel.beginAppleRemoteVoice` 只调用 `updateVoiceKeyState(streaming: true, forceSoftware: true, owner: .appleRemote)` 按下当前语音键，直到 `completeAppleRemoteVoiceStop`（音频排空完成后）才调用 `releaseVoiceKeyIfNeeded(owner: .appleRemote, forceSoftware: true)` 松开。`voiceFnTapModeEnabled` 只接入 `VoiceFnTapSessionController`（实体 HID 映射、小米、移动语音）和 Chromecast 自己的 `ChromecastFunctionKeyDrive`，苹果遥控器路径没有点按转换。
+
+Typeless 不支持长按收音（`VoiceInputCapabilityMatrix.swift:44-49`），只认一次短按开始、再一次短按停止。长按式工具（豆包输入法、微信输入法）走同一条长按路径正常。
+
+## 修复
+
+- 修改 `Sources/RemoteMic/BridgeAppModel.swift`：
+  - 新增状态 `appleRemoteVoiceFnTapActive`、`appleRemoteVoiceFnTapReleaseWorkItem` 和常量 `appleRemoteVoiceFnTapDuration = 0.12`。
+  - `beginAppleRemoteVoice` 按下语音键后快照 `settings.voiceFnTapModeEnabled`；开启时记录 `APPLE REMOTE VOICE fn_drive=taps phase=start_tap release_after_ms=120` 并调用 `scheduleAppleRemoteVoiceFnTapRelease()`，120 ms 后松开开始点按并记录 `phase=start_released`。
+  - `completeAppleRemoteVoiceStop` 在 `appleRemoteVoiceFnTapActive` 为真时调用 `completeAppleRemoteVoiceFnTap()`：先补完尚未结束的开始点按，再发一次完整的 Fn 按下 / 松开并记录 `phase=stop_tap pressed=…`；关闭点按或长按工具仍走原有的 `releaseVoiceKeyIfNeeded`。
+  - `resetAllAppleRemoteState`（App 停止、停用遥控器）对活动中的点按会话补发结束点按并取消定时释放。
+- 新增 `Tests/RemoteMicTests/AppleRemoteTypelessFnTapTests.swift`：3 项源断言，覆盖开始点按调度、排空后的结束点按与长按分支、全局重置收尾。
+- 测试文档：`Testing/AppleRemoteHardwareInterface.md` 新增「用例三之一：语音键模拟 Fn 点按（Typeless）」；`Testing/VoiceInputSettings.md` Typeless 第 6 项补苹果遥控器条目。
+- 明确不做：不修改长按工具、Chromecast、小米和移动语音的 Fn 路径；不改变设置项、Mac 界面文案、输入法自动切换和音频路由。
+
+## 自动化验证
+
+- 定向回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox --filter 'AppleRemoteTypelessFnTapTests|VoiceStartResponsivenessTests|ATVVProtocolTests|SiriRemoteActivationTests'`：73 项、5 个 suite 全部通过（含新增 3 项）。
+- 全量回归：`SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain --disable-sandbox`：2112 项、141 个 suite 全部通过。
+- 静态检查：`git diff --check`、`zsh scripts/check-repository-boundaries.sh`、`bash scripts/verify-repository-governance.sh`。
+
+## 真机验证边界
+
+自动化只证明源码接线和既有回归，不能证明 macOS 投递的 Fn 点按被 Typeless 识别、虚拟音频被实际识别或文字上屏。合入后需用本地测试包或正式包按 [`Testing/AppleRemoteHardwareInterface.md`](../Testing/AppleRemoteHardwareInterface.md)「用例三之一」执行真机验收：
+
+1. 苹果遥控器 + Typeless：短按和按住各 10 次，日志出现两组 `fn_drive=taps` 与约 120 ms 的 Fn 点按，文字完整上屏；
+2. 按住期间退出 App、停用遥控器、断连，Fn 不残留；
+3. 切回豆包输入法、微信输入法等长按工具仍为按住式。
