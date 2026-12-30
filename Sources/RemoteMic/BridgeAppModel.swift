@@ -1553,11 +1553,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         return .resolve(model: model, declared: declared)
     }
 
-    /// Chromecast 的语音键模式应出现在「语音输入」页：连接了 Chromecast，或当前选中 Chromecast 档案。
-    /// 不依赖当前选中的小米/苹果档案，避免同时连接多台遥控器时丢失 Chromecast 的模式入口。
+    /// Chromecast 的语音键模式只属于 Chromecast 遥控器：
+    /// 仅当当前选中的遥控器档案是 Chromecast 时，才在「语音输入」页显示该入口。
     var isChromecastVoiceRemoteAvailable: Bool {
-        !connectedChromecastProfileIDs.isEmpty
-            || settings.selectedRemoteProfile?.model.isChromecastRemote == true
+        settings.selectedRemoteProfile?.model.isChromecastRemote == true
     }
 
     /// Chromecast 自身的语音能力；不能读当前选中遥控器，否则选中其他档案时会错误隐藏「按一次说话」。

@@ -203,7 +203,18 @@ struct ChromecastIntegrationTests {
             encoding: .utf8
         )
         #expect(modelSource.contains("var isChromecastVoiceRemoteAvailable: Bool"))
-        #expect(modelSource.contains("!connectedChromecastProfileIDs.isEmpty"))
+        let availabilityStart = try #require(modelSource.range(
+            of: "var isChromecastVoiceRemoteAvailable: Bool"
+        ))
+        let availabilityEnd = try #require(modelSource.range(
+            of: "var chromecastVoiceCapabilities: RemoteVoiceCapabilities",
+            range: availabilityStart.upperBound..<modelSource.endIndex
+        ))
+        let availability = modelSource[availabilityStart.lowerBound..<availabilityEnd.lowerBound]
+        #expect(availability.contains(
+            "settings.selectedRemoteProfile?.model.isChromecastRemote == true"
+        ))
+        #expect(!availability.contains("connectedChromecastProfileIDs"))
         #expect(modelSource.contains("var chromecastVoiceCapabilities: RemoteVoiceCapabilities"))
 
         let pageStart = try #require(settingsView.range(of: "private func hardwareMappingPage"))
