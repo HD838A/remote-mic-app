@@ -5,8 +5,14 @@ import Testing
 @Suite("Voice mapping runtime health policy")
 struct VoiceMappingHealthPolicyTests {
     @Test func unrelatedModesRetainExistingReplayBehavior() {
-        #expect(XiaomiFnRoute.atPress(automatic: false, neutralized: true) == nil)
-        #expect(XiaomiFnRoute.atPress(automatic: false, neutralized: false) == nil)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: false, current: "target", target: "target",
+            neutralized: true, nativeVerified: false
+        ) == nil)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: false, current: "target", target: "target",
+            neutralized: false, nativeVerified: true
+        ) == nil)
         #expect(XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: true, tap: false))
         #expect(!XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: true, tap: true))
         #expect(!XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: false, tap: false))
@@ -18,6 +24,26 @@ struct VoiceMappingHealthPolicyTests {
         #expect(XiaomiFnRoute.preferred(current: nil, target: nil) == .software)
         #expect(XiaomiFnRoute.preferred(current: "", target: "") == .software)
         #expect(XiaomiFnRoute.preferred(current: nil, target: "target") == .software)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: true, current: "target", target: "target",
+            neutralized: false, nativeVerified: true
+        ) == .native)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: true, current: "target", target: "target",
+            neutralized: false, nativeVerified: false
+        ) == .unconfirmed)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: true, current: "other", target: "target",
+            neutralized: false, nativeVerified: true
+        ) == .unconfirmed)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: true, current: "target", target: "target",
+            neutralized: true, nativeVerified: false
+        ) == .software)
+        #expect(XiaomiFnRoute.atPress(
+            automatic: true, current: nil, target: "target",
+            neutralized: false, nativeVerified: true
+        ) == .unconfirmed)
     }
 
     @Test func switchThenRapidFollowUpKeepsOneRouteUntilRestore() {
@@ -45,6 +71,34 @@ struct VoiceMappingHealthPolicyTests {
         refresh("target")
         #expect(route == .native)
         #expect(writes == [.native, .software, .native, .native])
+    }
+
+    @Test func wakeAndNativeMappingRecoveryAreNotCancelledByOrdinaryKeyHold() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
+            encoding: .utf8
+        )
+        let wakeStart = try #require(source.range(of: "private func scheduleVoiceFunctionMappingWakeRecovery("))
+        let wakeEnd = try #require(source.range(
+            of: "private func applyVoiceFunctionMappingAfterWake(",
+            range: wakeStart.upperBound..<source.endIndex
+        ))
+        let wake = source[wakeStart.lowerBound..<wakeEnd.lowerBound]
+        #expect(wake.contains("isVoiceUsageActive: self.isVoiceUsageActive"))
+        #expect(!wake.contains("xiaomiMappingBusy"))
+
+        let nativeStart = try #require(source.range(of: "private func scheduleNativeKeyMappingRepair("))
+        let nativeEnd = try #require(source.range(
+            of: "private func cancelNativeKeyMappingRepair(",
+            range: nativeStart.upperBound..<source.endIndex
+        ))
+        let native = source[nativeStart.lowerBound..<nativeEnd.lowerBound]
+        #expect(native.contains("isVoiceUsageActive: self.isVoiceUsageActive"))
+        #expect(!native.contains("xiaomiMappingBusy"))
     }
 
     @Test func expectedNeutralizeMatchesTheAppliedMappingModes() {

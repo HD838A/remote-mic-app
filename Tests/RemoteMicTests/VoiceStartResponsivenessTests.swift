@@ -259,8 +259,33 @@ struct VoiceStartResponsivenessTests {
         let holdSource = startSource[holdBranch.lowerBound..<failureCheck.lowerBound]
         #expect(holdSource.contains("if !prepareSoftwareFnHoldVoiceStartReadiness()"))
         #expect(!holdSource.contains("applyHIDSettings("))
-        #expect(holdSource.contains("fn_mapping_unconfirmed"))
-        #expect(holdSource.contains("rejectBluetoothVoice("))
+        #expect(holdSource.contains("rejectUnconfirmedXiaomiVoice("))
+
+        let helperStart = try #require(source.range(of: "private func rejectUnconfirmedXiaomiVoice("))
+        let helperEnd = try #require(source.range(
+            of: "private func prepareSoftwareFnHoldVoiceStartReadiness(",
+            range: helperStart.upperBound..<source.endIndex
+        ))
+        let helperSource = source[helperStart.lowerBound..<helperEnd.lowerBound]
+        #expect(helperSource.contains("fn_mapping_unconfirmed"))
+        #expect(helperSource.contains("rejectBluetoothVoice("))
+        #expect(helperSource.contains("resumeXiaomiFnRouteIfNeeded()"))
+    }
+
+    @Test func xiaomiNativePressRequiresVerifiedMappingAndStableTarget() throws {
+        let source = try Self.source
+        let pressStart = try #require(source.range(of: "func bluetoothBridgeDidStartVoice("))
+        let pressEnd = try #require(source.range(
+            of: "private func rejectBluetoothVoice(",
+            range: pressStart.upperBound..<source.endIndex
+        ))
+        let pressSource = source[pressStart.lowerBound..<pressEnd.lowerBound]
+        #expect(pressSource.contains("voiceFunctionMapper.verify(expectedNeutralized: false).isHealthy"))
+        #expect(pressSource.contains("XiaomiFnRoute.preferred(current: current, target: target) == .native"))
+        #expect(pressSource.contains("if fnRoute == .unconfirmed"))
+        let rejection = try #require(pressSource.range(of: "if fnRoute == .unconfirmed"))
+        let queue = try #require(pressSource.range(of: "pendingBluetoothVoiceStopReason != nil"))
+        #expect(rejection.lowerBound < queue.lowerBound)
     }
 
     @Test func appleRapidRepressKeepsGateAndBridgeDisconnectCancelsXiaomiGate() throws {

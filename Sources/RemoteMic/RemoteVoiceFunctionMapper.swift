@@ -345,10 +345,12 @@ final class RemoteVoiceFunctionMapper {
         return isApplied
     }
 
-    /// Only for already configured, idle devices. Unlike initial setup, never
-    /// install a voice-only table, even transiently. Preserve all other entries.
+    /// Only for already configured, idle devices. The single voice-entry write
+    /// mirrors initial setup so macOS 15 keeps F5 delivery if Input Monitoring is
+    /// unavailable and the merged table is dropped while its property still reads
+    /// back. Preserve all other entries in the final table and on rollback.
     func switchFnRoute(_ route: XiaomiFnRoute) -> Bool {
-        guard canWrite(), isApplied else { return false }
+        guard route != .unconfirmed, canWrite(), isApplied else { return false }
         let services = serviceProvider()
         guard !services.isEmpty else { return false }
         let voice = route == .software ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
@@ -363,12 +365,18 @@ final class RemoteVoiceFunctionMapper {
         var written = [Int]()
         for index in services.indices {
             let service = services[index]
-            let desired = tables[index].map { $0.source == voice.source ? voice : $0 }
-            guard desired != tables[index] else { continue }
-            let accepted = service.setMappings(desired)
-            if accepted { written.append(index) }
-            guard accepted, service.readMappings() == desired else {
+            let current = tables[index]
+            let desired = current.map { $0.source == voice.source ? voice : $0 }
+            guard desired != current else { continue }
+            let voiceOnlyAccepted = service.setMappings([voice])
+            let mergedAccepted = voiceOnlyAccepted && service.setMappings(desired)
+            guard mergedAccepted, service.readMappings() == desired else {
                 var restored = true
+                if voiceOnlyAccepted {
+                    if !service.setMappings(current) || service.readMappings() != current {
+                        restored = false
+                    }
+                }
                 for prior in written.reversed() {
                     if !services[prior].setMappings(tables[prior]) ||
                         services[prior].readMappings() != tables[prior] {
@@ -382,6 +390,7 @@ final class RemoteVoiceFunctionMapper {
                 )
                 return false
             }
+            written.append(index)
         }
         matchedServiceCount = services.count
         isVoiceKeyNeutralized = route == .software
