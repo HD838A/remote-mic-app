@@ -4,6 +4,49 @@ import Testing
 
 @Suite("Voice mapping runtime health policy")
 struct VoiceMappingHealthPolicyTests {
+    @Test func unrelatedModesRetainExistingReplayBehavior() {
+        #expect(XiaomiFnRoute.atPress(automatic: false, neutralized: true) == nil)
+        #expect(XiaomiFnRoute.atPress(automatic: false, neutralized: false) == nil)
+        #expect(XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: true, tap: false))
+        #expect(!XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: true, tap: true))
+        #expect(!XiaomiFnRoute.forceSoftwareOnReplay(route: nil, released: false, tap: false))
+    }
+
+    @Test func onlyKnownStableTargetCanUseNativeFn() {
+        #expect(XiaomiFnRoute.preferred(current: "target", target: "target") == .native)
+        #expect(XiaomiFnRoute.preferred(current: "other", target: "target") == .software)
+        #expect(XiaomiFnRoute.preferred(current: nil, target: nil) == .software)
+        #expect(XiaomiFnRoute.preferred(current: "", target: "") == .software)
+        #expect(XiaomiFnRoute.preferred(current: nil, target: "target") == .software)
+    }
+
+    @Test func switchThenRapidFollowUpKeepsOneRouteUntilRestore() {
+        var route = XiaomiFnRoute.software
+        var writes = [XiaomiFnRoute]()
+        func refresh(_ current: String, busy: Bool = false, accepted: Bool = true) {
+            _ = route.reconcile(current: current, target: "target", busy: busy) {
+                writes.append($0)
+                return accepted
+            }
+        }
+        refresh("target")
+        refresh("target")
+        #expect(route == .native)
+        refresh("other", busy: true) // Fn held, ordinary key held or output draining
+        #expect(writes == [.native])
+        refresh("other")
+        #expect(route == .software)
+        refresh("target", busy: true) // our own input source change
+        refresh("target", busy: true) // release window, then a second press
+        refresh("other") // restore finished
+        #expect(writes == [.native, .software])
+        refresh("target", accepted: false)
+        #expect(route == .software)
+        refresh("target")
+        #expect(route == .native)
+        #expect(writes == [.native, .software, .native, .native])
+    }
+
     @Test func expectedNeutralizeMatchesTheAppliedMappingModes() {
         #expect(VoiceMappingHealthPolicy.expectedNeutralize(
             voiceKeyMode: .function,

@@ -7,6 +7,33 @@ import Testing
 
 @Suite("Preferred input source monitor", .serialized)
 struct PreferredInputSourceMonitorTests {
+    @Test func latePhysicalUpAllowsRouteRefreshOnlyAfterRestore() {
+        var current = "original"
+        var finishes = [String]()
+        let monitor = PreferredInputSourceMonitor(
+            currentInputSourceID: { current },
+            restoreInputSource: { current = $0; return .selected },
+            automaticTarget: { AutomaticInputSourceTarget(inputSourceID: "target", restoresPrevious: true) },
+            prepareAutomaticInputSource: { current = $0; return .selected },
+            installMonitor: { _ in "monitor" },
+            removeMonitor: { _ in },
+            logger: { _ in }
+        )
+        monitor.onInputSourceIdle = { finishes.append(current) }
+        monitor.handleFunctionKeyPressed(true)
+        #expect(monitor.hasPhysicalFunctionKeyDown)
+        #expect(monitor.beginVoiceSession())
+        monitor.endVoiceSession()
+        monitor.finishAfterAudioDrain(reason: "test")
+        #expect(monitor.hasPendingInputSourceWork)
+        #expect(current == "target" && finishes.isEmpty)
+        monitor.handleFunctionKeyPressed(false)
+        monitor.handleFunctionKeyPressed(false)
+        #expect(!monitor.hasPendingInputSourceWork)
+        #expect(!monitor.hasPhysicalFunctionKeyDown)
+        #expect(finishes == ["original"])
+    }
+
     @Test func catalogUsesSystemEnabledInputSourcesNotification() {
         #expect(
             SystemInputSourceCatalog.enabledInputSourcesDidChangeNotification.rawValue

@@ -70,6 +70,96 @@ struct RemoteVoiceFunctionMapperTests {
         ) == .notNeutralized)
     }
 
+    @Test(arguments: [XiaomiFnRoute.native, .software])
+    func releasedQueuedPressPreservesItsTriggerAndBothEndsOfPCM(_ route: XiaomiFnRoute) throws {
+        let box = MappingServiceBox(registryID: 81, mappings: RemoteNativeKeyMapper.kernelMappings)
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }, serviceProvider: { [box.service] })
+        #expect(mapper.apply(neutralizeVoiceKey: route == .software, preservePowerKeyMapping: true))
+        let captured = XiaomiFnRoute.atPress(automatic: true, neutralized: mapper.isVoiceKeyNeutralized)
+        var queue = BluetoothVoiceStartupQueue()
+        let diagnostic = ATVVAudioDiagnostics(operationID: 5)
+        let began = queue.begin(diagnostic, fnRoute: captured)
+        let prefix = queue.append([11, 22], to: diagnostic)
+        let tail = queue.append([33, 44], to: diagnostic)
+        let stopped = queue.stop(diagnostic, reason: .remoteRelease)
+        #expect(began && stopped && prefix == true && tail == true)
+        let queued = queue.takeFirst()
+        let entry = try #require(queued)
+        #expect(entry.fnRoute == route)
+        #expect(!XiaomiFnRoute.forceSoftwareOnReplay(
+            route: entry.fnRoute, released: entry.stopReason != nil, tap: false
+        ))
+        var latch = VoiceFunctionKeyLatch()
+        var edges = [VoiceFunctionKeyTransition]()
+        func deliver(_ down: Bool, _ selected: XiaomiFnRoute?) {
+            guard XiaomiFnRoute.needsSoftwareHold(route: selected, streaming: down, latch: latch),
+                  let edge = latch.transition(streaming: down, owner: .bluetooth) else { return }
+            edges.append(edge)
+        }
+        deliver(true, entry.fnRoute)
+        deliver(true, entry.fnRoute)
+        var gate = VoiceStartAudioGate()
+        gate.begin(source: .xiaomiBluetooth, deviceUID: "test", now: 0)
+        let buffered = gate.append(entry.samples, now: 0.01)
+        let flushed = gate.flushForStop(reason: .stopped, now: 0.03)
+        let duplicate = gate.flushForStop(reason: .stopped, now: 0.04)
+        #expect(buffered == .buffered)
+        #expect(flushed?.samples == [11, 22, 33, 44])
+        #expect(duplicate == nil)
+        deliver(false, nil) // disconnect or completed drain
+        deliver(false, nil)
+        #expect(!latch.isHeld)
+        #expect(edges == (route == .native ? [] : [.press, .release]))
+    }
+
+    @Test func externalReplacementDuringPressDoesNotRepairLiveMapping() {
+        let box = MappingServiceBox(registryID: 82, mappings: [])
+        var authorized = true
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { authorized }, serviceProvider: { [box.service] })
+        #expect(mapper.apply(neutralizeVoiceKey: true))
+        let writes = box.writeCount
+        box.mappings = [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey]
+        #expect(!mapper.ensureNeutralizedMapping(allowRepair: false))
+        authorized = false
+        #expect(!mapper.switchFnRoute(.software))
+        #expect(box.writeCount == writes)
+        #expect(box.mappings == [RemoteVoiceFunctionMappingPolicy.remoteVoiceKey])
+    }
+
+    @Test func sourceChangesNeverDropOrdinaryMappingsEvenDuringWrites() {
+        let ordinary = RemoteNativeKeyMapper.kernelMappings
+        let box = MappingServiceBox(registryID: 21, mappings: ordinary)
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }, serviceProvider: { [box.service] })
+        #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
+        box.writes.removeAll()
+        for _ in 0..<3 {
+            #expect(mapper.switchFnRoute(.native))
+            #expect(!mapper.isVoiceKeyNeutralized)
+            #expect(mapper.switchFnRoute(.software))
+            #expect(mapper.isVoiceKeyNeutralized)
+        }
+        #expect(box.writes.count == 6)
+        for table in box.writes {
+            #expect(table.filter { $0.source != RemoteVoiceFunctionMappingPolicy.remoteVoiceKey.source } == ordinary)
+        }
+        mapper.restore()
+        #expect(box.mappings == ordinary)
+    }
+
+    @Test func rejectedSwitchRestoresPreviousRouteOnAllServices() {
+        let a = MappingServiceBox(registryID: 31, mappings: [])
+        let b = MappingServiceBox(registryID: 32, mappings: [])
+        let mapper = RemoteVoiceFunctionMapper(canWrite: { true }, serviceProvider: { [a.service, b.service] })
+        #expect(mapper.apply(neutralizeVoiceKey: true, preservePowerKeyMapping: true))
+        b.acceptsWrites = false
+        #expect(!mapper.switchFnRoute(.native))
+        #expect(mapper.isVoiceKeyNeutralized)
+        #expect(mapper.verify(expectedNeutralized: true).isHealthy)
+        b.acceptsWrites = true
+        #expect(mapper.switchFnRoute(.native))
+        #expect(mapper.verify(expectedNeutralized: false).isHealthy)
+    }
+
     @Test func replacesOnlyTheRemoteF5Mapping() {
         let unrelated = HIDUsageMapping(
             source: 0x0000_0007_0000_0004,

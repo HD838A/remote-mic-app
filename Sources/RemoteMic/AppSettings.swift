@@ -5028,11 +5028,15 @@ final class AppSettings: ObservableObject {
         return VoiceInputTool(rawValue: storedOnboardingVoiceTool)?.legacyInputSourceID
     }
 
+    var hasPendingUpgradeInputSource: Bool {
+        defaults.bool(forKey: Keys.pendingUpgradeInputSource)
+    }
+
     func resolveUpgradeInputSourceIfNeeded(
         currentSelectableInputSourceID: () -> String? = SystemInputSourceCatalog.currentSelectableInputSourceID
     ) {
         guard voiceInputTool == .other, automaticInputSourceSwitchEnabled,
-              defaults.bool(forKey: Keys.pendingUpgradeInputSource) else { return }
+              hasPendingUpgradeInputSource else { return }
         guard let current = Self.validatedInputSourceID(currentSelectableInputSourceID()) else {
             AppLogger.shared.write("VOICE INPUT upgrade_target phase=deferred reason=source_unavailable")
             return

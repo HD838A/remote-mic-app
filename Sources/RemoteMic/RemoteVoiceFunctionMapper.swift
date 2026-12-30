@@ -345,11 +345,59 @@ final class RemoteVoiceFunctionMapper {
         return isApplied
     }
 
+    /// Only for already configured, idle devices. Unlike initial setup, never
+    /// install a voice-only table, even transiently. Preserve all other entries.
+    func switchFnRoute(_ route: XiaomiFnRoute) -> Bool {
+        guard canWrite(), isApplied else { return false }
+        let services = serviceProvider()
+        guard !services.isEmpty else { return false }
+        let voice = route == .software ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
+                                      : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey
+        let tables = services.map { $0.readMappings() }
+        guard services.indices.allSatisfy({ index in
+            guard let id = services[index].registryID, originalMappings[id] != nil else { return false }
+            return tables[index].filter { $0.source == voice.source }.count == 1
+        }) else { return false }
+
+        mappingOperationID &+= 1
+        var written = [Int]()
+        for index in services.indices {
+            let service = services[index]
+            let desired = tables[index].map { $0.source == voice.source ? voice : $0 }
+            guard desired != tables[index] else { continue }
+            let accepted = service.setMappings(desired)
+            if accepted { written.append(index) }
+            guard accepted, service.readMappings() == desired else {
+                var restored = true
+                for prior in written.reversed() {
+                    if !services[prior].setMappings(tables[prior]) ||
+                        services[prior].readMappings() != tables[prior] {
+                        restored = false
+                    }
+                }
+                if !restored { resetAppliedState() }
+                diagnosticLogger(
+                    "VOICE FN MAPPING phase=rollback operation_id=\(mappingOperationID) " +
+                        "result=\(restored ? "restored" : "failed") reason=route_write"
+                )
+                return false
+            }
+        }
+        matchedServiceCount = services.count
+        isVoiceKeyNeutralized = route == .software
+        voiceMappingReadbackMatched = true
+        diagnosticLogger(
+            "VOICE FN MAPPING phase=completed operation_id=\(mappingOperationID) " +
+                "result=route_verified route=\(route.rawValue) writes=\(written.count) native_delivery=unknown"
+        )
+        return true
+    }
+
     /// Verifies the neutralized voice mapping with read-only checks before
     /// writing. Unchanged mappings avoid the two table writes per service while
     /// keeping the same neutralization guarantee and fallback policy.
     @discardableResult
-    func ensureNeutralizedMapping() -> Bool {
+    func ensureNeutralizedMapping(allowRepair: Bool = true) -> Bool {
         let verification = verify(expectedNeutralized: true)
         if verification.isHealthy {
             // Keep originalMappings untouched: a readback that is already
@@ -373,8 +421,9 @@ final class RemoteVoiceFunctionMapper {
         diagnosticLogger(
             "VOICE FN MAPPING phase=verify result=mismatch reason=readback_mismatch " +
                 "matched=\(verification.verifiedCount)/\(verification.serviceCount) " +
-                "operation_id=\(mappingOperationID) writes=fallback"
+                "operation_id=\(mappingOperationID) writes=\(allowRepair ? "fallback" : "deferred")"
         )
+        guard allowRepair else { return false }
         return apply(
             suppressPowerKey: false,
             neutralizeVoiceKey: true,
