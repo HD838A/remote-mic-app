@@ -51,7 +51,8 @@ struct VoiceStartAudioGate {
         case released
     }
 
-    private let maximumWait: TimeInterval
+    private let configuredMaximumWait: TimeInterval
+    private var maximumWait: TimeInterval
     private let maximumObservationWait: TimeInterval
     private let maximumSampleCount: Int
     private var state: State = .idle
@@ -68,6 +69,7 @@ struct VoiceStartAudioGate {
         maximumObservationWait: TimeInterval = VoiceStartAudioGatePolicy.maximumObservationWait,
         maximumSampleCount: Int = VoiceStartAudioGatePolicy.maximumBufferedSampleCount
     ) {
+        self.configuredMaximumWait = maximumWait
         self.maximumWait = maximumWait
         self.maximumObservationWait = maximumObservationWait
         self.maximumSampleCount = maximumSampleCount
@@ -87,6 +89,7 @@ struct VoiceStartAudioGate {
     ) {
         self.source = source
         self.deviceUID = deviceUID
+        self.maximumWait = configuredMaximumWait
         state = .waiting
         recordingStarted = false
         beganAt = startsObserving ? now : nil
@@ -115,6 +118,16 @@ struct VoiceStartAudioGate {
 
     mutating func updateDeviceUID(_ deviceUID: String) {
         self.deviceUID = deviceUID
+    }
+
+    /// Extends the reader wait for the current session only. The next `begin`
+    /// resets back to the configured default.
+    mutating func extendWait(to interval: TimeInterval) {
+        maximumWait = max(maximumWait, interval)
+    }
+
+    var maximumWaitMilliseconds: Int {
+        Int((maximumWait * 1_000).rounded())
     }
 
     mutating func append(

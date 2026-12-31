@@ -91,6 +91,9 @@ final class KeyboardEventSuppressor {
     /// 未命中才值得记录，避免被无关键盘输入淹没。
     private var recentArmed: [(event: RemoteNativeEvent, until: TimeInterval)] = []
     private var prearmEnabled = false
+    /// Set only when a synthetic Fn key-down reaches this session tap. The
+    /// recovery policy reads it together with the virtual-audio reader state.
+    private var latestSyntheticFunctionKeyDownAt: TimeInterval?
     /// 由锁保护；系统禁用 tap 后记住需要在下一个语音会话重试恢复。
     private var systemDisableRecovery = SystemDisableRecovery()
 
@@ -111,6 +114,17 @@ final class KeyboardEventSuppressor {
         lock.lock()
         prearmEnabled = active
         lock.unlock()
+    }
+
+    /// Returns the latest observed synthetic Fn key-down timestamp if it is
+    /// not older than the requested attempt start.
+    func latestSyntheticFunctionKeyDown(since start: TimeInterval) -> TimeInterval? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let timestamp = latestSyntheticFunctionKeyDownAt, timestamp >= start else {
+            return nil
+        }
+        return timestamp
     }
 
     /// Only for proving that the event-tap path fails open while the HID ledger is busy.
@@ -187,6 +201,7 @@ final class KeyboardEventSuppressor {
         self.runLoopSource = runLoopSource
         self.tapOwner = owner
         prearmEnabled = true
+        latestSyntheticFunctionKeyDownAt = nil
         systemDisableRecovery.reset()
         lock.unlock()
         isRunning = true
@@ -206,6 +221,7 @@ final class KeyboardEventSuppressor {
         runLoopSource = nil
         tapOwner = nil
         prearmEnabled = false
+        latestSyntheticFunctionKeyDownAt = nil
         systemDisableRecovery.reset()
         pendingEvents.removeAll()
         heldEventCounts.removeAll()
@@ -442,6 +458,12 @@ final class KeyboardEventSuppressor {
             event: event
         ) {
             logger(observation)
+        }
+        if FnKeyDiagnostics.isSyntheticFunctionKeyDown(type: type, event: event) {
+            let timestamp = uptime()
+            lock.lock()
+            latestSyntheticFunctionKeyDownAt = timestamp
+            lock.unlock()
         }
         if let observation = FnKeyDiagnostics.combinationObservation(
             source: "session_tap",
