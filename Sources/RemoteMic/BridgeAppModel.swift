@@ -1353,6 +1353,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var heldVoiceKeyMode: VoiceKeyMode?
     private var pendingVoiceKeyMode: VoiceKeyMode?
     private var heldSoftwareVoiceKeyDiagnostic: ATVVAudioDiagnostics?
+    private var softwareFnTriggerRecovery: SoftwareFnTriggerRecovery?
+    private var deferredBluetoothVoiceStopBridge: XiaomiBluetoothBridge?
+    private var deferredBluetoothVoiceStopReason: BluetoothVoiceStopReason?
+    private var isCompletingDeferredBluetoothVoiceStop = false
     private var pendingCommandVoiceAudioDiagnostic: ATVVAudioDiagnostics?
     private var pendingCommandVoiceAudio = CommandVoiceActivationAudioBuffer()
     private var voiceSessionStartedAt: Date?
@@ -9628,11 +9632,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         appleRemoteAudioSampleCount += samples.count
     }
 
+    @discardableResult
     private func deliverAppleRemoteVoiceSamples(
         _ samples: [Int16],
         gateRelease: VoiceStartAudioGateRelease?
-    ) {
-        guard !samples.isEmpty else { return }
+    ) -> Bool {
+        guard !samples.isEmpty else { return false }
         let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
         let accepted = audioOutput.enqueue(
             samples: samples,
@@ -9662,6 +9667,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             audioOutput.logRouteIODiagnostic(context: "reason=apple_remote_audio_first_batch")
         }
+        return accepted
     }
 
     private func resetAppleRemoteState(
@@ -10019,7 +10025,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
-        if pendingBluetoothVoiceStopReason != nil || bluetoothVoiceStartupQueueOwner != nil {
+        if pendingBluetoothVoiceStopReason != nil ||
+            bluetoothVoiceStartupQueueOwner != nil ||
+            deferredBluetoothVoiceStopBridge != nil {
             guard bluetoothVoiceStartupQueue.begin(diagnostic, fnRoute: fnRoute) else {
                 rejectBluetoothVoice(bridge, diagnostic: diagnostic, reason: "startup_queue_full")
                 return
@@ -10441,6 +10449,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
            bluetoothVoiceStartupQueue.stop(bridge.audioDiagnostics, reason: reason) {
             return
         }
+        if deferredBluetoothVoiceStopBridge != nil {
+            AppLogger.shared.write("ATVV STREAM stop_ignored reason=already_deferred")
+            return
+        }
         guard activeBluetoothVoiceDeviceIdentifier == identifier,
               activeBluetoothVoiceDiagnostic === bridge.audioDiagnostics else { return }
         let gate = bluetoothVoiceStartAudioGate.gate
@@ -10603,6 +10615,28 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func finishBluetoothVoice(_ bridge: XiaomiBluetoothBridge, reason: BluetoothVoiceStopReason?) {
+        if !isCompletingDeferredBluetoothVoiceStop,
+           SoftwareFnTriggerRecoveryPolicy.shouldDeferNormalRelease(
+               gateWaiting: bluetoothVoiceStartAudioGate.gate.isWaiting &&
+                   bluetoothVoiceStartAudioGate.gate.isObserving,
+               recovery: softwareFnTriggerRecovery
+           ) {
+            if deferredBluetoothVoiceStopBridge != nil {
+                AppLogger.shared.write("ATVV STREAM stop_ignored reason=deferred_stop_pending")
+                return
+            }
+            let recovery = softwareFnTriggerRecovery
+            deferredBluetoothVoiceStopBridge = bridge
+            deferredBluetoothVoiceStopReason = reason
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=scheduled operation_id=\(recovery?.operationID ?? 0) " +
+                    "attempt=1 reason=normal_release " +
+                    "buffered_prefix_samples=\(bluetoothVoiceStartAudioGate.gate.bufferedSampleCount) " +
+                    "buffered_prefix_batches=\(bluetoothVoiceStartAudioGate.gate.bufferedBatchCount) " +
+                    "target_delivery=unknown target_response=unknown"
+            )
+            return
+        }
         let diagnostic = activeBluetoothVoiceDiagnostic
         flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")
         activeBluetoothVoiceDiagnostic = nil
@@ -11014,14 +11048,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         publishCurrentVoiceSampleReceiptIfNeeded(sampleCount: samples.count)
     }
 
+    @discardableResult
     private func deliverBluetoothVoiceSamples(
         _ samples: [Int16],
         identifier: UUID?,
         batchCount: Int,
         handledByFnTapMode: Bool,
         gateRelease: VoiceStartAudioGateRelease?
-    ) {
-        guard !samples.isEmpty else { return }
+    ) -> Bool {
+        guard !samples.isEmpty else { return false }
         let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
         let enqueued: Bool
         if handledByFnTapMode {
@@ -11050,10 +11085,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     "operation_id=\(activeBluetoothVoiceDiagnostic?.operationID ?? 0) " +
                     "reason=\(gateRelease.reason.rawValue) " +
                     "batches=\(gateRelease.bufferedBatchCount) samples=\(samples.count) " +
+                    "buffered_prefix_samples=\(samples.count) " +
+                    "buffered_prefix_batches=\(gateRelease.bufferedBatchCount) " +
+                    "prefix_enqueued=\(enqueued ? "true" : "false") " +
+                    "prefix_preserved=\(enqueued && gateRelease.reason == .readerOpened ? "true" : "false") " +
+                    "reader_confirmed=\(gateRelease.reason == .readerOpened ? "true" : (gateRelease.reason == .readerUnavailable ? "unknown" : "false")) " +
+                    "target_delivery=unknown target_response=unknown " +
                     "waited_ms=\(gateRelease.waitedMilliseconds) accepted=\(enqueued)"
             )
         }
-        guard let identifier, loggedBluetoothVoiceAudioDeviceIdentifier != identifier else { return }
+        guard let identifier, loggedBluetoothVoiceAudioDeviceIdentifier != identifier else {
+            return enqueued
+        }
         loggedBluetoothVoiceAudioDeviceIdentifier = identifier
         let model = settings.profileID(forBluetoothIdentifier: identifier)
             .flatMap { id in settings.remoteDeviceProfiles.first(where: { $0.id == id })?.model }
@@ -11065,6 +11108,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "pending_buffers=\(audioOutput.pendingVoiceBufferCountForDiagnostics)"
         )
         audioOutput.logRouteIODiagnostic(context: "reason=atvv_audio_first_batch")
+        return enqueued
     }
 
     func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didUpdateBatteryLevel level: Int?) {
@@ -13626,6 +13670,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     ) {
         let runtime = voiceStartAudioGateRuntime(for: source)
         stopVoiceStartAudioGatePolling(runtime)
+        if source == .xiaomiBluetooth {
+            softwareFnTriggerRecovery = nil
+        }
         runtime.operationID = operationID
         let now = ProcessInfo.processInfo.systemUptime
         runtime.gate.begin(
@@ -13651,7 +13698,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "VOICE START GATE phase=waiting source=\(source.rawValue) " +
                 "operation_id=\(runtime.operationID) " +
                 "device_kind=\(deviceKind) " +
-                "max_wait_ms=\(Int(VoiceStartAudioGatePolicy.maximumWait * 1_000)) " +
+                "max_wait_ms=\(runtime.gate.maximumWaitMilliseconds) " +
                 "max_observation_ms=\(Int(VoiceStartAudioGatePolicy.maximumObservationWait * 1_000)) " +
                 "poll_ms=\(Int(VoiceStartAudioGatePolicy.pollInterval * 1_000))"
         )
@@ -13711,14 +13758,197 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 guard deviceUID == runtime.gate.deviceUID,
                       deviceUID == self.currentVirtualAudioInputDeviceUID else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                guard let release = runtime.gate.poll(
+                if let release = runtime.gate.poll(
                     now: now,
                     readerOpen: readerOpen
-                ) else { return }
-                self.stopVoiceStartAudioGatePolling(runtime)
-                self.deliverVoiceStartAudioGateRelease(release)
+                ) {
+                    self.stopVoiceStartAudioGatePolling(runtime)
+                    self.deliverVoiceStartAudioGateRelease(release)
+                    return
+                }
+                if source == .xiaomiBluetooth {
+                    self.advanceSoftwareFnTriggerRecovery(
+                        readerOpen: readerOpen,
+                        now: now
+                    )
+                }
             }
         }
+    }
+
+    /// Uses two public failure signals before retrying a software Fn down:
+    /// the synthetic event leaked back to our session tap and the virtual
+    /// input reader is still definitively closed.
+    private func advanceSoftwareFnTriggerRecovery(
+        readerOpen: Bool?,
+        now: TimeInterval
+    ) {
+        guard var recovery = softwareFnTriggerRecovery else { return }
+        if let echoAt = hidEventSuppressor.latestSyntheticFunctionKeyDown(
+            since: recovery.attemptStartedAt
+        ), recovery.observeEcho(at: echoAt) {
+            let echoMilliseconds = max(
+                0,
+                Int((echoAt - recovery.attemptStartedAt) * 1_000)
+            )
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_ack phase=echo_observed " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "echo_ms=\(echoMilliseconds) target_delivery=unknown target_response=unknown"
+            )
+        }
+        let sessionActive = activeBluetoothVoiceDeviceIdentifier != nil ||
+            deferredBluetoothVoiceStopBridge != nil
+        let action = SoftwareFnTriggerRecoveryPolicy.action(
+            for: &recovery,
+            now: now,
+            readerOpen: readerOpen,
+            sessionActive: sessionActive
+        )
+        softwareFnTriggerRecovery = recovery
+        switch action {
+        case .none:
+            return
+        case .beginRetry:
+            let bufferedSamples = bluetoothVoiceStartAudioGate.gate.bufferedSampleCount
+            let bufferedBatches = bluetoothVoiceStartAudioGate.gate.bufferedBatchCount
+            guard KeyboardInjector.postSoftwareFunctionKeyState(isPressed: false) else {
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_retry phase=failed " +
+                        "operation_id=\(recovery.operationID) attempt=1 " +
+                        "reason=event_submit_failed edge=up " +
+                        "buffered_prefix_samples=\(bufferedSamples) " +
+                        "target_delivery=unknown target_response=unknown"
+                )
+                softwareFnTriggerRecovery = nil
+                return
+            }
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=started " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "reason=target_reader_not_opened reader_state=false " +
+                    "buffered_prefix_samples=\(bufferedSamples) " +
+                    "buffered_prefix_batches=\(bufferedBatches) " +
+                    "target_delivery=unknown target_response=unknown"
+            )
+        case .sendRetryDown:
+            guard KeyboardInjector.postSoftwareFunctionKeyState(isPressed: true) else {
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_retry phase=failed " +
+                        "operation_id=\(recovery.operationID) attempt=1 " +
+                        "reason=event_submit_failed edge=down " +
+                        "target_delivery=unknown target_response=unknown"
+                )
+                softwareFnTriggerRecovery = nil
+                return
+            }
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=retry_down " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "buffered_prefix_samples=\(bluetoothVoiceStartAudioGate.gate.bufferedSampleCount) " +
+                    "target_delivery=unknown target_response=unknown"
+            )
+        }
+    }
+
+    private func finishSoftwareFnTriggerRecoveryAfterGateRelease(
+        _ release: VoiceStartAudioGateRelease,
+        prefixAccepted: Bool
+    ) {
+        guard release.source == .xiaomiBluetooth,
+              let recovery = softwareFnTriggerRecovery
+        else { return }
+        softwareFnTriggerRecovery = nil
+        let elapsedMilliseconds = max(
+            0,
+            Int((ProcessInfo.processInfo.systemUptime - recovery.attemptStartedAt) * 1_000)
+        )
+        let prefixSamples = release.samples.count
+        let localPrefixAccepted = prefixSamples == 0 || prefixAccepted
+        let prefixPreserved = release.reason == .readerOpened && localPrefixAccepted
+        switch release.reason {
+        case .readerOpened:
+            if prefixPreserved {
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_ack phase=completed " +
+                        "operation_id=\(recovery.operationID) " +
+                        "attempt=1 trigger_attempts=\(recovery.retryUsed ? 2 : 1) " +
+                        "result=reader_opened " +
+                        "elapsed_ms=\(elapsedMilliseconds) " +
+                        "buffered_prefix_samples=\(prefixSamples) " +
+                        "buffered_prefix_batches=\(release.bufferedBatchCount) " +
+                        "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                        "prefix_preserved=true target_delivery=unknown target_response=unknown"
+                )
+            } else {
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_ack phase=failed " +
+                        "operation_id=\(recovery.operationID) " +
+                        "attempt=1 trigger_attempts=\(recovery.retryUsed ? 2 : 1) " +
+                        "result=reader_opened_prefix_enqueue_failed " +
+                        "completion=forced reason=audio_enqueue_failed " +
+                        "elapsed_ms=\(elapsedMilliseconds) " +
+                        "buffered_prefix_samples=\(prefixSamples) " +
+                        "buffered_prefix_batches=\(release.bufferedBatchCount) " +
+                        "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                        "prefix_preserved=false target_delivery=unknown target_response=unknown " +
+                        "undelivered_prefix_samples=\(prefixSamples)"
+                )
+            }
+        case .timeout, .bufferOverflow:
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=exhausted " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "result=reader_not_opened completion=forced " +
+                    "reason=\(release.reason.rawValue) " +
+                    "retry_used=\(recovery.retryUsed ? "true" : "false") " +
+                    "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                    "prefix_preserved=false target_delivery=unknown target_response=unknown " +
+                    "buffered_prefix_samples=\(prefixSamples) " +
+                    "undelivered_prefix_samples=\(prefixSamples)"
+            )
+        case .observationExpired:
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=exhausted " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "result=observation_expired reason=observation_expired " +
+                    "retry_used=\(recovery.retryUsed ? "true" : "false") " +
+                    "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                    "prefix_preserved=false target_delivery=unknown target_response=unknown " +
+                    "buffered_prefix_samples=\(prefixSamples) " +
+                    "completion=unknown"
+            )
+        case .readerUnavailable:
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=exhausted " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "result=reader_unknown reason=reader_unavailable " +
+                    "retry_used=\(recovery.retryUsed ? "true" : "false") " +
+                    "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                    "prefix_preserved=false target_delivery=unknown target_response=unknown " +
+                    "buffered_prefix_samples=\(prefixSamples)"
+            )
+        case .stopped:
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=exhausted " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "result=stopped_before_reader_confirmation reason=stopped " +
+                    "retry_used=\(recovery.retryUsed ? "true" : "false") " +
+                    "prefix_enqueued=\(prefixAccepted ? "true" : "false") " +
+                    "prefix_preserved=false target_delivery=unknown target_response=unknown " +
+                    "buffered_prefix_samples=\(prefixSamples)"
+            )
+        }
+    }
+
+    private func completeDeferredBluetoothVoiceStopIfNeeded() {
+        guard let bridge = deferredBluetoothVoiceStopBridge else { return }
+        let reason = deferredBluetoothVoiceStopReason
+        deferredBluetoothVoiceStopBridge = nil
+        deferredBluetoothVoiceStopReason = nil
+        isCompletingDeferredBluetoothVoiceStop = true
+        defer { isCompletingDeferredBluetoothVoiceStop = false }
+        finishBluetoothVoice(bridge, reason: reason)
     }
 
     private func logVoiceStartAudioGateBufferingIfNeeded(
@@ -13739,24 +13969,53 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func deliverVoiceStartAudioGateRelease(_ release: VoiceStartAudioGateRelease) {
         let runtime = voiceStartAudioGateRuntime(for: release.source)
-        AppLogger.shared.write(
-            "VOICE START GATE phase=released source=\(release.source.rawValue) " +
-                "operation_id=\(runtime.operationID) " +
-                "reason=\(release.reason.rawValue) batches=\(release.bufferedBatchCount) " +
-                "samples=\(release.samples.count) waited_ms=\(release.waitedMilliseconds)"
+        let readerConfirmed = release.reason == .readerOpened
+        let readerUnknown = release.reason == .readerUnavailable
+        var deliveryAccepted = true
+        if !release.samples.isEmpty {
+            switch release.source {
+            case .appleRemote:
+                deliveryAccepted = deliverAppleRemoteVoiceSamples(
+                    release.samples,
+                    gateRelease: release
+                )
+            case .xiaomiBluetooth:
+                deliveryAccepted = deliverBluetoothVoiceSamples(
+                    release.samples,
+                    identifier: activeBluetoothVoiceDeviceIdentifier,
+                    batchCount: release.bufferedBatchCount,
+                    handledByFnTapMode: false,
+                    gateRelease: release
+                )
+            }
+        }
+        let firstPCMToRelease = release.samples.isEmpty
+            ? "unknown"
+            : "\(release.waitedMilliseconds)"
+        let prefixPreserved = readerConfirmed && deliveryAccepted
+        var releaseLog = "VOICE START GATE phase=released source=\(release.source.rawValue) " +
+            "operation_id=\(runtime.operationID) " +
+            "reason=\(release.reason.rawValue) batches=\(release.bufferedBatchCount) " +
+            "samples=\(release.samples.count) waited_ms=\(release.waitedMilliseconds) " +
+            "buffered_prefix_samples=\(release.samples.count) " +
+            "buffered_prefix_batches=\(release.bufferedBatchCount) " +
+            "prefix_enqueued=\(deliveryAccepted ? "true" : "false") " +
+            "prefix_preserved=\(prefixPreserved ? "true" : "false") " +
+            "reader_confirmed=\(readerConfirmed ? "true" : (readerUnknown ? "unknown" : "false")) " +
+            "target_delivery=unknown target_response=unknown " +
+            "first_pcm_to_release_ms=\(firstPCMToRelease)"
+        if release.source == .xiaomiBluetooth,
+           release.reason == .timeout ||
+               release.reason == .bufferOverflow {
+            releaseLog += " completion=forced undelivered_prefix_samples=\(release.samples.count)"
+        }
+        AppLogger.shared.write(releaseLog)
+        finishSoftwareFnTriggerRecoveryAfterGateRelease(
+            release,
+            prefixAccepted: deliveryAccepted
         )
-        guard !release.samples.isEmpty else { return }
-        switch release.source {
-        case .appleRemote:
-            deliverAppleRemoteVoiceSamples(release.samples, gateRelease: release)
-        case .xiaomiBluetooth:
-            deliverBluetoothVoiceSamples(
-                release.samples,
-                identifier: activeBluetoothVoiceDeviceIdentifier,
-                batchCount: release.bufferedBatchCount,
-                handledByFnTapMode: false,
-                gateRelease: release
-            )
+        if release.source == .xiaomiBluetooth {
+            completeDeferredBluetoothVoiceStopIfNeeded()
         }
     }
 
@@ -13773,6 +14032,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "VOICE START GATE phase=flush reason=\(reason) " +
                     "operation_id=\(runtime.operationID) samples=0"
             )
+            if source == .xiaomiBluetooth, let recovery = softwareFnTriggerRecovery {
+                softwareFnTriggerRecovery = nil
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_retry phase=cancelled " +
+                        "operation_id=\(recovery.operationID) attempt=1 " +
+                        "reason=\(reason) completion=forced " +
+                        "prefix_enqueued=false prefix_preserved=false " +
+                        "buffered_prefix_samples=0 undelivered_prefix_samples=0 " +
+                        "target_delivery=unknown target_response=unknown"
+                )
+            }
             return
         }
         AppLogger.shared.write(
@@ -13786,7 +14056,25 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private func cancelVoiceStartAudioGate(source: VoiceStartAudioSource, reason: String) {
         let runtime = voiceStartAudioGateRuntime(for: source)
         stopVoiceStartAudioGatePolling(runtime)
-        guard runtime.gate.isWaiting else { return }
+        let recovery = source == .xiaomiBluetooth ? softwareFnTriggerRecovery : nil
+        if source == .xiaomiBluetooth {
+            softwareFnTriggerRecovery = nil
+            deferredBluetoothVoiceStopBridge = nil
+            deferredBluetoothVoiceStopReason = nil
+        }
+        guard runtime.gate.isWaiting else {
+            if let recovery {
+                AppLogger.shared.write(
+                    "VOICE KEY fn_trigger_retry phase=cancelled " +
+                        "operation_id=\(recovery.operationID) attempt=1 " +
+                        "reason=\(reason) completion=forced " +
+                        "prefix_enqueued=false prefix_preserved=false " +
+                        "buffered_prefix_samples=0 undelivered_prefix_samples=0 " +
+                        "target_delivery=unknown target_response=unknown"
+                )
+            }
+            return
+        }
         let interruptedSamples = runtime.gate.bufferedSampleCount
         switch source {
         case .appleRemote:
@@ -13797,10 +14085,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         }
         runtime.gate.cancel()
-        AppLogger.shared.write(
-            "VOICE START GATE phase=cancelled reason=\(reason) source=\(source.rawValue) " +
-                "operation_id=\(runtime.operationID) completion=forced interrupted_samples=\(interruptedSamples)"
-        )
+        let cancelLog = "VOICE START GATE phase=cancelled reason=\(reason) " +
+            "source=\(source.rawValue) operation_id=\(runtime.operationID) " +
+            "completion=forced interrupted_samples=\(interruptedSamples)" +
+            (source == .xiaomiBluetooth
+                ? " prefix_enqueued=false prefix_preserved=false undelivered_prefix_samples=\(interruptedSamples) target_delivery=unknown target_response=unknown"
+                : "")
+        AppLogger.shared.write(cancelLog)
+        if let recovery {
+            AppLogger.shared.write(
+                "VOICE KEY fn_trigger_retry phase=cancelled " +
+                    "operation_id=\(recovery.operationID) attempt=1 " +
+                    "reason=\(reason) completion=forced " +
+                    "prefix_enqueued=false prefix_preserved=false " +
+                    "buffered_prefix_samples=\(interruptedSamples) " +
+                    "undelivered_prefix_samples=\(interruptedSamples) " +
+                    "target_delivery=unknown target_response=unknown"
+            )
+        }
     }
 
     private func cancelAllVoiceStartAudioGates(reason: String) {
@@ -14223,6 +14525,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return true
         }
+        let softwareFnAttemptStartedAt = ProcessInfo.processInfo.systemUptime
         guard KeyboardInjector.setVoiceKeyPressed(mode, isPressed: shouldHold) else {
             keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submit_failed")
             if shouldHold {
@@ -14242,6 +14545,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return false
         }
         keyDiagnostic?.softwareKey(edge: edge, mode: mode.rawValue, result: "event_submitted")
+        if streaming, shouldHold, softwareFnHold, automaticFnHoldEnabled, owner == .bluetooth {
+            let recovery = SoftwareFnTriggerRecoveryPolicy.begin(
+                operationID: keyDiagnostic?.operationID ?? 0,
+                at: softwareFnAttemptStartedAt
+            )
+            softwareFnTriggerRecovery = recovery
+            bluetoothVoiceStartAudioGate.gate.extendWait(
+                to: SoftwareFnTriggerRecoveryPolicy.extendedMaximumWait
+            )
+        }
         if !streaming, !shouldHold {
             recordSoftwareVoiceKeyReleaseIfNeeded(mode: mode)
         }

@@ -166,8 +166,14 @@
 17. 保持自动切换开启，分别覆盖无目标、已选目标不可用、长显示名目标和自动切换关闭状态。
     - 预期：未选择目标时底部提示以「语音输入法」开头；已保存目标不可用时以「所选语音输入法」开头；已选目标可用时使用系统显示名；长名称或英文名称在卡片内换行，不截断、不横向溢出。
     - 预期：自动切换关闭时底部提示仍显示，并继续跟随当前语音触发键；中文最终字号不小于 12pt；当前输入法使用超长显示名时仍完整换行显示。
+18. 冷启动首按专项：选择「语音输入工具」、Fn 按住、开启自动切换和恢复，把豆包输入法设为「语音输入法」，关闭豆包全局快捷键；每次彻底退出 App，把当前输入法切到其他来源，再启动 App。启动后第一次直接按住真实遥控器语音键，朗读首字/首词明显不同的短句并松开；连续重复 10 次，不能以第二次成功替代。
+    - 预期：10 次首次按住全部唤起豆包语音输入并正常上屏；第一段 PCM（包括首个有效批次）到读端打开前的全部音频按原顺序恰好送达一次，首字/首词完整且不重复，尾字不丢。
+    - 预期：首次合成 Fn 回漏且读端仍关闭时，日志出现 `VOICE KEY fn_trigger_ack phase=echo_observed`、最多一次 `VOICE KEY fn_trigger_retry phase=started` / `retry_down`，随后 `VOICE START GATE reason=reader_opened prefix_enqueued=true prefix_preserved=true reader_confirmed=true`；不在正常已就绪会话或未回漏会话重复发送 Fn。
+    - 预期：松键发生在重试 grace、gap 或等待读端期间时，仍先完成至多一次有界补救，前缀成功入队并排空后才出现 `fn_submit edge=up`、`voice_key_release phase=settled` 与 `source_restore`；不因提前 flush 丢失首字。软件 Fn 按住且读端未确认时，即使未观察到回漏，正常松键也会等待 gate 放行或硬上限（最长 1200 ms），期间不重试；该取舍用于覆盖读端在松键后才打开的首字场景。
+    - 预期：读端在硬上限内始终未打开时不得显示成功；日志保留本机录音资产、`VOICE START GATE ... prefix_preserved=false completion=forced undelivered_prefix_samples=<n>` 与 `VOICE KEY fn_trigger_retry phase=exhausted ... reason=reader_not_opened completion=forced`。
+    - 预期：真实硬件仍需执行[小米自动切换首按与首尾音验证](./VoiceKeyModes.md#2b-补充验证小米自动切换输入法)；自动化、构建和日志字段不能替代目标输入法真实上屏。
 
-失败判定：自动切换卡出现在 Typeless/Vokie、未保存设置时仍默认关闭或目标不是当前可选输入法、显式关闭后重新进入或重启又被自动开启、目标行仍显示「目标输入法」、列表仍显示「当前」标签、底部提示缺失或按键/名称不随选择更新、未选目标或目标不可用时的回退文案错误、提示在关闭自动切换后消失、当前输入法名称被截断或省略、目标列表或提示中的名称未加粗、第三列标题仍为「照着做」、第三列仍显示通用名称「语音输入工具」或步骤正文仍为主要黑色、语音触发键区域仍显示「默认 Fn（地球）键」或五个触发键缺少图标、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、首次选择目标也弹提示、关闭开关后目标提示残留、当前输入法不更新或写入日志、出现自定义触发录入。
+失败判定：自动切换卡出现在 Typeless/Vokie、未保存设置时仍默认关闭或目标不是当前可选输入法、显式关闭后重新进入或重启又被自动开启、目标行仍显示「目标输入法」、列表仍显示「当前」标签、底部提示缺失或按键/名称不随选择更新、未选目标或目标不可用时的回退文案错误、提示在关闭自动切换后消失、当前输入法名称被截断或省略、目标列表或提示中的名称未加粗、第三列标题仍为「照着做」、第三列仍显示通用名称「语音输入工具」或步骤正文仍为主要黑色、语音触发键区域仍显示「默认 Fn（地球）键」或五个触发键缺少图标、目标未选也声称生效、切换后未确认就发送软件语音键、松键立即恢复、连续快速会话第二次释放立即恢复、丢失尾字、覆盖用户主动切换、目标失效仍显示成功、单独按 Fn 不进入语音会话时切换了输入法、首次选择目标也弹提示、关闭开关后目标提示残留、当前输入法不更新或写入日志、出现自定义触发录入、冷启动首次按住未唤起、首字或首词缺失/重复、正常松键提前抬 Fn 或恢复输入源、硬失败被写成成功。
 
 ## 首次默认、升级迁移与已保存设置
 
@@ -264,11 +270,11 @@
 
 ## 自动化与真实环境边界
 
-- 自动化覆盖：工具/模式持久化、旧版本输入法选择与无旧记录配置的共享首次默认（启动、语音输入设置页、Onboarding 语音工具页）、显式关闭/已保存目标/导入配置保持、迁移后关闭不再开启、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、当前输入源完整换行展示、目标列表不显示「当前」标签、目标列表与动态提示名称加粗、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、五个语音触发键图标与默认提示移除、切换提示条件文案和当前触发键占位符替换、切换提示展示/展开/关闭记忆与头部垂直居中（展开态无「我已关闭」）、日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
+- 自动化覆盖：工具/模式持久化、旧版本输入法选择与无旧记录配置的共享首次默认（启动、语音输入设置页、Onboarding 语音工具页）、显式关闭/已保存目标/导入配置保持、迁移后关闭不再开启、公开安装探针、设置目的地、工具列表隐藏规则、官网常量、触发计划、自动切换默认/持久化/延迟恢复/用户换源、软件 Fn 回漏与读端关闭时的单次有界补救策略、前缀样本跨重试与读端打开只送达一次、正常松键延迟释放、当前输入源完整换行展示、目标列表不显示「当前」标签、目标列表与动态提示名称加粗、第三列「检查并修改」标题与步骤次级文字颜色、第三列语音输入法名称一致、五个语音触发键图标与默认提示移除、切换提示条件文案和当前触发键占位符替换、切换提示展示/展开/关闭记忆与头部垂直居中（展开态无「我已关闭」）、日志隐私边界、会话内触发固定、配置导入导出、侧边栏和页面静态结构。
 - 静态截图：使用生产 `SettingsScreenshotRenderer` 的 `SECTION=voiceInput`，至少覆盖中文浅色/深色（Typeless）、英文浅色（Typeless/Vokie）、语音输入工具未保存设置时默认开启且目标为当前输入法、显式关闭、自动切换开启/目标不可用、长当前输入法名称换行、目标列表展开（无「当前」标签）、第三列标题与步骤颜色、底部动态快捷键提示与目标切换提示、目标切换提示中的非 Fn 触发键替换、展开态提示（无「我已关闭」、头部垂直居中）、五种语音触发键图标、工具切换提示、工具缺失、最小生产窗口 `1067 × 760` 和宽窗口 `1600 × 1200`；只证明静态 UI。
   - 夹具：`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_TOOL_AVAILABILITY=none|all|typeless_missing|vokie_missing`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_MODEL=rc003`、`REMOTE_MIC_SETTINGS_SCREENSHOT_REMOTE_CONNECTED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_CHROMECAST=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_VOICE_KEY_MODE=fn|left_command|right_command|left_option|right_option`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE_ID=<system input source id>|none`、`REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_RESTORE=on|off`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_NAMES="来源 A|来源 B|来源 C"`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_INDEX=0`、`REMOTE_MIC_SETTINGS_SCREENSHOT_CURRENT_INPUT_SOURCE_NAME=<display name override>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_INPUT_SOURCE_LIST_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TOOL=other|vokie|typeless`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_PREVIOUS_TARGET=<previous target display name>`、`REMOTE_MIC_SETTINGS_SCREENSHOT_SWITCH_HINT_EXPANDED=1`、`REMOTE_MIC_SETTINGS_SCREENSHOT_LANGUAGE=zh-Hans|en`、`REMOTE_MIC_SETTINGS_SCREENSHOT_APPEARANCE=light|dark`。
   - 截图夹具只用于脱敏离屏渲染：`INPUT_SOURCE_NAMES` 存在时，目标输入源列表、当前输入法行和切换提示使用中性名称「来源 A / 来源 B / 来源 C」；设置 `REMOTE_MIC_SETTINGS_SCREENSHOT_AUTO_INPUT_SOURCE` 时默认将已保存目标设为 `screenshot.source.1`，未设置时由共享首次默认选择 `CURRENT_INPUT_SOURCE_INDEX` 对应的当前输入法；正常启动不设置这些环境变量。截图仍需以 PR 附件或持久链接提供，图片字节不入库。
-- 真实设备：遥控器按键、RC003 收音、虚拟麦克风、Typeless/语音输入工具文字上屏、权限拒绝与恢复必须人工完成。
+- 真实设备：遥控器按键、RC003 收音、虚拟麦克风、Typeless/语音输入工具文字上屏、权限拒绝与恢复、App 冷启动后首次按住语音键与首字上屏必须人工完成。
 - 未完成上述真实环境矩阵时，只能称为候选，不得宣称正式兼容或发布完成。
 
 ## 2026-12-13 重新设计候选记录
@@ -304,4 +310,5 @@
 - 2026-12-19 界面反馈二：目标列表移除「当前」标签，仅保留选中勾选；第三列标题由「照着做」改为「检查并修改」，步骤正文改为与第二列说明一致的次级文字颜色；收起与展开切换提示的顶部图标、标题说明与操作按钮垂直居中。定向回归测试 132 项/3 suites、完整公开测试 1946 项/135 suites、公开构建与 7 张生产离屏截图通过，截图索引见 [`Screenshots/voice-input-card-polish-20261219/manifest.json`](../Screenshots/voice-input-card-polish-20261219/manifest.json)；真实系统输入源名称和第三方快捷键配置仍待现场验收。
 - 2026-12-20 切换提示文案修正：切换提示改为条件式检查文案，不再假定前一个工具或输入法一定使用同一快捷键，也无需无条件取消设置；仅当对方的语音快捷键与当前语音触发键相同时才要求改为其他按键或取消，快捷键不同则明确说明无需修改；正文和步骤中的按键名随当前语音触发键更新。定向回归测试 43 项/2 suites、完整公开测试 1957 项/136 suites、公开构建与 8 张生产离屏截图通过，截图索引见 [`Screenshots/voice-input-switch-hint-copy-20261220/manifest.json`](../Screenshots/voice-input-switch-hint-copy-20261220/manifest.json)；真实系统输入源名称和第三方快捷键配置仍待现场验收。
 - 2026-12-26 自动切换首次默认统一：`AppSettings` 与 `BridgeAppModel` 新增共享首次默认入口，App 启动、语音输入设置页和 Onboarding 语音工具页共用；未保存自动切换开关或目标时默认开启，目标默认当前可选系统输入法；旧输入法选择继续优先，显式关闭、已保存目标和导入配置保持不变。定向回归测试 300 项 / 4 suites、完整公开测试 2020 项 / 138 suites、公开 release 构建、项目自检 50 项和静态检查通过；设置页 10 张、Onboarding 10 组（索引 11 张）生产离屏截图逐张检查，索引见 [`Screenshots/2026-12-26-voice-input-auto-switch-default/manifest.json`](../Screenshots/2026-12-26-voice-input-auto-switch-default/manifest.json)；真实系统输入源切换、音频与第三方文字上屏仍待现场验收。
+- 2026-12-31 首按候选修复：新增软件 Fn 回漏观察与读端确认闭环，仅在合成 Fn 回漏且虚拟麦克风读端明确关闭时执行最多一次有界补救；首段 PCM 保留在门控缓冲，正常松键延迟 flush/排空/Fn 释放/输入源恢复到前缀入队或硬上限之后，硬取消记录 `completion=forced` 与未送达样本。定向测试 50 项 / 2 suites、完整公开测试 2151 项 / 148 suites、公开构建、项目自测 50 项和静态检查通过；真实 RC001/RC003 与豆包冷启动首次首字/尾字仍待验收，见 [Bug 记录](../Bugs/2026-12-31-first-press-voice-input-not-opened.md)。
 - 真实遥控器、翻译与询问触发、按住文字上屏和权限拒绝恢复：待现场验收。

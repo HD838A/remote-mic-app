@@ -557,6 +557,22 @@ enum KeyboardInjector {
         return submitted
     }
 
+    /// Posts one software Fn edge for recovery without changing the voice-key
+    /// latch or emitting the initial `fn_submit` diagnostic record.
+    @discardableResult
+    static func postSoftwareFunctionKeyState(
+        isPressed: Bool,
+        accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
+        keyStatePoster: KeyStatePoster = postKeyState
+    ) -> Bool {
+        guard accessibilityTrusted() else { return false }
+        return keyStatePoster(
+            VoiceKeyMode.function.keyCode,
+            isPressed,
+            isPressed ? VoiceKeyMode.function.eventFlags : []
+        )
+    }
+
     /// Sends one voice-trigger transaction. A pure modifier chord such as
     /// Fn + Shift has no separate primary key, so only its modifier edges are
     /// emitted; every other shortcut goes through the normal key sequence.

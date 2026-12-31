@@ -26,7 +26,7 @@
 
 1. 分别在冷启动、已就绪、目标工具已打开输入流三种条件下按下即说。每种条件至少测 10 次。每次说首尾容易区分的短句，另测重复开头和长句。对照回眸录音、归档和实际输入框。首字、尾字和重复次数都应正确。
 2. 在输入法切换时快速按下再松开。分别在配置中、采集收尾中和播放排空中重按。检查两段音频顺序、触发键释放、首尾字和操作编号。苹果延续会话时不得重新等待。小米连续两次流必须各自完成。
-3. 分别测试读端晚开、无读端、设备从 SayAll 切换到 BlackHole、目标进程输入状态不可观测。检查门控原因。无读端时首批 PCM 后等待预算为 800 ms。没有 PCM 时观察预算为 1200 ms。无法观测时应直接放行。记录调度偏差。无读端用例只验回退及回眸录音。
+3. 分别测试读端晚开、无读端、设备从 SayAll 切换到 BlackHole、目标进程输入状态不可观测。检查门控原因。软件 Fn 按住且启用首按恢复时首批 PCM 后等待预算最长 1200 ms，其余路径为 800 ms；没有 PCM 时观察预算为 1200 ms。无法观测时应直接放行。记录调度偏差。无读端用例只验回退及回眸录音。
 4. 等待读端时断开、退出或切换硬件，然后重新开始。确认异常中断有原因、操作编号与中断样本数，下一次无旧音频或挂键。恢复 RC003 Fn 点按后复测一次。确认走原点按路径。再测权限或 HID 监听不可用时的回退。
 
 按操作编号和音频代次关联脱敏日志，检查 `VOICE START GATE`、首个有效 PCM、首字可观察耗时和播放完成。按[硬件音频合同](HardwareVoiceAudioContract.md)核对正常排空。记录不可观察项。日志不含录音、原文或设备身份。小米另核对前四个窗口的到达率、解码量、写入量和电平。
@@ -88,6 +88,22 @@
 2. 切换到另一输入法，等系统选中后再按。预期 `route=software`，并带 `cause=neutralized|pending_target|target_unavailable|target_mismatch` 与软件就绪 `verify_ms`；目标激活并完成就绪等待后仅提交一次按下。确认尾音排空后才抬键。分别在恢复窗口内重按、窗口后重按、关闭恢复后重按。窗口内保持原路径。关闭恢复并完成收尾后，下一次在目标输入法用原生 Fn。
 3. 交替切换输入法并立即按键。覆盖按住时切换、冷启动排队后松开、断连和重连、权限撤销与恢复。按操作号核对映射、按键、音频和释放。发现 `late_switch`、`fn_mapping_unconfirmed`、`busy_reason`、`phase=switch` 或回滚时，记录时间、外部结果和下一次能否恢复。候选路径与当前/目标输入法不一致或映射未确认时，本次语音必须拒绝音频并记录 `fn_mapping_unconfirmed` 与 `cause=target_mismatch|pending_target|target_unavailable`；不得继续播放音频或补发软件 Fn。松开按键后确认空闲修复完成；出现 `phase=route result=exhausted` 后应再出现 `phase=repair result=started|completed|incomplete`。排队重放应出现 `VOICE INPUT fn_route phase=started ... replay=true released=...`；映射切换成功/失败应记录服务数、表写入数和失败阶段。缺失或重复触发、残留 Fn 均判失败。
 4. 每句使用不同首字和尾字。核对目标文字和实际音频，检查首尾、重复和丢样。另在按住方向键或 OK 时切换输入法，检查方向、OK、返回、音量、回车和自定义键均无漏发、双发或原生穿透。在屏幕唤醒后的补写窗口内按住方向键或 OK，松开后补写应继续完成，不得因普通键按住取消整条修复链。验证关闭自动切换、Fn 点按、Command/Option、苹果和 Chromecast 的原有行为。
+
+### 冷启动首次按住与首字完整性
+
+2026-12-31 首按候选修复。使用真实 RC003 / RC001 和真实豆包输入法；关闭豆包全局快捷键。仅使用测试短句，不发送草稿。
+
+1. 每次彻底退出 App，把当前系统输入法切到其他来源，再启动 App。启动后第一次直接按住遥控器语音键，分别朗读首字/首词可立即辨认且彼此不同的短句并松开。连续冷启动 10 次。
+   - 预期：10 次首次按住全部唤起豆包语音并把文字提交到目标输入框；首字/首词完整且只出现一次，尾字不丢，不能以第二次或第三次成功替代。
+   - 预期：每次按操作号核对 `source_prepare` → `source_ready_settle` → 首次 `VOICE KEY fn_submit ... edge=down`。仅在首次合成 Fn 回漏且读端关闭时出现 `VOICE KEY fn_trigger_ack phase=echo_observed`、最多一次 `fn_trigger_retry phase=started` / `phase=retry_down`，最终 `VOICE START GATE phase=released reason=reader_opened ... prefix_enqueued=true prefix_preserved=true reader_confirmed=true`。
+2. 在冷启动首按的回漏后，分别于 80 ms grace 内、重试 gap 内和等待读端期间松开语音键。
+   - 预期：正常松键不立即 flush 首段音频，仍完成至多一次有界补救；前缀按原顺序恰好一次送入虚拟设备并排空后，才出现 `fn_submit edge=up`、`voice_key_release phase=settled`、`source_restore`。首字不因提前释放而丢失或重复。读端未确认时，未观察到回漏的正常松键也会延迟到 gate 放行或硬上限（最长 1200 ms），且不触发重试。
+3. 在读端始终未打开的条件运行到硬上限，并另测恢复期间断连或退出 App。
+   - 预期：本机录音资产保留；日志出现 `VOICE START GATE ... prefix_preserved=false completion=forced undelivered_prefix_samples=<n>` 和 `VOICE KEY fn_trigger_retry phase=exhausted ... completion=forced`；硬取消不留下 Fn 按下状态，不伪造成功，下一次会话无旧音频或挂键。
+4. 对已选中目标输入法的已就绪连续会话、Fn 点按、原生 Fn、Command/Option、Apple Remote、Chromecast、手机和网页语音各做回归。
+   - 预期：正常已就绪会话不增加等待、不重复发送 Fn、不重复上屏；其余路径不因恢复策略改变行为或增加日志字段。
+
+失败判定：冷启动首次按住未唤起、首字或首词缺失/重复、尾字截断、正常松键提前 flush 或提前恢复输入源、恢复期间残留 Fn、硬失败被写成成功、已就绪会话重复发送 Fn，或出现重复文字。
 
 映射读回、事件提交或样本数一致均不能代替目标输入法和输入框的实测。以下单独验证 F5 → Fn 的用例，先关闭自动切换或确认已稳定选中目标。
 
@@ -278,7 +294,8 @@
 
 ## 自动化、代理与用户实测边界
 
-- 自动化已覆盖：枚举与迁移、左右键码与 flags、owner-aware keyDown/keyUp、失败回滚、每个 Bridge Ready 策略、F5 映射事务、配置导入原子门禁、输入源多 owner 和设置页布局门禁；部分 BridgeAppModel 权限/回调接线仍是源码范围断言，运行环境未加载 `REMOTE_MIC_HARDWARE_SIMULATION_PATH`，不等于硬件事件回放。
+- 自动化已覆盖：枚举与迁移、左右键码与 flags、owner-aware keyDown/keyUp、失败回滚、每个 Bridge Ready 策略、F5 映射事务、配置导入原子门禁、输入源多 owner、软件 Fn 单次补救策略与首段前缀完整性、设置页布局门禁；部分 BridgeAppModel 权限/回调接线仍是源码范围断言，运行环境未加载 `REMOTE_MIC_HARDWARE_SIMULATION_PATH`，不等于硬件事件回放。
+- 2026-12-31 首按候选修复：新增 `SoftwareFnTriggerRecoveryPolicyTests` 与门控/源码接线回归，定向 50 项 / 2 suites、完整公开测试 2151 项 / 148 suites、公开构建和项目自测 50 项通过；真实 RC001/RC003 与豆包冷启动 10 次首次首字/尾字验收未完成，见 [Bug 记录](../Bugs/2026-12-31-first-press-voice-input-not-opened.md)。
 - 代理截图可以证明生产 SwiftUI 视图在指定渲染尺寸没有明显裁切，但不能替代真实窗口点击、系统权限、音频设备、前后台和第三方 App 行为。
 - 模拟 HID 只能证明映射事务和状态机；不能证明 RC003 固件、第二台真实设备或真实 F5 事件顺序。
 - 未执行的 RC003、iPhone、Apple Watch、微信小程序、Android App、Typeless、左右 Command 测试 App、真实权限与前后台用例必须标记为“未验收”。

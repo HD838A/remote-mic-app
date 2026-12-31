@@ -209,6 +209,126 @@ struct VoiceStartResponsivenessTests {
         #expect(tail.lowerBound < drain.lowerBound)
     }
 
+    @Test func xiaomiSoftwareFnRecoveryDefersReleaseUntilPrefixIsDelivered() throws {
+        let source = try Self.source
+        let finishStart = try #require(source.range(of: "private func finishBluetoothVoice("))
+        let finishEnd = try #require(source.range(
+            of: "func bluetoothBridge(_ bridge: XiaomiBluetoothBridge, didDecode",
+            range: finishStart.upperBound..<source.endIndex
+        ))
+        let finishSource = source[finishStart.lowerBound..<finishEnd.lowerBound]
+        let deferral = try #require(finishSource.range(
+            of: "SoftwareFnTriggerRecoveryPolicy.shouldDeferNormalRelease("
+        ))
+        let flush = try #require(finishSource.range(
+            of: #"flushVoiceStartAudioGateForStop(source: .xiaomiBluetooth, reason: "bluetooth_voice_stop")"#
+        ))
+        let drain = try #require(finishSource.range(of: "audioOutput.endSessionAfterDraining("))
+        #expect(deferral.lowerBound < flush.lowerBound)
+        #expect(flush.lowerBound < drain.lowerBound)
+        #expect(finishSource.contains("deferredBluetoothVoiceStopBridge"))
+        #expect(finishSource.contains("VOICE KEY fn_trigger_retry phase=scheduled"))
+        #expect(finishSource.contains("isCompletingDeferredBluetoothVoiceStop"))
+
+        let pollStart = try #require(source.range(of: "private func pollVoiceStartAudioGate("))
+        let pollEnd = try #require(source.range(
+            of: "private func advanceSoftwareFnTriggerRecovery(",
+            range: pollStart.upperBound..<source.endIndex
+        ))
+        let pollSource = source[pollStart.lowerBound..<pollEnd.lowerBound]
+        #expect(pollSource.contains("advanceSoftwareFnTriggerRecovery("))
+
+        let deliverStart = try #require(source.range(
+            of: "private func deliverVoiceStartAudioGateRelease("
+        ))
+        let deliverEnd = try #require(source.range(
+            of: "private func flushVoiceStartAudioGateForStop(",
+            range: deliverStart.upperBound..<source.endIndex
+        ))
+        let deliverSource = source[deliverStart.lowerBound..<deliverEnd.lowerBound]
+        #expect(deliverSource.contains("finishSoftwareFnTriggerRecoveryAfterGateRelease("))
+        #expect(deliverSource.contains("completeDeferredBluetoothVoiceStopIfNeeded("))
+        #expect(deliverSource.contains("buffered_prefix_samples="))
+        #expect(deliverSource.contains("undelivered_prefix_samples="))
+        let xiaomiDelivery = try #require(deliverSource.range(
+            of: "identifier: activeBluetoothVoiceDeviceIdentifier"
+        ))
+        let releaseLog = try #require(deliverSource.range(
+            of: "AppLogger.shared.write(releaseLog)",
+            range: xiaomiDelivery.upperBound..<deliverSource.endIndex
+        ))
+        let recoveryCompletion = try #require(deliverSource.range(
+            of: "finishSoftwareFnTriggerRecoveryAfterGateRelease(",
+            range: releaseLog.upperBound..<deliverSource.endIndex
+        ))
+        let deferredCompletion = try #require(deliverSource.range(
+            of: "completeDeferredBluetoothVoiceStopIfNeeded()",
+            range: recoveryCompletion.upperBound..<deliverSource.endIndex
+        ))
+        #expect(xiaomiDelivery.lowerBound < releaseLog.lowerBound)
+        #expect(releaseLog.lowerBound < recoveryCompletion.lowerBound)
+        #expect(recoveryCompletion.lowerBound < deferredCompletion.lowerBound)
+        #expect(deliverSource.contains(
+            #"prefix_preserved=\(prefixPreserved ? "true" : "false")"#
+        ))
+        #expect(deliverSource.contains(
+            #"prefix_enqueued=\(deliveryAccepted ? "true" : "false")"#
+        ))
+        #expect(deliverSource.contains("target_delivery=unknown"))
+        #expect(deliverSource.contains("target_response=unknown"))
+
+        let flushStart = try #require(source.range(
+            of: "private func flushVoiceStartAudioGateForStop("
+        ))
+        let cancelStart = try #require(source.range(
+            of: "private func cancelVoiceStartAudioGate(",
+            range: flushStart.upperBound..<source.endIndex
+        ))
+        let flushSource = source[flushStart.lowerBound..<cancelStart.lowerBound]
+        let emptyFlushGuard = try #require(flushSource.range(of: "guard let release else"))
+        let emptyFlushRecovery = try #require(flushSource.range(
+            of: "if source == .xiaomiBluetooth, let recovery = softwareFnTriggerRecovery",
+            range: emptyFlushGuard.upperBound..<flushSource.endIndex
+        ))
+        #expect(emptyFlushGuard.lowerBound < emptyFlushRecovery.lowerBound)
+        #expect(flushSource.contains("softwareFnTriggerRecovery = nil"))
+        #expect(flushSource.contains("VOICE KEY fn_trigger_retry phase=cancelled"))
+        #expect(flushSource.contains("target_delivery=unknown target_response=unknown"))
+
+        let stopGuardStart = try #require(source.range(of: "func bluetoothBridgeDidStopVoice"))
+        let stopGuardEnd = try #require(source.range(
+            of: "private func finishBluetoothVoice(",
+            range: stopGuardStart.upperBound..<source.endIndex
+        ))
+        let stopGuardSource = source[stopGuardStart.lowerBound..<stopGuardEnd.lowerBound]
+        let queuedStop = try #require(stopGuardSource.range(
+            of: "bluetoothVoiceStartupQueue.stop("
+        ))
+        let deferredStop = try #require(stopGuardSource.range(
+            of: "if deferredBluetoothVoiceStopBridge != nil"
+        ))
+        #expect(queuedStop.lowerBound < deferredStop.lowerBound)
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let injector = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/KeyboardInjector.swift"),
+            encoding: .utf8
+        )
+        let suppressor = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/KeyboardEventSuppressor.swift"),
+            encoding: .utf8
+        )
+        #expect(injector.contains("postSoftwareFunctionKeyState("))
+        #expect(suppressor.contains("latestSyntheticFunctionKeyDown("))
+        #expect(suppressor.contains("isSyntheticFunctionKeyDown("))
+        #expect(source.contains("fn_trigger_ack phase=echo_observed"))
+        #expect(source.contains("fn_trigger_retry phase=started"))
+        #expect(source.contains("fn_trigger_retry phase=exhausted"))
+    }
+
     @Test func bluetoothRecordingPrecedesReaderWaitAndPollingStopsOnCancel() throws {
         let source = try Self.source
         let routeStart = try #require(source.range(of: "private func routeBluetoothVoiceSamples("))
