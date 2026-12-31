@@ -8060,42 +8060,54 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             else { return nil }
             return profileID
         })
-        connectedRemoteProfileIDs = connectedBluetoothProfileIDs
+        let nextConnectedRemoteProfileIDs = connectedBluetoothProfileIDs
             .union(connectedAppleRemoteProfileIDs)
             .union(connectedChromecastProfileIDs)
+        // 按键路径也会调用本方法；值没变时重新赋值 `@Published` 会空发
+        // `objectWillChange`，让观察整个 model 的设置页在每次按键时重算。
+        if connectedRemoteProfileIDs != nextConnectedRemoteProfileIDs {
+            connectedRemoteProfileIDs = nextConnectedRemoteProfileIDs
+        }
         let bluetoothIsReady = allStates.contains { state in
             if case .ready = state { return true }
             return false
         }
-        isConnected = bluetoothIsReady
+        let nextIsConnected = bluetoothIsReady
             || !connectedAppleRemoteProfileIDs.isEmpty
             || !connectedChromecastProfileIDs.isEmpty
+        if isConnected != nextIsConnected {
+            isConnected = nextIsConnected
+        }
+        let nextConnectionStatus: LocalizedMessage
         if let selected = settings.selectedRemoteProfile,
            selected.model.usesPrivateAdapter,
-           !connectedRemoteProfileIDs.contains(selected.id) {
-            connectionStatus = LocalizedMessage("connection.status.searching")
+           !nextConnectedRemoteProfileIDs.contains(selected.id) {
+            nextConnectionStatus = LocalizedMessage("connection.status.searching")
         } else if let selectedRemoteProfileID = settings.selectedRemoteProfileID,
            connectedAppleRemoteProfileIDs.contains(selectedRemoteProfileID) {
-            connectionStatus = LocalizedMessage("connection.status.apple_remote_connected")
+            nextConnectionStatus = LocalizedMessage("connection.status.apple_remote_connected")
         } else if let selectedRemoteProfileID = settings.selectedRemoteProfileID,
                   connectedChromecastProfileIDs.contains(selectedRemoteProfileID) {
-            connectionStatus = LocalizedMessage("connection.status.chromecast_connected")
+            nextConnectionStatus = LocalizedMessage("connection.status.chromecast_connected")
         } else if let selectedBluetoothBridge,
            let state = bluetoothBridgeStates[ObjectIdentifier(selectedBluetoothBridge)] {
-            connectionStatus = state.message
+            nextConnectionStatus = state.message
         } else if let ready = allStates.first(where: { state in
             if case .ready = state { return true }
             return false
         }) {
-            connectionStatus = ready.message
+            nextConnectionStatus = ready.message
         } else if !connectedAppleRemoteProfileIDs.isEmpty {
-            connectionStatus = LocalizedMessage("connection.status.apple_remote_connected")
+            nextConnectionStatus = LocalizedMessage("connection.status.apple_remote_connected")
         } else if !connectedChromecastProfileIDs.isEmpty {
-            connectionStatus = LocalizedMessage("connection.status.chromecast_connected")
+            nextConnectionStatus = LocalizedMessage("connection.status.chromecast_connected")
         } else if let state = allStates.first {
-            connectionStatus = state.message
+            nextConnectionStatus = state.message
         } else {
-            connectionStatus = LocalizedMessage("connection.status.searching")
+            nextConnectionStatus = LocalizedMessage("connection.status.searching")
+        }
+        if connectionStatus != nextConnectionStatus {
+            connectionStatus = nextConnectionStatus
         }
     }
 
@@ -9745,18 +9757,22 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
 
     private func refreshAppleRemoteHIDStatus() {
         guard settings.selectedRemoteProfile?.model.isAppleSiriRemote == true else { return }
+        let nextStatus: LocalizedMessage
         if !settings.customMappingEnabled {
-            hidStatus = LocalizedMessage("button_mapping.status.system_managed")
+            nextStatus = LocalizedMessage("button_mapping.status.system_managed")
         } else if !HIDRemoteMonitor.isInputMonitoringGranted {
-            hidStatus = LocalizedMessage("button_mapping.permission.input_monitoring_required")
+            nextStatus = LocalizedMessage("button_mapping.permission.input_monitoring_required")
         } else if !KeyboardInjector.isAccessibilityTrusted {
-            hidStatus = LocalizedMessage("button_mapping.permission.accessibility_required")
+            nextStatus = LocalizedMessage("button_mapping.permission.accessibility_required")
         } else if let profileID = settings.selectedRemoteProfileID,
                   connectedAppleRemoteProfileIDs.contains(profileID) {
-            hidStatus = LocalizedMessage("button_mapping.status.connected")
+            nextStatus = LocalizedMessage("button_mapping.status.connected")
         } else {
-            hidStatus = LocalizedMessage("button_mapping.status.waiting_for_device")
+            nextStatus = LocalizedMessage("button_mapping.status.waiting_for_device")
         }
+        // 按键路径也会调用本方法；值没变时重新赋值 `@Published` 会空发 `objectWillChange`。
+        guard hidStatus != nextStatus else { return }
+        hidStatus = nextStatus
     }
 
     private static func publicBluetoothConnectionState(
