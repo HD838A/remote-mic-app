@@ -806,15 +806,41 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var voiceSessionWarningLevel: VoiceSessionWarningLevel = .none
     @Published private(set) var isConnected = false
     @Published private(set) var isVoiceTriggerEnabled = false
-    @Published private(set) var activeRemoteButtons = Set<RemoteButton>()
+    /// 高频按键活动独立发布，见 `RemoteInputActivity`。
+    let inputActivity = RemoteInputActivity()
+    private(set) var activeRemoteButtons: Set<RemoteButton> {
+        get { inputActivity.activeRemoteButtons }
+        set {
+            guard inputActivity.activeRemoteButtons != newValue else { return }
+            inputActivity.activeRemoteButtons = newValue
+        }
+    }
     @Published private(set) var buttonGestureLearningStatus = RemoteButtonGestureLearningStatus()
     @Published private(set) var buttonGestureLearningResult: RemoteButtonGestureLearningResult?
-    @Published private(set) var activeAppleRemoteControlIDs = Set<String>()
+    private(set) var activeAppleRemoteControlIDs: Set<String> {
+        get { inputActivity.activeAppleRemoteControlIDs }
+        set {
+            guard inputActivity.activeAppleRemoteControlIDs != newValue else { return }
+            inputActivity.activeAppleRemoteControlIDs = newValue
+        }
+    }
     /// Chromecast 画布的活动按键（控制 ID）。与苹果遥控器链路完全隔离，互不清除。
-    @Published private(set) var activeChromecastControlIDs = Set<String>()
-    @Published private(set) var lastRemoteButtonPress: RemoteButton?
+    private(set) var activeChromecastControlIDs: Set<String> {
+        get { inputActivity.activeChromecastControlIDs }
+        set {
+            guard inputActivity.activeChromecastControlIDs != newValue else { return }
+            inputActivity.activeChromecastControlIDs = newValue
+        }
+    }
+    private(set) var lastRemoteButtonPress: RemoteButton? {
+        get { inputActivity.lastRemoteButtonPress }
+        set { inputActivity.lastRemoteButtonPress = newValue }
+    }
     /// 与 `lastRemoteButtonPress` 同时更新，供 Onboarding 判断按键来自哪只小米遥控器。
-    @Published private(set) var lastRemoteButtonPressProfileID: UUID?
+    private(set) var lastRemoteButtonPressProfileID: UUID? {
+        get { inputActivity.lastRemoteButtonPressProfileID }
+        set { inputActivity.lastRemoteButtonPressProfileID = newValue }
+    }
     @Published private(set) var connectedRemoteProfileIDs = Set<UUID>()
     @Published private(set) var remoteBatteryLevels: [UUID: Int] = [:]
     @Published private(set) var remotePowerStates: [UUID: RemotePowerState] = [:]

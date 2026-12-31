@@ -152,13 +152,11 @@ struct CommunityHelpSheet: View {
     }
 
     private func bundledImage(named name: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: name,
+        BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: name,
             withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 }
 

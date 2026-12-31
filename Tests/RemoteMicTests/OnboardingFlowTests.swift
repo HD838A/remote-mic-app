@@ -4148,7 +4148,7 @@ struct OnboardingFlowTests {
             encoding: .utf8
         )
         let buttonReceiveStart = try #require(viewSource.range(
-            of: ".onReceive(model.$lastRemoteButtonPress.compactMap { $0 })"
+            of: ".onReceive(model.inputActivity.$lastRemoteButtonPress.compactMap { $0 })"
         ))
         let buttonReceiveEnd = try #require(viewSource.range(
             of: ".onReceive(model.$isStreaming",
@@ -4185,7 +4185,7 @@ struct OnboardingFlowTests {
             of: "NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)"
         ))
         let activeEnd = try #require(viewSource.range(
-            of: ".onReceive(model.$activeRemoteButtons)",
+            of: ".onReceive(model.inputActivity.$activeRemoteButtons)",
             range: activeStart.upperBound..<viewSource.endIndex
         ))
         let activeSource = viewSource[activeStart.lowerBound..<activeEnd.lowerBound]
@@ -4231,7 +4231,7 @@ struct OnboardingFlowTests {
             of: "NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)"
         ))
         let activeEnd = try #require(viewSource.range(
-            of: ".onReceive(model.$activeRemoteButtons)",
+            of: ".onReceive(model.inputActivity.$activeRemoteButtons)",
             range: activeStart.upperBound..<viewSource.endIndex
         ))
         let activeSource = viewSource[activeStart.lowerBound..<activeEnd.lowerBound]

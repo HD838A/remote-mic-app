@@ -2301,7 +2301,9 @@ struct SettingsView: View {
     #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
     private var siriRemoteMappingPage: some View {
         hardwareMappingPage {
-            siriRemoteMappingCanvas
+            RemoteInputActivityRefreshView(activity: model.inputActivity) {
+                siriRemoteMappingCanvas
+            }
         }
     }
 
@@ -2509,7 +2511,14 @@ struct SettingsView: View {
     /// 只有中间的遥控器画布由私有包提供，因此三种遥控器的页面功能完全一致。
     private var chromecastMappingPage: some View {
         hardwareMappingPage {
-            ChromecastMappingCanvas(
+            RemoteInputActivityRefreshView(activity: model.inputActivity) {
+                chromecastMappingCanvas
+            }
+        }
+    }
+
+    private var chromecastMappingCanvas: some View {
+        ChromecastMappingCanvas(
                 selectedControlID: $selectedChromecastControlID,
                 activeControlIDs: model.activeChromecastControlIDs,
                 voiceActive: model.isChromecastVoiceActive,
@@ -2590,7 +2599,6 @@ struct SettingsView: View {
                 ).union(profileScopeReservedChromecastControlIDs),
                 onVoiceSettings: openVoiceInputSettings
             )
-        }
     }
 
     private func chromecastButton(for controlID: String) -> RemoteButton? {
@@ -3349,47 +3357,49 @@ struct SettingsView: View {
 
     private var mappingPage: some View {
         hardwareMappingPage {
-            RemoteMappingCanvas(
-                selectedButton: $selectedRemoteButton,
-                activeButtons: model.activeRemoteButtons,
-                voiceActive: model.isStreaming,
-                remoteModel: settings.selectedRemoteProfile?.model,
-                actionSummary: { button, trigger in mappingActionSummary(for: button, trigger: trigger) },
-                holdSummary: { button in mappingHoldSummary(for: button) },
-                actionDetail: { button, trigger in mappingActionDetail(for: button, trigger: trigger) },
-                actionSource: { button, trigger in mappingActionSource(for: button, trigger: trigger) },
-                actionConfigured: { button, trigger in
-                    mappingActionIsConfigured(for: button, trigger: trigger)
-                },
-                onEdit: { button, trigger in
-                    selectedRemoteButton = button
-                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
-                    mappingActionFilter = mappingFilterForConfiguredAction(
-                        button: button,
-                        trigger: trigger
-                    )
-                    // 重复点同一颗键时 mappingEditingTarget 不变，光靠 onChange 不会再滚，
-                    // 所以每次都单独发一次滚动请求。
-                    mappingFilterScrollRequest &+= 1
-                    // 点按键只打开它的动作编辑器；按住是独立分类，不能连带展开。
-                    mappingHoldEditingButton = nil
-                    mappingEditingTarget = ShortcutEditingTarget(
-                        button: button,
-                        trigger: trigger
-                    )
-                },
-                onEditHold: { button in
-                    selectedRemoteButton = button
-                    mappingPageStateDeviceID = settings.selectedRemoteProfileID
-                    mappingEditingTarget = nil
-                    shortcutCaptureTarget = nil
-                    applicationShortcutCaptureProfileID = nil
-                    mappingHoldEditingButton = button
-                    requestMappingEditorScroll(focusHold: true)
-                },
-                onVoiceSettings: openVoiceInputSettings,
-                reservedButtons: profileScopeReservedButtons
-            )
+            RemoteInputActivityRefreshView(activity: model.inputActivity) {
+                RemoteMappingCanvas(
+                    selectedButton: $selectedRemoteButton,
+                    activeButtons: model.activeRemoteButtons,
+                    voiceActive: model.isStreaming,
+                    remoteModel: settings.selectedRemoteProfile?.model,
+                    actionSummary: { button, trigger in mappingActionSummary(for: button, trigger: trigger) },
+                    holdSummary: { button in mappingHoldSummary(for: button) },
+                    actionDetail: { button, trigger in mappingActionDetail(for: button, trigger: trigger) },
+                    actionSource: { button, trigger in mappingActionSource(for: button, trigger: trigger) },
+                    actionConfigured: { button, trigger in
+                        mappingActionIsConfigured(for: button, trigger: trigger)
+                    },
+                    onEdit: { button, trigger in
+                        selectedRemoteButton = button
+                        mappingPageStateDeviceID = settings.selectedRemoteProfileID
+                        mappingActionFilter = mappingFilterForConfiguredAction(
+                            button: button,
+                            trigger: trigger
+                        )
+                        // 重复点同一颗键时 mappingEditingTarget 不变，光靠 onChange 不会再滚，
+                        // 所以每次都单独发一次滚动请求。
+                        mappingFilterScrollRequest &+= 1
+                        // 点按键只打开它的动作编辑器；按住是独立分类，不能连带展开。
+                        mappingHoldEditingButton = nil
+                        mappingEditingTarget = ShortcutEditingTarget(
+                            button: button,
+                            trigger: trigger
+                        )
+                    },
+                    onEditHold: { button in
+                        selectedRemoteButton = button
+                        mappingPageStateDeviceID = settings.selectedRemoteProfileID
+                        mappingEditingTarget = nil
+                        shortcutCaptureTarget = nil
+                        applicationShortcutCaptureProfileID = nil
+                        mappingHoldEditingButton = button
+                        requestMappingEditorScroll(focusHold: true)
+                    },
+                    onVoiceSettings: openVoiceInputSettings,
+                    reservedButtons: profileScopeReservedButtons
+                )
+            }
             // 按下实体遥控器时只让对应卡片显示按下态（橙色），不移动选中项：
             // 选中项决定高亮和编辑落点，跟着按键跳会把手里的编辑顶掉。
             // 这个“锁定”以前是一个开关，现在固定生效，不再占页面位置。
@@ -7151,17 +7161,19 @@ struct SettingsView: View {
     }
 
     private var statisticsPage: some View {
-        settingsPage {
-            PageHeader(title: localization.text("statistics.page.title"))
-        } content: {
-            VStack(spacing: 14) {
-                sharePanel(for: .statistics)
-                statisticsSummaryGrid
-                StatisticsColumnsLayout {
-                    statisticsRankingPanel
-                    VStack(spacing: 14) {
-                        statisticsCalendarPanel
-                        statisticsVoiceSessionRankingPanel
+        UsageStatisticsRefreshView(notifier: settings.usageStatisticsNotifier) {
+            settingsPage {
+                PageHeader(title: localization.text("statistics.page.title"))
+            } content: {
+                VStack(spacing: 14) {
+                    sharePanel(for: .statistics)
+                    statisticsSummaryGrid
+                    StatisticsColumnsLayout {
+                        statisticsRankingPanel
+                        VStack(spacing: 14) {
+                            statisticsCalendarPanel
+                            statisticsVoiceSessionRankingPanel
+                        }
                     }
                 }
             }
@@ -8331,14 +8343,22 @@ struct SettingsView: View {
             statistics.map(\.voiceDuration),
             totalDuration: visibleVoiceDuration
         )
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.setLocalizedDateFormatFromTemplate("Md")
+        let locale = localization.locale
         let dates = (hasEarlierStatistics ? [Date.distantPast] : []) +
             series.weeklyBuckets.map(\.startDate)
-        let labels = (hasEarlierStatistics
-            ? [localization.text("statistics.chart.earlier")]
-            : []) + series.weeklyBuckets.map { formatter.string(from: $0.startDate) }
+        let earlierLabel = hasEarlierStatistics
+            ? localization.text("statistics.chart.earlier")
+            : nil
+        let bucketLabels = FormatterCache.withDateFormatter(
+            key: FormatterCache.dateContextKey("template:Md", locale: locale),
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.setLocalizedDateFormatFromTemplate("Md")
+            }
+        ) { formatter in
+            series.weeklyBuckets.map { formatter.string(from: $0.startDate) }
+        }
+        let labels = (earlierLabel.map { [$0] } ?? []) + bucketLabels
         return statistics.indices.map { index in
             usageChartPoint(
                 date: dates[index],
@@ -8373,15 +8393,21 @@ struct SettingsView: View {
         from buckets: [UsageStatisticsBucket],
         dateFormatTemplate: String
     ) -> [UsageChartPoint] {
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.setLocalizedDateFormatFromTemplate(dateFormatTemplate)
-        return buckets.map { bucket in
-            usageChartPoint(
-                date: bucket.startDate,
-                label: formatter.string(from: bucket.startDate),
-                statistics: bucket.statistics
-            )
+        let locale = localization.locale
+        return FormatterCache.withDateFormatter(
+            key: FormatterCache.dateContextKey("template:\(dateFormatTemplate)", locale: locale),
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.setLocalizedDateFormatFromTemplate(dateFormatTemplate)
+            }
+        ) { formatter in
+            buckets.map { bucket in
+                usageChartPoint(
+                    date: bucket.startDate,
+                    label: formatter.string(from: bucket.startDate),
+                    statistics: bucket.statistics
+                )
+            }
         }
     }
 
@@ -8407,18 +8433,28 @@ struct SettingsView: View {
     }
 
     private func voiceSessionDateText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        let locale = localization.locale
+        return FormatterCache.dateString(
+            from: date,
+            key: FormatterCache.dateContextKey("style:medium.short", locale: locale),
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.dateStyle = .medium
+                formatter.timeStyle = .short
+            }
+        )
     }
 
     private func calendarDateText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.setLocalizedDateFormatFromTemplate("yMMMd")
-        return formatter.string(from: date)
+        let locale = localization.locale
+        return FormatterCache.dateString(
+            from: date,
+            key: FormatterCache.dateContextKey("template:yMMMd", locale: locale),
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.setLocalizedDateFormatFromTemplate("yMMMd")
+            }
+        )
     }
 
     private var statisticsActionRanking: [StatisticsRankingEntry] {
@@ -8480,10 +8516,15 @@ struct SettingsView: View {
     }
 
     private func localizedNumber(_ value: UInt64) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = localization.locale
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+        let locale = localization.locale
+        return FormatterCache.numberString(
+            from: NSNumber(value: value),
+            key: "decimal|\(locale.identifier)",
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.numberStyle = .decimal
+            }
+        ) ?? String(value)
     }
 
     private func exportConfiguration() {
@@ -9361,29 +9402,39 @@ struct StatisticsCalendarDay: Identifiable {
             + assets.filter { !transcriptSessions.contains($0.sessionID) }
                 .map(TranscriptHistoryEntry.recording)
         let counts = Dictionary(grouping: entries, by: \.localDateKey).mapValues(\.count)
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         // Keep the heatmap to the latest 26 weeks so each day remains readable.
         let buckets = settings.dailyUsageStatistics(endingAt: date, days: 26 * 7, calendar: calendar)
-        return buckets.map {
-            StatisticsCalendarDay(
-                date: $0.startDate,
-                buttonPressCount: $0.statistics.buttonPressCount,
-                voiceDuration: $0.statistics.voiceDuration,
-                reflectionCount: counts[formatter.string(from: $0.startDate), default: 0]
-            )
+        return FormatterCache.withDateFormatter(
+            key: "day-key|\(calendar.identifier)|\(calendar.timeZone.identifier)|\(calendar.locale?.identifier ?? "")",
+            configure: { formatter in
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+            }
+        ) { formatter in
+            buckets.map {
+                StatisticsCalendarDay(
+                    date: $0.startDate,
+                    buttonPressCount: $0.statistics.buttonPressCount,
+                    voiceDuration: $0.statistics.voiceDuration,
+                    reflectionCount: counts[formatter.string(from: $0.startDate), default: 0]
+                )
+            }
         }
     }
 
     static func weekdaySymbols(firstDate: Date?, calendar: Calendar, locale: Locale) -> [String] {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        let symbols = formatter.shortWeekdaySymbols ?? []
+        let symbols = FormatterCache.withDateFormatter(
+            key: "weekday-symbols|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)",
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+            }
+        ) { formatter in
+            formatter.shortWeekdaySymbols ?? []
+        }
         guard let firstDate, symbols.count == 7 else { return symbols }
         let firstWeekday = calendar.component(.weekday, from: firstDate) - 1
         return (0..<7).map { symbols[(firstWeekday + $0) % 7] }
@@ -9508,24 +9559,31 @@ private struct StatisticsHeatmap: View {
     }
 
     private var monthMarkers: [(column: Int, label: String)] {
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("MMM")
-        var markers: [(column: Int, label: String)] = []
-        var seen = Set<String>()
-        var nextAvailableColumn = 0
-        for column in 0..<max(1, days.count / 7) {
-            let columnDays = days.dropFirst(column * 7).prefix(7)
-            guard let date = columnDays.compactMap(\.date).first else { continue }
-            let key = formatter.string(from: date)
-            guard seen.insert(key).inserted else { continue }
-            let displayColumn = max(column, nextAvailableColumn)
-            markers.append((displayColumn, key))
-            nextAvailableColumn = displayColumn + 2
+        let locale = localization.locale
+        let calendar = calendar
+        return FormatterCache.withDateFormatter(
+            key: "template:MMM|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)",
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.setLocalizedDateFormatFromTemplate("MMM")
+            }
+        ) { formatter in
+            var markers: [(column: Int, label: String)] = []
+            var seen = Set<String>()
+            var nextAvailableColumn = 0
+            for column in 0..<max(1, days.count / 7) {
+                let columnDays = days.dropFirst(column * 7).prefix(7)
+                guard let date = columnDays.compactMap(\.date).first else { continue }
+                let key = formatter.string(from: date)
+                guard seen.insert(key).inserted else { continue }
+                let displayColumn = max(column, nextAvailableColumn)
+                markers.append((displayColumn, key))
+                nextAvailableColumn = displayColumn + 2
+            }
+            return markers
         }
-        return markers
     }
 
     private var weekdayLabels: [String] {
@@ -9636,12 +9694,18 @@ private struct StatisticsHeatmap: View {
     }
 
     private func dateText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .medium
-        return formatter.string(from: date)
+        let locale = localization.locale
+        let calendar = calendar
+        return FormatterCache.dateString(
+            from: date,
+            key: "style:medium|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)",
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.dateStyle = .medium
+            }
+        )
     }
 }
 
@@ -9843,8 +9907,11 @@ private struct RemoteCatalogPhoto: View {
 
     var body: some View {
         Group {
-            if let url = Bundle.main.url(forResource: resourceName, withExtension: "png"),
-               let photo = NSImage(contentsOf: url) {
+            if let photo = BundledImageCache.image(
+                in: .main,
+                resource: resourceName,
+                withExtension: "png"
+            ) {
                 Image(nsImage: photo)
                     .resizable()
                     .aspectRatio(contentMode: .fill)

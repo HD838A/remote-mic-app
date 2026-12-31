@@ -1222,18 +1222,29 @@ struct TranscriptHistorySection: View {
         guard let timeZoneIdentifier,
               let timeZone = TimeZone(identifier: timeZoneIdentifier)
         else { return dayKey }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.calendar = Calendar(identifier: .gregorian)
-        parser.timeZone = timeZone
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: dayKey) else { return dayKey }
-        let formatter = DateFormatter()
-        formatter.locale = localization.locale
-        formatter.timeZone = timeZone
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        let parsedDate = FormatterCache.withDateFormatter(
+            key: "day-key|en_US_POSIX|\(timeZone.identifier)",
+            configure: { formatter in
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.calendar = Calendar(identifier: .gregorian)
+                formatter.timeZone = timeZone
+                formatter.dateFormat = "yyyy-MM-dd"
+            }
+        ) { formatter in
+            formatter.date(from: dayKey)
+        }
+        guard let date = parsedDate else { return dayKey }
+        let locale = localization.locale
+        return FormatterCache.dateString(
+            from: date,
+            key: "style:long|\(locale.identifier)|\(timeZone.identifier)|\(Calendar.current.identifier)",
+            configure: { formatter in
+                formatter.locale = locale
+                formatter.timeZone = timeZone
+                formatter.dateStyle = .long
+                formatter.timeStyle = .none
+            }
+        )
     }
 
     private func timeText(_ record: TranscriptRecord) -> String {
