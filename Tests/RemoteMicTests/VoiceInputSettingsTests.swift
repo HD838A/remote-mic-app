@@ -1717,7 +1717,7 @@ struct AutomaticInputSourceSettingsTests {
                 == "**来源 B** hold-to-talk shortcut must be **Left Option**, and **Left Option** must not be used by other apps"
         )
 
-        #expect(voiceSource.contains("Text(\"voice_input.auto_switch.target_label\")"))
+        #expect(voiceSource.contains("Text(verbatim: localization.text(\"voice_input.auto_switch.target_label\"))"))
         #expect(voiceSource.contains("localization.text(\"voice_input.auto_switch.target_label\")"))
         #expect(voiceSource.contains("private var automaticInputSourceShortcutHint"))
         #expect(voiceSource.contains("let keyName = currentShortKeyName"))
@@ -1744,7 +1744,7 @@ struct AutomaticInputSourceSettingsTests {
 
         let currentRowStart = try #require(voiceSource.range(of: "Text(currentInputSourceDisplayName)"))
         let currentRowEnd = try #require(voiceSource.range(
-            of: "Text(\"voice_input.auto_switch.target_label\")",
+            of: "Text(verbatim: localization.text(\"voice_input.auto_switch.target_label\"))",
             range: currentRowStart.upperBound..<voiceSource.endIndex
         ))
         let currentRowSource = voiceSource[currentRowStart.lowerBound..<currentRowEnd.lowerBound]

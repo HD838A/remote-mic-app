@@ -332,9 +332,9 @@ struct TranscriptHistorySection: View {
             Image(systemName: "text.bubble.fill")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text("statistics.transcripts.disabled_title")
+            Text(verbatim: localization.text("statistics.transcripts.disabled_title"))
                 .font(.system(size: 14, weight: .semibold))
-            Text("statistics.transcripts.disabled_detail")
+            Text(verbatim: localization.text("statistics.transcripts.disabled_detail"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -349,9 +349,9 @@ struct TranscriptHistorySection: View {
             Image(systemName: "plus.rectangle.on.rectangle")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text("statistics.transcripts.allowed_apps.empty_title")
+            Text(verbatim: localization.text("statistics.transcripts.allowed_apps.empty_title"))
                 .font(.system(size: 14, weight: .semibold))
-            Text("statistics.transcripts.allowed_apps.empty_detail")
+            Text(verbatim: localization.text("statistics.transcripts.allowed_apps.empty_detail"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -360,14 +360,14 @@ struct TranscriptHistorySection: View {
                 confirmationRequest = .addAllowedApplication
             } label: {
                 Label(
-                    "statistics.transcripts.allowed_apps.add",
+                    localization.text("statistics.transcripts.allowed_apps.add"),
                     systemImage: "plus"
                 )
             }
             .buttonStyle(.borderedProminent)
             .tint(.green)
             .controlSize(.regular)
-            Text("statistics.transcripts.allowed_apps.empty_warning")
+            Text(verbatim: localization.text("statistics.transcripts.allowed_apps.empty_warning"))
                 .font(.system(size: 12))
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
@@ -381,7 +381,7 @@ struct TranscriptHistorySection: View {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("statistics.transcripts.allowed_apps.title")
+                        Text(verbatim: localization.text("statistics.transcripts.allowed_apps.title"))
                             .font(.system(size: 15, weight: .semibold))
                         Text(
                             String(
@@ -400,7 +400,7 @@ struct TranscriptHistorySection: View {
                         confirmationRequest = .addAllowedApplication
                     } label: {
                         Label(
-                            "statistics.transcripts.allowed_apps.add",
+                            localization.text("statistics.transcripts.allowed_apps.add"),
                             systemImage: "plus"
                         )
                     }
@@ -430,7 +430,7 @@ struct TranscriptHistorySection: View {
 
                 applicationSwitcherContent
 
-                Text("statistics.transcripts.allowed_apps.note")
+                Text(verbatim: localization.text("statistics.transcripts.allowed_apps.note"))
                     .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -533,7 +533,7 @@ struct TranscriptHistorySection: View {
             Image(systemName: "text.bubble")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text("statistics.transcripts.empty")
+            Text(verbatim: localization.text("statistics.transcripts.empty"))
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -590,7 +590,7 @@ struct TranscriptHistorySection: View {
 
             if groups.isEmpty {
                 GlassPanel {
-                    Text("statistics.transcripts.no_recent_records")
+                    Text(verbatim: localization.text("statistics.transcripts.no_recent_records"))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -631,7 +631,7 @@ struct TranscriptHistorySection: View {
                     )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("statistics.transcripts.all_applications")
+                    Text(verbatim: localization.text("statistics.transcripts.all_applications"))
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
                         Text(localizedCount(visibleTotalEntryCount))
@@ -708,7 +708,7 @@ struct TranscriptHistorySection: View {
             }
             .buttonStyle(.borderless)
             .help(localization.text("statistics.transcripts.allowed_apps.remove"))
-            .accessibilityLabel(Text(
+            .accessibilityLabel(Text(verbatim:
                 "\(localization.text("statistics.transcripts.allowed_apps.remove")) " +
                     application.name
             ))
@@ -740,7 +740,7 @@ struct TranscriptHistorySection: View {
                         .frame(width: 14)
                     Text(dayTitle(for: group.id, timeZoneIdentifier: group.entries.first?.timeZoneIdentifier))
                         .font(.system(size: 14, weight: .semibold))
-                    Text("·")
+                    Text(verbatim: "·")
                         .foregroundStyle(.tertiary)
                     Text(localizedEntryCount(group.entries.count))
                         .font(.system(size: 12, weight: .medium))
@@ -910,13 +910,13 @@ struct TranscriptHistorySection: View {
 
     private var deleteAllRow: some View {
         HStack(alignment: .center, spacing: 16) {
-            Text("statistics.transcripts.description")
+            Text(verbatim: localization.text("statistics.transcripts.description"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 18)
 
-            Button("statistics.transcripts.delete_all", role: .destructive) {
+            Button(localization.text("statistics.transcripts.delete_all"), role: .destructive) {
                 confirmationRequest = .all
             }
             .font(.system(size: 12, weight: .medium))

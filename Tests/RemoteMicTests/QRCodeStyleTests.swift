@@ -12,8 +12,8 @@ struct QRCodeStyleTests {
         #expect(source.contains("struct QRCodeBadge"))
         #expect(source.contains("struct QRCodeImageFrame"))
         #expect(source.contains("Color.primary.opacity"))
-        #expect(source.contains(".accessibilityLabel(Text(kind.accessibilityLabelKey))"))
-        #expect(source.contains(".accessibilityHint(Text(kind.accessibilityHintKey))"))
+        #expect(source.contains(".accessibilityLabel(Text(verbatim: localization.text(kind.accessibilityLabelKey)))"))
+        #expect(source.contains(".accessibilityHint(Text(verbatim: localization.text(kind.accessibilityHintKey)))"))
         #expect(source.contains(".accessibilityHidden(true)"))
         #expect(source.contains("Color.white"))
         for color in [

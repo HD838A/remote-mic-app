@@ -1018,7 +1018,7 @@ struct OnboardingView: View {
                         Text(verbatim: localization.text("onboarding.control_source.more"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        Text("\(availableAlternativeControlSources.count)")
+                        Text(verbatim: "\(availableAlternativeControlSources.count)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -1890,7 +1890,7 @@ struct OnboardingView: View {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 11, weight: .bold))
                                 } else {
-                                    Text("\(step.id)")
+                                    Text(verbatim: "\(step.id)")
                                         .font(.system(size: 12, weight: .bold))
                                 }
                             }

@@ -25,6 +25,7 @@ enum PhoneRemoteInvitationQRCode {
 }
 
 struct PhoneRemoteInvitationCard: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let invitation: PhoneRemoteInvitation
 
     var body: some View {
@@ -39,14 +40,14 @@ struct PhoneRemoteInvitationCard: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 QRCodeBadge(kind: .phoneConnection)
-                Text("connection.phone.qr_title")
+                Text(verbatim: localization.text("connection.phone.qr_title"))
                     .font(.system(size: 15, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("connection.phone.qr_help")
+                Text(verbatim: localization.text("connection.phone.qr_help"))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("connection.phone.qr_refresh")
+                Text(verbatim: localization.text("connection.phone.qr_refresh"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

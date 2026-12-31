@@ -267,7 +267,7 @@ struct RemoteDeviceCard: View {
                 .buttonStyle(.plain)
                 .modifier(CompatibilityFocusEffectDisabledModifier())
                 .help(outputHint == nil ? "\(modelName) · \(systemName)" : statusDetail)
-                .accessibilityLabel("\(modelName), \(systemName), \(statusDetail)")
+                .accessibilityLabel(Text(verbatim: "\(modelName), \(systemName), \(statusDetail)"))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 if let enableTitle {
                     Button(enableTitle, action: onEnable)
@@ -379,6 +379,7 @@ struct RemoteDeviceCard: View {
 }
 
 private struct RemoteDeviceCardStatusReadout: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let observed: RemoteDeviceCardStatus
     let showEmptyOutput: Bool
     let displayOverride: RemoteDeviceCardStatusDisplay?
@@ -422,7 +423,7 @@ private struct RemoteDeviceCardStatusReadout: View {
             } else {
                 Circle().fill(display.status.color).frame(width: 4, height: 4)
             }
-            Text(LocalizedStringKey(showEmptyOutput ? "audio.hint.empty.card" : presentedStatus.message.key))
+            Text(verbatim: localization.text(showEmptyOutput ? "audio.hint.empty.card" : presentedStatus.message.key))
                 .foregroundStyle(presentationColor)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onSelect)

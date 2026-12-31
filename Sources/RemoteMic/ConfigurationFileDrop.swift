@@ -33,7 +33,7 @@ enum ConfigurationFileDropLoader {
 }
 
 struct ConfigurationFileDropOverlay: View {
-    let localization: LocalizationStore
+    @ObservedObject var localization: LocalizationStore
 
     private var title: String {
         localization.text("configuration.import.drop_title")
