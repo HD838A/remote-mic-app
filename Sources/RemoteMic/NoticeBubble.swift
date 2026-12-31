@@ -441,9 +441,5 @@ extension Color {
 
 /// 提示组件自己的文案，和业务文案分开：这里只放动作名与无障碍标签。
 func noticeLocalized(_ key: String) -> String {
-    NSLocalizedString(
-        key,
-        bundle: RemoteMicResourceBundle.mainOrDevelopment,
-        comment: ""
-    )
+    LocalizationStore.systemLocalizedText(key)
 }

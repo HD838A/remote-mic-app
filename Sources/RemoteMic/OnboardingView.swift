@@ -4609,13 +4609,11 @@ struct OnboardingView: View {
     }
 
     private func bundledRemoteImage(resourceName: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: resourceName,
+        BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: resourceName,
             withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {
@@ -4767,14 +4765,12 @@ struct OnboardingView: View {
 
     private func onboardingGuideImage(resourceName: String) -> NSImage? {
         let appearance = colorScheme == .dark ? "dark" : "light"
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: "\(resourceName)-\(appearance)",
+        return BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: "\(resourceName)-\(appearance)",
             withExtension: "png",
             subdirectory: "Onboarding"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 
     private func selectVoiceTool(_ tool: OnboardingVoiceTool) {

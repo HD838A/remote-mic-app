@@ -149,12 +149,12 @@ struct AppIconCatalog {
         subdirectory: String? = nil,
         in bundle: Bundle
     ) -> NSImage? {
-        guard let url = bundle.url(
-            forResource: resourceName,
+        BundledImageCache.image(
+            in: bundle,
+            resource: resourceName,
             withExtension: resourceExtension,
             subdirectory: subdirectory
-        ) else { return nil }
-        return NSImage(contentsOf: url)
+        )
     }
 }
 

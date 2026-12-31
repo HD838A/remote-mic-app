@@ -262,6 +262,35 @@ final class LocalizationStore: ObservableObject {
         AppLinks.website(for: locale)
     }
 
+    /// 系统语言（不跟随应用内语言设置）的字符串查找，结果与 `NSLocalizedString`
+    /// 在同一个 bundle 上的结果一致：按 bundle 的首选本地化查找，缺 key 时回退英文，
+    /// 仍缺则返回 key。走与 `LocalizationStore` 相同的进程级字符串表缓存，避免
+    /// `NSLocalizedString` 每次调用都重新解析整份 `Localizable.strings`。
+    static func systemLocalizedText(
+        _ key: String,
+        resourceBundle: Bundle = RemoteMicResourceBundle.mainOrDevelopment
+    ) -> String {
+        let identifier = resourceBundle.preferredLocalizations.first
+            ?? AppLanguage.english.rawValue
+        let table = cachedStringsTable(
+            from: resourceBundle,
+            localizationIdentifier: identifier
+        )
+        if let value = table[key], value != key {
+            return value
+        }
+        if identifier != AppLanguage.english.rawValue {
+            let english = cachedStringsTable(
+                from: resourceBundle,
+                localizationIdentifier: AppLanguage.english.rawValue
+            )
+            if let value = english[key] {
+                return value
+            }
+        }
+        return key
+    }
+
     private static func resolvedLocale(
         for language: AppLanguage,
         resourceBundle: Bundle

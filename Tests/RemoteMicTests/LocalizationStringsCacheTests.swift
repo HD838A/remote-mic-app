@@ -82,6 +82,27 @@ struct LocalizationStringsCacheTests {
         #expect(localization.text("missing_key") == "missing_key")
     }
 
+    @Test func systemLocalizedTextMatchesNSLocalizedString() throws {
+        let bundle = RemoteMicResourceBundle.mainOrDevelopment
+        let keys = [
+            "notice.action.reopen_common_phrases",
+            "notice.action.open_system_settings",
+            "notice.action.retry",
+            "notice.action.dismiss",
+            "notice.accessibility.dismiss",
+            "notice.accessibility.error_prefix",
+            "notice.accessibility.warning_prefix",
+        ]
+        for key in keys {
+            let expected = NSLocalizedString(key, bundle: bundle, comment: "")
+            for _ in 0..<10 {
+                #expect(noticeLocalized(key) == expected)
+                #expect(LocalizationStore.systemLocalizedText(key, resourceBundle: bundle) == expected)
+            }
+        }
+        #expect(noticeLocalized("missing.notice.key") == "missing.notice.key")
+    }
+
     @Test func realResourceBundleLoadsCompiledStringsFiles() throws {
         let (settings, defaults, name) = try makeSettings(.simplifiedChinese)
         defer { defaults.removePersistentDomain(forName: name) }

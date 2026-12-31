@@ -232,9 +232,14 @@ enum ActionFeedbackDiagnostics {
         let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = info["CFBundleVersion"] as? String ?? "unknown"
         let os = processInfo.operatingSystemVersion
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-        timeFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        let timestamp = FormatterCache.dateString(
+            from: event.timestamp,
+            key: "action-feedback|en_US_POSIX|yyyy-MM-dd HH:mm:ss Z|\(TimeZone.current.identifier)|\(Calendar.current.identifier)",
+            configure: { formatter in
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+            }
+        )
         let step: String
         if let index = event.stepIndex, let count = event.stepCount {
             step = "\(index) / \(count)"
@@ -245,7 +250,7 @@ enum ActionFeedbackDiagnostics {
         }
         return """
         SayAll \(version) (\(build)) · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)
-        time \(timeFormatter.string(from: event.timestamp))
+        time \(timestamp)
         operation \(event.operationID)
         action \(event.actionID)
         step \(step)
