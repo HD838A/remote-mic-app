@@ -15,7 +15,7 @@ enum CommunityHelpLog {
 }
 
 struct CommunityHelpSheet: View {
-    let localization: LocalizationStore
+    @ObservedObject var localization: LocalizationStore
     let source: CommunityHelpEntrySource
     var onClose: (() -> Void)? = nil
 
@@ -163,7 +163,7 @@ struct CommunityHelpSheet: View {
 }
 
 struct CommunityHelpOverlay: View {
-    let localization: LocalizationStore
+    @ObservedObject var localization: LocalizationStore
     let source: CommunityHelpEntrySource
     let onClose: () -> Void
 

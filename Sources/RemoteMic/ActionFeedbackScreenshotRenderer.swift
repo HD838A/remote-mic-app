@@ -150,10 +150,10 @@ enum ActionFeedbackScreenshotRenderer {
         background.contentView = NSHostingView(rootView: ZStack {
             Color(hex: 0xF2F2F4)
             VStack(spacing: 10) {
-                Text("Action Feedback Preview")
+                Text(verbatim: "Action Feedback Preview")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Color(hex: 0x1D1D1F))
-                Text("SayAll")
+                Text(verbatim: "SayAll")
                     .font(.system(size: 14))
                     .foregroundStyle(Color(hex: 0x6E6E73))
             }

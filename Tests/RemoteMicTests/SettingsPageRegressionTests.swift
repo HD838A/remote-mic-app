@@ -535,10 +535,10 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("switch SettingsPageBehavior.visibleSection(for: selectedSection)"))
         #expect(source.contains("performPermissionAction(inputMonitoringAction)"))
         #expect(source.contains("SettingsPageBehavior.copyDiagnosticSummary("))
-        #expect(source.contains("Text(\"settings.permissions.title\")"))
-        #expect(source.contains("Text(\"settings.general.title\")"))
-        #expect(source.contains("Button(\"about.configuration.export\", action: exportConfiguration)"))
-        #expect(source.contains("Button(\"about.configuration.import\", action: importConfiguration)"))
+        #expect(source.contains("Text(verbatim: localization.text(\"settings.permissions.title\"))"))
+        #expect(source.contains("Text(verbatim: localization.text(\"settings.general.title\"))"))
+        #expect(source.contains("Button(localization.text(\"about.configuration.export\"), action: exportConfiguration)"))
+        #expect(source.contains("Button(localization.text(\"about.configuration.import\"), action: importConfiguration)"))
         #expect(source.contains("about.preferences.show_status_bar_icon"))
         #expect(source.contains("about.preferences.launch_at_login"))
         #expect(source.contains("about.preferences.open_main_window_at_launch"))
@@ -1955,7 +1955,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains(".toggleStyle(.switch)"))
         #expect(source.contains("button_mapping.permission_prompt.open"))
         #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
-        #expect(source.contains("Text(\"button_mapping.rapid_press\")"))
+        #expect(source.contains("Text(verbatim: localization.text(\"button_mapping.rapid_press\"))"))
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
         #expect(source.contains("button_mapping.rapid_press_help"))
@@ -1981,7 +1981,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("cases.append(.combinations)"))
         #expect(source.contains("mappingActionFilter = .customShortcuts"))
         #expect(source.contains("if category == .customShortcuts,"))
-        #expect(source.contains("Button(\"button_mapping.action_filter.custom_shortcuts\")"))
+        #expect(source.contains("Button(localization.text(\"button_mapping.action_filter.custom_shortcuts\")"))
         #expect(source.contains("source=basic_keys_header"))
         #expect(source.contains("result=editor_presented"))
         #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
@@ -2372,7 +2372,7 @@ struct SettingsPageRegressionTests {
         #expect(selectorSource.contains("ScrollView(.horizontal, showsIndicators: false)"))
         #expect(!selectorSource.contains("ScrollView(.horizontal, showsIndicators: true)"))
         #expect(!selectorSource.contains("ForEach(settings.remoteDeviceProfiles)"))
-        #expect(source.contains("Button(\"connection.action.reconnect\")"))
+        #expect(source.contains("Button(localization.text(\"connection.action.reconnect\")"))
         #expect(source.contains("remote.device.system_name_unknown"))
     }
 
@@ -2408,7 +2408,7 @@ struct SettingsPageRegressionTests {
         #expect(horizontalSource.contains(".lineLimit(2)"))
         #expect(horizontalSource.contains(".fixedSize(horizontal: false, vertical: true)"))
         #expect(horizontalSource.contains(".layoutPriority(1)"))
-        #expect(horizontalSource.contains("Button(\"connection.action.reconnect\")"))
+        #expect(horizontalSource.contains("Button(localization.text(\"connection.action.reconnect\")"))
         #expect(source.contains("return RemoteDeviceCard("))
     }
 
@@ -2433,11 +2433,11 @@ struct SettingsPageRegressionTests {
         #expect(settingsPage.contains("ForEach(AppLanguage.allCases)"))
         #expect(settingsPage.contains(".pickerStyle(.segmented)"))
         let languageSectionStart = try #require(
-            settingsPage.range(of: "Text(\"about.preferences.language\")")
+            settingsPage.range(of: "Text(verbatim: localization.text(\"about.preferences.language\"))")
         )
         let languageSectionEnd = try #require(
             settingsPage.range(
-                of: "Text(\"about.preferences.restart_onboarding\")",
+                of: "Text(verbatim: localization.text(\"about.preferences.restart_onboarding\"))",
                 range: languageSectionStart.upperBound..<settingsPage.endIndex
             )
         )
@@ -2516,7 +2516,7 @@ struct SettingsPageRegressionTests {
         #expect(settingsSource.contains("ForEach(appIconCatalog.options)"))
         #expect(settingsSource.contains("settings.appIconIdentifier = option.id"))
         #expect(!settingsSource.contains("VStack(spacing: 5)"))
-        #expect(settingsSource.contains(".accessibilityLabel(Text(LocalizedStringKey(option.titleKey)))"))
+        #expect(settingsSource.contains(".accessibilityLabel(Text(verbatim: localization.text(option.titleKey)))"))
         #expect(!settingsSource.contains("Picker(\"about.preferences.app_icon\""))
         #expect(controllerSource.contains("struct AppIconIdentifier"))
         #expect(controllerSource.contains("let options: [AppIconOption]"))
@@ -2886,7 +2886,7 @@ struct SettingsPageRegressionTests {
         ))
         let spacerPosition = try #require(transcriptPage.range(of: "Spacer(minLength: 16)"))
         let togglePosition = try #require(transcriptPage.range(
-            of: "Toggle(\n                    \"statistics.transcripts.enable\""
+            of: "Toggle(\n                    localization.text(\"statistics.transcripts.enable\")"
         ))
         #expect(titlePosition.lowerBound < privacyPosition.lowerBound)
         #expect(privacyPosition.lowerBound < spacerPosition.lowerBound)
