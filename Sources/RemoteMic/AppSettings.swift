@@ -519,6 +519,8 @@ final class AppSettings: ObservableObject {
         "remoteDeviceProfilesUnreadableBackup",
         "unifiedRemoteProfilesMigrationBackup",
     ]
+    let usageStatisticsNotifier = UsageStatisticsNotifier()
+
     private lazy var localUsageLedger = LocalUsageLedger(defaults: defaults,
         buttonCount: totalButtonPressCount, voiceDuration: totalVoiceDuration,
         longestVoice: voiceSessionRanking.map(\.duration).max() ?? 0)
@@ -1160,17 +1162,19 @@ final class AppSettings: ObservableObject {
     /// 自动回退只改变当前画布。后续去重/合并迁移这条临时选中项时，不得写回偏好。
     private var selectedRemoteProfileIsTransient = false
 
-    @Published private(set) var totalButtonPressCount: UInt64 {
+    /// 统计值由 `usageStatisticsNotifier` 单独发布，不经 `AppSettings` 的
+    /// `objectWillChange`，避免每次按键触发整个设置页重算。
+    private(set) var totalButtonPressCount: UInt64 {
         didSet {
             defaults.set(NSNumber(value: totalButtonPressCount), forKey: Keys.totalButtonPressCount)
         }
     }
 
-    @Published private(set) var totalVoiceDuration: TimeInterval {
+    private(set) var totalVoiceDuration: TimeInterval {
         didSet { defaults.set(totalVoiceDuration, forKey: Keys.totalVoiceDuration) }
     }
 
-    @Published private var dailyStatistics: [String: DailyUsageStatistics] {
+    private var dailyStatistics: [String: DailyUsageStatistics] {
         didSet {
             if let data = try? JSONEncoder().encode(dailyStatistics) {
                 defaults.set(data, forKey: Keys.dailyStatistics)
@@ -1178,7 +1182,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published private(set) var voiceSessionRanking: [VoiceSessionUsageRecord] {
+    private(set) var voiceSessionRanking: [VoiceSessionUsageRecord] {
         didSet {
             if let data = try? JSONEncoder().encode(voiceSessionRanking) {
                 defaults.set(data, forKey: Keys.voiceSessionRanking)
@@ -3814,6 +3818,7 @@ final class AppSettings: ObservableObject {
             to: &statistics.metadata.buttonPressCountByHour
         )
         dailyStatistics[key] = statistics
+        usageStatisticsNotifier.notifyChange()
     }
 
     func beginLocalVoiceUsage(at date: Date) {
@@ -3891,6 +3896,7 @@ final class AppSettings: ObservableObject {
                 applicationName: applicationName
             )]
         )
+        usageStatisticsNotifier.notifyChange()
     }
 
     func usageStatistics(

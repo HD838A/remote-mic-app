@@ -35,6 +35,7 @@ xcrun swiftc \
   "$ROOT/Sources/RemoteMic/RemoteButtonGestureRecognizer.swift" \
   "$ROOT/Sources/RemoteMic/RemoteButtonGestureLearning.swift" \
   "$ROOT/Sources/RemoteMic/AppSettings.swift" \
+  "$ROOT/Sources/RemoteMic/UsageStatisticsNotifier.swift" \
   "$ROOT/Sources/RemoteMic/VoiceInputSettings.swift" \
   "$ROOT/Sources/RemoteMic/TranscriptAccessPolicy.swift" \
   "$ROOT/Sources/RemoteMic/VirtualAudioLevelPolicy.swift" \

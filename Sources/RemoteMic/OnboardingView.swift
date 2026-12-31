@@ -502,7 +502,7 @@ struct OnboardingView: View {
             reconcilePendingRemoteButtons()
             selectSelectedXiaomiProfileIfNeeded()
         }
-        .onReceive(model.$activeRemoteButtons) { buttons in
+        .onReceive(model.inputActivity.$activeRemoteButtons) { buttons in
             guard settings.onboardingControlMethod == .physicalRemote,
                   selectedPhysicalRemoteProfileMatchesSource,
                   !buttons.isEmpty else { return }
@@ -513,7 +513,7 @@ struct OnboardingView: View {
                 testedControlButtons.formUnion(buttons)
             }
         }
-        .onReceive(model.$lastRemoteButtonPress.compactMap { $0 }) { button in
+        .onReceive(model.inputActivity.$lastRemoteButtonPress.compactMap { $0 }) { button in
             guard settings.onboardingControlMethod == .physicalRemote else { return }
             if settings.onboardingControlSource == .xiaomiRemote {
                 handleXiaomiRemoteButton(button)
