@@ -92,13 +92,17 @@ final class TwoKeyClickGuideController: ObservableObject {
         let screen = NSScreen.main ?? NSScreen.screens.first
         let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         let panel = self.panel ?? makePanel()
-        panel.setFrame(frame, display: true)
-        panel.contentView = TwoKeyClickGuideHostingView(
+        let hostingView = TwoKeyClickGuideHostingView(
             rootView: TwoKeyClickGuideView(
                 controller: self,
                 localization: LocalizationStore(settings: settings)
             )
         )
+        hostingView.frame = NSRect(origin: .zero, size: frame.size)
+        hostingView.autoresizingMask = [.width, .height]
+        hostingView.sizingOptions = []
+        panel.contentView = hostingView
+        panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
     }
 
