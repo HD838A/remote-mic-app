@@ -14,7 +14,8 @@
 
 ### 本轮结果（2026-12-27 Chromecast 引导恢复）
 
-- 自动化：公开与包含 Chromecast 私有包两种模式的 `swift test --disable-keychain --filter OnboardingFlowTests` 均为 158 tests / 1 suite PASS，覆盖构建能力可见性、已选 Chromecast 续接保留、无包回退清除、Chromecast 连接引导与普通按键列表。公开完整套件 2079 tests / 140 suites PASS；含 Chromecast 私有包完整套件 2085 tests / 141 suites 中 2084 项通过，唯一失败为既有的环境敏感用例 `BuildSigningTests.releaseControlPlaneFixtureHasExecutableRegressionCoverage`（注入 `SAYALL_CHROMECAST_PACKAGE_PATH` 时发布夹具未清除该变量；公开模式同一用例 PASS，本次未改发布脚本）。
+- 最新主线同步（2027-01-01）：合并 `origin/main@299d259097705b31f3cabaa68be880037a9fcc96`（merge commit `45768fb8`），并复跑以下验证。
+- 自动化：公开与包含 Chromecast 私有包两种模式的 `swift test --disable-keychain --filter OnboardingFlowTests` 均为 158 tests / 1 suite PASS，覆盖构建能力可见性、已选 Chromecast 续接保留、无包回退清除、Chromecast 连接引导与普通按键列表。公开完整套件 2192 tests / 152 suites PASS；含 Chromecast 私有包完整套件 2198 tests / 153 suites 中 2197 项通过，唯一失败为既有的环境敏感用例 `BuildSigningTests.releaseControlPlaneFixtureHasExecutableRegressionCoverage`（注入 `SAYALL_CHROMECAST_PACKAGE_PATH` 时发布夹具未清除该变量；公开模式同一用例 PASS，本次未改发布脚本）。
 - 构建与静态检查：公开构建和含 Chromecast 私有包构建均通过；`git diff --check`、`scripts/check-repository-boundaries.sh`、`scripts/verify-localizations.sh`、`plutil -lint Resources/Info.plist`、`scripts/verify-repository-governance.sh origin/main`、`SKIP_SWIFT_PACKAGE_BUILD=1 ./scripts/test.sh`（50 项通过）均通过。
 - 截图：生产 `OnboardingScreenshotRenderer` 在含 Chromecast 私有包构建中生成中英文 × 浅色/深色 4 组 × 9 页 = 36 张 PNG，均为 `2040 × 1600`；逐页检查中文浅色 9 页，并检查英文浅色、英文深色、中文深色的控制来源页。控制来源页默认展开“更多控制方式”并选中 Chromecast，连接页显示 Chromecast 配对引导与实拍图，后续页面无裁切。截图保存在仓库外持久证据目录，不提交进仓库。
 - 真实环境边界：本轮未重新执行真实 Chromecast 设备蓝牙配对、ATVV 语音、虚拟音频和第三方工具文字上屏验收，完成前保持候选。
