@@ -445,6 +445,8 @@ struct FirstUseDiagnosticContext: Equatable {
             if !capabilities.transcriptionAppeared { return .voiceNoTranscript }
         case .controls:
             if capabilities.testedRemoteButtonCount < 3 { return .controlsNotConfirmed }
+        case .twoKeyClick:
+            return nil
         case .complete:
             guard OnboardingFlowPolicy.canContinue(
                 from: .complete,

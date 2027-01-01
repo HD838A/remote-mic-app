@@ -1263,6 +1263,24 @@
 "onboarding.controls.mobile_slot" = "Control %@";
 "onboarding.controls.waiting" = "Try another button";
 "onboarding.controls.ready" = "Your button controls are working";
+"onboarding.two_key_click.kicker" = "Plus feature · Tutorial and guide are open to everyone";
+"onboarding.two_key_click.title" = "Click controls with two button presses";
+"onboarding.two_key_click.detail" = "Two-key Click marks the visible controls in the frontmost window. Press two remote buttons to choose a target, and SayAll clicks it for you";
+"onboarding.two_key_click.visible.title" = "Yellow two-key codes mark visible controls only";
+"onboarding.two_key_click.visible.detail" = "Hidden controls, controls covered by dialogs, and offscreen items are not marked";
+"onboarding.two_key_click.press.title" = "Press two keys to choose a target";
+"onboarding.two_key_click.press.detail" = "For example, press ↑ then ↑ to choose Back. It exits after one click and stops capturing the remote";
+"onboarding.two_key_click.plus.title" = "Plus feature, free tutorial";
+"onboarding.two_key_click.plus.detail" = "This page, the 3-step guide, and the Tutorial button in Settings are open to everyone; using the feature requires Plus";
+"onboarding.two_key_click.illustration.window" = "Frontmost window";
+"onboarding.two_key_click.illustration.note_title" = "Project notes";
+"onboarding.two_key_click.illustration.note" = "Yellow labels are the two-key codes for clickable controls";
+"onboarding.two_key_click.illustration.key_hint" = "then";
+"onboarding.two_key_click.illustration.key_target" = "chooses Back";
+"onboarding.two_key_click.illustration.caption" = "Two-key Click · Two button presses, one control";
+"onboarding.two_key_click.demo.back" = "Back";
+"onboarding.two_key_click.demo.share" = "Share";
+"onboarding.two_key_click.demo.save" = "Save";
 "onboarding.secure_input.title" = "System security may be blocking remote buttons";
 "onboarding.secure_input.detail" = "Quit apps that are asking for a password or using a secure keyboard, then check again";
 "onboarding.secure_input.recheck" = "Check again";
@@ -1494,10 +1512,25 @@
 "action.open_common_phrases" = "Open Common Phrases";
 "action.open_function_panel" = "Open Function Panel";
 "action.mouse_mode" = "Mouse Mode";
-"action.click_mode" = "Click Mode";
+"action.click_mode" = "Two-key Click";
 "common_phrases.title" = "Common Phrases";
 "common_phrases.adjust" = "Edit Common Phrases";
 "common_phrases.example" = "Common Phrases Example";
+"membership.plus_badge" = "Plus";
+"button_mapping.click_mode.tutorial" = "Tutorial";
+
+/* Two-key Click guide */
+"two_key_click.guide.step_label" = "Step %d of %d";
+"two_key_click.guide.step1.title" = "Yellow two-key codes mark clickable controls";
+"two_key_click.guide.step1.detail" = "Two-key Click scans the frontmost window and shows yellow two-key codes only on visible controls. Hidden controls, controls covered by dialogs, and offscreen items are not marked.";
+"two_key_click.guide.step2.title" = "Press two keys to choose a target";
+"two_key_click.guide.step2.detail" = "For example, press ↑ then ↑ to choose Back. After the first press, matching labels stay bright and the others dim.";
+"two_key_click.guide.step3.title" = "Exits after one click";
+"two_key_click.guide.step3.detail" = "After the click completes, Two-key Click exits and stops capturing the remote. Press Back, Menu, Home, TV, or Power to exit at any time.";
+"two_key_click.guide.step3.visual" = "Exits automatically after one click";
+"two_key_click.guide.next" = "Press OK for next";
+"two_key_click.guide.start" = "Press OK to start";
+"two_key_click.guide.skip" = "Press Back to skip";
 
 /* Function panel */
 "function_panel.title" = "Function Panel";

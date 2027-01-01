@@ -97,6 +97,9 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
 
     private var localeIdentifier: String
     private var remoteModeHost: RemoteModeHostCapabilities?
+    /// 3 步引导显示期间由宿主接管遥控器输入，优先于会员远程模式控制器。
+    var twoKeyClickGuideClaims: (@MainActor (String) -> Bool)?
+    var twoKeyClickGuideHandle: (@MainActor (String, String) -> Bool)?
     private var screenshotCanStartCompanionConnection: Bool?
     #if canImport(SayAllHostBridge)
     /// 把私有侧的展示请求翻译成公开仓气泡；只在私有桥存在时编译。
@@ -270,7 +273,11 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         }
     }
 
-    func openClickMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
+    func openClickMode(
+        source: String = "host_action",
+        openingButton: String? = nil,
+        rememberOpeningRelease: Bool = true
+    ) -> Bool {
         #if DEBUG
         if let testOpenRemoteModeHandler {
             return testOpenRemoteModeHandler(.clickMode, source, openingButton)
@@ -278,7 +285,11 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
         #endif
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
         return MainActor.assumeIsolated {
-            adapter?.openClickMode(source: source, openingButton: openingButton) ?? false
+            adapter?.openClickMode(
+                source: source,
+                openingButton: openingButton,
+                rememberOpeningRelease: rememberOpeningRelease
+            ) ?? false
         }
         #else
         return false
@@ -301,18 +312,26 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     }
 
     func claimsRemoteMode(button: String, source: String) -> Bool {
+        if let twoKeyClickGuideClaims,
+           MainActor.assumeIsolated({ twoKeyClickGuideClaims(button) }) {
+            return true
+        }
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated { adapter?.claimsRemoteMode(button: button, source: source) ?? false }
+        return MainActor.assumeIsolated { adapter?.claimsRemoteMode(button: button, source: source) ?? false }
         #else
-        false
+        return false
         #endif
     }
 
     func handleRemoteMode(button: String, phase: String, source: String) -> Bool {
+        if let twoKeyClickGuideHandle,
+           MainActor.assumeIsolated({ twoKeyClickGuideHandle(button, phase) }) {
+            return true
+        }
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated { adapter?.handleRemoteMode(button: button, phase: phase, source: source) ?? false }
+        return MainActor.assumeIsolated { adapter?.handleRemoteMode(button: button, phase: phase, source: source) ?? false }
         #else
-        false
+        return false
         #endif
     }
 

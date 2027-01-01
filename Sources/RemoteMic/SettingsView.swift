@@ -5503,6 +5503,7 @@ struct SettingsView: View {
     ) -> some View {
         let gridActions = actions.filter {
             $0 != .openCommonPhrases && $0 != .openFunctionPanel && $0 != .focusInput
+                && $0 != .clickMode
         }
         return VStack(alignment: .leading, spacing: 8) {
             if !gridActions.isEmpty {
@@ -5560,7 +5561,62 @@ struct SettingsView: View {
                     onSelect: onSelect
                 )
             }
+            if actions.contains(.clickMode) {
+                clickModeActionControls(
+                    selectedAction: selectedAction,
+                    isManagedPowerAction: isManagedPowerAction,
+                    onSelect: onSelect
+                )
+            }
         }
+    }
+
+    /// 「双键点击」单独成行：动作需要 Plus；教程对所有人开放；通用会员按钮仅在非 Plus 时显示。
+    private func clickModeActionControls(
+        selectedAction: ButtonAction,
+        isManagedPowerAction: Bool,
+        onSelect: @escaping (ButtonAction) -> Void
+    ) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button {
+                guard membershipFeature.canUseClickMode else { return }
+                onSelect(.clickMode)
+            } label: {
+                mappingActionLabel(
+                    title: localization.text("action.click_mode"),
+                    isSelected: selectedAction == .clickMode,
+                    systemImage: selectedAction == .clickMode
+                        ? "checkmark.circle.fill"
+                        : "circle",
+                    badge: localization.text("membership.plus_badge")
+                )
+                .fixedSize(horizontal: true, vertical: false)
+            }
+            .buttonStyle(.plain)
+            .disabled(isManagedPowerAction || !membershipFeature.canUseClickMode)
+            .accessibilityIdentifier("click-mode-open")
+
+            Button {
+                model.presentTwoKeyClickTutorial()
+            } label: {
+                Label(
+                    localization.text("button_mapping.click_mode.tutorial"),
+                    systemImage: "book"
+                )
+                .font(.system(size: 12, weight: .medium))
+            }
+            .compatibilityButtonStyle(.standard)
+            .accessibilityIdentifier("click-mode-tutorial")
+
+            if !membershipFeature.canUseClickMode {
+                membershipFeature.membershipRequiredView(remoteAuthorizationDenied: true) {
+                    selectedSection = .membership
+                }
+                .frame(minWidth: 170)
+                .accessibilityIdentifier("click-mode-membership")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 「输入框」分类只有一个动作：提示语放在它右侧，指向真正配置学习入口的「聚焦与翻页」页面。

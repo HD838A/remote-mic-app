@@ -797,6 +797,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     let macroFeature: MacroFeatureIntegration
     let membershipFeature: MembershipFeatureIntegration
     let loginItemService: LoginItemService
+    @MainActor private lazy var twoKeyClickGuide = TwoKeyClickGuideController(settings: settings)
 
     @Published private(set) var connectionStatus = LocalizedMessage("bluetooth.status.initializing")
     @Published private(set) var hidStatus = LocalizedMessage("button_mapping.status.disabled")
@@ -1792,6 +1793,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self?.setMouseModeActive(active)
             }
         ))
+        membershipFeature.twoKeyClickGuideClaims = { [weak self] button in
+            self?.twoKeyClickGuide.claims(button: button) ?? false
+        }
+        membershipFeature.twoKeyClickGuideHandle = { [weak self] button, phase in
+            self?.twoKeyClickGuide.handle(button: button, phase: phase) ?? false
+        }
         macroFeature.configurePortableTransfer(settings: settings) { [weak self] snapshot in
             guard let self else { throw AppConfigurationError.invalidValues }
             guard let envelope = try JSONSerialization.jsonObject(with: snapshot) as? [String:Any],
@@ -12807,6 +12814,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
     }
 
+    @MainActor
+    func presentTwoKeyClickTutorial() {
+        membershipFeature.closeRemoteModes(reason: "two_key_click_tutorial")
+        twoKeyClickGuide.present()
+    }
+
     @discardableResult
     private func performInternalAction(
         _ action: ButtonAction,
@@ -12826,15 +12839,32 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 functionPanel.close(reason: "remote_mode_opened")
             }
             membershipFeature.closeCommonPhrases(reason: "remote_mode_opened")
-            return action == .mouseMode
-                ? membershipFeature.openMouseMode(
+            if action == .clickMode {
+                let showsFirstRunGuide = MainActor.assumeIsolated {
+                    membershipFeature.canUseClickMode && settings.shouldShowTwoKeyClickFirstRunGuide
+                }
+                if showsFirstRunGuide {
+                    MainActor.assumeIsolated {
+                        twoKeyClickGuide.present { [weak self] in
+                            guard let self else { return }
+                            _ = self.membershipFeature.openClickMode(
+                                source: source,
+                                openingButton: nil,
+                                rememberOpeningRelease: false
+                            )
+                        }
+                    }
+                    return true
+                }
+                return membershipFeature.openClickMode(
                     source: source,
                     openingButton: openingButton?.rawValue
                 )
-                : membershipFeature.openClickMode(
-                    source: source,
-                    openingButton: openingButton?.rawValue
-                )
+            }
+            return membershipFeature.openMouseMode(
+                source: source,
+                openingButton: openingButton?.rawValue
+            )
         }
         if action == .openFunctionPanel {
             return MainActor.assumeIsolated {

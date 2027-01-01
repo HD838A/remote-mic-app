@@ -317,7 +317,7 @@ enum OnboardingScreenshotRenderer {
         ] == "1"
         for (step, filename) in pages(for: controlMethod) {
             settings.selectedAudioDeviceUID = switch step {
-            case .voiceTest, .controls, .complete:
+            case .voiceTest, .controls, .twoKeyClick, .complete:
                 VirtualMicrophonePolicy.deviceUID
             case .audio where selectsDeviceOnAudioStep:
                 VirtualMicrophonePolicy.deviceUID
@@ -400,6 +400,7 @@ enum OnboardingScreenshotRenderer {
             .voiceTool,
             .voiceTest,
             .controls,
+            .twoKeyClick,
             .complete,
         ])
         return steps.enumerated().map { index, step in
@@ -419,6 +420,7 @@ enum OnboardingScreenshotRenderer {
         case .audio: return "audio"
         case .voiceTest: return "voice-test"
         case .controls: return "controls"
+        case .twoKeyClick: return "two-key-click"
         case .complete: return "complete"
         }
     }

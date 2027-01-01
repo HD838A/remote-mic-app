@@ -808,6 +808,8 @@ struct OnboardingView: View {
             voiceTestContent
         case .controls:
             controlsContent
+        case .twoKeyClick:
+            twoKeyClickContent
         case .complete:
             completeContent
         }
@@ -3131,6 +3133,199 @@ struct OnboardingView: View {
         }
     }
 
+    private var twoKeyClickContent: some View {
+        VStack(alignment: .leading, spacing: OnboardingStyle.pageSpacing) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(localization.text("onboarding.two_key_click.kicker"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                onboardingPageHeader(
+                    "onboarding.two_key_click.title",
+                    detailKey: "onboarding.two_key_click.detail"
+                )
+            }
+
+            VStack(alignment: .leading, spacing: OnboardingStyle.cardSpacing) {
+                twoKeyClickInfoCard(
+                    icon: "rectangle.dashed",
+                    titleKey: "onboarding.two_key_click.visible.title",
+                    detailKey: "onboarding.two_key_click.visible.detail",
+                    showsHints: true
+                )
+                twoKeyClickInfoCard(
+                    icon: "keyboard",
+                    titleKey: "onboarding.two_key_click.press.title",
+                    detailKey: "onboarding.two_key_click.press.detail"
+                )
+                twoKeyClickInfoCard(
+                    icon: "crown",
+                    titleKey: "onboarding.two_key_click.plus.title",
+                    detailKey: "onboarding.two_key_click.plus.detail"
+                )
+            }
+        }
+        .accessibilityIdentifier("onboarding.two-key-click")
+    }
+
+    private func twoKeyClickInfoCard(
+        icon: String,
+        titleKey: String,
+        detailKey: String,
+        showsHints: Bool = false
+    ) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            OnboardingIconBadge(systemName: icon)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localization.text(titleKey))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(localization.text(detailKey))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if showsHints {
+                    HStack(spacing: 6) {
+                        ForEach(["↑↑", "↑↓", "↑←", "↑⏻"], id: \.self) { code in
+                            Text(code)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.black.opacity(0.8))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Color(red: 0.96, green: 0.85, blue: 0.35),
+                                    in: RoundedRectangle(cornerRadius: 5)
+                                )
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(OnboardingStyle.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color.primary.opacity(0.035),
+            in: RoundedRectangle(cornerRadius: OnboardingStyle.cardCornerRadius)
+        )
+    }
+
+    private var twoKeyClickIllustration: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.red.opacity(0.8)).frame(width: 8, height: 8)
+                    Circle().fill(Color.yellow.opacity(0.9)).frame(width: 8, height: 8)
+                    Circle().fill(Color.green.opacity(0.8)).frame(width: 8, height: 8)
+                    Spacer()
+                    Text(localization.text("onboarding.two_key_click.illustration.window"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Color.clear.frame(width: 36, height: 8)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+
+                Divider().opacity(0.5)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(localization.text("onboarding.two_key_click.illustration.note_title"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(localization.text("onboarding.two_key_click.illustration.note"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .bottom, spacing: 12) {
+                        twoKeyClickDemoButton(
+                            hint: "↑↑",
+                            titleKey: "onboarding.two_key_click.demo.back",
+                            isSelected: true
+                        )
+                        twoKeyClickDemoButton(
+                            hint: "↑↓",
+                            titleKey: "onboarding.two_key_click.demo.share"
+                        )
+                        twoKeyClickDemoButton(
+                            hint: "↑←",
+                            titleKey: "onboarding.two_key_click.demo.save"
+                        )
+                    }
+                    .padding(.top, 10)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: 360)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
+
+            HStack(spacing: 8) {
+                Text("↑")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                Text(localization.text("onboarding.two_key_click.illustration.key_hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text("↑")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                Text(localization.text("onboarding.two_key_click.illustration.key_target"))
+                    .font(.system(size: 12, weight: .medium))
+            }
+
+            Text(localization.text("onboarding.two_key_click.illustration.caption"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+    }
+
+    private func twoKeyClickDemoButton(
+        hint: String,
+        titleKey: String,
+        isSelected: Bool = false
+    ) -> some View {
+        VStack(spacing: 4) {
+            Text(hint)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.black.opacity(0.8))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    Color(red: 0.96, green: 0.85, blue: 0.35),
+                    in: RoundedRectangle(cornerRadius: 5)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(
+                            isSelected ? Color.accentColor : Color.black.opacity(0.25),
+                            lineWidth: isSelected ? 2 : 1
+                        )
+                }
+            Text(localization.text(titleKey))
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(
+                    isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 7)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.12))
+                }
+        }
+    }
+
     /// 连接页左栏那张「首次连接…」步骤卡的文案来源。
     ///
     /// 用数组而不是三个可选字段：苹果遥控器的配对流程需要五步（关 Apple TV、开蓝牙、
@@ -3437,6 +3632,8 @@ struct OnboardingView: View {
                             selectedControlSourceIllustration
                         } else if settings.onboardingStep == .controlMethod {
                             controlMethodIllustration
+                        } else if settings.onboardingStep == .twoKeyClick {
+                            twoKeyClickIllustration
                         } else if settings.onboardingStep == .complete {
                             completeIllustration
                         } else {
@@ -5090,7 +5287,7 @@ struct OnboardingView: View {
         if settings.onboardingControlSource == .xiaomiRemote {
             reconcileOnboardingXiaomiModel()
             let stepsRequiringModel: Set<OnboardingStep> = [
-                .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .complete,
+                .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .twoKeyClick, .complete,
             ]
             if settings.onboardingXiaomiRemoteModel == nil, stepsRequiringModel.contains(step) {
                 settings.setOnboardingStep(.remoteAvailability)
@@ -6005,6 +6202,9 @@ struct OnboardingView: View {
             if settings.onboardingControlMethod == .physicalRemote {
                 settings.customMappingEnabled = true
             }
+        }
+        if settings.onboardingStep == .twoKeyClick {
+            settings.markTwoKeyClickOnboardingSeen()
         }
         if settings.onboardingStep == .complete {
             model.completeOnboarding()
