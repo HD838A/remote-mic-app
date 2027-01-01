@@ -1,6 +1,6 @@
 # Version History
 
-## 2.1.9 (Pre-release)
+## 2.1.9 (Stable)
 
 - Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
 - Macros can now repeat their steps.
@@ -90,7 +90,7 @@
 
 - Changes to Recall and related features.
 
-## 2.0.22 (Pre-release)
+## 2.0.22 (Stable)
 
 - Fixed some bugs.
 
@@ -527,7 +527,7 @@
 - Performance and diagnostics: speeds up the first switch to Reflections; merges duplicate update checks on the About page; raises the encrypted diagnostic log segment limit to 10 MB; the same button no longer runs twice.
 - Common Phrases, Button Profiles, Apple Remote voice, and iPhone, Apple Watch and mini program connections require Plus.
 
-## 1.9.21 (Pre-release)
+## 1.9.21 (Stable)
 
 - Improves update check reliability and reduces intermittent failures to retrieve update information.
 - Adds “Let an AI tool configure it” to prepare voice settings for a connected remote without operating the window.

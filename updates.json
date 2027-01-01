@@ -1,8 +1,32 @@
 {
   "schemaVersion": 1,
   "product": "mac",
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-31",
   "entries": [
+    {
+      "id": "2026-12-31-mac-2-1-9-stable",
+      "order": 10,
+      "date": "2026-12-31",
+      "categories": [
+        "mac"
+      ],
+      "tag": {
+        "zh": "正式版",
+        "en": "Stable"
+      },
+      "version": "2.1.9",
+      "channel": "release",
+      "featured": false,
+      "title": {
+        "zh": "2.1.9 正式版",
+        "en": "2.1.9 Stable"
+      },
+      "summary": {
+        "zh": "新增独立语音输入设置页、组合动作循环与深色模式动作；手机触控板支持双指滚动，并加入 Android App 下载与连接入口。",
+        "en": "Adds a dedicated Voice Input settings page, looping combined actions, and a dark mode action; phone touchpad supports two-finger scrolling, with Android app download and connection entry."
+      },
+      "href": "/history/mac/"
+    },
     {
       "id": "2026-11-29-mac-fn-onboarding",
       "order": 1,

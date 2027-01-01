@@ -50,6 +50,24 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Require stable release metadata before public mutation
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="${TAG#v}"
+          VERSION="$version" node -e '
+            const fs = require("node:fs");
+            const updates = JSON.parse(fs.readFileSync("updates.json", "utf8"));
+            const version = process.env.VERSION;
+            const entry = updates.entries?.find((item) => item.version === version && item.channel === "release");
+            if (!entry) {
+              console.error(`updates.json is missing release entry for ${version}`);
+              process.exit(1);
+            }
+          '
+          grep -Fqx "## ${version}（正式版）" Resources/zh-Hans.lproj/ReleaseHistory.md
+          grep -Fqx "## ${version} (Stable)" Resources/en.lproj/ReleaseHistory.md
+
       - name: Require feed synchronization readiness before public mutation
         env:
           GH_TOKEN: ${{ secrets.SAYALL_FEED_SYNC_TOKEN }}
