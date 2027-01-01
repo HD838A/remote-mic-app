@@ -384,6 +384,7 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.spaceRight.category == .systemAndMedia)
         #expect(ButtonAction.lockScreen.category == .systemAndMedia)
         #expect(ButtonAction.screenshot.category == .systemAndMedia)
+        #expect(ButtonAction.toggleDarkMode.category == .systemAndMedia)
         #expect(ButtonAction.volumeUp.category == .systemAndMedia)
         #expect(ButtonAction.previousCommandLeft.category == .systemAndMedia)
         #expect(ButtonAction.nextCommandRight.category == .systemAndMedia)
@@ -455,6 +456,7 @@ struct RemoteButtonsTests {
         #expect(!ButtonAction.spaceRight.allowsRepeat)
         #expect(!ButtonAction.lockScreen.allowsRepeat)
         #expect(!ButtonAction.screenshot.allowsRepeat)
+        #expect(!ButtonAction.toggleDarkMode.allowsRepeat)
         #expect(!ButtonAction.previousCommandLeft.allowsRepeat)
         #expect(!ButtonAction.nextCommandRight.allowsRepeat)
         #expect(ButtonAction.arrowUp.allowsRepeat)
@@ -652,7 +654,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .scrollUp,
             accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                posted.append((code, flags))
+                return true
+            },
             scrollPoster: { scrolled.append($0) }
         ))
         // 按上键看到更早的消息：正的行数把内容滚回对话开头。
@@ -663,7 +668,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .scrollDown,
             accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
+            keyPoster: { code, flags in
+                posted.append((code, flags))
+                return true
+            },
             scrollPoster: { scrolled.append($0) }
         ))
         #expect(scrolled == [-KeyboardInjector.scrollLineCount])
@@ -1387,6 +1395,23 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.spaceRight.visualDisplayName(using: localization) == "⌃→")
         #expect(ButtonAction.lockScreen.visualDisplayName(using: localization) == "⌃⌘Q")
         #expect(ButtonAction.screenshot.visualDisplayName(using: localization) == "⇧⌘3")
+        #expect(ButtonAction.toggleDarkMode.visualDisplayName(using: localization) == "Toggle Dark Mode")
+        #expect(ButtonAction.toggleDarkMode.detailedDisplayName(using: localization) == "Toggle Dark Mode")
+
+        #expect(ButtonAction.commandCopy.mappingShortcutHint(using: localization) == "⌘C")
+        #expect(ButtonAction.commandRedo.mappingShortcutHint(using: localization) == "⇧⌘Z")
+        #expect(ButtonAction.commandDelete.mappingShortcutHint(using: localization) == "⌘⌫")
+        #expect(ButtonAction.commandNextWindow.mappingShortcutHint(using: localization) == "⌘`")
+        #expect(ButtonAction.missionControl.mappingShortcutHint(using: localization) == "⌃↑")
+        #expect(ButtonAction.screenshot.mappingShortcutHint(using: localization) == "⇧⌘3")
+        for action in [
+            ButtonAction.escape, .returnKey, .commandReturn, .shiftReturn,
+            .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .deleteBackward,
+            .showDesktop, .appSwitcher, .scrollUp, .contextMenu, .volumeUp,
+            .toggleDarkMode,
+        ] {
+            #expect(action.mappingShortcutHint(using: localization) == nil)
+        }
     }
 
     @Test func customShortcutPreservesRightCommandDeviceSide() {
@@ -1512,7 +1537,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: rightOption,
             accessibilityTrusted: { true },
-            keyPoster: { postedKeys.append(($0, $1)) },
+            keyPoster: { code, flags in
+                postedKeys.append((code, flags))
+                return true
+            },
             keyStatePoster: {
                 postedStates.append(($0, $1, $2))
                 return true
@@ -1564,7 +1592,10 @@ struct RemoteButtonsTests {
                 .customShortcut,
                 shortcut: shortcut,
                 accessibilityTrusted: { true },
-                keyPoster: { _, _ in Issue.record("Standalone modifiers must use paired states") },
+                keyPoster: { _, _ in
+                    Issue.record("Standalone modifiers must use paired states")
+                    return true
+                },
                 keyStatePoster: { code, isDown, flags in
                     posted.append((code, isDown, flags))
                     return true
@@ -3270,7 +3301,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: { true },
-            keyPoster: { posted = ($0, $1) },
+            keyPoster: { _, _ in
+                Issue.record("Custom shortcut must use the shared transaction")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.type == .keyDown {
                     posted = (CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
@@ -3292,7 +3326,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: singleKey,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("Bare shortcut must use the shared transaction") },
+            keyPoster: { _, _ in
+                Issue.record("Bare shortcut must use the shared transaction")
+                return true
+            },
             shortcutEventPoster: { event in
                 if event.type == .keyDown {
                     posted = (CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), event.flags)
@@ -3309,7 +3346,10 @@ struct RemoteButtonsTests {
             .customShortcut,
             shortcut: shortcut,
             accessibilityTrusted: { false },
-            keyPoster: { posted = ($0, $1) }
+            keyPoster: { code, flags in
+                posted = (code, flags)
+                return true
+            }
         ))
         #expect(posted == nil)
     }
@@ -3340,14 +3380,36 @@ struct RemoteButtonsTests {
         ]
 
         for (action, keyCode, modifiers) in expected {
-            var posted: (CGKeyCode, CGEventFlags)?
+            var events: [ShortcutLifecycleTests.Edge] = []
             #expect(KeyboardInjector.send(
                 action,
                 accessibilityTrusted: { true },
-                keyPoster: { posted = ($0, $1) }
+                keyPoster: { _, _ in
+                    Issue.record("Built-in combinations must use the shared physical sequence")
+                    return true
+                },
+                shortcutEventPoster: { events.append(ShortcutLifecycleTests.Edge($0)); return true },
+                shortcutHardwareFlags: { [] }
             ))
-            #expect(posted?.0 == keyCode)
-            #expect(posted?.1 == modifiers)
+            let primary = events.filter { $0.type == .keyDown || $0.type == .keyUp }
+            #expect(primary.map(\.code) == [keyCode, keyCode])
+            #expect(primary.map(\.type) == [.keyDown, .keyUp])
+            #expect(primary.allSatisfy { $0.flags.contains(modifiers) })
+            let modifierCount = [
+                CGEventFlags.maskControl,
+                .maskAlternate,
+                .maskShift,
+                .maskCommand,
+                .maskSecondaryFn,
+            ].filter { modifiers.contains($0) }.count
+            #expect(events.count == modifierCount * 2 + 2)
+            #expect(events.prefix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(events.suffix(modifierCount).allSatisfy { $0.type == .flagsChanged })
+            #expect(
+                events.prefix(modifierCount).map(\.code) ==
+                    Array(events.suffix(modifierCount).map(\.code).reversed())
+            )
+            #expect(events.last?.flags.isEmpty == true)
         }
 
         var systemTypes: [Int32] = []
@@ -3380,6 +3442,7 @@ struct RemoteButtonsTests {
                 accessibilityTrusted: { true },
                 keyPoster: { _, _ in
                     Issue.record("\(action) 不应走单键注入路径")
+                    return true
                 },
                 keyStatePoster: { code, isDown, flags in
                     events.append((code, isDown, flags))
@@ -3402,7 +3465,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .lockScreen,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("锁屏不应走单键注入路径") },
+            keyPoster: { _, _ in
+                Issue.record("锁屏不应走单键注入路径")
+                return true
+            },
             keyStatePoster: { code, isDown, flags in
                 lockEvents.append((code, isDown, flags))
                 return true
@@ -3420,7 +3486,10 @@ struct RemoteButtonsTests {
         #expect(KeyboardInjector.send(
             .screenshot,
             accessibilityTrusted: { true },
-            keyPoster: { _, _ in Issue.record("截屏不应走单键注入路径") },
+            keyPoster: { _, _ in
+                Issue.record("截屏不应走单键注入路径")
+                return true
+            },
             keyStatePoster: { code, isDown, flags in
                 shotEvents.append((code, isDown, flags))
                 return true
@@ -3552,10 +3621,26 @@ struct RemoteButtonsTests {
         var keyResults: [Bool] = []
         _ = KeyboardInjector.send(
             .commandCopy,
-            keyPoster: { _, _ in true },
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in
+                Issue.record("Built-in copy must use the shared physical sequence")
+                return true
+            },
+            shortcutEventPoster: { _ in true },
+            shortcutHardwareFlags: { [] },
             completion: { keyResults.append($0) }
         )
         #expect(keyResults == [true])
+
+        var failedKeyResults: [Bool] = []
+        _ = KeyboardInjector.send(
+            .commandCopy,
+            accessibilityTrusted: { true },
+            shortcutEventPoster: { $0.type != .keyDown },
+            shortcutHardwareFlags: { [] },
+            completion: { failedKeyResults.append($0) }
+        )
+        #expect(failedKeyResults == [false])
 
         var deniedResults: [Bool] = []
         _ = KeyboardInjector.send(
@@ -3564,6 +3649,149 @@ struct RemoteButtonsTests {
             completion: { deniedResults.append($0) }
         )
         #expect(deniedResults == [false])
+    }
+
+    @Test func toggleDarkModeKeepsItsNameCategoryAndBoundaries() throws {
+        let suiteName = "RemoteButtonsTests.toggleDarkMode.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+
+        #expect(ButtonAction.toggleDarkMode.rawValue == "toggleDarkMode")
+        #expect(ButtonAction.toggleDarkMode.category == .systemAndMedia)
+        #expect(!ButtonAction.toggleDarkMode.allowsRepeat)
+        #expect(!ButtonAction.toggleDarkMode.isAppInternal)
+        #expect(ButtonAction.toggleDarkMode.presetApplication == nil)
+        #expect(!ButtonAction.toggleDarkMode.requiresAccessibilityForAction)
+        #expect(ConfiguredButtonAction(action: .toggleDarkMode, shortcut: nil).showsActionSuccessFeedback)
+        #expect(ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .disabled,
+            experimentalContinuousRecordingEnabled: false
+        ).contains(.toggleDarkMode))
+
+        let chinese = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        chinese.select(.simplifiedChinese)
+        #expect(ButtonAction.toggleDarkMode.displayName(using: chinese) == "切换深色模式")
+
+        let english = LocalizationStore(
+            settings: settings,
+            resourceBundle: RemoteMicResourceBundle.mainOrDevelopment
+        )
+        english.select(.english)
+        #expect(ButtonAction.toggleDarkMode.displayName(using: english) == "Toggle Dark Mode")
+    }
+
+    @Test func toggleDarkModeUsesAppearanceToggleWithoutAccessibility() {
+        var completed: [Bool] = []
+        var operationID: String?
+        var toggleCalls = 0
+        let handled = KeyboardInjector.send(
+            .toggleDarkMode,
+            accessibilityTrusted: { false },
+            keyPoster: { _, _ in
+                Issue.record("外观切换不应走键盘注入路径")
+                return false
+            },
+            appearanceToggle: { id, completion in
+                operationID = id
+                toggleCalls += 1
+                completion(.toggled(isDark: true))
+            },
+            completion: { completed.append($0) }
+        )
+        #expect(handled)
+        #expect(toggleCalls == 1)
+        #expect(operationID?.isEmpty == false)
+        #expect(completed == [true])
+
+        completed = []
+        let failedHandled = KeyboardInjector.send(
+            .toggleDarkMode,
+            accessibilityTrusted: { false },
+            appearanceToggle: { _, completion in completion(.permissionDenied) },
+            completion: { completed.append($0) }
+        )
+        #expect(failedHandled)
+        #expect(completed == [false])
+    }
+
+    @Test func keyPosterFailureReturnsFalseAndLogsStableReason() {
+        var results: [Bool] = []
+        var logs: [String] = []
+        let handled = KeyboardInjector.send(
+            .returnKey,
+            accessibilityTrusted: { true },
+            keyPoster: { _, _ in false },
+            logger: { logs.append($0) },
+            completion: { results.append($0) }
+        )
+        #expect(!handled)
+        #expect(results == [false])
+        #expect(logs == [
+            "KEYBOARD INJECT phase=completed result=failed reason=event_create_failed " +
+                "key_code=36 user_visible_result=unknown"
+        ])
+    }
+
+    @Test func postFlagsOnlyKeyRetriesWithDefaultSourceAfterIncompleteEventPair() throws {
+        var eventFactoryCalls = 0
+        var posted: [CGEvent] = []
+        let submitted = KeyboardInjector.postFlagsOnlyKey(
+            code: 36,
+            flags: [.maskCommand],
+            sourceCandidates: [nil, nil],
+            eventFactory: { source, code, isDown in
+                eventFactoryCalls += 1
+                // 首选事件源无法完整创建按键对，必须尝试下一个事件源。
+                if eventFactoryCalls == 1 { return nil }
+                return CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+            },
+            eventPoster: { posted.append($0) }
+        )
+        #expect(submitted)
+        #expect(eventFactoryCalls == 3)
+        #expect(posted.count == 2)
+        let down = try #require(posted.first)
+        let up = try #require(posted.last)
+        #expect(down.type == .keyDown)
+        #expect(up.type == .keyUp)
+        #expect(CGKeyCode(down.getIntegerValueField(.keyboardEventKeycode)) == 36)
+        #expect(CGKeyCode(up.getIntegerValueField(.keyboardEventKeycode)) == 36)
+        #expect(down.flags == [.maskCommand])
+        #expect(up.flags == [.maskCommand])
+        #expect(
+            down.getIntegerValueField(.eventSourceUserData)
+                == KeyboardInjector.syntheticEventMarker
+        )
+        #expect(
+            up.getIntegerValueField(.eventSourceUserData)
+                == KeyboardInjector.syntheticEventMarker
+        )
+    }
+
+    @Test func postFlagsOnlyKeyPostsNothingAndReturnsFalseWhenEverySourceFails() {
+        var eventFactoryCalls = 0
+        var posted = 0
+        let submitted = KeyboardInjector.postFlagsOnlyKey(
+            code: 36,
+            sourceCandidates: [nil, nil],
+            eventFactory: { _, _, isDown in
+                eventFactoryCalls += 1
+                // 首选事件源只创建出按下事件，不能向系统投递半对事件。
+                if eventFactoryCalls == 1, isDown {
+                    return CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true)
+                }
+                return nil
+            },
+            eventPoster: { _ in posted += 1 }
+        )
+        #expect(!submitted)
+        #expect(posted == 0)
+        #expect(eventFactoryCalls == 3)
     }
 
     @Test func customApplicationLaunchUsesTheSelectedProfileAndFocusStrategy() {
@@ -4350,19 +4578,19 @@ struct RemoteButtonsTests {
 
     @Test func HIDReportCallbacksRegisterNativeEventsBeforeAnyMainThreadHop() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"), encoding: .utf8)
         // 报告回调必须先在当前线程同步登记原生事件，再回主线程做解析、界面和动作。
         // 整条链路都排在主线程时，登记会落后系统原生音量事件 200 ms 以上。
         let reportStart = try #require(source.range(of: "fileprivate func handleReport("))
         let reportEnd = try #require(source.range(of: "private func prearmManagedNativeEvents("))
         let reportBody = source[reportStart.upperBound..<reportEnd.lowerBound]
         let registration = try #require(reportBody.range(of: "prearmManagedNativeEvents(from:"))
-        let hop = try #require(reportBody.range(of: "DispatchQueue.main.async"))
+        let hop = try #require(reportBody.range(of: "output.yield(.report("))
         #expect(registration.lowerBound < hop.lowerBound)
 
         // 登记函数本身不得再切线程，否则等于没有提前。
         let prearmStart = try #require(source.range(of: "private func prearmManagedNativeEvents("))
-        let prearmEnd = try #require(source.range(of: "private func handleReportOnMain("))
+        let prearmEnd = try #require(source.range(of: "fileprivate func reportCallbackRejected("))
         let prearmBody = source[prearmStart.upperBound..<prearmEnd.lowerBound]
         #expect(!prearmBody.contains("DispatchQueue"))
 
@@ -4599,7 +4827,7 @@ struct RemoteButtonsTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(
-            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"),
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"),
             encoding: .utf8
         )
         #expect(!source.contains("path == .device || !hasDeviceCallback"))
@@ -4636,17 +4864,21 @@ struct RemoteButtonsTests {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDRemoteMonitor.swift"), encoding: .utf8)
         let start = try #require(source.range(of: "    func stop() {"))
-        let end = try #require(source.range(of: "    /// 设备匹配回调在 HID 报告线程上执行"))
+        let end = try #require(source.range(of: "    deinit { session?.cancel()"))
         let stopBody = source[start.upperBound..<end.lowerBound]
+        let cancel = try #require(stopBody.range(of: "session?.cancel()"))
+        let suppressorStop = try #require(stopBody.range(of: "eventSuppressor.stop()"))
+        #expect(cancel.lowerBound < suppressorStop.lowerBound)
 
-        // 共享 suppressor 不随本监视器关闭，因此「本会话已结束」必须在
-        // 关闭 manager、停用 run loop、关闭 suppressor 之前就成立。
-        let sessionEnd = try #require(stopBody.range(of: "prearmSession.end()"))
-        let unregister = try #require(stopBody.range(of: "IOHIDManagerUnscheduleFromRunLoop"))
+        let session = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/HIDReportSession.swift"), encoding: .utf8
+        )
+        let sessionEnd = try #require(session.range(of: "prearmSession.end()"))
+        let unregister = try #require(session.range(of: "IOHIDManagerUnscheduleFromRunLoop"))
         #expect(sessionEnd.lowerBound < unregister.lowerBound)
-        if let suppressorStop = stopBody.range(of: "eventSuppressor.stop()") {
-            #expect(sessionEnd.lowerBound < suppressorStop.lowerBound)
-        }
+        #expect(!source.contains("IOHIDManagerClose("))
+        #expect(!source.contains("IOHIDDeviceOpen("))
+        #expect(!source.contains("passRetained(device)"))
     }
 
     @Test func prearmAndMainThreadShareOneEventLevelArmDecision() throws {
@@ -4655,7 +4887,7 @@ struct RemoteButtonsTests {
 
         // 两条路径必须调用同一个判定，避免报告线程比主线程多登记一次。
         let armStart = try #require(source.range(of: "private func shouldArmNativeEvent("))
-        let armEnd = try #require(source.range(of: "private func prepareNativeKeyMapping("))
+        let armEnd = try #require(source.range(of: "func prepareNativeKeyMapping("))
         let armBody = source[armStart.upperBound..<armEnd.lowerBound]
         #expect(armBody.contains("needsEventLevelArm("))
         #expect(!armBody.contains("!activeDeviceIsSeized || !nativeKeysNeutralized"))
@@ -5089,6 +5321,7 @@ struct RemoteButtonsTests {
         let sourceDefaults = try #require(TestUserDefaults(suiteName: sourceSuite))
         defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
         let source = AppSettings(defaults: sourceDefaults)
+        source.voiceInputTool = .typeless
         source.voiceFnTapModeEnabled = true
         let exported = try source.exportedConfigurationData()
         let object = try #require(
@@ -5100,6 +5333,7 @@ struct RemoteButtonsTests {
         let targetDefaults = try #require(TestUserDefaults(suiteName: targetSuite))
         defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
         let target = AppSettings(defaults: targetDefaults)
+        target.voiceInputTool = .typeless
         try target.importConfiguration(from: exported)
         #expect(target.voiceFnTapModeEnabled)
 

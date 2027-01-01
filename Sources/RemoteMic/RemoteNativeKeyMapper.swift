@@ -4,6 +4,10 @@ import Foundation
 /// Neutralizes service-local ordinary keys before accepting raw HID input.
 /// Raw reports and the separate voice-key mapping retain their lifecycle.
 final class RemoteNativeKeyMapper {
+    /// TV 键 `0x35` 是标点源键。部分 macOS 版本会丢弃包含字母或标点源键的整张
+    /// `UserKeyMapping` 表，而属性回读仍然一致；TV 已有事件 tap 兜底，因此它由本类
+    /// 记录和恢复，但不进入内核中和表。
+    private static let eventLevelOnlySources: Set<UInt64> = [0x0000_0007_0000_0035]
     static let mappings = [
         HIDUsageMapping(source: 0x0000_0007_0000_0035, destination: 0),
         HIDUsageMapping(source: 0x0000_0007_0000_0080, destination: 0),
@@ -11,7 +15,12 @@ final class RemoteNativeKeyMapper {
     ] + [UInt64(0x28), 0x4a, 0x4f, 0x50, 0x51, 0x52, 0x65, 0x66].map {
         HIDUsageMapping(source: UInt64(7) << 32 | $0, destination: 0)
     }
+    /// 实际写入内核 `UserKeyMapping` 的普通键中和表；不含只能由事件层处理的标点源键。
+    static let kernelMappings = mappings.filter { !eventLevelOnlySources.contains($0.source) }
     private static let recoveryKey = "sayall.native-key-mapping-recovery.v1"
+    private static let legacyRecordedSources: Set<UInt64> = [
+        0x0000_0007_0000_0035, 0x0000_0007_0000_0080, 0x0000_0007_0000_0081,
+    ]
 
     private struct RecoveryState: Codable {
         let bootSession: String
@@ -19,9 +28,14 @@ final class RemoteNativeKeyMapper {
         var sources: Set<UInt64>?
     }
 
+    /// 内核中和的源键集合。
     private var sources: Set<UInt64>
+    /// 由本类恢复、但不进入内核中和表的源键（当前为 TV 标点键）。
+    private var legacyOwnedSources: Set<UInt64>
     private var recordedSources: Set<UInt64>
+    private var ownedSources: Set<UInt64> { sources.union(legacyOwnedSources) }
     private var desiredMappings: [HIDUsageMapping] { sources.sorted().map { HIDUsageMapping(source: $0, destination: 0) } }
+    private var ownedDesiredMappings: [HIDUsageMapping] { ownedSources.sorted().map { HIDUsageMapping(source: $0, destination: 0) } }
     private let services: RemoteVoiceFunctionMapper.ServiceProvider
     private let bootSession: String?
     private let writeState: (Data) -> Bool
@@ -40,8 +54,10 @@ final class RemoteNativeKeyMapper {
         writeState: ((Data) -> Bool)? = nil,
         logger: @escaping (String) -> Void = AppLogger.shared.write
     ) {
-        sources = Set(mappings.map(\.source))
-        recordedSources = sources
+        let configuredSources = Set(mappings.map(\.source))
+        sources = configuredSources.subtracting(Self.eventLevelOnlySources)
+        legacyOwnedSources = configuredSources.intersection(Self.eventLevelOnlySources)
+        recordedSources = configuredSources
         services = serviceProvider
         self.bootSession = bootSession
         self.logger = { logger("\($0) family=\(family)") }
@@ -55,8 +71,14 @@ final class RemoteNativeKeyMapper {
                 // Registry IDs identify services only within the same system boot.
                 if state.bootSession == bootSession {
                     originals = state.originals
-                    recordedSources = state.sources ?? Set([UInt64(0x0000_0007_0000_0035), 0x0000_0007_0000_0080, 0x0000_0007_0000_0081])
-                    sources.formUnion(recordedSources)
+                    recordedSources = state.sources ?? Self.legacyRecordedSources
+                    sources.formUnion(recordedSources.subtracting(Self.eventLevelOnlySources))
+                    legacyOwnedSources.formUnion(recordedSources.intersection(Self.eventLevelOnlySources))
+                    for serviceOriginals in state.originals.values {
+                        for mapping in serviceOriginals where Self.eventLevelOnlySources.contains(mapping.source) {
+                            legacyOwnedSources.insert(mapping.source)
+                        }
+                    }
                 }
             } else {
                 recoveryAvailable = false
@@ -65,10 +87,14 @@ final class RemoteNativeKeyMapper {
     }
 
     /// Re-enumerate for each device activation; never reuse a global readiness bit.
+    /// `rewriteMatchingMappings` 默认为 true：属性回读一致不代表内核投递表有效。
+    /// 语音键按住期间由调用方传入 false，避免多写整张表打断已按住的键。
     @discardableResult
-    func prepare(additionalSources: [UInt64] = []) -> Bool {
+    func prepare(additionalSources: [UInt64] = [], rewriteMatchingMappings: Bool = true) -> Bool {
         isPrepared = false
-        sources.formUnion(additionalSources)
+        let normalizedAdditionalSources = Set(additionalSources)
+        sources.formUnion(normalizedAdditionalSources.subtracting(Self.eventLevelOnlySources))
+        legacyOwnedSources.formUnion(normalizedAdditionalSources.intersection(Self.eventLevelOnlySources))
         guard recoveryAvailable, bootSession != nil else {
             log("prepare", result: "failed", reason: "recovery_unavailable")
             return false
@@ -89,33 +115,49 @@ final class RemoteNativeKeyMapper {
                 log("prepare", result: "failed", reason: "service_identity_unavailable")
                 return false
             }
-            let current = nativeMappings(in: service.readMappings())
-            before[id] = current
+            let fullCurrent = service.readMappings()
+            let ownedCurrent = ownedMappings(in: fullCurrent)
+            before[id] = ownedCurrent
             if let previous = originals[id] {
                 // Preserve a new external mapping rather than restoring over it later.
-                originals[id] = desiredMappings.compactMap { mapping in
-                    let now = current.first { $0.source == mapping.source }
+                originals[id] = ownedDesiredMappings.compactMap { mapping in
+                    let now = ownedCurrent.first { $0.source == mapping.source }
+                    if legacyOwnedSources.contains(mapping.source) {
+                        // Legacy TV entry is omitted from the kernel table; absence means ours.
+                        if let now, now.destination != 0 { return now }
+                        return previous.first { $0.source == mapping.source }
+                    }
                     return recordedSources.contains(mapping.source) && now == mapping
                         ? previous.first { $0.source == mapping.source }
                         : now
                 }
             } else {
-                originals[id] = current
+                originals[id] = ownedCurrent
             }
         }
         guard persist() else {
             log("prepare", result: "failed", reason: "recovery_write_failed")
             return false
         }
-        recordedSources = sources
+        recordedSources = ownedSources
         var attempted: [RemoteVoiceMappingService] = []
         for service in targets {
             let current = service.readMappings()
-            if matches(nativeMappings(in: current), desiredMappings) { continue }
+            // 回读只读取服务上保存的属性，不证明内核键盘过滤器的内存映射表仍然有效。
+            // HID 服务重建、重连或唤醒后，内存表会从空开始，而属性回读仍可能一致；
+            // 跳过写入会把“已回读”误当成“已生效”，普通键原生事件继续泄漏。
+            // 因此默认每次 prepare 都必须重新写入整张表，让内核重新建立投递映射。
+            if !rewriteMatchingMappings,
+               matches(nativeMappings(in: current), desiredMappings),
+               !hasLegacyOwnedMappings(in: current) {
+                // 语音键按住期间的设备重新接管：回读一致时保持既有投递状态，
+                // 不额外写入整张表（其中包含语音映射），避免打断已按住的键。
+                continue
+            }
             attempted.append(service)
             let desired = replacingNativeMappings(in: current, with: desiredMappings)
             let accepted = service.setMappings(desired)
-            let readback = nativeMappings(in: service.readMappings())
+            let readback = ownedMappings(in: service.readMappings())
             let verified = accepted && matches(readback, desiredMappings)
             // 结果用 accepted/rejected 而不是 verified：单服务写入成功不等于整个 prepare 通过，
             // 后者只在全部目标都校验一致后才记 result=verified。
@@ -130,9 +172,9 @@ final class RemoteNativeKeyMapper {
                     let current = target.readMappings()
                     let desiredNative = restoringOwnedMappings(in: current, original: snapshot)
                     let rollback = replacingNativeMappings(in: current, with: desiredNative)
-                    if matches(nativeMappings(in: current), desiredNative) || (
+                    if matches(ownedMappings(in: current), desiredNative) || (
                         target.setMappings(rollback) &&
-                            matches(nativeMappings(in: target.readMappings()), desiredNative)
+                            matches(ownedMappings(in: target.readMappings()), desiredNative)
                     ) { restored += 1 }
                 }
                 log("prepare", result: "failed", reason: "mapping_not_verified",
@@ -161,12 +203,12 @@ final class RemoteNativeKeyMapper {
         for service in services() {
             guard let id = service.registryID, let original = originals[id] else { continue }
             let current = service.readMappings()
-            let native = nativeMappings(in: current)
+            let native = ownedMappings(in: current)
             let desiredNative = restoringOwnedMappings(in: current, original: original)
             let desired = replacingNativeMappings(in: current, with: desiredNative)
             if matches(native, desiredNative) || (
                 service.setMappings(desired) &&
-                    matches(nativeMappings(in: service.readMappings()), desiredNative)
+                    matches(ownedMappings(in: service.readMappings()), desiredNative)
             ) {
                 originals.removeValue(forKey: id)
                 restored += 1
@@ -183,7 +225,7 @@ final class RemoteNativeKeyMapper {
     private func persist() -> Bool {
         guard let bootSession,
               let data = try? JSONEncoder().encode(RecoveryState(
-                  bootSession: bootSession, originals: originals, sources: sources
+                  bootSession: bootSession, originals: originals, sources: ownedSources
               )) else { return false }
         return writeState(data)
     }
@@ -192,19 +234,44 @@ final class RemoteNativeKeyMapper {
         mappings.filter { sources.contains($0.source) }
     }
 
+    private func ownedMappings(in mappings: [HIDUsageMapping]) -> [HIDUsageMapping] {
+        mappings.filter { ownedSources.contains($0.source) }
+    }
+
+    private func hasLegacyOwnedMappings(in mappings: [HIDUsageMapping]) -> Bool {
+        mappings.contains { legacyOwnedSources.contains($0.source) }
+    }
+
     private func replacingNativeMappings(
         in current: [HIDUsageMapping], with replacement: [HIDUsageMapping]
     ) -> [HIDUsageMapping] {
-        current.filter { !sources.contains($0.source) } + replacement
+        current.filter { !ownedSources.contains($0.source) } + replacement
     }
 
-    private func restoringOwnedMappings(
+    private func restoringKernelMappings(
         in current: [HIDUsageMapping], original: [HIDUsageMapping]
     ) -> [HIDUsageMapping] {
         desiredMappings.compactMap { mapping in
             let now = current.first { $0.source == mapping.source }
             return now == mapping ? original.first { $0.source == mapping.source } : now
         }
+    }
+
+    private func restoringOwnedMappings(
+        in current: [HIDUsageMapping], original: [HIDUsageMapping]
+    ) -> [HIDUsageMapping] {
+        var restored = restoringKernelMappings(in: current, original: original)
+        for source in legacyOwnedSources.sorted() {
+            let now = current.first { $0.source == source }
+            if let now, now.destination != 0 {
+                // External edit while the mapper was active: keep it.
+                restored.append(now)
+            } else if let originalMapping = original.first(where: { $0.source == source }) {
+                // The legacy entry was omitted from the kernel table; restore its original.
+                restored.append(originalMapping)
+            }
+        }
+        return restored.sorted { $0.source < $1.source }
     }
 
     private func matches(_ lhs: [HIDUsageMapping], _ rhs: [HIDUsageMapping]) -> Bool {

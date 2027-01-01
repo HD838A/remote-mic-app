@@ -1,0 +1,151 @@
+{
+  "batch": "voice-input-switch-hint-copy-20261220",
+  "date": "2026-12-20",
+  "purpose": "PR #1424: make voice-tool and automatic input-source target switch shortcut hints conditional, show that no change is needed when shortcuts differ, and follow the current voice trigger key",
+  "branch": "fix/voice-input-switch-hint-copy-20261220",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1424",
+  "source_commit": "04c27d790738b91270879e847a26e7203999c60f",
+  "app_version": "2.1.0",
+  "app_build": "591",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ],
+    "wide": [
+      1600,
+      1200
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 04c27d790738b91270879e847a26e7203999c60f.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence; normal launches read live system names through public Text Input Source Services.",
+    "The 1600x1200 point wide-window screenshot verifies the 1110pt maximum content width and hint alignment.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "01-tool-hint-vokie-collapsed-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "987e2902d1117e3685e968c66ab8626b58e05eb2aed9cc530357e7d11350c21d",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-typeless, previous-tool-vokie, hint-collapsed, trigger-key-fn, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/b395b51a-0a15-44a6-ac64-314007d9ed9e"
+    },
+    {
+      "file": "02-tool-hint-typeless-expanded-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "77efa52eee162be74a41a1125743517a3090d8bc217e52788267f35444a90749",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-vokie, previous-tool-typeless, hint-expanded, trigger-key-fn, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/04b0766a-7dfb-4a7a-85fd-517ed8dce91d"
+    },
+    {
+      "file": "03-tool-hint-other-previous-left-option-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e24d35eedb244f9b67397b3b3744cb1f45b08121821b8a47f43ab8f3fcad0f97",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-vokie, previous-tool-generic, hint-collapsed, trigger-key-left_option, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/c892c766-8cff-4a20-8954-cd9633fc7048"
+    },
+    {
+      "file": "04-target-hint-expanded-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "b094f674dfc9252d7f1191458aab708955c636a9d06e2e4774c371a2a0eee588",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, auto-switch-on, target-list-collapsed, current-source-来源 A, target-source-来源 B, previous-target-来源 A, hint-expanded, trigger-key-fn, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/15bc5bc8-990b-4ec0-812d-da00c05de777"
+    },
+    {
+      "file": "05-target-hint-left-option-expanded-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "eb90f5e9c812052b503abf98c9d4a7f5c48e3ec310e22a0494acc640a5ad8ef7",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-generic, auto-switch-on, target-list-collapsed, current-source-来源 A, target-source-来源 B, previous-target-来源 A, hint-expanded, trigger-key-left_option, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/0573b11a-fd58-4c03-b9e0-735a79d1d166"
+    },
+    {
+      "file": "06-tool-hint-vokie-collapsed-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "c7e19de357aba3a26b9ed87f3e27b2ce001cc90e0bbec58193ff8a2e631126bb",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-typeless, previous-tool-vokie, hint-collapsed, trigger-key-fn, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/16cfe315-0e84-4221-806c-a11deef687e4"
+    },
+    {
+      "file": "07-tool-hint-typeless-expanded-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "36b036488cf9f4ea79ef8298c50e6eb37b9162518dd0b003d48335a5b579644f",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-vokie, previous-tool-typeless, hint-expanded, trigger-key-fn, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/5d285540-e0da-4024-9200-f9cb039d8b8c"
+    },
+    {
+      "file": "08-tool-hint-vokie-collapsed-zh-light-wide.png",
+      "format": "PNG",
+      "width": 3200,
+      "height": 2400,
+      "sha256": "6de8ac9a71b3fd522df40e48f236cd9cc1869dec16f442f09dbaa0d733334856",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1600, 1200],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-typeless, previous-tool-vokie, hint-collapsed, trigger-key-fn, tools-installed, remote-connected",
+      "external_url": "https://github.com/user-attachments/assets/fa2f2a74-8217-46a2-9190-654500cd713c"
+    }
+  ]
+}

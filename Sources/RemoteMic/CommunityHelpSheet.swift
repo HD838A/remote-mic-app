@@ -15,7 +15,7 @@ enum CommunityHelpLog {
 }
 
 struct CommunityHelpSheet: View {
-    let localization: LocalizationStore
+    @ObservedObject var localization: LocalizationStore
     let source: CommunityHelpEntrySource
     var onClose: (() -> Void)? = nil
 
@@ -152,18 +152,16 @@ struct CommunityHelpSheet: View {
     }
 
     private func bundledImage(named name: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: name,
+        BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: name,
             withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 }
 
 struct CommunityHelpOverlay: View {
-    let localization: LocalizationStore
+    @ObservedObject var localization: LocalizationStore
     let source: CommunityHelpEntrySource
     let onClose: () -> Void
 

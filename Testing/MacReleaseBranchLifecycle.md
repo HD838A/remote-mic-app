@@ -55,8 +55,9 @@
 1. 使用 prepare-staged-preview-ui-test.sh 恢复指定 Run/attempt/artifact。
 2. 从当前 `releases/latest` 下载并验证稳定基线。
 3. 将输出目录放在持久目录中。该目录必须是绝对路径，不能位于 Git worktree、`/tmp`、`/private/tmp` 或 `$TMPDIR`。测试期间不要移动或清理该目录。
-4. 启动脚本输出的本地 feed，并使用输出的 `REMOTE_MIC_UI_TEST_MODE=1`、`REMOTE_MIC_UI_TEST_FEED_URL` 和 `REMOTE_MIC_UI_TEST_VERSION` 环境变量直接运行稳定 App；稳定 App 真实执行 check、download、install、首次启动、退出、二次启动。该环境变量只接受 `127.0.0.1` 的 HTTP appcast，生产默认路径使用 Cloudflare stable/preview 通道。
-5. 使用 record-preview-ui-attestation.sh record 生成证明，再用同一入口的 verify 子命令独立验证。确认所有 App 进程已退出后，才可以把测试目录移入废纸篓。
+4. 启动脚本输出的本地 feed，并使用输出的 `REMOTE_MIC_UI_TEST_MODE=1`、`REMOTE_MIC_UI_TEST_FEED_URL` 和 `REMOTE_MIC_UI_TEST_VERSION` 环境变量直接运行稳定 App；稳定 App 真实执行 check、download、install、首次启动、退出、二次启动。该环境变量只接受 `127.0.0.1` 的 HTTP appcast，生产默认路径使用 Cloudflare stable/preview 通道。候选 appcast 带有 `sparkle:phasedRolloutInterval` 时，手动“检查更新”绕过后台灰度，本次 UI 验收仍使用手动检查。
+5. 核对两份候选 appcast：dispatch 的 `phased_rollout_interval` 非 0 时包含对应的 `<sparkle:phasedRolloutInterval>N</sparkle:phasedRolloutInterval>`，为 0 时不存在；`verify-staged-release-assets.sh` 校验通过，且两架构的值一致。字段和签名的专项步骤见 [`SparklePhasedRollout.md`](SparklePhasedRollout.md)。
+6. 使用 record-preview-ui-attestation.sh record 生成证明，再用同一入口的 verify 子命令独立验证。确认所有 App 进程已退出后，才可以把测试目录移入废纸篓。
 
 预期：attestation 绑定 source branch/kind/SHA、Hotfix 稳定基线、main workflow SHA、artifact ID/digest、manifest、两份 appcast、候选 ZIP、安装后版本/Build、Team ID、公证、Gatekeeper、Sparkle helper 0755/链接和无新增崩溃。只运行 probe 或单元测试不能通过。
 
@@ -75,7 +76,7 @@
 3. 比较晋升前后的全部资产名称、大小和 digest。
 4. 在 mac-stable-promote.yml 中检查步骤顺序为 preflight → promote/verify → sync → stable feed verify；确认 promote 脚本不再等待 Cloudflare stable 频道。
 
-预期：当前 schema 6（兼容 schema 5）普通候选 Commit 已进入 `origin/main`，Hotfix 候选仍是对应远端 Hotfix HEAD 且稳定基线一致；历史 schema 4 候选包含在冻结的 `origin/release-main`。通过 GitHub API 核对 provenance 对应的 staging Run/attempt、payload artifact 和 `mode=preview` stage record 后，只修改 Release 的 prerelease/latest 分类；资产、Tag、appcast 和 provenance 字节不变。promote 脚本只校验 GitHub 固定 Tag 与 `releases/latest` 的 appcast 逐字节一致；workflow 在 sync 成功后由 verify-stable-update-feed.mjs 在有界重试内校验 Cloudflare stable 两份 appcast 与固定 Tag 资产一致。Release 已 Stable 且仅 feed 待同步时，重试仍通过同一顺序完成只读复验、sync 和 feed 验证。
+预期：当前 schema 6（兼容 schema 5）普通候选 Commit 已进入 `origin/main`，Hotfix 候选仍是对应远端 Hotfix HEAD 且稳定基线一致；历史 schema 4 候选包含在冻结的 `origin/release-main`。通过 GitHub API 核对 provenance 对应的 staging Run/attempt、payload artifact 和 `mode=preview` stage record 后，只修改 Release 的 prerelease/latest 分类；资产、Tag、appcast 和 provenance 字节不变，`sparkle:phasedRolloutInterval` 字段随 appcast 原样保留。promote 脚本只校验 GitHub 固定 Tag 与 `releases/latest` 的 appcast 逐字节一致；workflow 在 sync 成功后由 verify-stable-update-feed.mjs 在有界重试内校验 Cloudflare stable 两份 appcast 与固定 Tag 资产一致。Release 已 Stable 且仅 feed 待同步时，重试仍通过同一顺序完成只读复验、sync 和 feed 验证。
 
 失败判定：选择 Draft/不存在的 Release、来源为未被支持 provenance schema 绑定的分支、Hotfix 基线或远端 HEAD 不匹配、历史候选不再包含于冻结 `release-main`、触发构建/签名/上传或替换资产、promote 阶段在 sync 前等待 stable 频道，或 sync 后 stable 频道字节仍不一致。
 
@@ -92,6 +93,7 @@
 - 公开 Preview 保持 Pre-release，不触发 Stable workflow。
 - Private Draft 只写入 GetSayAll/SayAll，不污染公开源码仓库。
 - 两架构资产和固定 Tag URL 完整，10 项 payload 加 provenance 的摘要一致。
+- 新构建的 appcast 在 `phased_rollout_interval` 非 0 时包含对应 `sparkle:phasedRolloutInterval`，为 0 时不存在；两架构值一致；晋升后 stable 频道保留相同字段与字节。
 - 所有调用 gh 的 workflow step 都显式设置 GH_TOKEN。
 - `release-main` push 不触发 macOS CI，所有新的发布 Workflow 都拒绝从该分支 dispatch；历史候选正式化必须从精确 `main` 控制面触发，并通过兼容晋升门禁。
 

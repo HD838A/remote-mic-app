@@ -1,0 +1,73 @@
+{
+  "batch": "voice-input-upgrade-current-source-20261221",
+  "date": "2026-12-21",
+  "purpose": "PR #1436: migrate completed legacy users without a specific input-method record to automatic input-source switching with the current selectable input source as target on build upgrade",
+  "branch": "fix/voice-input-upgrade-current-source-20261221",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1436",
+  "source_commit": "9f75f6ff5e97003294875efeaca12a9a63a37f12",
+  "app_version": "2.1.0",
+  "app_build": "592",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 9f75f6ff5e97003294875efeaca12a9a63a37f12.",
+    "Screenshots show the post-upgrade visible state for a completed legacy user without a specific input-method record: Voice Input Tool selected, automatic switching ON, current source Source A, target Source A, restore-previous checked.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence; normal launches read live system names through public Text Input Source Services.",
+    "Screenshots prove static UI only and do not replace real old-version upgrade, live system input-source switching, or third-party text insertion acceptance.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "01-upgrade-completed-user-current-input-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "04f82846522a0d25cc6ad2f88b2191a0bdcd3c8df2cc17df828f14e2113da158",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/7839fbbd-9f3d-4769-8752-02adfb471f97"
+    },
+    {
+      "file": "02-upgrade-completed-user-current-input-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "777efdb3a410b6f05224efa9e153d65e6ecb13f85882218ce663eb46c6319571",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/1fe321d7-4e2a-4949-9901-0f1ed1a445a3"
+    },
+    {
+      "file": "03-upgrade-completed-user-current-input-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "832c826d24343da204e9f058cc9dc03866dc629e7bb2890bdea30a19880fcc82",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, current-source-a, target-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/cf0bcbd3-7f7c-49a8-b0e5-25afc8ca1c82"
+    }
+  ]
+}

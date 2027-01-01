@@ -1,12 +1,14 @@
 # iPhone 触控板 Mac 接入测试手册
 
+> Android App 当前也声明支持触控，但其 Mac 端证据必须在真实 Android 设备上按 [AndroidAppConnection.md](AndroidAppConnection.md) 重新采集。本手册的 iPhone 用例、语音并发和 iOS 后台行为不能直接写成 Android 通过。
+
 ## 适用范围
 
-- 首版能力：单指相对移动、左键单击、长按拖动；不包含滚动、右键、空中指向和 BLE。
+- 能力：单指相对移动、左键单击、长按拖动、双指滚动、三指或四指轻扫；不包含捏合缩放、右键、空中指向和 BLE。
 - Mac 最低版本：Intel Mac / macOS 13，Apple Silicon Mac / macOS 14（与当前宿主发布通道一致）。
-- 私有平台最低版本：2.22.0；`ready.capabilities` 必须包含 `pointerEventsV1`。
-- 权限：Mac 必须授予辅助功能（新名称：设备控制和数据访问）权限。
-- 本手册只验证 Mac 端协议、注入、权限和生命周期；iPhone 端界面由 iOS 仓库测试。
+- 私有平台最低版本：`pointerEventsV1` 需要 2.22.0；`trackpadGesturesV1` 需要 2.25.0。`ready.capabilities` 必须包含 `pointerEventsV1`；包含轻扫时还必须包含 `trackpadGesturesV1`。
+- 权限：Mac 必须授予辅助功能权限（macOS 27.0–27.2 显示为“设备控制和数据访问”，macOS 27.3 及以后显示为“系统与 App 保护覆盖”）。
+- 本手册只验证 Mac 端协议、注入、权限和生命周期；iPhone 端界面由 iOS 仓库测试。Android 的完整入口、按键、触控和恢复旅程见 `AndroidAppConnection.md`。
 
 ## 测试前准备
 
@@ -21,7 +23,7 @@
 2. 用旧 iPhone 连接新 Mac，执行方向键和六键。
 3. 用新 iPhone 连接未声明 `pointerEventsV1` 的旧 Mac。
 
-预期结果：新 Mac 声明 `buttonEventsV1` 与 `pointerEventsV1`；旧 iPhone 不发送指针消息，Mac 按键和语音不受影响；新 iPhone 对旧 Mac 不显示可用触控板，并显示更新提示。
+预期结果：新 Mac 声明 `buttonEventsV1`、`pointerEventsV1` 与 `scrollEventsV1`；包含轻扫时还声明 `trackpadGesturesV1`。旧 iPhone 不发送指针消息，Mac 按键和语音不受影响；新 iPhone 对旧 Mac 不显示可用触控板，并显示更新提示。
 
 失败判定：新 Mac 未声明能力、旧 iPhone 连接失败、旧 Mac 收到未知指针消息或崩溃。
 
@@ -87,8 +89,19 @@
 
 失败判定：长按期间自动松开、松开后仍按下、切换 App 后卡键。
 
+## 用例八：三指与四指轻扫
+
+1. 在 iPhone 全屏触控板用三指向上、向下、向左、向右轻扫。
+2. 重复四指四向轻扫。
+3. 查看日志中的 `PHONE POINTER phase=swipe fingers=... direction=... result=submitted`。
+4. 用未声明 `trackpadGesturesV1` 的旧 Mac 重复三指轻扫。
+
+预期结果：向上打开调度中心，向下打开应用窗口，向左或向右切换空间；三指与四指映射相同；轻扫不发送方向键或“确定”；旧 Mac 不收到轻扫消息。
+
+失败判定：方向映射错误、轻扫误触点击或方向键、旧 Mac 收到轻扫消息或崩溃。
+
 ## 验证边界
 
 - 自动化：`swift test --disable-keychain --package-path packages/macos-remote`；`swift test --disable-keychain --filter PhonePointerInjectorTests`。
-- 自动化只覆盖能力解码、字段兼容、按下/释放、releaseAll、权限失败和事件类型；不能替代真实 iPhone、真实 Mac、Wi-Fi/P2P、真实音频并发和多显示器验收。
+- 自动化只覆盖能力解码、字段兼容、按下/释放、releaseAll、权限失败、轻扫解析与方向映射；不能替代真实 iPhone、真实 Mac、Wi-Fi/P2P、真实音频并发和多显示器验收。
 - 本轮未执行真实设备跨端验收；完成后再记录实际结果和剩余风险。

@@ -522,15 +522,17 @@ Fn 松开（等 2.5s） → 面板仍在        ← 免按模式忽略松开
 `Sources/RemoteMic/VoiceInputCapabilityMatrix.swift` 与公开仓 `remote/遥控器与输入工具能力矩阵.md`）：
 - `taps`：遥控器「按一次说话」；或工具根本不吃长按（Typeless）——开始一次点按、结束再一次点按；
 - `hold`：遥控器「按住说话」且工具支持长按——开始按下、结束松开。
-Chromecast 页面**不再出现**「语音键模拟 Fn 点按」：那个开关只为「只能按住收音」的遥控器
-（小米/苹果 + Typeless 这类工具）存在。开始的点按必须自己松开，否则 Fn 修饰位在整个会话期间被按住
+build 221 起 Chromecast 页面**不再用**「语音键模拟 Fn 点按」驱动：那个开关只为「只能按住收音」的遥控器
+（小米/苹果 + Typeless 这类工具）以及手机 / 微信小程序语音存在。开始的点按必须自己松开，否则 Fn 修饰位在整个会话期间被按住
 （用户此时打字会变 Fn 组合键）。
 
 **接线盲区（build 220 一并补上）**：该开关此前只接在**小米蓝牙**链路（`VoiceFnTapSessionController` 的调用点
 全在 `bluetoothVoice*`），Chromecast 的 ATVV 语音链路**从未读取它**——所以开关开着也不生效。
 现在 `beginChromecastVoice` / `completeChromecastVoiceStop` 走同一套驱动决策，日志留痕
 `CHROMECAST VOICE fn_drive=taps phase=start_tap|start_released|stop_tap`。build 221 起该驱动
-不再读那个开关，改由能力矩阵推导（界面对应地不再在 Chromecast 页面显示它）。
+不再读那个开关，改由能力矩阵推导。
+
+**2026-12-16 设置页可见性更新**：此前 Chromecast 页面隐藏该开关，导致只用手机 / 微信小程序语音的用户在选中 Chromecast 档案时找不到入口。现在设置页始终显示「语音键模拟 Fn 点按」，选中 Chromecast 档案时在开关下方说明：Chromecast 自己就能按一次说话，不用这个开关，按上面的「语音键模式」工作；这个开关只影响 iPhone、Apple Watch、微信小程序，以及其他只能按住的遥控器。Chromecast 的语音驱动仍不读取该开关。
 
 **排查纪律**：报告「结束不生效」时，先问目标工具当前是哪一种模式（语音工具设置里就是这两个开关），
 再用探针量三态，最后才动代码——本次若先猜「关流/排空/防抖」都会改错地方。

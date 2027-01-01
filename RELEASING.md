@@ -138,7 +138,7 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
 
     scripts/stage-macos-preview.sh preview
 
-脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch 和 expected_commit；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
+脚本先做无秘密检查：合法源码分支与精确 SHA、Hotfix 稳定基线、版本/build、stable latest、源码分支 CI、依赖版本、目标仓库、显式 GH_TOKEN 静态门禁和 10 个 CDN 固定路径全部为 HTTP 404。随后始终以 `--ref main` dispatch .github/workflows/mac-release-package.yml，输入 mode、source_branch、expected_commit 和 phased_rollout_interval；Workflow 再次独立验证。smoke 只用于受保护流程检查，不创建公开身份。
 
 `config/release-assets.json` 是资产名称、源文件映射和 manifest schema 的公共契约。打包、manifest 验证和 CDN 探测共用 `scripts/release-assets.py`。该长期入口集中渲染契约，现有 Shell 入口继续负责各自的校验。下载服务公开 `/mac/release-contract.json`，必须返回相同契约；缺失、无效或不同即停止。此检查在本机 staging 和受保护 workflow 的无凭据 validate job 执行，smoke 同样执行。路径 404 只有在契约一致后才表示未占用。
 
@@ -155,7 +155,7 @@ AI 整理在本次分发协议中保持关闭。`include_ai=true` 在接触发�
 - UI 专用 payload 只包含 Apple Silicon ZIP、appcast、双语说明和完整 `staged-assets.json`，用于减少本机 UI 验收下载；publication 仍只使用完整 payload。UI 恢复必须用 stage record 绑定的完整签名 artifact 身份核对，不能用 UI 子集替代签名身份；
 - 不创建 Tag、GitHub Release、appcast 公开地址或任何产品分支。
 
-签名阶段内部 supervisor 1200 秒，单个架构变体预算为 1140 秒，Swift 编译单架构预算 600 秒，App 组装预算 900 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。
+签名阶段内部 supervisor 1620 秒，单个架构变体预算为 1500 秒，Swift 编译单架构预算 900 秒，App 组装预算 1080 秒（必须大于 Swift 编译预算，避免外层超时先杀掉冷构建），公证阶段预算为 600 秒，GitHub step 硬上限 1800 秒。超时只终止本次阶段并保留第一份错误日志；不静默重打或以升版本掩盖基础设施故障。
 
 ## 真实 Sparkle UI 验收
 
@@ -264,6 +264,48 @@ G-NOTES.unpublished=excluded
 - 不写提交标题、哈希、CI、文档维护、测试数量、签名、公证、分支规范或发布流程。
 - 已撤回、删除或从未公开的版本不进入 App 内版本历史。
 
+
+## Sparkle 更新灰度
+
+正式版 → 下一个正式版的更新使用 Sparkle 原生 `sparkle:phasedRolloutInterval` 逐组放量。`scripts/notarize-release.sh` 生成并签名 appcast 时写入该字段，默认 `86400` 秒。Sparkle 首次需要时随机分配并持久化一个组标识，再对 7 取模得到组 0–6；组 N 在 `pubDate + N × interval` 后可见。默认间隔下，组 0 立即可见，组 6 在 6 天后可见，约 6 天全量。
+
+### 生效范围
+
+- 只作用于后台检查：正式版 24 小时自动检查、关于页信息查询。
+- 手动“检查更新”绕过灰度，立即请求当前 feed 并显示候选版本。
+- 预览偏好用户不启用后台检查。预览频道 appcast 同样带有该字段，但手动检查绕过灰度。
+- 灰度只控制客户端何时“看见”稳定版 appcast 中的候选，不改变 Preview → Stable 晋升本身，也不改变下载分发。
+
+### 生效条件
+
+- 客户端：当前 2.x 使用 Sparkle 2.9.x，支持该字段，客户端无需升级。Sparkle <1.25 忽略该字段并立即更新。
+- 版本：只有包含该字段的新 appcast 才生效。已签名 appcast 和公开资产不可修改，不能给已发布版本补字段。要启用或调整灰度，必须从最新 `origin/main` 重新构建并发布 Preview，再晋升 Stable。
+- 频道：Preview publication 和 Stable promotion 保持 appcast 字节不变。Stable 频道同步后保留相同字段和签名。
+
+### 参数与入口
+
+| 场景 | 入口 | 值 |
+| --- | --- | --- |
+| 默认 Preview | `scripts/stage-macos-preview.sh preview` | `86400` 秒/组 |
+| 自定义间隔 | `SPARKLE_PHASED_ROLLOUT_INTERVAL=<秒>` 或 `mac-release-package.yml` 的 `phased_rollout_interval` | `1`–`999999999999999999` |
+| 紧急全量 | 同上设为 `0` | 不写入字段 |
+| 本机 `notarize-release.sh` | `SPARKLE_PHASED_ROLLOUT_INTERVAL` | 默认 `86400`，`0` 关闭 |
+
+- 取值必须匹配 `0` 或 `[1-9][0-9]{0,17}`，且能放入 64 位整数。`stage-macos-preview.sh` 在 dispatch 前拒绝非法值；`notarize-release.sh` 入口拒绝非法值，并在 `sign_update` 前校验元素存在（非 0）或缺失（0）；`verify-staged-release-assets.sh` 校验两份 appcast 最多一个元素、值为正整数且两架构一致。
+- `notarize-release.sh` 输出 `SPARKLE PHASED ROLLOUT INTERVAL: <值>`。发布报告记录实际值。
+
+### 时间线与晋升
+
+- `pubDate` 是 Preview 构建时间，不是 Stable 晋升时间。Preview publication 和 Stable promotion 都不重建 appcast。
+- 晋升越晚，正式版可见的灰度窗口越短。Preview 停留达到 `6 × interval` 后晋升，所有用户立即可见。
+- 若需要完整 6 天稳定版灰度窗口，应在 Preview 构建后尽快完成 UI 验收、publication 和 promotion。如需重置 `pubDate`，只能按发布流程准备新的 Preview 版本并重新构建，不能修改已发布 appcast。
+- 默认 `86400` 秒的时间线：组 0 为 `pubDate`；组 1 为 +24 小时；组 2 为 +48 小时；组 3 为 +72 小时；组 4 为 +96 小时；组 5 为 +120 小时；组 6 为 +144 小时（约 6 天全量）。
+
+### 边界与回滚
+
+- Sparkle 原生只支持 7 个持久分组和固定组间隔，不支持固定百分比、指定用户名单或中途暂停。
+- 已发布 appcast 不可修改，无法在发布后更改间隔或撤回某一组。紧急全量只能发布一个带 `0` 的新版本；回滚正式版只能切回旧正式版频道或发布下一个版本。
+- 验证步骤见 [`Testing/SparklePhasedRollout.md`](Testing/SparklePhasedRollout.md)。生命周期用例见 [`Testing/MacReleaseBranchLifecycle.md`](Testing/MacReleaseBranchLifecycle.md)，版本中心行为见 [`Testing/AboutUpdateCenter.md`](Testing/AboutUpdateCenter.md)。
 
 ## 更新频道同步门禁
 

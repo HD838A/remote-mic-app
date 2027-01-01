@@ -1,0 +1,73 @@
+{
+  "batch": "voice-input-legacy-migration-20261221",
+  "date": "2026-12-21",
+  "purpose": "PR #1433: migrate a local legacy input-method tool selection once into automatic input-source switching on upgrade",
+  "branch": "fix/voice-input-legacy-auto-switch-20261221",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1433",
+  "source_commit": "1b3877994b66e01f3bf41c39684429968000245c",
+  "app_version": "2.1.0",
+  "app_build": "592",
+  "build_mode": "public debug build; ad-hoc/local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer voiceInput section using production SwiftUI views and isolated storage.",
+    "All screenshots were captured from the public debug build whose Info.plist records SayAllSourceCommit 1b3877994b66e01f3bf41c39684429968000245c.",
+    "Screenshots show the post-migration visible state: Voice Input Tool selected, automatic switching ON, target Source B (simulating the legacy selection's mapped input source), current source Source A, restore-previous checked.",
+    "Input-source fixtures use neutral demo names (来源 A / 来源 B / 来源 C) and screenshot.source.* IDs so no real system input-source names appear in evidence; normal launches read live system names through public Text Input Source Services.",
+    "Screenshots prove static UI only and do not replace real old-version upgrade, live system input-source switching, or third-party text insertion acceptance.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values, and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "01-voice-input-migrated-auto-switch-on-zh-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "a82a4f9da9b0fa09c8a19b0bbc6d0252048c4de2a3e816f06d40e828558e08e9",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, target-source-b, current-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/45bf2e20-4ee1-4735-b8c8-71a114ea4573"
+    },
+    {
+      "file": "02-voice-input-migrated-auto-switch-on-zh-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "acda16b9e9f0614e76492bbd65952e7df2df07b380b83b8a2d79c0acd44032a0",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, target-source-b, current-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/e8b70e35-a311-4e90-975d-e7673cd31cbc"
+    },
+    {
+      "file": "03-voice-input-migrated-auto-switch-on-en-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "3f248bcfe0175508d08c5392b7c0980f5aabff13807e8539ff8dcae3d10a8ce5",
+      "view": "settings",
+      "section": "voiceInput",
+      "language": "en",
+      "appearance": "light",
+      "window_points": [1067, 760],
+      "capture_scope": "production-settings-screenshot-renderer",
+      "fixture_state": "voice-tool-other, auto-switch-on, target-source-b, current-source-a, restore-on, trigger-key-fn",
+      "external_url": "https://github.com/user-attachments/assets/33bb9547-4e3c-4523-a0bd-239d7c263978"
+    }
+  ]
+}

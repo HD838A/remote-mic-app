@@ -25,13 +25,14 @@
 
 ## 用例 2：stable 与 preview appcast 通道
 
-1. 分别请求 `/mac/channels/stable/appcast.xml`、`/mac/channels/preview/appcast.xml`、`/mac/channels/stable/appcast-intel.xml` 和 `/mac/channels/preview/appcast-intel.xml`，不自动跟随重定向。
-2. 记录 `Location`、`Cache-Control`，再跟随下载并与对应 GitHub 固定 Tag appcast 比较。
+1. 分别请求 `/mac/channels/stable/appcast.xml`、`/mac/channels/preview/appcast.xml`、`/mac/channels/stable/appcast-intel.xml` 和 `/mac/channels/preview/appcast-intel.xml`。
+2. 记录状态码、`Cache-Control`、`x-sayall-feed-sha256` 和响应体，并与对应 GitHub 固定 Tag appcast 比较 SHA-256 和逐字节内容。
 3. Preview 发布后重复检查四个入口；Stable 晋升后再次检查两个 stable 入口。
+4. 对带 `sparkle:phasedRolloutInterval` 的候选，确认 preview 和 stable 频道 appcast 与固定 Tag 一致，并保留该字段和 Sparkle 签名。
 
-预期结果：四个入口均返回 `302` 和 `Cache-Control: no-store`；stable 只指向最新正式 Release，preview 只指向最新公开 Pre-release；Apple Silicon 与 Intel 始终使用各自 appcast。最终字节与 GitHub 固定 Tag 完全相同。
+预期结果：四个入口均返回 `200`、`Cache-Control: no-cache` 和匹配的 `x-sayall-feed-sha256`，无 `Location` 重定向；stable 只返回最新正式 Release 的 appcast，preview 只返回最新公开 Pre-release 的 appcast；Apple Silicon 与 Intel 始终使用各自 appcast。响应体字节与 GitHub 固定 Tag 完全相同，`sparkle:phasedRolloutInterval` 和 Sparkle 签名原样保留。
 
-失败判定：客户端需要直接调用 GitHub Releases API、stable 指向 Pre-release、preview 回退到 stable、架构交叉、缓存旧通道超过发布脚本等待窗口，或最终 appcast 字节不同。
+失败判定：客户端需要直接调用 GitHub Releases API、stable 返回 Pre-release、preview 回退到 stable、架构交叉、缓存旧通道超过发布脚本等待窗口、响应体字节不同、`x-sayall-feed-sha256` 不匹配，或频道同步剥离/改写了灰度字段或签名。
 
 ## 用例 3：版本化资产完整性
 

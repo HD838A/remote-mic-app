@@ -6,6 +6,7 @@ import SwiftUI
 /// 取值范围（0–1000%）、步长（20%）和数值格式都在这里定义一次，避免两处语义漂移。
 /// 拖动时立即作用到送往语音工具的声音，不需要重建音频链路。
 struct OutputVolumeSlider: View {
+    @EnvironmentObject private var localization: LocalizationStore
     @ObservedObject var settings: AppSettings
     let model: BridgeAppModel
     /// 标签列宽。连接页与「输出设备」对齐用 92，Onboarding 卡内用 44。
@@ -13,12 +14,20 @@ struct OutputVolumeSlider: View {
     var valueWidth: CGFloat = 54
     var spacing: CGFloat = 14
     var labelFont: Font = .body
+    /// 调用方已按应用内语言取好标题时传入，避免 Onboarding 切语言后回退到系统语言。
+    var localizedTitle: String?
     var accessibilityIdentifier: String = "output.volume"
     var onEditingChanged: ((Bool) -> Void)?
 
     var body: some View {
         HStack(spacing: spacing) {
-            Text("audio.volume.title")
+            Group {
+                if let localizedTitle {
+                    Text(verbatim: localizedTitle)
+                } else {
+                    Text(verbatim: localization.text("audio.volume.title"))
+                }
+            }
                 .font(labelFont)
                 .frame(width: labelWidth, alignment: .leading)
 
@@ -34,7 +43,7 @@ struct OutputVolumeSlider: View {
             )
             .accessibilityIdentifier(accessibilityIdentifier)
 
-            Text("\(Int(settings.outputVolumePercent.rounded()))%")
+            Text(verbatim: "\(Int(settings.outputVolumePercent.rounded()))%")
                 .font(.system(.body, design: .monospaced))
                 .frame(width: valueWidth, alignment: .trailing)
         }

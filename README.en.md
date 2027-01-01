@@ -119,7 +119,7 @@ Starting with v1.3.0, official release packages are signed with an Apple Develop
 1. Turn on Bluetooth in System Settings.
 2. Hold the remote Home and Menu buttons together to enter pairing mode.
 3. Pair the device named MI RC, Xiaomi Bluetooth Remote 2, Xiaomi Bluetooth Remote 2 Pro, or 小米蓝牙语音遥控器.
-4. Launch SayAll and grant Bluetooth, Input Monitoring, and Accessibility (new name: Device Control and Data Access) in the first-run guide.
+4. Launch SayAll and grant Bluetooth, Input Monitoring, and Accessibility in the first-run guide. macOS 27.0–27.2 calls Accessibility “Device Control and Data Access”, and macOS 27.3 and later calls it “System & App Protection Override”; SayAll shows the matching name and authorization steps for your macOS version.
 5. Input Monitoring reads physical buttons and supports voice input; Accessibility runs voice shortcuts and custom button actions. Fully quit and reopen the app after granting access.
 
 Device cards in **Connection & Voice** and **Button Mapping** prefer the custom name from macOS Bluetooth settings. Duplicate names are numbered from 1; unnamed devices keep their existing model numbering. After renaming, return to SayAll or reopen the relevant page to refresh. Offline devices keep their last known name.
@@ -147,7 +147,7 @@ The app checks for updates once per day and asks before installing a newer versi
 4. Choose the same device as the microphone in the app that receives dictation or voice input.
 5. Click the target text field, hold the remote voice button to speak, then release it to finish.
 
-Under **Button Mapping**, the voice-button area lets you choose the default Fn/Globe behavior, a Left Command hold, a Right Command hold, a Left Option hold, or a Right Option hold. Modifier-key modes require SayAll Accessibility (new name: Device Control and Data Access) permission and press the selected key when voice starts, then release it when voice ends. The target voice app must support that standalone key; many apps merge both sides into a generic modifier, so verify the target app directly. Pressing another key while the modifier is held may trigger a modifier shortcut. Right Option is the least-used modifier, making it a good dedicated voice trigger, and several voice input tools accept it as their trigger key.
+Under **Button Mapping**, the voice-button area lets you choose the default Fn/Globe behavior, a Left Command hold, a Right Command hold, a Left Option hold, or a Right Option hold. Modifier-key modes require SayAll Accessibility permission (called Device Control and Data Access on macOS 27.0–27.2 and System & App Protection Override on macOS 27.3 and later) and press the selected key when voice starts, then release it when voice ends. The target voice app must support that standalone key; many apps merge both sides into a generic modifier, so verify the target app directly. Pressing another key while the modifier is held may trigger a modifier shortcut. Right Option is the least-used modifier, making it a good dedicated voice trigger, and several voice input tools accept it as their trigger key.
 
 Fn remains the default because it directly matches Fn-hold voice entry, Fn-tap entry in Typeless, and the remote's hold-to-capture/release-to-stop lifecycle. F18, F19, F20, or other uncommon keys could be added technically, but this version does not offer an arbitrary voice-key binding: the target voice app must use the same key, and every control source, permission state, and input-source switch must share one paired press/release lifecycle. Ordinary remote buttons can still use F1–F20 shortcuts.
 
@@ -157,7 +157,7 @@ To confirm the audio path, send a one-second test tone or inspect input level in
 
 ### Typeless compatibility
 
-Tap-to-toggle voice tools such as Typeless are incompatible with the Xiaomi Bluetooth Remote 2 and 2 Pro's default Fn-hold behavior. Enable **Simulate Fn Tap on Voice Key** in the voice-button area under **Button Mapping** to send one Fn tap when the voice stream starts and a matching tap after queued audio drains. Typeless and SayAll must still select the same loopback device, and SayAll needs Accessibility (new name: Device Control and Data Access) permission.
+Tap-to-toggle voice tools such as Typeless are incompatible with the Xiaomi Bluetooth Remote 2 and 2 Pro's default Fn-hold behavior. Enable **Simulate Fn Tap on Voice Key** in the voice-button area under **Button Mapping** to send one Fn tap when the voice stream starts and a matching tap after queued audio drains. Typeless and SayAll must still select the same loopback device, and SayAll needs Accessibility permission (called Device Control and Data Access on macOS 27.0–27.2 and System & App Protection Override on macOS 27.3 and later).
 
 You must still **hold the Xiaomi Bluetooth Remote 2 or 2 Pro voice key while speaking and release it to finish**. Both remote firmwares stop microphone audio when the key is released, so this is not continuous or hands-free recording. The mode is off by default; keep it off for Fn-hold tools. Missing permission or incomplete remote HID mapping automatically disables the mode and restores the default Fn-hold mapping.
 
@@ -195,7 +195,7 @@ The **Profile** page shows remote button presses, voice duration, the longest in
 
 - Bluetooth: connect to the remote and receive voice.
 - Input Monitoring: read physical remote buttons and support voice input.
-- Accessibility (new name: Device Control and Data Access): run voice shortcuts and custom button actions.
+- Accessibility (called Device Control and Data Access on macOS 27.0–27.2 and System & App Protection Override on macOS 27.3 and later): run voice shortcuts and custom button actions.
 
 SayAll does not upload or save voice by default. If you enable **Save Original Audio**, recordings stay on this Mac and can be played, exported, and deleted on the Reflections page. Remote voice does not change the system default input or output device; only the Mac microphone fallback switches the macOS input device when you select one. Logs do not contain voice content, Bluetooth addresses, or peripheral identifiers.
 

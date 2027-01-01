@@ -1,5 +1,91 @@
 # Version History
 
+## 2.1.9 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+- Adapts to the macOS 27.3 Accessibility rename: System & App Protection Override.
+- Fixes an issue where the Apple Remote could not use Typeless.
+- Improves UI and key-press responsiveness.
+
+## 2.1.8 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+- Adapts to the macOS 27.3 Accessibility rename: System & App Protection Override.
+- Fixes an issue where the Apple Remote could not use Typeless.
+
+## 2.1.7 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+- Adapts to the macOS 27.3 Accessibility rename: System & App Protection Override.
+
+## 2.1.6 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+- Adapts to the macOS 27.3 Accessibility rename: System & App Protection Override.
+
+## 2.1.3 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+
+## 2.1.2 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+
+## 2.1.1 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+- Improves the voice pipeline.
+
+## 2.1.0 (Pre-release)
+
+- Adds a dedicated Voice Input settings page with automatic input source switching and restoration after voice input.
+- Macros can now repeat their steps.
+- Adds a Toggle Dark Mode action.
+- Adds Android app download and connection entry points; iOS and Android share the connection QR code.
+- Adds two-finger scrolling to the phone trackpad and an Enable Touch switch to Apple Remote touch settings.
+- Reflections now uses an app allowlist, saving only the apps you add and letting you delete an app’s text and recordings. After upgrading from 2.0.22, turn Reflections back on and add an app.
+
 ## 2.0.23 (Pre-release)
 
 - Changes to Recall and related features.

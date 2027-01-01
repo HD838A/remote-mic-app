@@ -55,14 +55,27 @@ struct ScrollRegionTests {
         #expect(ScrollRegionRule.pageScrollLines(regionHeight: 0, step: .full) == 1)
         #expect(ScrollRegionRule.pageScrollLines(regionHeight: 100_000, step: .full) == ScrollRegionRule.maximumPageLines)
 
-        // 29 lines = 20 + 9; 53 lines = 20 + 20 + 13.
-        #expect(ScrollRegionRule.pageWheelChunks(totalLines: 29) == 2)
-        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 0) == 20)
-        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 1) == 9)
-        #expect(ScrollRegionRule.pageWheelChunks(totalLines: 53) == 3)
-        #expect(ScrollRegionRule.pageWheelLines(totalLines: 53, index: 2) == 13)
+        // WorkBuddy 行回退使用实测 10 行一块：29 = 10 + 10 + 9；53 = 5×10 + 3。
+        #expect(ScrollRegionRule.pageWheelChunks(totalLines: 29) == 3)
+        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 0) == 10)
+        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 1) == 10)
+        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 2) == 9)
+        #expect(ScrollRegionRule.pageWheelChunks(totalLines: 53) == 6)
+        #expect(ScrollRegionRule.pageWheelLines(totalLines: 53, index: 5) == 3)
         #expect(ScrollRegionRule.pageWheelChunks(totalLines: 0) == 0)
-        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 2) == 0)
+        #expect(ScrollRegionRule.pageWheelLines(totalLines: 29, index: 3) == 0)
+
+        // Pixel wheel is the primary path; chunks add up to the exact target.
+        let fullPixels = ScrollRegionRule.pageScrollPixels(regionHeight: 700, step: .full)
+        let halfPixels = ScrollRegionRule.pageScrollPixels(regionHeight: 700, step: .half)
+        #expect(fullPixels == 630)
+        #expect(halfPixels == 350)
+        #expect(ScrollRegionRule.pixelWheelChunks(totalPixels: fullPixels) == 2)
+        #expect(ScrollRegionRule.pixelWheelPixels(totalPixels: fullPixels, index: 0) == 400)
+        #expect(ScrollRegionRule.pixelWheelPixels(totalPixels: fullPixels, index: 1) == 230)
+        #expect(ScrollRegionRule.pixelWheelChunks(totalPixels: halfPixels) == 1)
+        #expect(ScrollRegionRule.pixelWheelPixels(totalPixels: halfPixels, index: 0) == 350)
+        #expect(ScrollRegionRule.pixelWheelChunks(totalPixels: 0) == 0)
     }
 
     @Test func wheelDirectionKeepsExistingLineScrollConvention() {
@@ -197,6 +210,20 @@ struct ScrollRegionTests {
             ScrollRegionRule.pointsPerLine
         #expect(fullPoints >= 600 && fullPoints <= 800, "整页应约为一屏，实际 \(fullPoints) pt")
         #expect(halfPoints >= 300 && halfPoints <= 400, "半页应约为半屏，实际 \(halfPoints) pt")
+
+        // Pixel path matches the visible-height target regardless of app line height.
+        #expect(ScrollRegionRule.pageScrollPixels(regionHeight: 700, step: .full) == 630)
+        #expect(ScrollRegionRule.pageScrollPixels(regionHeight: 700, step: .half) == 350)
+        #expect(ScrollRegionRule.pageScrollPixels(regionHeight: 10, step: .full) == 9)
+        #expect(ScrollRegionRule.pageScrollPixels(regionHeight: 0, step: .full) == 1)
+    }
+
+    @Test func wheelUnitUsesPixelByDefaultAndLineOnlyForCalibratedWorkBuddy() {
+        #expect(ScrollRegionPreset.rule(for: PresetApplication.chrome.bundleIdentifier)?.wheelUnit == .pixel)
+        #expect(ScrollRegionPreset.rule(for: PresetApplication.safari.bundleIdentifier)?.wheelUnit == .pixel)
+        #expect(ScrollRegionPreset.rule(for: PresetApplication.codex.bundleIdentifier)?.wheelUnit == .pixel)
+        #expect(ScrollRegionPreset.rule(for: PresetApplication.workBuddy.bundleIdentifier)?.wheelUnit == .line)
+        #expect(ScrollRegionPreset.rule(for: "com.example.custom") == nil)
     }
 
     @Test func edgeActionsNeverRepeat() {
@@ -256,11 +283,17 @@ struct ScrollRegionTests {
         ))
         // 行滚动不受这个限速影响，仍按按钮自身间隔执行。
         #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds > 100)
-        // 最长的整页队列为 6 块 × 60ms；连发不能早于它结束。
-        let maximumQueueMilliseconds = UInt64(ScrollRegionRule.pageWheelChunks(
-            totalLines: ScrollRegionRule.maximumPageLines
+        // WorkBuddy 行回退最长 120 行 = 12 块 × 60ms = 660ms；连发不能早于它结束。
+        let maximumQueueMilliseconds = UInt64(ScrollRegionRule.wheelChunkCount(
+            total: ScrollRegionRule.maximumPageLines,
+            chunk: ScrollRegionRule.linesPerChunk
         ) - 1) * UInt64(ScrollRegionRule.chunkInterval * 1000)
-        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds >= maximumQueueMilliseconds)
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .line) >= maximumQueueMilliseconds)
+        // 像素路径块数少，快速连发不跟着行回退的最长队列等待。
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .pixel) ==
+            HIDRemoteTiming.pageRepeatMinimumMilliseconds)
+        #expect(HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .pixel) <
+            HIDRemoteTiming.pageRepeatMinimumMilliseconds(for: .line))
     }
 
     @Test func fullWindowWebAreaIsNotTreatedAsARegion() {

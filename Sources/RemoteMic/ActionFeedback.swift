@@ -8,6 +8,7 @@ import Foundation
 /// 屏幕文案由 `ActionFeedbackStrings` 统一给出，避免第二套错误语言。
 enum ActionFeedbackFailureKind: String, CaseIterable, Hashable, Sendable {
     case permissionDenied = "permission_denied"
+    case automationPermissionDenied = "automation_permission_denied"
     case targetMissing = "target_missing"
     case targetUnavailable = "target_unavailable"
     case shortcutNotDelivered = "shortcut_not_delivered"
@@ -22,6 +23,8 @@ enum ActionFeedbackFailureKind: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .permissionDenied:
             return .openSystemSettings
+        case .automationPermissionDenied:
+            return .openAutomationSettings
         case .targetMissing, .configurationUnavailable:
             return .reselectAction
         case .targetUnavailable:
@@ -58,6 +61,7 @@ enum ActionFeedbackResult: Equatable, Sendable {
 
 enum ActionFeedbackAction: String, CaseIterable, Hashable, Sendable {
     case openSystemSettings = "open_system_settings"
+    case openAutomationSettings = "open_automation_settings"
     case openApplication = "open_application"
     case reselectAction = "reselect_action"
     case retry
@@ -77,7 +81,7 @@ struct ActionFeedbackActionHandlers: @unchecked Sendable {
         case .openApplication: return openApplication
         case .reselectAction: return reselectAction
         case .retry: return retry
-        case .openSystemSettings: return nil
+        case .openSystemSettings, .openAutomationSettings: return nil
         }
     }
 }
@@ -95,6 +99,14 @@ struct ActionFeedbackEvent: Sendable {
     let presentsSuccess: Bool
     let presentsFailure: Bool
     let actionOverride: ActionFeedbackAction?
+
+    static func voiceAccessibilityRequired(localization: LocalizationStore) -> Self {
+        Self(
+            operationID: UUID().uuidString, actionID: "voiceInput",
+            actionName: localization.text("voice_input.title"),
+            result: .failure(.permissionDenied), elapsedMilliseconds: 0
+        )
+    }
 
     init(
         operationID: String,
@@ -191,6 +203,7 @@ struct ActionFeedbackStrings: Sendable {
         })
         actionTitles = [
             .openSystemSettings: text("notice.action.open_system_settings"),
+            .openAutomationSettings: text("notice.action.open_system_settings"),
             .openApplication: text("action_feedback.action.open_application"),
             .reselectAction: text("action_feedback.action.reselect"),
             .retry: text("notice.action.retry"),
@@ -219,9 +232,14 @@ enum ActionFeedbackDiagnostics {
         let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
         let build = info["CFBundleVersion"] as? String ?? "unknown"
         let os = processInfo.operatingSystemVersion
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-        timeFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        let timestamp = FormatterCache.dateString(
+            from: event.timestamp,
+            key: "action-feedback|en_US_POSIX|yyyy-MM-dd HH:mm:ss Z|\(TimeZone.current.identifier)|\(Calendar.current.identifier)",
+            configure: { formatter in
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+            }
+        )
         let step: String
         if let index = event.stepIndex, let count = event.stepCount {
             step = "\(index) / \(count)"
@@ -232,7 +250,7 @@ enum ActionFeedbackDiagnostics {
         }
         return """
         SayAll \(version) (\(build)) · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)
-        time \(timeFormatter.string(from: event.timestamp))
+        time \(timestamp)
         operation \(event.operationID)
         action \(event.actionID)
         step \(step)
@@ -306,9 +324,11 @@ final class ActionFeedbackCenter: ObservableObject {
     /// 由 AppDelegate 配置。权限设置与“重新选择”不依赖某一按键，所以是标准动作。
     func configureStandardActions(
         openSystemSettings: @escaping @MainActor () -> Void,
+        openAutomationSettings: @escaping @MainActor () -> Void,
         reselectAction: @escaping @MainActor () -> Void
     ) {
         standardHandlers[.openSystemSettings] = openSystemSettings
+        standardHandlers[.openAutomationSettings] = openAutomationSettings
         standardHandlers[.reselectAction] = reselectAction
     }
 
@@ -738,12 +758,12 @@ extension ConfiguredButtonAction {
 }
 
 extension ButtonAction {
-    /// 打开 App 与组合动作由各自执行器处理权限；其余动作都需要辅助功能注入。
+    /// 打开 App、组合动作与系统外观由各自执行器处理权限；其余动作都需要辅助功能注入。
     var requiresAccessibilityForAction: Bool {
         guard !isAppInternal, self != .disabled else { return false }
         if presetApplication != nil { return false }
         switch self {
-        case .openCustomApplication, .combinationAction:
+        case .openCustomApplication, .combinationAction, .toggleDarkMode:
             return false
         default:
             return true

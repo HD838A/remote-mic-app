@@ -358,10 +358,13 @@ final class ATVVAudioDiagnostics {
         mappingApplied: Bool,
         readbackMatched: Bool?,
         matchingServices: Int,
-        eventTapRunning: Bool
+        eventTapRunning: Bool,
+        softwareFnHoldEnabled: Bool = false
     ) {
         guard !isFinalized else { return }
-        let path = mode.usesHardwareMapping && !fnTapEnabled ? "hardware_mapping" : "software_trigger"
+        let path = softwareFnHoldEnabled
+            ? "software_fn_hold"
+            : (mode.usesHardwareMapping && !fnTapEnabled ? "hardware_mapping" : "software_trigger")
         let readback = readbackMatched.map { $0 ? "matched" : "mismatched" } ?? "unknown"
         voiceKeyContextFields = "voice_key_mode=\(mode.rawValue) voice_fn_tap=\(fnTapEnabled) " +
             "trigger_path=\(path) voice_mapping_operation_id=\(mappingOperationID) " +

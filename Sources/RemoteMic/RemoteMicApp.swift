@@ -320,6 +320,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private let audioItem = NSMenuItem()
     private let hidItem = NSMenuItem()
     private let macMicrophoneItem = NSMenuItem()
+    private let developerStallItem = NSMenuItem()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppLogger.shared.write(
@@ -352,6 +353,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         configureApplicationMenu()
         configureActionFeedback()
         installApplicationKeyboardShortcuts()
+        MainThreadStallMonitor.shared.setEnabled(
+            model.settings.mainThreadStallDiagnosticsEnabled
+        )
         applyStatusBarIconVisibility(
             model.settings.showStatusBarIcon,
             source: "launch"
@@ -367,6 +371,9 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             step: model.settings.onboardingStep
         ) {
             model.startIfNeeded()
+        }
+        if completedUpdate {
+            model.recoverSiriRemoteAfterCompletedUpdate()
         }
         if model.settings.isOnboardingComplete,
            BridgeAppModel.shouldRecoverHIDAfterCompletedUpdate(
@@ -422,6 +429,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MainThreadStallMonitor.shared.setEnabled(false)
         let accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
         FnKeyDiagnostics.logSnapshot(
             source: "terminate_begin",
@@ -574,8 +582,8 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
                 keyEquivalent: ""
             )
             item.representedObject = section.rawValue
-            if let shortcut {
-                item.keyEquivalent = String(shortcut + 1)
+            if let shortcut, let key = SettingsPageBehavior.shortcutKey(for: shortcut) {
+                item.keyEquivalent = key
                 item.keyEquivalentModifierMask = .command
             }
             item.target = self
@@ -687,6 +695,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         statusMenu?.removeItem(audioItem)
         statusMenu?.removeItem(hidItem)
         statusMenu?.removeItem(macMicrophoneItem)
+        developerStallItem.menu?.removeItem(developerStallItem)
 
         let menu = NSMenu()
         menu.delegate = self
@@ -701,6 +710,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         menu.addItem(macMicrophoneItem)
         menu.addItem(menuItem("connection.action.reconnect", action: #selector(reconnect)))
         menu.addItem(menuItem("menu.show_logs", action: #selector(showLog)))
+        menu.addItem(developerMenuItem())
         menu.addItem(languageMenuItem())
         menu.addItem(.separator())
         menu.addItem(menuItem("menu.about", action: #selector(showAbout)))
@@ -879,8 +889,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
     private func requestSettingsSection(from event: NSEvent) {
         guard let digit = event.charactersIgnoringModifiers?.first,
-              let index = Int(String(digit)),
-              index <= SettingsPageBehavior.sidebarShortcutOrder.count
+              let index = SettingsPageBehavior.shortcutIndex(forDigit: String(digit))
         else { return }
         let section = SettingsPageBehavior.sidebarShortcutOrder[index - 1]
         requestSettingsSection(rawValue: section.rawValue)
@@ -901,6 +910,20 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     private func menuItem(_ title: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: localization.text(title), action: action, keyEquivalent: "")
         item.target = self
+        return item
+    }
+
+    /// 状态栏「开发」子菜单。默认折叠在二级菜单里，不占用设置页入口。
+    private func developerMenuItem() -> NSMenuItem {
+        let title = localization.text("menu.developer")
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: title)
+        developerStallItem.title = localization.text("menu.developer.main_thread_stall")
+        developerStallItem.action = #selector(toggleMainThreadStallDiagnostics)
+        developerStallItem.target = self
+        developerStallItem.state = model.settings.mainThreadStallDiagnosticsEnabled ? .on : .off
+        submenu.addItem(developerStallItem)
+        item.submenu = submenu
         return item
     }
 
@@ -1161,6 +1184,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         macMicrophoneItem.state = model.macMicrophoneEnabled ? .on : .off
         macMicrophoneItem.isEnabled = model.macMicrophoneState != .stopping
         macMicrophoneItem.isHidden = !model.macMicrophoneSelectedDeviceIsReady
+        developerStallItem.state = model.settings.mainThreadStallDiagnosticsEnabled ? .on : .off
     }
 
     private func refreshStatusItemPresentation() {
@@ -1252,6 +1276,12 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
             openSystemSettings: {
                 guard let url = URL(
                     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                ) else { return }
+                NSWorkspace.shared.open(url)
+            },
+            openAutomationSettings: {
+                guard let url = URL(
+                    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
                 ) else { return }
                 NSWorkspace.shared.open(url)
             },
@@ -1414,6 +1444,16 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
 
     @objc private func showLog() {
         model.openLogFolder()
+    }
+
+    @objc private func toggleMainThreadStallDiagnostics() {
+        let enabled = !model.settings.mainThreadStallDiagnosticsEnabled
+        model.settings.mainThreadStallDiagnosticsEnabled = enabled
+        MainThreadStallMonitor.shared.setEnabled(enabled)
+        developerStallItem.state = enabled ? .on : .off
+        AppLogger.shared.write(
+            "MAIN STALL DIAGNOSTICS phase=toggled enabled=\(enabled) source=status_menu"
+        )
     }
 
     @objc private func showAbout() {

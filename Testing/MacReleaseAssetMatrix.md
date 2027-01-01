@@ -32,10 +32,11 @@ Install PKG 作为 SayAll 品牌的公开独立资产上传。公开下载不再
 1. 检查 appcast.xml 引用 Apple Silicon ZIP，appcast-intel.xml 引用 Intel ZIP。
 2. 检查两份 appcast 都使用固定 Tag 的 CDN URL，并包含版本、Build 和 Ed25519 签名。
 3. 检查共享中英文说明的 URL 和文件名。
+4. 若本次 dispatch 的 `phased_rollout_interval` 非 0，检查两份 appcast 各恰好包含一个对应的 `<sparkle:phasedRolloutInterval>N</sparkle:phasedRolloutInterval>`；为 0 时不存在，且两架构一致。
 
-预期：Appcast XML 可以解析。两个 Appcast 的版本、Build、ZIP 长度和签名格式符合 manifest。下载地址使用固定 Tag 和对应架构的 `SayAll-*` ZIP。两份说明地址使用共享的 `SayAll-*` 文件。
+预期：Appcast XML 可以解析。两个 Appcast 的版本、Build、ZIP 长度和签名格式符合 manifest。下载地址使用固定 Tag 和对应架构的 `SayAll-*` ZIP。两份说明地址使用共享的 `SayAll-*` 文件。灰度字段符合 dispatch 输入且两架构一致。
 
-失败判定：旧名称、错误架构、错误域名、错误长度、错误版本、缺失签名或无效 XML。注释中出现正确名称不能代替正确下载地址。
+失败判定：旧名称、错误架构、错误域名、错误长度、错误版本、缺失签名、无效 XML，或灰度字段缺失、重复、格式错误、两架构不一致。注释中出现正确名称不能代替正确下载地址。
 
 历史兼容：manifest schema 1 和 provenance schema 5 保留旧的混合命名；provenance schema 4 保留旧的 11 项资产。新 manifest 使用 schema 2，新 provenance 使用 schema 6。历史候选的文件和摘要保持原值。
 

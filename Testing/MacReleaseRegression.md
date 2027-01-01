@@ -19,8 +19,8 @@
 | Onboarding 画布 | `1020 × 772` | `Sources/RemoteMic/OnboardingScreenshotRenderer.swift` |
 | 公开 Preview payload | 10 项 payload 加 `candidate-provenance.json`，不发布 DMG | `config/release-assets.json`；`Testing/MacReleaseAssetMatrix.md` |
 | manifest / provenance schema | manifest `2`；新 publication 生成 provenance `6` | `config/release-assets.json`；`scripts/publish-preview-release.sh` |
-| staging 超时 | supervisor `1200` 秒；单架构 lane `1140` 秒；App 组装 `900` 秒；Swift 编译 `600` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
-| 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 7 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
+| staging 超时 | supervisor `1620` 秒；单架构 lane `1500` 秒；App 组装 `1080` 秒；Swift 编译 `900` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
+| 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 14 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
 | 当前依赖清单 | 以 `config/release-dependencies.json` 为准，不在本表固定 Tag | `config/release-dependencies.json` |
 | 公开资产下载 | ZIP、Install/Uninstall PKG、appcast、中英文说明、provenance；无 DMG、无 `.sha256` 资产 | `Testing/MacReleaseAssetMatrix.md`；`config/release-assets.json` |
 | 发布后更新记录 | 发布成功后根目录 `updates.json` 增加对应 `mac` 条目，`channel` 为 `preview` 或 `release`；属于发布后记录，不阻断发布 | `RELEASING.md` 发布步骤；`updates.json` |
@@ -43,6 +43,7 @@
 | REL-10 | Install PKG 全新安装默认组件正确；Siri Remote 组件按收据选择；App 更新携带的 Apple Remote helper 静默升级、取消/重启和旧 Helper 兼容正确；升级、旧 App 迁移、同名保护和较新 Build 保护正确；升级后 TCC 权限身份连续；错误架构被拒绝。 | `Testing/MacInstallerUninstaller.md` 安装用例 1–3 与“2026-10-08 Siri 可选组件检测回归”；`Testing/MacPreviewPermissionContinuity.md` 用例一、一 A、二、三；`Testing/AppleRemoteHelperUpgrade.am.md` A 用户预期；`Testing/IntelVenturaCompatibility.md` | `test-installer-architecture-guard.sh`、`test-legacy-app-trash-migration.sh`；真实 Installer、管理员授权、Gatekeeper、helper 替换和升级后权限必须人工 |
 | REL-11 | 卸载把 App、`MiRemoteV 2ch`、HCI helper、LaunchDaemon 和状态目录可恢复地移入废纸篓；清除 Siri Remote 收据并只移除 SayAll Dock 固定项；未知同名内容、碰撞、只读失败和 `--restore` 正确；设置、日志和用户数据保留。 | `Testing/MacInstallerUninstaller.md` 卸载用例 4–10 | `test-installer-architecture-guard.sh`、`test-uninstaller-cleanup.sh`、`BuildSigningTests.uninstallerCleanupFixturePasses`；真实废纸篓、`pkgutil`、Dock、LaunchDaemon 和 CoreAudio 刷新必须人工 |
 | REL-12 | 安装器许可页中英文正文、日期与官网逐字一致；拒绝、同意、覆盖升级和命令行安装边界正确；政策漂移阻断发布。 | `Testing/InstallerPrivacyConsent.md` 用例 1–8 | `verify-installer-privacy-policy.py`、远程 `policy.json` 校验；真实 Installer GUI 必须人工 |
+| REL-13 | 灰度 appcast 字段与 dispatch 输入一致；Preview/Stable 频道保留字段和字节；手动检查绕过灰度，后台检查按组延迟；`0` 值全量可见。 | `Testing/SparklePhasedRollout.md` 用例 1–5；`RELEASING.md` Sparkle 更新灰度 | `verify-staged-release-assets.sh` 与发布控制面 fixture；真实客户端分组、手动检查和 Stable promotion 需人工/发布运行验收 |
 | UPD-01 | 版本中心、预发布开关、stable/preview 选更高版本、红点已读、更新说明本地化、请求预算和手动检查正确；预览候选不会在启动或定时刷新时弹出。 | `Testing/AboutUpdateCenter.md` 用例 2–5 及“更新检查请求预算” | `UpdateInformationTests`、`UpdateCheckCoordinatorTests`；真实设置页和网络状态需人工 |
 | UPD-02 | 新硬件公告、过期/404/超时、受信 HTTPS 和默认浏览器打开正确；失败不阻塞设置页。 | `Testing/AboutUpdateCenter.md` 用例 7 | `HardwareAnnouncementTests`；真实公告源和默认浏览器需人工 |
 | LOG-01 | 有公钥时创建独立加密 `.rmlog` 会话，权限、顺序、轮转和保留正确；公钥缺失时回退脱敏普通日志；普通日志不包含用户内容、路径、设备身份或凭据。 | `Testing/RuntimeLogging.md` 用例 1–4、6 | `AppLoggerTests`、`DiagnosticLogUploaderTests`；真实日志目录、解密回放和跨重启必须人工 |
@@ -57,7 +58,7 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | ONB-01 | 首次进入不可跳过；退出后从正确步骤续接；完成后进入设置；关于页可重跑；旧用户升级不重复进入；重跑不覆盖正式配置。 | `Testing/FirstRunOnboarding.md` 用例 0、1；`Testing/FirstUseSuccess.md` 用例 3 | `OnboardingFlowTests` 的导航/门禁/迁移用例；真实首次启动、Sparkle 升级和偏好迁移需人工 |
-| ONB-02 | 控制来源只显示当前包实际支持的入口；蓝牙、输入监控、辅助功能真实状态正确；权限拖动卡按系统设置窗口、屏幕和安全区定位，拖入真实 bundle 后完成授权并关闭；实体遥控器、iPhone、Watch 或网页版按所选路径完成真实连接和普通按键。 | `Testing/FirstRunOnboarding.md` 用例 2B–4C；`Testing/PermissionDragHelper.md` 用例 1–9 | `OnboardingFlowTests` 的来源可见性/门禁、`PermissionDragHelperTests`；真实 TCC、BLE、第三方 HID、系统设置窗口和多屏必须人工 |
+| ONB-02 | 控制来源只显示当前包实际支持的入口；蓝牙、输入监控、辅助功能真实状态正确；权限拖动卡按系统设置窗口、屏幕和安全区定位，拖入真实 bundle 后完成授权并关闭；实体遥控器、手机 App（iOS 和 Android）、Watch 或网页版按所选路径完成真实连接、普通按键和语音输入；iOS、Android 和小程序均支持语音输入，不得出现“不支持语音输入”。 | `Testing/FirstRunOnboarding.md` 用例 2B–4C；`Testing/AndroidAppConnection.md`；`Testing/PermissionDragHelper.md` 用例 1–9 | `OnboardingFlowTests` 的来源可见性/门禁、`PermissionDragHelperTests`；真实 TCC、BLE、Android、第三方 HID、系统设置窗口和多屏必须人工 |
 | ONB-03 | 音频回环设备可用；真实语音测试产生首个 PCM、松键尾音排空、目标工具真实文字上屏；三个普通按键完成；不可手动输入冒充语音。 | `Testing/FirstRunOnboarding.md` 用例 5–7；`Testing/HardwareVoiceAudioContract.md` | `OnboardingFlowTests` 的音频/文字策略；真实权限、音频、遥控器和语音输入工具/微信/Typeless/Vokie 必须人工 |
 | ONB-04 | Onboarding `1020 × 772` 下中英文、浅色/深色页面、标题、导航、状态卡、右栏、底部按钮无裁切；中文最终字号不小于 12pt；生产截图清单与实际页面一致。 | `Testing/FirstRunOnboarding.md` 用例 8、9 及生产页面与场景清单 | `OnboardingScreenshotRenderer`、`LocalizationTests`、`verify-localizations.sh`；截图只证明静态 UI |
 
@@ -77,6 +78,7 @@
 | VOICE-10 | RC003 接近 60 秒长会话：53 秒黄色提醒、57 秒红色提醒、固件自然结束边界正确；长尾字完整，提醒不被当作续流或成功证明。 | `Testing/ExtendedVoiceRecording.md` 用例一、二、五；`Testing/StatusBarConnectionAppearance.md` 用例 4 | `StatusItemPresentationTests` 只覆盖阈值；真实 RC003 长会话、提示音和尾字必须人工 |
 | VOICE-11 | Karabiner 或其他第三方 HID 工具占用语音键时，诊断、权限提示、恢复路径和正常语音路径正确；不把其他 HID 故障误报为 App 失败。 | `Testing/KarabinerVoiceKeyCompatibility.md` 用例 1–4 | `HIDPrearmSessionTests`、`HIDPermissionPollTests`、`VoiceKeyModeTests`；真实 Karabiner、系统 HID 和其他工具必须人工 |
 | VOICE-12 | 系统唤醒前后（睡前已断开 2B-1、睡前 Ready 2B-2）首次语音前完成 `F5→Fn` 重写；运行中映射被外部改写（2C）时允许改写后第一次按键丢失，但松开后必须完成自愈，下一次按键第一次成功；设备重新接管时映射写入先于 `HID CONNECTED`；均不能靠重启或反复重试。 | `Testing/VoiceKeyModes.md` 用例 2B-1、2B-2、2C；`Testing/HardwareVoiceAudioContract.md` | `VoiceKeyModeTests`、`VoiceMappingHealthPolicyTests`、`VoiceKeyDiagnosticTests`、`BluetoothLifecycleTests`；真实 RC001/RC003、系统唤醒和外部改写必须人工 |
+| VOICE-13 | 「语音输入」页固定在按键下方；工具顺序、官网、Typeless 四模式和按住工具说明正确；翻译/询问按组合键开始、Fn 结束；按键页语音键只跳转新页。 | `Testing/VoiceInputSettings.md` 页面、Typeless、按住工具和配置章节 | `VoiceInputSettingsTests`、`VoiceFnTapSessionControllerTests`、`SettingsPageRegressionTests`、`SettingsNavigationShortcutTests`；真实遥控器、音频和第三方文字上屏必须人工 |
 | AUDIO-01 | 新安装虚拟麦克风名称正确、无重复驱动；设备就绪、测试音、用户音量 0–1000% 和静音自愈正确；用户音量不改写设备属性。 | `Testing/VirtualMicrophoneNaming.md`；`Testing/VirtualAudioAudibilityRecovery.md` 用例一–六 | `VirtualAudioConnectionLifecycleTests`、`DriverNamingTests`、`TestToneTests`、`scripts/test-driver-naming.sh`；真实 HAL 和第三方文字必须人工 |
 | AUDIO-02 | 最后一只遥控器断开后释放虚拟音频；系统默认输入按规则回退/恢复且尊重用户手动选择；重连后不绑定旧设备。 | `Testing/BluetoothDisconnectAudioRelease.md` 用例 1–8 | `VirtualAudioConnectionLifecycleTests`、`AudioSelectionRecoveryTests`、`BluetoothLifecycleTests`；真实 CoreAudio 和会议 App 必须人工 |
 | AUDIO-03 | 屏幕休眠、自动休眠、10 分钟空闲和多账户切回后正确释放与恢复；休眠不截断正在进行的语音；恢复后第一次语音可用。 | `Testing/MacIdleSleepAudioRelease.md` 用例一–八 | `VirtualAudioConnectionLifecycleTests`、`BluetoothLifecycleTests`、`NearbyRemoteLifecycleTests`；`pmset`、真实睡眠和双账户必须人工 |
@@ -89,7 +91,7 @@
 | HID-06 | 打开 App、聚焦输入框、恢复光标、Electron/原生 AX 树、SayAll 自身前台跳过、目标 App 退出和敏感字段阻断正确。 | `Testing/CustomApplicationFocus.md` 用例 0–4A | `ComposerFocusRequestTests`、`CustomApplicationProfileLifecycleTests`、`RemoteButtonsTests`；真实 AX 和第三方 App 必须人工 |
 | HID-07 | 遥控器方向键按住、松开、断连和丢失 release 后，实体键盘方向键抑制与自愈正确；音量键按住、返回键和自定义快捷键不退化。 | `Testing/PhysicalArrowKeySuppression.md` 用例一–五 | `KeyboardEventSuppressorTests`、`RemoteNativeKeyMapperTests`、`RemoteButtonsTests`；真实遥控器、实体键盘和断连必须人工 |
 | HID-08 | 遥控器方向键鼠标移动的冷态首按、精细/加速、距离持久化、双方向、屏幕边界、多显示器/Retina、断连、睡眠唤醒、权限撤销和语音/切换器/常用语互斥正确；移动后按 OK 单击只在 5 秒窗口内消费一次，原 OK 绑定仍可见。 | `Testing/MousePointerActions.md` 用例 M1–M26 | `MousePointerMotionControllerTests`、`MouseCursorIndicatorTests`、`RemoteButtonsTests`；RC001/RC003 真机、真实辅助功能权限、显示器布局和单击落点必须人工 |
-| PHONE-01 | iPhone 触控板：能力声明、相对移动、单击、长按拖动、断线/退出/睡眠释放、权限失败引导、语音并发不丢帧、多显示器边界正确。 | `Testing/PhoneTrackpad.md` 用例一–七 | `PhonePointerEventTests`、`PhonePointerInjectorTests`；真实 iPhone/Mac、Wi-Fi/P2P、音频并发、多屏和长按必须人工 |
+| PHONE-01 | iPhone 触控板：能力声明、相对移动、单击、长按拖动、双指滚动、三指/四指轻扫、断线/退出/睡眠释放、权限失败引导、语音并发不丢帧、多显示器边界正确。 | `Testing/PhoneTrackpad.md` 用例一–八 | `PhonePointerEventTests`、`PhonePointerInjectorTests`；真实 iPhone/Mac、Wi-Fi/P2P、音频并发、多屏、长按和系统手势必须人工 |
 
 ## D. 设置、菜单栏与界面
 
@@ -125,12 +127,13 @@
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
 | MOBILE-01 | iPhone 二维码按需生成/失效、Bonjour/P2P 自动兜底、等待取消、Watch 零行为变化和 Web 邀请隔离正确；移动端连接后第一次按键/语音成功。 | `Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/NearbyMobileWaitingCancellation.md` 用例一–八；`Testing/CloudPhoneRemote.md` 语音与稳定回归 | `NearbyRemoteLifecycleTests`、`MobileVoiceLifecycleTests`、`WatchBluetoothVoiceJourneyTests`；真实 iPhone/Watch/Web 和局域网必须人工 |
+| MOBILE-02 | 设置页“下载 iOS 或 Android App”入口和向导下载按钮/二维码都指向 `https://sayall.app/mobile/`；向导下载态显示统一手机 App 下载二维码和“打开 SayAll iOS 和 Android 下载页”按钮，带“iOS 和 Android 下载二维码”徽标、中性图标和独立 VoiceOver 标签，不显示重复说明或旧 Android 能力限制，不被整体颜色区分；设置页不显示四个商店/复制按钮；Android 会员门禁、共享二维码、首次批准、按键、触控、语音输入、取消等待、断网重连和升级正常；iOS、Android 和小程序均支持语音输入；iOS/Watch 语音及二维码失效不回退；中文文案不含 `/` 斜杠。 | `Testing/AndroidAppConnection.md`；`Testing/iPhoneQRDirectConnection.md` 用例一–五；`Testing/FirstRunOnboarding.md` 手机 App 下载页入口与关闭图标、二维码中性身份样式 | `QRCodeStyleTests`、`LocalizationTests`、`SettingsPageRegressionTests`、`OnboardingFlowTests`；真实 Android、iOS/Watch、会员、局域网和手机扫码必须人工 |
 
 ## G. 分享与反馈
 
 | ID | 必须通过的用户结果 | 唯一权威步骤 | 自动化证据 / 人工边界 |
 | --- | --- | --- | --- |
-| SHARE-01 | 个人中心分享标题、二维码、完整链接、复制链接、展开/收起、KPI 不变；设置页和侧边栏无重复入口；问题反馈从设置页打开默认浏览器且不要求额外权限。 | `Testing/MacAppSharing.md` 用例一–五；`Testing/IssueFeedbackLink.md` 用例一–三 | `AppSharingTests`、`FeedbackLinkTests`；真实扫码、剪贴板、默认浏览器和线上反馈必须人工 |
+| SHARE-01 | 个人中心分享标题、官网分享二维码中性徽标与短说明、完整链接、复制链接、展开/收起、KPI 不变；设置页和侧边栏无重复入口；问题反馈从设置页打开默认浏览器且不要求额外权限。 | `Testing/MacAppSharing.md` 用例一–五；`Testing/FirstRunOnboarding.md` 二维码中性身份样式；`Testing/IssueFeedbackLink.md` 用例一–三 | `AppSharingTests`、`QRCodeStyleTests`、`FeedbackLinkTests`；真实扫码、剪贴板、默认浏览器和线上反馈必须人工 |
 | SHARE-02 | Onboarding 页脚和设置页“重新运行设置向导”下方的社区教程入口完整、低强调且不挤占主按钮；浮层标题、说明、抖音/小红书二维码、遮罩/Esc/x 关闭和焦点返回正确；断网仍显示，扫码进入正确账号。 | `Testing/CommunityHelpEntries.md` 用例 1–4 | `CommunityHelpSheetTests`、`LocalizationTests`、`OnboardingFlowTests`；真实手机扫码、浅深色/中英文和最小窗口必须人工 |
 
 ## 自动化执行顺序
@@ -155,7 +158,7 @@
 - Onboarding：`FirstRunOnboarding.md`；权限拖动卡：`PermissionDragHelper.md`；首次成功恢复：`FirstUseSuccess.md` 只保留失败恢复、安装和升级。
 - 配置：完整备份 `CompleteConfigurationBackup.md`；逐条导入 `ConfigurationImportValidation.md`；对象包 `PortableConfigurationTransfer.html`；设备档案升级、重复档案合并与自定义配置保留 `RemoteProfileUpgrade.md`。
 - 回眸文字：`LocalTranscriptHistory.md`；原始录音：`LocalRecordingAssets.md`；个人中心统计：`ProfileStatistics.md`。
-- 移动端附近连接：`iPhoneQRDirectConnection.md`、`NearbyMobileWaitingCancellation.md`。
+- 移动端附近连接：`AndroidAppConnection.md`、`iPhoneQRDirectConnection.md`、`NearbyMobileWaitingCancellation.md`。
 - 分享与社区入口：`MacAppSharing.md`、`IssueFeedbackLink.md`、`CommunityHelpEntries.md`。
 - 本地 Agent 访问下线：`Testing/LocalAgentAccessRemoval.md`。
 - 发布：`RELEASING.md`；资产：`MacReleaseAssetMatrix.md`；生命周期：`MacReleaseBranchLifecycle.md`；SLO：`MacReleaseSLO.md`；超时/并发：`MacSignedReleaseTimeout.md`；安装：`MacInstallerUninstaller.md`；Apple Remote helper 升级：`AppleRemoteHelperUpgrade.am.md`；升级后权限：`MacPreviewPermissionContinuity.md`；许可：`InstallerPrivacyConsent.md`；更新：`AboutUpdateCenter.md`；CDN：`CloudflareDownloadCDN.md`；发布后记录：`updates.json`。

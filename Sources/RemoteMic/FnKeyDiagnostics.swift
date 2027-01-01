@@ -41,6 +41,16 @@ enum FnKeyDiagnostics {
         }
     }
 
+    /// True only for a synthetic Fn key-down edge. Recovery uses this alongside
+    /// the virtual-audio reader state; it never claims target acceptance.
+    static func isSyntheticFunctionKeyDown(type: CGEventType, event: CGEvent) -> Bool {
+        type == .flagsChanged &&
+            event.getIntegerValueField(.keyboardEventKeycode) == Int64(functionKeyCode) &&
+            event.flags.contains(.maskSecondaryFn) &&
+            event.getIntegerValueField(.eventSourceUserData) ==
+                KeyboardInjector.syntheticEventMarker
+    }
+
     /// Returns a log line only for a Fn `flagsChanged` edge. Every other event
     /// is ignored so normal typing does not add log noise.
     static func eventObservation(

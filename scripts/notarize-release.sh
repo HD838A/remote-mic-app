@@ -34,6 +34,14 @@ process_finished() {
   [[ -z "$process_state" || "$process_state" == Z* ]]
 }
 
+# Sparkle native phased rollout: seconds between the 7 update groups; 0 disables.
+SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"
+if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+  print -u2 "SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer"
+  exit 1
+fi
+export SPARKLE_PHASED_ROLLOUT_INTERVAL
+
 # Both architectures use the same single-lane signing and notarization path.
 # `--private-draft` is the fast internal path: both architectures are built by
 # default, no DMG is produced or uploaded, and the uninstaller package is not
@@ -82,7 +90,7 @@ if (( run_multi == 1 )); then
   PARALLEL_RELEASE_VARIANTS="${PARALLEL_RELEASE_VARIANTS:-0}"
   RELEASE_VARIANT_RUNNER="${RELEASE_VARIANT_RUNNER:-$ROOT/scripts/notarize-release.sh}"
   RELEASE_STAGE_TIMEOUTS="${RELEASE_STAGE_TIMEOUTS:-0}"
-  RELEASE_VARIANT_TIMEOUT_SECONDS="${RELEASE_VARIANT_TIMEOUT_SECONDS:-1140}"
+  RELEASE_VARIANT_TIMEOUT_SECONDS="${RELEASE_VARIANT_TIMEOUT_SECONDS:-1500}"
   RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
   # 并行模式下两条 lane 的输出会交错，失败时无法判断是哪条 lane 出的问题。
   # 每条 lane 额外写一份独立日志（实时输出照旧），退出码仍取 lane 本身。
@@ -271,12 +279,12 @@ RELEASE_STAPLE_TIMEOUT_SECONDS="${RELEASE_STAPLE_TIMEOUT_SECONDS:-45}"
 RELEASE_CODESIGN_TIMEOUT_SECONDS="${RELEASE_CODESIGN_TIMEOUT_SECONDS:-45}"
 RELEASE_VERIFY_TIMEOUT_SECONDS="${RELEASE_VERIFY_TIMEOUT_SECONDS:-60}"
 # Both architectures can incur a cold SwiftPM dependency build and dSYM
-# generation. Keep one bounded budget for both lanes so a transiently slower
-# runner cannot terminate a valid release build at the previous 420s limit.
-RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-600}"
+# generation. Keep one bounded budget for both lanes with enough margin for the
+# growing app sources; the previous 600s budget was exceeded on cold builds.
+RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS="${RELEASE_SWIFT_BUILD_TIMEOUT_SECONDS:-900}"
 # The app-build envelope wraps the cold Swift build. Keep it above the Swift
 # budget so the outer timer cannot kill a valid build before the inner budget.
-RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-900}"
+RELEASE_APP_BUILD_TIMEOUT_SECONDS="${RELEASE_APP_BUILD_TIMEOUT_SECONDS:-1080}"
 RELEASE_STAGE_RUNNER="$ROOT/scripts/run-release-stage.sh"
 PRIVATE_PRODUCTION_ENV="$ROOT/Apps/MobileWeb/.private/production.env"
 CDN_DOWNLOAD_PREFIX="${RELEASE_DOWNLOAD_PREFIX:-https://download.sayall.app/mac/releases/$RELEASE_TAG/}"
@@ -655,6 +663,10 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   extract_release_notes \
     "$ROOT/Resources/en.lproj/ReleaseHistory.md" \
     "$SPARKLE_ARCHIVES/$EN_NOTES_BASENAME"
+  phased_rollout_args=()
+  if [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" != "0" ]]; then
+    phased_rollout_args=(--phased-rollout-interval "$SPARKLE_PHASED_ROLLOUT_INTERVAL")
+  fi
   "$GENERATE_APPCAST" \
     --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" \
     --download-url-prefix "$CDN_DOWNLOAD_PREFIX" \
@@ -662,6 +674,7 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
     --link "$RELEASE_PAGE" \
     --versions "$BUILD" \
     --maximum-versions 1 \
+    "${phased_rollout_args[@]}" \
     -o "$APPCAST" \
     "$SPARKLE_ARCHIVES"
   if [[ "$RELEASE_VARIANT" == "intel" ]]; then
@@ -687,6 +700,15 @@ if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   rg -Fq "$CDN_DOWNLOAD_PREFIX$PUBLISHED_ZH_NOTES_BASENAME" "$APPCAST"
   rg -Fq "$CDN_DOWNLOAD_PREFIX$PUBLISHED_EN_NOTES_BASENAME" "$APPCAST"
   rg -Fq "<sparkle:version>$BUILD</sparkle:version>" "$APPCAST"
+  if [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" != "0" ]]; then
+    if ! rg -Fq "<sparkle:phasedRolloutInterval>$SPARKLE_PHASED_ROLLOUT_INTERVAL</sparkle:phasedRolloutInterval>" "$APPCAST"; then
+      print -u2 "Sparkle appcast is missing the configured phased rollout interval"
+      exit 1
+    fi
+  elif rg -Fq '<sparkle:phasedRolloutInterval>' "$APPCAST"; then
+    print -u2 "Sparkle appcast contains an unexpected phased rollout interval"
+    exit 1
+  fi
   "$SIGN_UPDATE" --verify --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$UPDATE_ZIP" "$ENCLOSURE_SIGNATURE"
   "$SIGN_UPDATE" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$APPCAST"
   "$SIGN_UPDATE" --verify --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$APPCAST"
@@ -704,6 +726,7 @@ print "UNINSTALL PACKAGE: $UNINSTALL_PACKAGE"
 if [[ "$GENERATE_SPARKLE_UPDATE" == "1" ]]; then
   print "SPARKLE ZIP: $UPDATE_ZIP"
   print "APPCAST: $APPCAST"
+  print "SPARKLE PHASED ROLLOUT INTERVAL: $SPARKLE_PHASED_ROLLOUT_INTERVAL"
   print "ZH RELEASE NOTES: $ZH_RELEASE_NOTES"
   print "EN RELEASE NOTES: $EN_RELEASE_NOTES"
 else

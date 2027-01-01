@@ -237,6 +237,17 @@ enum CoreAudioDeviceCatalog {
     }
 
     private static func devicesLocked(scope: AudioObjectPropertyScope) -> [AudioDeviceInfo] {
+        var seenUIDs = Set<String>()
+        return allDeviceIDsLocked().compactMap { deviceID in
+            guard channelCount(for: deviceID, scope: scope) > 0 else { return nil }
+            return deviceInfo(for: deviceID)
+        }
+        .filter(shouldPresentToUser)
+        .filter { seenUIDs.insert($0.uid).inserted }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func allDeviceIDsLocked() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -265,16 +276,7 @@ enum CoreAudioDeviceCatalog {
                 baseAddress
             )
         }
-        guard result == noErr else { return [] }
-
-        var seenUIDs = Set<String>()
-        return deviceIDs.compactMap { deviceID in
-            guard channelCount(for: deviceID, scope: scope) > 0 else { return nil }
-            return deviceInfo(for: deviceID)
-        }
-        .filter(shouldPresentToUser)
-        .filter { seenUIDs.insert($0.uid).inserted }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return result == noErr ? deviceIDs : []
     }
 
     /// AVAudioEngine can publish a process-private aggregate while an engine is
@@ -302,6 +304,138 @@ enum CoreAudioDeviceCatalog {
             return "default_input={\(deviceDiagnostic(input))} " +
                 "default_output={\(deviceDiagnostic(output))} " +
                 "default_system_output={\(deviceDiagnostic(systemOutput))}"
+        }
+    }
+
+    /// Captures both sides of the physical routing question during a voice
+    /// session: which devices this process is actually rendering to, and which
+    /// other processes have active CoreAudio output. AVAudioEngine can publish
+    /// a process-private aggregate containing the default physical devices, so
+    /// `CurrentDevice` alone cannot prove who drives the speakers.
+    static func routeIOObservation() -> AudioRouteIOObservation {
+        withPropertyLock {
+            let deviceIDs = allDeviceIDsLocked()
+            var deviceInfos: [AudioDeviceID: AudioDeviceInfo] = [:]
+            var deviceInfosByUID: [String: AudioDeviceInfo] = [:]
+            var deviceKinds: [AudioDeviceID: String] = [:]
+            for deviceID in deviceIDs {
+                guard let info = deviceInfo(for: deviceID) else { continue }
+                deviceInfos[deviceID] = info
+                deviceInfosByUID[info.uid] = info
+                deviceKinds[deviceID] = AudioRouteIODeviceClassifier.classify(
+                    info: info,
+                    transport: transportType(for: deviceID),
+                    inputChannels: channelCount(
+                        for: deviceID,
+                        scope: kAudioDevicePropertyScopeInput
+                    ),
+                    outputChannels: channelCount(
+                        for: deviceID,
+                        scope: kAudioDevicePropertyScopeOutput
+                    )
+                )
+            }
+            func ioDevice(for deviceID: AudioDeviceID) -> AudioRouteIODevice? {
+                guard let kind = deviceKinds[deviceID] else { return nil }
+                return AudioRouteIODevice(id: deviceID, kind: kind)
+            }
+
+            let currentPID = getpid()
+            let ownAggregatePrefix = "CADefaultDeviceAggregate-\(currentPID)-"
+            let ownAggregates: [AudioRouteIOAggregate] = deviceIDs.compactMap { deviceID in
+                guard let info = deviceInfos[deviceID],
+                      info.uid.hasPrefix(ownAggregatePrefix)
+                else { return nil }
+                let subdevices = stringArrayPropertyLocked(
+                    deviceID,
+                    selector: kAudioAggregateDevicePropertyFullSubDeviceList
+                )?.compactMap { uid -> AudioRouteIODevice? in
+                    guard let subdevice = deviceInfosByUID[uid],
+                          let kind = deviceKinds[subdevice.id]
+                    else { return nil }
+                    return AudioRouteIODevice(id: subdevice.id, kind: kind)
+                }.sorted { $0.id < $1.id } ?? []
+                return AudioRouteIOAggregate(
+                    id: deviceID,
+                    processRunning: (uint32PropertyLocked(
+                        deviceID,
+                        selector: kAudioDevicePropertyDeviceIsRunning,
+                        scope: kAudioObjectPropertyScopeGlobal
+                    ) ?? 0) != 0,
+                    somewhereRunning: (uint32PropertyLocked(
+                        deviceID,
+                        selector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                        scope: kAudioObjectPropertyScopeGlobal
+                    ) ?? 0) != 0,
+                    subdevices: subdevices
+                )
+            }.sorted { $0.id < $1.id }
+
+            var observation = AudioRouteIOObservation()
+            observation.ownAggregates = ownAggregates
+            observation.defaultOutput = defaultDevice(
+                selector: kAudioHardwarePropertyDefaultOutputDevice
+            ).flatMap { ioDevice(for: $0.id) }
+            observation.defaultSystemOutput = defaultDevice(
+                selector: kAudioHardwarePropertyDefaultSystemOutputDevice
+            ).flatMap { ioDevice(for: $0.id) }
+
+            guard let processIDs = objectIDArrayPropertyLocked(
+                AudioObjectID(kAudioObjectSystemObject),
+                selector: kAudioHardwarePropertyProcessObjectList,
+                scope: kAudioObjectPropertyScopeGlobal
+            ) else {
+                observation.processIOAvailable = false
+                return observation
+            }
+            observation.processIOAvailable = true
+
+            var otherOutputsByBundle: [String: [AudioRouteIODevice]] = [:]
+            var foundOwnProcess = false
+            for processID in processIDs {
+                guard (uint32PropertyLocked(
+                    processID,
+                    selector: kAudioProcessPropertyIsRunningOutput,
+                    scope: kAudioObjectPropertyScopeGlobal
+                ) ?? 0) != 0 else { continue }
+                let pid = pidPropertyLocked(processID, selector: kAudioProcessPropertyPID)
+                let bundleIdentifier = stringProperty(
+                    processID,
+                    selector: kAudioProcessPropertyBundleID
+                ).flatMap { $0.isEmpty ? nil : $0 } ?? "unknown"
+                let outputs = (objectIDArrayPropertyLocked(
+                    processID,
+                    selector: kAudioProcessPropertyDevices,
+                    scope: kAudioObjectPropertyScopeOutput
+                ) ?? []).compactMap(ioDevice(for:)).sorted { $0.id < $1.id }
+                if pid == currentPID {
+                    foundOwnProcess = true
+                    observation.processOutputRunning = true
+                    observation.processOutputs = outputs
+                    continue
+                }
+                guard outputs.contains(where: {
+                    $0.kind != "sayall_virtual" && $0.kind != "blackhole_virtual"
+                }) else { continue }
+                let existing = otherOutputsByBundle[bundleIdentifier] ?? []
+                otherOutputsByBundle[bundleIdentifier] = existing + outputs.filter {
+                    !existing.contains($0)
+                }
+            }
+            if !foundOwnProcess {
+                observation.processOutputRunning = false
+                observation.processOutputs = []
+            }
+            let sortedOtherProcesses = otherOutputsByBundle.keys.sorted().map { bundleIdentifier in
+                AudioRouteIOOutputProcess(
+                    bundleIdentifier: bundleIdentifier,
+                    outputs: (otherOutputsByBundle[bundleIdentifier] ?? [])
+                        .sorted { $0.id < $1.id }
+                )
+            }
+            observation.otherOutputProcessCount = sortedOtherProcesses.count
+            observation.otherOutputProcesses = Array(sortedOtherProcesses.prefix(8))
+            return observation
         }
     }
 
@@ -462,6 +596,94 @@ enum CoreAudioDeviceCatalog {
             &value
         ) == noErr else { return nil }
         return value?.takeUnretainedValue() as String?
+    }
+
+    private static func pidPropertyLocked(
+        _ objectID: AudioObjectID,
+        selector: AudioObjectPropertySelector
+    ) -> pid_t? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: pid_t = 0
+        var size = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(
+            objectID,
+            &address,
+            0,
+            nil,
+            &size,
+            &value
+        ) == noErr else { return nil }
+        return value
+    }
+
+    private static func objectIDArrayPropertyLocked(
+        _ objectID: AudioObjectID,
+        selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope
+    ) -> [AudioObjectID]? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: scope,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(
+            objectID,
+            &address,
+            0,
+            nil,
+            &size
+        ) == noErr else { return nil }
+        let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        guard count > 0 else { return [] }
+        var values = Array(repeating: AudioObjectID(0), count: count)
+        let result = values.withUnsafeMutableBufferPointer { buffer -> OSStatus in
+            guard let baseAddress = buffer.baseAddress else { return OSStatus(-1) }
+            return AudioObjectGetPropertyData(
+                objectID,
+                &address,
+                0,
+                nil,
+                &size,
+                baseAddress
+            )
+        }
+        return result == noErr ? values : nil
+    }
+
+    private static func stringArrayPropertyLocked(
+        _ objectID: AudioObjectID,
+        selector: AudioObjectPropertySelector
+    ) -> [String]? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var value: Unmanaged<CFArray>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
+        guard AudioObjectGetPropertyData(
+            objectID,
+            &address,
+            0,
+            nil,
+            &size,
+            &value
+        ) == noErr, let value else { return nil }
+        let array = value.takeRetainedValue()
+        let count = CFArrayGetCount(array)
+        var result: [String] = []
+        result.reserveCapacity(count)
+        for index in 0..<count {
+            guard let raw = CFArrayGetValueAtIndex(array, index) else { continue }
+            let string = Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+            result.append(string)
+        }
+        return result
     }
 
     private static func virtualAudioAudibilitySnapshotLocked(
@@ -732,6 +954,31 @@ enum VirtualAudioRecoveryPolicy {
     ) -> Bool {
         details == "properties=default_system_output" && configurationHealthy
     }
+
+    /// A default-output change can move an allocated `AVAudioEngine`'s actual
+    /// output while `CurrentDevice` still reads back the selected virtual
+    /// device. Cached readiness must not survive it.
+    static func invalidatesAllocatedOutput(details: String) -> Bool {
+        guard let names = details.split(separator: "=", maxSplits: 1).last else {
+            return false
+        }
+        return names.split(separator: ",").contains("default_output")
+    }
+
+    /// Only an actually idle allocated output may be invalidated and released
+    /// for a default-output change. Active voice sources, including Chromecast,
+    /// keep the existing recovery path.
+    static func shouldInvalidateIdleAllocatedOutput(
+        details: String,
+        hasAllocatedOutputResources: Bool,
+        isStreaming: Bool,
+        chromecastVoiceInFlight: Bool
+    ) -> Bool {
+        invalidatesAllocatedOutput(details: details) &&
+            hasAllocatedOutputResources &&
+            !isStreaming &&
+            !chromecastVoiceInFlight
+    }
 }
 
 enum VirtualAudioHealthPolicy {
@@ -747,9 +994,10 @@ enum VirtualAudioHealthPolicy {
         hasSelectedDevice: Bool,
         engineRunning: Bool,
         playerPlaying: Bool,
-        boundToSelectedDevice: Bool
+        boundToSelectedDevice: Bool,
+        routeInvalidated: Bool = false
     ) -> Bool {
-        isPlaybackReady(
+        !routeInvalidated && isPlaybackReady(
             hasSelectedDevice: hasSelectedDevice,
             engineRunning: engineRunning,
             playerPlaying: playerPlaying
@@ -878,6 +1126,7 @@ final class VirtualAudioOutput {
     private struct OutputState {
         var ready = false
         var healthy = false
+        var routeInvalidated = false
         var engineRunning = false
         var playerPlaying = false
         var selectedDevice: AudioDeviceInfo?
@@ -1006,6 +1255,18 @@ final class VirtualAudioOutput {
 
     var isConfigurationHealthyForDiagnostics: Bool {
         cachedOutputState.healthy
+    }
+
+    /// Marks cached readiness stale after the default output changed while an
+    /// idle engine was still allocated. A fresh `configureAsync` is required
+    /// before the next voice session may reuse it.
+    func invalidateReadinessForHardwareRouteChange() {
+        updateOutputState {
+            $0.routeInvalidated = true
+            $0.actualDevice = nil
+            $0.ready = false
+            $0.healthy = false
+        }
     }
 
     func configureAsync(
@@ -1307,7 +1568,11 @@ final class VirtualAudioOutput {
         }
         self.engine = engine
         self.player = player
-        updateOutputState { $0.selectedDevice = device }
+        updateOutputState {
+            $0.selectedDevice = device
+            $0.actualDevice = nil
+            $0.routeInvalidated = false
+        }
         logStage("verify_output")
         refreshOutputStateOnEngineQueue()
         guard isReadyForTestTone else {
@@ -1327,6 +1592,7 @@ final class VirtualAudioOutput {
                 "elapsed_ms=\(elapsedMilliseconds()) " +
                 "queue=audio_output state={\(diagnosticState())}"
         )
+        logRouteIODiagnosticOnEngineQueue(context: "reason=engine_ready operation_id=\(operationID)")
         return .ready
     }
 
@@ -1713,6 +1979,7 @@ final class VirtualAudioOutput {
         updateOutputState {
             $0.selectedDevice = nil
             $0.actualDevice = nil
+            $0.routeInvalidated = false
             $0.ready = false
             $0.healthy = false
             $0.engineRunning = false
@@ -1899,6 +2166,9 @@ final class VirtualAudioOutput {
                     "AUDIO ENGINE configuration_changed generation=\(generation) " +
                         "phase=observed result=pending queue=audio_output"
                 )
+                self.logRouteIODiagnosticOnEngineQueue(
+                    context: "reason=engine_configuration_changed generation=\(generation)"
+                )
                 self.onConfigurationChange?()
             }
         }
@@ -1924,6 +2194,41 @@ final class VirtualAudioOutput {
             "selected={\(CoreAudioDeviceCatalog.deviceDiagnostic(state.selectedDevice))} " +
             "actual_output={\(CoreAudioDeviceCatalog.deviceDiagnostic(state.actualDevice))} " +
             "bound_to_selected=\(isBound) \(state.route)"
+    }
+
+    /// Logs the current process's CoreAudio output destinations together with
+    /// other processes that are rendering output. Runs on the engine queue so
+    /// HAL enumeration never blocks the caller.
+    func logRouteIODiagnostic(context: String) {
+        engineQueue.async { [weak self] in
+            self?.logRouteIODiagnosticOnEngineQueue(context: context)
+        }
+    }
+
+    private func logRouteIODiagnosticOnEngineQueue(context: String) {
+        dispatchPrecondition(condition: .onQueue(engineQueue))
+        let observation = CoreAudioDeviceCatalog.routeIOObservation()
+        let outputUnitRunning = currentOutputUnitRunning()
+        logger(
+            "AUDIO ROUTE IO \(context) state={\(diagnosticState())} " +
+                "output_unit_running=\(outputUnitRunning.map(String.init) ?? "unknown") " +
+                observation.diagnostic
+        )
+    }
+
+    private func currentOutputUnitRunning() -> Bool? {
+        guard let outputUnit = engine?.outputNode.audioUnit else { return nil }
+        var running: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioUnitGetProperty(
+            outputUnit,
+            kAudioOutputUnitProperty_IsRunning,
+            kAudioUnitScope_Global,
+            0,
+            &running,
+            &size
+        ) == noErr else { return nil }
+        return running != 0
     }
 
     func diagnosticSnapshot(deliveryGeneration: Int? = nil) -> VirtualAudioOutputDiagnosticSnapshot {
@@ -2019,18 +2324,19 @@ final class VirtualAudioOutput {
         let playing = player?.isPlaying == true
         let audibility = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: selected)
         let route = CoreAudioDeviceCatalog.routeDiagnostic()
-        let healthy = VirtualAudioHealthPolicy.isConfigurationHealthy(
-            hasSelectedDevice: selected != nil,
-            engineRunning: running,
-            playerPlaying: playing,
-            boundToSelectedDevice: selected?.id == actual?.id
-        ) && !audibility.requiresAudibilityRepair(
-            targetVolume: VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
-        )
         updateOutputState {
             $0.actualDevice = actual
             $0.engineRunning = running
             $0.playerPlaying = playing
+            let healthy = VirtualAudioHealthPolicy.isConfigurationHealthy(
+                hasSelectedDevice: $0.selectedDevice != nil,
+                engineRunning: running,
+                playerPlaying: playing,
+                boundToSelectedDevice: $0.selectedDevice?.id == actual?.id,
+                routeInvalidated: $0.routeInvalidated
+            ) && !audibility.requiresAudibilityRepair(
+                targetVolume: VirtualAudioDeviceLevelPolicy.fixedVolumeScalar
+            )
             $0.ready = healthy
             $0.healthy = healthy
             $0.route = route

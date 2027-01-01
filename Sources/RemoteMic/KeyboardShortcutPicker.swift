@@ -400,7 +400,7 @@ struct KeyboardShortcutPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("shortcut.picker.selection_method", selection: $selectionMode) {
+            Picker(localization.text("shortcut.picker.selection_method"), selection: $selectionMode) {
                 ForEach(SelectionMode.allCases) { mode in
                     Text(localization.text(mode.localizationKey)).tag(mode)
                 }
@@ -424,7 +424,7 @@ struct KeyboardShortcutPicker: View {
 
     private var presetGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("shortcut.picker.presets.help")
+            Text(verbatim: localization.text("shortcut.picker.presets.help"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 
@@ -453,9 +453,9 @@ struct KeyboardShortcutPicker: View {
     private var standardKeyboard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("shortcut.picker.modifiers.title")
+                Text(verbatim: localization.text("shortcut.picker.modifiers.title"))
                     .font(.system(size: 13, weight: .semibold))
-                Text("shortcut.picker.modifiers.help")
+                Text(verbatim: localization.text("shortcut.picker.modifiers.help"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
 
@@ -576,9 +576,9 @@ struct KeyboardShortcutPicker: View {
 
     private var standaloneModifierSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("shortcut.picker.standalone_modifiers.title")
+            Text(verbatim: localization.text("shortcut.picker.standalone_modifiers.title"))
                 .font(.system(size: 13, weight: .semibold))
-            Text("shortcut.picker.standalone_modifiers.help")
+            Text(verbatim: localization.text("shortcut.picker.standalone_modifiers.help"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 

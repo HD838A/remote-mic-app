@@ -25,28 +25,29 @@ enum PhoneRemoteInvitationQRCode {
 }
 
 struct PhoneRemoteInvitationCard: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let invitation: PhoneRemoteInvitation
 
     var body: some View {
         HStack(spacing: 16) {
-            if let image = PhoneRemoteInvitationQRCode.image(for: invitation) {
-                Image(nsImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 132, height: 132)
-                    .padding(10)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityLabel(Text("connection.phone.qr_accessibility"))
-            }
+            QRCodeImageFrame(
+                image: PhoneRemoteInvitationQRCode.image(for: invitation),
+                size: 132,
+                padding: 10,
+                cornerRadius: 14,
+                kind: .phoneConnection
+            )
 
             VStack(alignment: .leading, spacing: 8) {
-                Label("connection.phone.qr_title", systemImage: "qrcode.viewfinder")
+                QRCodeBadge(kind: .phoneConnection)
+                Text(verbatim: localization.text("connection.phone.qr_title"))
                     .font(.system(size: 15, weight: .semibold))
-                Text("connection.phone.qr_help")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: localization.text("connection.phone.qr_help"))
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("connection.phone.qr_refresh")
+                Text(verbatim: localization.text("connection.phone.qr_refresh"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

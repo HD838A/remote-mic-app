@@ -1,0 +1,68 @@
+{
+  "batch": "voice-output-hints-20261230",
+  "date": "2026-12-30",
+  "purpose": "PR #1490 遥控器语音输出错误的状态与悬停提示",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1490",
+  "source_commit": "2bc06d8dd81666941a9eaf6a01dd7a7afb149233",
+  "baseline_commit": "fdd018d2b96066834a64a9554fa88a71811c26a1",
+  "storage": "GitHub PR native attachments, original PNG files archived outside the repository",
+  "build_mode": "Public debug, SettingsView with isolated device fixtures",
+  "images": [
+    {
+      "file": "before-zh.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1464,
+      "sha256": "44b6a1a7c140e8eb4b1a1f8a415a426c989651f5886230dd1a8a4b64c6fcdf2a",
+      "external_url": "https://github.com/user-attachments/assets/083bd544-5f97-4dd6-aaec-4ad9ace41e98"
+    },
+    {
+      "file": "zh-empty.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "11f43cf58c13d6fc48f12bcf32ea6a313ed2c5a71e3de11884e7306a8ceb05b9",
+      "external_url": "https://github.com/user-attachments/assets/c4114268-8a0c-4cfb-b578-54adc8eb9eb8"
+    },
+    {
+      "file": "en-unavailable.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "82c141a668d67ff6877c3d66351f86687b6b40015d0b6f074563f207bcd4e5da",
+      "external_url": "https://github.com/user-attachments/assets/aaaae9c2-6a7c-4b8f-92f7-92dcfc5c7a41"
+    },
+    {
+      "file": "zh-start.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "cb066dc1de9a9276e61aa62ee07bc694019ca23caabebcc0f14b9ea2d1bae57b",
+      "external_url": "https://github.com/user-attachments/assets/51124acb-1817-4b74-aa4d-a884cc378679"
+    },
+    {
+      "file": "en-audio-empty-dark.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1464,
+      "sha256": "9a0d3abbc7b4d45d384522e61f7e2ed437641c028116b646b0daa42269f0f859",
+      "external_url": "https://github.com/user-attachments/assets/3d6463d2-e070-4319-9b7d-b51abbaeeaa9"
+    },
+    {
+      "file": "zh-audio-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1464,
+      "sha256": "3c12d1a8e0c4c44daeffa06e3d927c1bb71f4417336db34737ba1c69402144b0",
+      "external_url": "https://github.com/user-attachments/assets/ac192f53-a3e8-4574-bc02-0e514542e3f5"
+    },
+    {
+      "file": "en-audio-start-light.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1464,
+      "sha256": "991fc1f27199432c3ca95b8e2de20a59762dd7578befd45d949c132276565604",
+      "external_url": "https://github.com/user-attachments/assets/eb82dfcf-db8a-4ce1-9769-9e2f45c6f5bd"
+    }
+  ]
+}

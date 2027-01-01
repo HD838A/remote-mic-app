@@ -301,6 +301,9 @@ struct FirstUseVoiceAttemptDiagnostic: Equatable {
 }
 
 enum FirstUseVoiceAttemptPolicy {
+    /// 松键后等待第三方语音工具提交文字的上限；Typeless 等云端工具可能超过 3 秒才出字。
+    static let transcriptDeadlineSeconds: TimeInterval = 10
+
     static func terminalResultAfterSession(
         manualInputObserved: Bool,
         samplesReceived: Bool,
@@ -696,7 +699,11 @@ struct FirstUseDiagnosticSnapshot {
             "recent_events:"
         ]
         lines.append(contentsOf: events.suffix(20).map { event in
-            let timestamp = ISO8601DateFormatter().string(from: event.timestamp)
+            let timestamp = FormatterCache.iso8601String(
+                from: event.timestamp,
+                key: "first-use-event|iso8601",
+                configure: { _ in }
+            )
             var line = "- \(timestamp) \(event.kind.rawValue) step=\(event.step.rawValue) " +
                 "elapsed_ms=\(event.elapsedMilliseconds) " +
                 "failure=\(event.failureReason?.rawValue ?? "none")"
@@ -720,10 +727,14 @@ struct FirstUseDiagnosticSnapshot {
     }
 
     private static func timestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter.string(from: date)
+        FormatterCache.iso8601String(
+            from: date,
+            key: "first-use-timestamp|fractional-utc",
+            configure: { formatter in
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            }
+        )
     }
 
     private static func stableToken(_ value: String) -> String {

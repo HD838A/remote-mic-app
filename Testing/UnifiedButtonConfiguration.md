@@ -886,3 +886,60 @@ swift test --disable-keychain --filter 'ButtonBindingConfigurationTests|Portable
 ```
 
 迁移只证明存储层兼容和导出依赖完整；真实旧安装包、真实快捷键库、实体遥控器和目标 App 仍需签名包验收。
+
+## 2026-12-21 切换深色模式动作
+
+适用分支 `feat/system-toggle-dark-mode-20261221`。动作位于「按键映射 → 系统与媒体」，中文名「切换深色模式」，英文名 `Toggle Dark Mode`，没有固定快捷键提示。它通过 macOS 自带的 System Events 修改系统「外观」中的浅色/深色状态；首次授权由系统弹出「自动化」提示，并在用户点选动作卡片时提前触发，避免用户远离 Mac 后首次按键才要求授权。设置页「权限与隐私」在「辅助功能」之后显示第 4 项「自动化」，提供状态、请求权限和打开系统设置入口。
+
+测试前准备：
+
+- 使用签名或本地测试包，先导出当前配置，并记录当前系统「外观」是浅色、深色还是自动。
+- 确保遥控器已连接、自定义映射已开启；本用例不把辅助功能或输入监控权限当作外观切换的前置条件。
+- 首次点选/触发前不要预先授予自动化权限，以便验证系统提示与拒绝恢复；需要确认系统设置原状时先记录授权状态。
+
+| 步骤 | 操作 | 预期结果 | 失败判定 |
+| --- | --- | --- | --- |
+| 1 | 打开按键页，选择任一普通键单击，切到「系统与媒体」 | 看到「切换深色模式」卡片，名称和图标正常、不带快捷键提示；悬停和辅助功能读取完整名称 | 缺失、名称被截断到无法区分、出现原始 key 或重复快捷键提示 |
+| 2 | 在未授权状态点选「切换深色模式」卡片 | 点选后立即弹出“无线麦 SayAll”想控制“系统事件”的自动化授权提示，系统外观不变；选择「允许」后后续按键无需再次授权 | 点选不弹提示、提示归属错误、点选时提前改变外观、允许后按键仍弹提示 |
+| 2b | 已拒绝或关闭自动化开关后，再点选「切换深色模式」卡片 | 系统不再弹授权提示；自动打开系统设置「自动化」权限页，并在 App 内显示「缺少自动化权限」提示，说明已打开权限页并要求允许控制“系统事件”，需手动关闭；打开“系统事件”开关并返回 App 后，权限行变为「已开启」，该提示自动关闭 | 静默无反应、打开错误页面、没有提示、返回后不刷新或提示不关闭 |
+| 3 | 授权后按一次绑定按键 | 系统外观切换一次并出现成功反馈；再次按下无需授权提示 | 没有切换、一次按下切换多次、重复弹授权提示 |
+| 4 | 在另一台或重置自动化权限后的 Mac 上点选卡片并在提示中选择「不允许」 | 系统外观不变；随后按一次绑定按键显示失败反馈「缺少自动化权限」，详情说明需要控制“系统事件”，提供「打开系统设置」入口；点击后打开自动化权限页 | 静默失败、误报辅助功能权限、打开错误页面、没有恢复入口 |
+| 5 | 在自动化权限页重新允许后按一次 | 无需重启 App 即可恢复切换并出现成功反馈 | 仍需重启或仍报告权限失败 |
+| 6 | 再按一次同一按键，并按住不放 | 每次按下只切换一次，浅色/深色交替；按住不连发 | 不切换、按住连续切换、一次按键切换多次 |
+| 7 | 将系统外观设为「自动」后按一次 | 切换到与当前有效外观相反的模式（当前深色切到浅色，当前浅色切到深色），系统外观变为明确的浅色或深色 | 无变化、仍停留在自动或切换方向相反 |
+| 8 | 快速连续按三次 | 三次按顺序执行，最终与初始外观相反；后续按键不卡住 | 只切换一到两次、结果与次数奇偶不符、后续动作排队卡死 |
+| 9 | 中文/英文、浅色/深色查看动作卡片与失败反馈 | 文案完整、不裁切，中文最终字号不小于 12pt | 原始 key、截断或字号过小 |
+| 10 | 重启 App，导出并重新导入配置，或切换方案后复查绑定 | 动作 raw value `toggleDarkMode` 保持不变，重启后继续可切换 | 绑定丢失、变成其他动作或旧配置被改写 |
+| 11 | 打开「设置 → 权限与隐私」，查看「辅助功能」之后的第 4 项 | 标题「自动化」，描述「切换深色模式动作需要控制“系统事件”」；已授权显示「已开启」+「打开系统设置」，未授权或拒绝显示「待授权」+「请求权限」；仅打开设置页不会弹出授权提示 | 缺少该项、顺序或文案错误、仅打开设置页就主动弹出授权提示 |
+| 12 | 未决定时点击「请求权限」；拒绝后再次点击「请求权限」；已授权时点击「打开系统设置」 | 未决定时弹出归属“无线麦 SayAll”的系统授权提示，允许后状态变为「已开启」；拒绝后自动打开系统设置「自动化」权限页并显示「缺少自动化权限」提示，允许后返回 App 提示自动关闭且状态刷新；已授权时打开同一权限页 | 提示归属错误、拒绝后没有恢复入口或提示、打开错误页面、返回后状态不刷新或提示不关闭 |
+
+被动状态查询使用 `AEDeterminePermissionToAutomateTarget(askUserIfNeeded: false)`，不弹授权提示；System Events 未运行时会先静默启动它再查询，无法启动或返回未知状态时按「待授权」显示，不把未知当作已授权。
+
+失败判定还包含：读取或改写任何第三方 App（包括用户当前使用的 Umbra）的私有数据；把动作成功仅记录为“已提交”；日志输出 osascript 原始错误正文、路径或用户内容；把模拟执行结果当作真实 TCC 授权或系统外观变化验收。
+
+稳定功能回归：按键映射页的其他动作、按住连发、快捷键录制、方案切换、语音键即时按下/释放、连续语音会话和异常中断恢复按既有基线执行。外观切换不得延迟 HID 收键或语音会话进入；`toggleDarkMode` 不进入按住连发和语音路径。
+
+日志收集与判定：用 App 内诊断导出获取脱敏日志。在设置页点选动作卡片时出现授权预检记录：
+
+- `SYSTEM APPEARANCE operation_id=<id> phase=requested action=request_authorization`
+- 唯一终态：`phase=completed result=authorized dark_mode=true|false elapsed_ms=...`，或 `result=failed reason=automation_denied error_domain=appleevents error_code=-1743`，或 `result=timed_out reason=command_timeout timeout_ms=60000`，或 `result=failed reason=exit_nonzero exit_code=...|unexpected_output|launch_failed`
+
+按键切换出现：
+
+- `SYSTEM APPEARANCE operation_id=<id> phase=requested action=toggle_dark_mode`
+- 唯一终态：`phase=completed result=toggled dark_mode=true|false elapsed_ms=...`，或 `result=failed reason=automation_denied error_domain=appleevents error_code=-1743`，或 `result=timed_out reason=command_timeout timeout_ms=60000`，或 `result=failed reason=exit_nonzero exit_code=...|unexpected_output|launch_failed`
+- 动作反馈记录 `ACTION FEEDBACK ... action_id=toggleDarkMode result=success|automation_permission_denied|execution_failed`（60 秒命令超时也映射为通用执行失败，不复用 10 秒聚焦超时文案）
+
+授权预检只读查询当前外观，不改变系统外观。日志不得包含 osascript 的本地化 stderr 正文、系统弹窗文本、文件路径或用户内容。一次触发只能有一个终态。
+
+自动化与验证边界：`SystemAppearanceControllerTests` 覆盖切换与只读授权预检的 AppleScript 参数、成功 `true`/`false`、权限拒绝、超时、非零退出、异常输出、串行执行和自动化权限状态分类；`RemoteButtonsTests` 覆盖动作名称、分类、不连发、无需辅助功能、Picker 展示与 `KeyboardInjector.send` 分派；`SettingsPageRegressionTests` 锁定点选动作卡片时调用授权预检的接线、拒绝后打开系统设置并显示提示（而非静默忽略）、自动化授权结果分类、设置页第 4 项「自动化」权限行及请求/打开系统设置的 URL 矩阵；`BridgeAppModelActionRegressionTests` 与 `ActionFeedbackTests` 覆盖成功、自动化权限拒绝、执行失败、命令超时映射、点选预检请求与「打开系统设置」；`LocalizationTests` 与 `scripts/verify-localizations.sh` 覆盖中英文文案与 `InfoPlist.strings` 键一致。自动化使用注入执行器，不触发真实授权、不修改本机外观。真实 TCC 允许/拒绝与恢复、系统外观实际切换、系统设置跳转、权限行点击、动作卡片拒绝提示与提示自动关闭、实体遥控器和目标 macOS 版本仍需按本手册现场验收；完成前该功能只能称为候选。
+
+用户现场反馈（2026-12-21，未注明构建号）：用户回复「我试过，是可用的」，确认真实自动化授权弹窗与系统外观切换可用。该反馈未包含 macOS 版本、权限行点击与拒绝后跳转的逐项证据，不替代完整现场矩阵；权限行新入口与拒绝恢复仍待现场验证。
+
+本轮验证结果（2026-12-21，Build 643，公开本地测试包，未配置私有组件）：公开全量 `swift test --disable-keychain` 1967 项 / 137 suites 通过；`scripts/test.sh` 项目自检 50 项通过；`scripts/package-local-test-app.sh` 公开模式构建、签名与 `verify-app.sh` 通过；`scripts/verify-localizations.sh` 通过。生产 `SettingsView` 的 `REMOTE_MIC_SETTINGS_SCREENSHOT_SECTION=mapping`、`..._OPEN_ACTION_EDITOR=1`、`..._ACTION_FILTER=systemAndMedia` 在 `1067 × 760`（PNG `2134 × 1520`）生成中文/英文、浅色/深色四张截图，确认「切换深色模式」/`Toggle Dark Mode` 位于「系统与媒体」第二行末位、名称完整且没有快捷键提示；截图原件保存在仓库外，文件字节未入库。本轮未执行真实 TCC 允许/拒绝、系统外观实际切换、系统设置跳转和实体遥控器验收，因此该功能保持候选，测试包仅用于本机验证。
+
+点选预授权补充（2026-12-21，最新提交 `94e305c7`）：点选「切换深色模式」动作卡片会立即发起只读 `action=request_authorization` 预检并触发系统「自动化」授权；自动化覆盖控制器预检、Bridge 预检请求和设置页接线，本地定向 315 项通过；公开本地测试包已重新构建为 Build 645（`source 94e305c7`、`dirty=false`），签名与 `verify-app.sh` 通过；GitHub macOS CI run 50706725890 全绿（`Run Swift tests` 1939 项 / 136 suites、`Build signing` 30 项、项目自检 50 项、Apple Silicon 与 Intel Ventura release 构建、公开 App 构建与启动），`Repository governance` 通过。真实系统授权弹窗与系统外观切换仍未现场验收。
+
+设置页权限行补充（2026-12-21）：在「权限与隐私」新增第 4 项「自动化」，权限页显示签名、描述与两态操作；后台静默查询状态、不主动弹窗，System Events 未运行时静默启动后查询；请求权限返回拒绝时自动打开系统设置自动化权限页。该改动后的公开全量 `swift test --disable-keychain` 1971 项 / 137 suites 通过；权限行与拒绝恢复的真实窗口点击仍待现场验收。
+
+拒绝恢复补充（2026-12-21）：现场日志确认已关闭「系统事件」开关后点选「切换深色模式」卡片只得到 `error_code=-1743` 且原先静默忽略；现已改为与权限行共用恢复流程：拒绝时自动打开系统设置「自动化」权限页，并显示需手动关闭的「缺少自动化权限」提示；获得授权或返回后查询到已授权时自动关闭该提示。自动化结果分类与动作卡片接线由 `SettingsPageRegressionTests` 覆盖；改动后公开全量 `swift test --disable-keychain` 1973 项 / 137 suites 通过；生产 `SettingsView` 的 `automation-permission-denied` 夹具在 Build 648 生成中英文浅深色四张 `1067 × 760` 提示截图并逐张查看，提示文字与关闭按钮完整无裁切；真实点击与提示自动关闭仍待现场验收。
