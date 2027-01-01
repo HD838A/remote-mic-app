@@ -246,28 +246,8 @@ enum FunctionPanelCatalog {
         )
         var sections: [FunctionPanelCatalogSection] = []
         for category in ButtonActionCategory.allCases {
-            if category == .combinations {
-                guard !macros.isEmpty else { continue }
-                let entries = macros.map { macro in
-                    FunctionPanelCatalogEntry(
-                        id: macroID(macro.id),
-                        title: text.macroTitle(macro.name),
-                        systemImage: systemImage(for: .combinationAction),
-                        configuredAction: ConfiguredButtonAction(
-                            action: .combinationAction,
-                            shortcut: nil,
-                            macroID: macro.id
-                        ),
-                        detail: text.macroStepCount(macro.stepCount)
-                    )
-                }
-                sections.append(FunctionPanelCatalogSection(
-                    id: category.rawValue,
-                    title: text.categoryTitle(category),
-                    entries: entries
-                ))
-                continue
-            }
+            // 组合动作只进入运行时的功能面板，不在「面板」筛选下的收藏管理里重复出现。
+            if category == .combinations { continue }
             let grouped = actions.filter { $0.category == category }
             guard !grouped.isEmpty else { continue }
             let entries = grouped.map { action in
@@ -292,32 +272,12 @@ enum FunctionPanelCatalog {
     }
 
     static func items(
-        favoriteIDs: [String],
-        configuredActions: [ConfiguredButtonAction],
         macros: [FunctionPanelMacro],
         text: FunctionPanelText,
         availability: FunctionPanelAvailability
     ) -> [FunctionPanelItem] {
-        let favoriteSet = Set(favoriteIDs)
         var result: [FunctionPanelItem] = []
         var seen = Set<String>()
-
-        let sections = favoriteSections(
-            macros: macros,
-            text: text,
-            availability: availability
-        )
-        for entry in sections.flatMap(\.entries) where favoriteSet.contains(entry.id) {
-            guard seen.insert(entry.id).inserted else { continue }
-            result.append(item(
-                id: entry.id,
-                title: entry.title,
-                systemImage: entry.systemImage,
-                configured: entry.configuredAction,
-                text: text,
-                availability: availability
-            ))
-        }
 
         var builtInActions: [ButtonAction] = [.focusInput]
         if availability.remoteModesVisible {
@@ -336,43 +296,9 @@ enum FunctionPanelCatalog {
             ))
         }
 
-        // A favorite can outlive its macro. Keep it visible and explain the
-        // failure when the user presses OK instead of silently dropping it.
-        for id in favoriteIDs where !seen.contains(id) && id.hasPrefix(macroPrefix) {
-            seen.insert(id)
-            let macroID = String(id.dropFirst(macroPrefix.count))
-            result.append(item(
-                id: id,
-                title: text.combinationTitle,
-                systemImage: systemImage(for: .combinationAction),
-                configured: ConfiguredButtonAction(
-                    action: .combinationAction,
-                    shortcut: nil,
-                    macroID: macroID
-                ),
-                text: text,
-                availability: availability
-            ))
-        }
-
-        for configured in configuredActions {
-            let id = id(for: configured)
-            guard id != actionID(.openFunctionPanel),
-                  !favoriteSet.contains(id),
-                  seen.insert(id).inserted else { continue }
-            result.append(item(
-                id: id,
-                title: text.configuredTitle(configured),
-                systemImage: systemImage(for: configured.action),
-                configured: configured,
-                text: text,
-                availability: availability
-            ))
-        }
-
         for macro in macros {
             let id = macroID(macro.id)
-            guard !favoriteSet.contains(id), seen.insert(id).inserted else { continue }
+            guard seen.insert(id).inserted else { continue }
             result.append(item(
                 id: id,
                 title: text.macroTitle(macro.name),

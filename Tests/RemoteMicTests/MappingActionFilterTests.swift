@@ -16,7 +16,7 @@ struct MappingActionFilterTests {
 
         #expect(touch == [
             .all, .basicKeys, .customShortcuts, .systemAndMedia, .custom,
-            .commonPhrases, .applications, .touch, .hold, .buttonSpeed,
+            .commonPhrases, .panels, .applications, .touch, .hold, .buttonSpeed,
         ])
         #expect(!touch.contains(.mouse))
         #expect(mouse.contains(.mouse))
@@ -53,6 +53,14 @@ struct MappingActionFilterTests {
             macroFeatureVisible: false,
             touchSurfaceVisible: false
         ) == .mouse)
+    }
+
+    @Test func panelsFilterExcludesCombinationActions() {
+        let panels = MappingActionFilter.panels
+        #expect(panels.includes(.panels))
+        #expect(!panels.includes(.combinations))
+        #expect(!panels.includes(.commonPhrases))
+        #expect(!panels.includes(.custom))
     }
 
     @Test func touchFilterNeverExposesActionCategories() {

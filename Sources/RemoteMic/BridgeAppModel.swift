@@ -12851,8 +12851,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let text = functionPanelText(localization: localization)
         let availability = functionPanelAvailability()
         let items = FunctionPanelCatalog.items(
-            favoriteIDs: settings.functionPanelFavoriteIDs,
-            configuredActions: functionPanelConfiguredActions(),
             macros: macros,
             text: text,
             availability: availability
@@ -12972,22 +12970,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         AppLogger.shared.write(
             "FUNCTION PANEL FAVORITES phase=saved count=\(ordered.count)"
         )
-    }
-
-    private func functionPanelConfiguredActions() -> [ConfiguredButtonAction] {
-        var result: [ConfiguredButtonAction] = []
-        var seen = Set<String>()
-        for button in RemoteButton.allCases {
-            for trigger in ButtonTrigger.allCases {
-                let configured = settings.configuredAction(for: button, trigger: trigger)
-                guard configured.action != .disabled,
-                      configured.action != .openFunctionPanel else { continue }
-                let id = FunctionPanelCatalog.id(for: configured)
-                guard seen.insert(id).inserted else { continue }
-                result.append(configured)
-            }
-        }
-        return result
     }
 
     @MainActor

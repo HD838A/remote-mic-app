@@ -5,51 +5,32 @@ import Testing
 @Suite("Function panel")
 @MainActor
 struct FunctionPanelTests {
-    @Test func catalogOrdersFavoritesBeforeConfiguredAndLibraryEntries() {
+    @Test func catalogShowsOnlyBuiltInFunctionsAndCombinationActions() {
         let macros = [
             FunctionPanelMacro(id: "macro-1", name: "One", stepCount: 2),
             FunctionPanelMacro(id: "macro-2", name: "Two", stepCount: 4),
         ]
-        let favorites = [
-            FunctionPanelCatalog.macroID("macro-2"),
-            FunctionPanelCatalog.actionID(.showDesktop),
-        ]
-        let configured = [
-            ConfiguredButtonAction(action: .showDesktop, shortcut: nil),
-            ConfiguredButtonAction(action: .openCommonPhrases, shortcut: nil),
-            ConfiguredButtonAction(
-                action: .combinationAction,
-                shortcut: nil,
-                macroID: "macro-1"
-            ),
-            ConfiguredButtonAction(action: .openFunctionPanel, shortcut: nil),
-        ]
 
         let items = FunctionPanelCatalog.items(
-            favoriteIDs: favorites,
-            configuredActions: configured,
             macros: macros,
             text: makeText(),
             availability: makeAvailability()
         )
 
         #expect(items.map(\.id) == [
-            FunctionPanelCatalog.actionID(.showDesktop),
-            FunctionPanelCatalog.macroID("macro-2"),
             FunctionPanelCatalog.actionID(.mouseMode),
             FunctionPanelCatalog.actionID(.clickMode),
             FunctionPanelCatalog.actionID(.focusInput),
-            FunctionPanelCatalog.actionID(.openCommonPhrases),
             FunctionPanelCatalog.macroID("macro-1"),
+            FunctionPanelCatalog.macroID("macro-2"),
         ])
-        #expect(items.map(\.isAvailable) == [true, true, true, true, true, true, true])
+        #expect(items.map(\.isAvailable) == [true, true, true, true, true])
         #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openFunctionPanel) })
+        #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openCommonPhrases) })
     }
 
     @Test func remoteModesAreBuiltInAndOnlyClickModeNeedsMembership() {
         let unlocked = FunctionPanelCatalog.items(
-            favoriteIDs: [],
-            configuredActions: [],
             macros: [],
             text: makeText(),
             availability: makeAvailability()
@@ -62,8 +43,6 @@ struct FunctionPanelTests {
         #expect(unlocked.allSatisfy { $0.isAvailable })
 
         let locked = FunctionPanelCatalog.items(
-            favoriteIDs: [],
-            configuredActions: [],
             macros: [],
             text: makeText(),
             availability: makeAvailability(clickModeAvailable: false)
@@ -80,8 +59,6 @@ struct FunctionPanelTests {
 
     @Test func remoteModesAreHiddenWithoutPrivateComponent() {
         let items = FunctionPanelCatalog.items(
-            favoriteIDs: [],
-            configuredActions: [],
             macros: [],
             text: makeText(),
             availability: makeAvailability(remoteModesVisible: false)
@@ -89,27 +66,22 @@ struct FunctionPanelTests {
         #expect(items.map(\.id) == [FunctionPanelCatalog.actionID(.focusInput)])
     }
 
-    @Test func staleMacroFavoriteStaysVisibleButRejected() {
+    @Test func deletedCombinationStaysVisibleButRejected() {
         let items = FunctionPanelCatalog.items(
-            favoriteIDs: [FunctionPanelCatalog.macroID("deleted")],
-            configuredActions: [],
-            macros: [],
+            macros: [FunctionPanelMacro(id: "deleted", name: "Deleted", stepCount: 1)],
             text: makeText(),
-            availability: makeAvailability(
-                remoteModesVisible: false,
-                macroAvailable: { _ in false }
-            )
+            availability: makeAvailability(macroAvailable: { _ in false })
         )
 
-        #expect(items.count == 2)
-        #expect(items[0].id == FunctionPanelCatalog.actionID(.focusInput))
-        #expect(items[1].id == FunctionPanelCatalog.macroID("deleted"))
-        #expect(items[1].title == "combination")
-        #expect(items[1].unavailableReasonKey == "function_panel.unavailable.macro_deleted")
-        #expect(!items[1].isAvailable)
+        #expect(items.count == 4)
+        #expect(items[0].id == FunctionPanelCatalog.actionID(.mouseMode))
+        #expect(items[3].id == FunctionPanelCatalog.macroID("deleted"))
+        #expect(items[3].title == "Deleted")
+        #expect(items[3].unavailableReasonKey == "function_panel.unavailable.macro_deleted")
+        #expect(!items[3].isAvailable)
     }
 
-    @Test func favoritesSheetUsesCatalogOrderAndKeepsUnknownFavoritesAsTail() {
+    @Test func favoritesSheetExcludesCombinationActions() {
         let macros = [FunctionPanelMacro(id: "macro-1", name: "One", stepCount: 1)]
         let sections = FunctionPanelCatalog.favoriteSections(
             macros: macros,
@@ -118,7 +90,7 @@ struct FunctionPanelTests {
         )
         let ids = sections.flatMap(\.entries).map(\.id)
 
-        #expect(ids.contains(FunctionPanelCatalog.macroID("macro-1")))
+        #expect(!ids.contains(FunctionPanelCatalog.macroID("macro-1")))
         #expect(ids.contains(FunctionPanelCatalog.actionID(.showDesktop)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.openFunctionPanel)))
         #expect(!ids.contains(FunctionPanelCatalog.actionID(.focusInput)))
