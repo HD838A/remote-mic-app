@@ -41,6 +41,7 @@ private enum SwitchHintActionStyle: Equatable {
 struct VoiceInputSettingsView: View {
     @ObservedObject var model: BridgeAppModel
     @ObservedObject var settings: AppSettings
+    var onOpenMapping: () -> Void = {}
     @EnvironmentObject private var localization: LocalizationStore
     @Environment(\.colorScheme) private var colorScheme
 
@@ -280,6 +281,21 @@ struct VoiceInputSettingsView: View {
 
     private var selectedRemoteProfile: RemoteDeviceProfile? {
         settings.selectedRemoteProfile
+    }
+
+    private var connectedRemoteModels: [XiaomiRemoteModel] {
+        settings.remoteDeviceProfiles.compactMap { profile in
+            model.isRemoteConnected(profile.id) ? profile.model : nil
+        }
+    }
+
+    private var showsCurrentRemoteIndicator: Bool {
+        RemoteDeviceFamily.requiresCurrentRemoteIndicator(forConnectedModels: connectedRemoteModels)
+            && selectedRemoteProfile != nil
+    }
+
+    private var selectedRemoteFamilyTitle: String? {
+        selectedRemoteProfile.map { localization.text($0.model.deviceFamily.localizationKey) }
     }
 
     private var selectedRemoteConnected: Bool {
@@ -596,17 +612,65 @@ struct VoiceInputSettingsView: View {
     }
 
     private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: localization.text("voice_input.title"))
-                .font(.system(size: 24, weight: .semibold))
-            Text(headerSubtitle)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .bottom, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: localization.text("voice_input.title"))
+                    .font(.system(size: 24, weight: .semibold))
+                Text(headerSubtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if showsCurrentRemoteIndicator, let selectedRemoteFamilyTitle {
+                currentRemoteIndicator(selectedRemoteFamilyTitle)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
         .padding(.bottom, 4)
+    }
+
+    private func currentRemoteIndicator(_ familyTitle: String) -> some View {
+        let connected = selectedRemoteConnected
+        return HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(connected ? adaptiveGreen : Color.secondary.opacity(0.55))
+                    .frame(width: 6, height: 6)
+                Text(verbatim: localization.text("voice_input.current_remote.label"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(verbatim: familyTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(connected ? designAccent : .secondary)
+                if !connected {
+                    Text(verbatim: localization.text("voice_input.current_remote.disconnected"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(width: 1, height: 14)
+            Button(action: onOpenMapping) {
+                Text(verbatim: localization.text("voice_input.current_remote.switch"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(designAccent)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            Color.primary.opacity(0.045),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        }
+        .fixedSize()
     }
 
     private var voiceTestCard: some View {

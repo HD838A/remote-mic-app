@@ -1491,7 +1491,11 @@ struct SettingsView: View {
                 aboutPage
             }
         case .voiceInput:
-            VoiceInputSettingsView(model: model, settings: settings)
+            VoiceInputSettingsView(
+                model: model,
+                settings: settings,
+                onOpenMapping: { selectedSection = .mapping }
+            )
         case .mapping:
             if settings.selectedRemoteProfile?.model.isAppleSiriRemote == true {
                 #if SAYALL_SIRI_REMOTE_ENABLED && canImport(SayAllSiriRemote)
