@@ -19,8 +19,8 @@
 | Onboarding 画布 | `1020 × 772` | `Sources/RemoteMic/OnboardingScreenshotRenderer.swift` |
 | 公开 Preview payload | 10 项 payload 加 `candidate-provenance.json`，不发布 DMG | `config/release-assets.json`；`Testing/MacReleaseAssetMatrix.md` |
 | manifest / provenance schema | manifest `2`；新 publication 生成 provenance `6` | `config/release-assets.json`；`scripts/publish-preview-release.sh` |
-| staging 超时 | supervisor `1200` 秒；单架构 lane `1140` 秒；App 组装 `900` 秒；Swift 编译 `600` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
-| 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 7 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
+| staging 超时 | supervisor `1620` 秒；单架构 lane `1500` 秒；App 组装 `1080` 秒；Swift 编译 `900` 秒；公证阶段 `600` 秒；签名 step `30` 分钟 | `.github/workflows/mac-release-package.yml`；`scripts/notarize-release.sh` |
+| 加密日志 | 单段 `10,000,000` 字节；目录目标 `32 MiB`、保留 14 天、最多 16 段 | `Sources/RemoteMic/AppLogger.swift` |
 | 当前依赖清单 | 以 `config/release-dependencies.json` 为准，不在本表固定 Tag | `config/release-dependencies.json` |
 | 公开资产下载 | ZIP、Install/Uninstall PKG、appcast、中英文说明、provenance；无 DMG、无 `.sha256` 资产 | `Testing/MacReleaseAssetMatrix.md`；`config/release-assets.json` |
 | 发布后更新记录 | 发布成功后根目录 `updates.json` 增加对应 `mac` 条目，`channel` 为 `preview` 或 `release`；属于发布后记录，不阻断发布 | `RELEASING.md` 发布步骤；`updates.json` |
@@ -43,6 +43,7 @@
 | REL-10 | Install PKG 全新安装默认组件正确；Siri Remote 组件按收据选择；App 更新携带的 Apple Remote helper 静默升级、取消/重启和旧 Helper 兼容正确；升级、旧 App 迁移、同名保护和较新 Build 保护正确；升级后 TCC 权限身份连续；错误架构被拒绝。 | `Testing/MacInstallerUninstaller.md` 安装用例 1–3 与“2026-10-08 Siri 可选组件检测回归”；`Testing/MacPreviewPermissionContinuity.md` 用例一、一 A、二、三；`Testing/AppleRemoteHelperUpgrade.am.md` A 用户预期；`Testing/IntelVenturaCompatibility.md` | `test-installer-architecture-guard.sh`、`test-legacy-app-trash-migration.sh`；真实 Installer、管理员授权、Gatekeeper、helper 替换和升级后权限必须人工 |
 | REL-11 | 卸载把 App、`MiRemoteV 2ch`、HCI helper、LaunchDaemon 和状态目录可恢复地移入废纸篓；清除 Siri Remote 收据并只移除 SayAll Dock 固定项；未知同名内容、碰撞、只读失败和 `--restore` 正确；设置、日志和用户数据保留。 | `Testing/MacInstallerUninstaller.md` 卸载用例 4–10 | `test-installer-architecture-guard.sh`、`test-uninstaller-cleanup.sh`、`BuildSigningTests.uninstallerCleanupFixturePasses`；真实废纸篓、`pkgutil`、Dock、LaunchDaemon 和 CoreAudio 刷新必须人工 |
 | REL-12 | 安装器许可页中英文正文、日期与官网逐字一致；拒绝、同意、覆盖升级和命令行安装边界正确；政策漂移阻断发布。 | `Testing/InstallerPrivacyConsent.md` 用例 1–8 | `verify-installer-privacy-policy.py`、远程 `policy.json` 校验；真实 Installer GUI 必须人工 |
+| REL-13 | 灰度 appcast 字段与 dispatch 输入一致；Preview/Stable 频道保留字段和字节；手动检查绕过灰度，后台检查按组延迟；`0` 值全量可见。 | `Testing/SparklePhasedRollout.md` 用例 1–5；`RELEASING.md` Sparkle 更新灰度 | `verify-staged-release-assets.sh` 与发布控制面 fixture；真实客户端分组、手动检查和 Stable promotion 需人工/发布运行验收 |
 | UPD-01 | 版本中心、预发布开关、stable/preview 选更高版本、红点已读、更新说明本地化、请求预算和手动检查正确；预览候选不会在启动或定时刷新时弹出。 | `Testing/AboutUpdateCenter.md` 用例 2–5 及“更新检查请求预算” | `UpdateInformationTests`、`UpdateCheckCoordinatorTests`；真实设置页和网络状态需人工 |
 | UPD-02 | 新硬件公告、过期/404/超时、受信 HTTPS 和默认浏览器打开正确；失败不阻塞设置页。 | `Testing/AboutUpdateCenter.md` 用例 7 | `HardwareAnnouncementTests`；真实公告源和默认浏览器需人工 |
 | LOG-01 | 有公钥时创建独立加密 `.rmlog` 会话，权限、顺序、轮转和保留正确；公钥缺失时回退脱敏普通日志；普通日志不包含用户内容、路径、设备身份或凭据。 | `Testing/RuntimeLogging.md` 用例 1–4、6 | `AppLoggerTests`、`DiagnosticLogUploaderTests`；真实日志目录、解密回放和跨重启必须人工 |

@@ -26,6 +26,11 @@ on:
         required: false
         default: false
         type: boolean
+      phased_rollout_interval:
+        description: Sparkle phased rollout interval between the 7 groups in seconds; 0 disables phased rollout (86400 = 24 hours per group, about 6 days to reach all groups)
+        required: false
+        default: "86400"
+        type: string
 
 concurrency:
   group: mac-release-staging-${{ inputs.mode }}-${{ inputs.expected_commit }}
@@ -52,12 +57,17 @@ jobs:
           TRIGGER_REF_TYPE: ${{ github.ref_type }}
           TRIGGER_REPOSITORY: ${{ github.repository }}
           RELEASE_MODE: ${{ inputs.mode }}
+          SPARKLE_PHASED_ROLLOUT_INTERVAL: ${{ inputs.phased_rollout_interval }}
         run: |
           case "$RELEASE_MODE" in
             preview|smoke) ;;
             *) echo "mode must be preview or smoke" >&2; exit 2 ;;
           esac
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+            echo "phased_rollout_interval must be a non-negative integer number of seconds that fits in a 64-bit integer" >&2
+            exit 2
+          fi
           test "$TRIGGER_REF_TYPE" = branch
           test "$TRIGGER_REF_NAME" = main
           test "$TRIGGER_REPOSITORY" = HD838A/remote-mic-app
@@ -148,9 +158,10 @@ jobs:
       PARALLEL_RELEASE_VARIANTS: 1
       PARALLEL_PACKAGE_NOTARIZATION: 1
       RELEASE_STAGE_TIMEOUTS: 1
-      SIGNED_RELEASE_TIMEOUT_SECONDS: 1200
+      SIGNED_RELEASE_TIMEOUT_SECONDS: 1620
       RELEASE_MODE: ${{ inputs.mode }}
       INCLUDE_SAYALL_AI: ${{ inputs.include_ai && '1' || '0' }}
+      SPARKLE_PHASED_ROLLOUT_INTERVAL: ${{ inputs.phased_rollout_interval }}
 
     steps:
       - name: Verify protected dispatch identity before credentials
@@ -169,6 +180,10 @@ jobs:
             *) echo "mode must be preview or smoke" >&2; exit 2 ;;
           esac
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+            echo "phased_rollout_interval must be a non-negative integer number of seconds that fits in a 64-bit integer" >&2
+            exit 2
+          fi
           test "$TRIGGER_REF_TYPE" = branch
           test "$TRIGGER_REF_NAME" = main
           test "$TRIGGER_REPOSITORY" = HD838A/remote-mic-app

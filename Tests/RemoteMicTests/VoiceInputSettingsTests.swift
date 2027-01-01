@@ -1529,6 +1529,34 @@ struct AutomaticInputSourceSettingsTests {
         #expect(fixture.targetInputSourceID == "screenshot.source.1")
     }
 
+    @Test func toolColumnDoesNotShowInstalledAppSummary() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let voiceSource = try String(
+            contentsOf: root.appendingPathComponent("Sources/RemoteMic/VoiceInputSettingsView.swift"),
+            encoding: .utf8
+        )
+        let zh = try String(
+            contentsOf: root.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+        let en = try String(
+            contentsOf: root.appendingPathComponent("Resources/en.lproj/Localizable.strings"),
+            encoding: .utf8
+        )
+
+        #expect(!voiceSource.contains("toolSummary"))
+        #expect(!voiceSource.contains("voice_input.tool.summary"))
+        #expect(!zh.contains("voice_input.tool.summary"))
+        #expect(!en.contains("voice_input.tool.summary"))
+        #expect(!zh.contains("还没有安装语音工具"))
+        #expect(!zh.contains("Vokie 和 Typeless 均未安装"))
+        #expect(!en.contains("No voice tools installed"))
+        #expect(!en.contains("Vokie and Typeless are not installed"))
+    }
+
     @Test func switchHintUIAndLogsStayPrivacySafe() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -1689,7 +1717,7 @@ struct AutomaticInputSourceSettingsTests {
                 == "**来源 B** hold-to-talk shortcut must be **Left Option**, and **Left Option** must not be used by other apps"
         )
 
-        #expect(voiceSource.contains("Text(\"voice_input.auto_switch.target_label\")"))
+        #expect(voiceSource.contains("Text(verbatim: localization.text(\"voice_input.auto_switch.target_label\"))"))
         #expect(voiceSource.contains("localization.text(\"voice_input.auto_switch.target_label\")"))
         #expect(voiceSource.contains("private var automaticInputSourceShortcutHint"))
         #expect(voiceSource.contains("let keyName = currentShortKeyName"))
@@ -1716,7 +1744,7 @@ struct AutomaticInputSourceSettingsTests {
 
         let currentRowStart = try #require(voiceSource.range(of: "Text(currentInputSourceDisplayName)"))
         let currentRowEnd = try #require(voiceSource.range(
-            of: "Text(\"voice_input.auto_switch.target_label\")",
+            of: "Text(verbatim: localization.text(\"voice_input.auto_switch.target_label\"))",
             range: currentRowStart.upperBound..<voiceSource.endIndex
         ))
         let currentRowSource = voiceSource[currentRowStart.lowerBound..<currentRowEnd.lowerBound]

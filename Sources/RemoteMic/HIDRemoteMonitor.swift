@@ -246,6 +246,7 @@ final class HIDRemoteMonitor {
     }
 
     private var activeUsages = Set<UInt16>()
+    var hasPressedUsages: Bool { !activeUsages.isEmpty }
     private var nativePassthroughUsages = Set<UInt16>()
     private var repeatTimers: [UInt16: HIDRemoteScheduledTask] = [:]
     /// 上一次真正执行翻页的时刻，用于按住重复时的最小间隔。
@@ -1088,6 +1089,8 @@ final class HIDRemoteMonitor {
     }
 
     private func process(usages: Set<UInt16>, timestampNanoseconds: UInt64) {
+        MainThreadStallMonitor.enterPhase(.hidProcess)
+        defer { MainThreadStallMonitor.leavePhase(.hidProcess) }
         let reportMilliseconds = HIDReportClock.milliseconds(
             fromUptimeNanoseconds: timestampNanoseconds
         )

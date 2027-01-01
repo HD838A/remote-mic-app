@@ -440,15 +440,6 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private var toolSummary: String {
-        let count = visibleTools.filter {
-            $0 != .other && installationState(for: $0) == .installed
-        }.count
-        return count == 0
-            ? localization.text("voice_input.tool.summary.none")
-            : String(format: localization.text("voice_input.tool.summary"), count)
-    }
-
     private func selectTool(_ tool: VoiceInputTool) {
         guard !model.isVoiceTriggerShortcutEditingBlocked else { return }
         let previousTool = settings.voiceInputTool
@@ -606,7 +597,7 @@ struct VoiceInputSettingsView: View {
 
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("voice_input.title")
+            Text(verbatim: localization.text("voice_input.title"))
                 .font(.system(size: 24, weight: .semibold))
             Text(headerSubtitle)
                 .font(.system(size: 13))
@@ -629,13 +620,14 @@ struct VoiceInputSettingsView: View {
                     in: Circle()
                 )
             VStack(alignment: .leading, spacing: 8) {
-                Text("voice_input.test.title")
+                Text(verbatim: localization.text("voice_input.test.title"))
                     .font(.system(size: 13.5, weight: .semibold))
                 ZStack(alignment: .trailing) {
                     TextField(
                         "",
                         text: $voiceTestText,
-                        prompt: Text(LocalizedStringKey(settings.usesRestoredFnTap ? "voice_input.test.toggle" : "voice_input.test.placeholder")),
+                        prompt: Text(verbatim: localization.text(settings.usesRestoredFnTap
+                            ? "voice_input.test.toggle" : "voice_input.test.placeholder")),
                         axis: .vertical
                     )
                     .textFieldStyle(.plain)
@@ -656,7 +648,7 @@ struct VoiceInputSettingsView: View {
                                 lineWidth: isVoiceTestFieldFocused ? 1.5 : 1
                             )
                     }
-                    .accessibilityLabel(Text("voice_input.test.field_label"))
+                    .accessibilityLabel(Text(verbatim: localization.text("voice_input.test.field_label")))
                     if !voiceTestText.isEmpty {
                         Button {
                             voiceTestText = ""
@@ -669,8 +661,8 @@ struct VoiceInputSettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.trailing, 6)
-                        .help(Text("voice_input.test.clear"))
-                        .accessibilityLabel(Text("voice_input.test.clear"))
+                        .help(Text(verbatim: localization.text("voice_input.test.clear")))
+                        .accessibilityLabel(Text(verbatim: localization.text("voice_input.test.clear")))
                     }
                 }
             }
@@ -751,8 +743,8 @@ struct VoiceInputSettingsView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help(Text("voice_input.switch_hint.close"))
-                        .accessibilityLabel(Text("voice_input.switch_hint.close"))
+                        .help(Text(verbatim: localization.text("voice_input.switch_hint.close")))
+                        .accessibilityLabel(Text(verbatim: localization.text("voice_input.switch_hint.close")))
                     }
                     .fixedSize()
                 }
@@ -805,7 +797,7 @@ struct VoiceInputSettingsView: View {
         case .tinted: designAccent.opacity(colorScheme == .dark ? 0.20 : 0.12)
         }
         return Button(action: action) {
-            Text(title)
+            Text(verbatim: title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(foreground)
                 .padding(.horizontal, style == .quiet ? 7 : 9)
@@ -828,7 +820,7 @@ struct VoiceInputSettingsView: View {
 
     private var voiceKeySection: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("voice_input.voice_key.title")
+            Text(verbatim: localization.text("voice_input.voice_key.title"))
                 .font(.system(size: 13, weight: .semibold))
             voiceKeyModeRows
 
@@ -906,7 +898,7 @@ struct VoiceInputSettingsView: View {
                 Image(systemName: mode.triggerSymbolName)
                     .font(.system(size: 11, weight: .semibold))
                     .accessibilityHidden(true)
-                Text(LocalizedStringKey(mode.shortLocalizationKey))
+                Text(verbatim: localization.text(mode.shortLocalizationKey))
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(selected ? designAccent : .secondary)
@@ -949,10 +941,10 @@ struct VoiceInputSettingsView: View {
                 .foregroundStyle(tint)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(verbatim: title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(tone == .warning ? adaptiveWarn : .primary)
-                Text(detail)
+                Text(verbatim: detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -999,20 +991,14 @@ struct VoiceInputSettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             columnHeader(
                 number: 1,
-                title: "voice_input.column.tool.title",
-                detail: "voice_input.column.tool.detail"
+                title: localization.text("voice_input.column.tool.title"),
+                detail: localization.text("voice_input.column.tool.detail")
             )
             VStack(spacing: 9) {
                 ForEach(visibleTools) { tool in
                     toolButton(tool)
                 }
             }
-            Text(toolSummary)
-                .font(.system(size: 12))
-                .foregroundStyle(toolSummary.hasPrefix(localization.text("voice_input.tool.summary.none"))
-                    ? adaptiveWarn
-                    : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 26)
         .padding(.top, 24)
@@ -1033,10 +1019,10 @@ struct VoiceInputSettingsView: View {
                     .background(Circle().fill(Color(nsColor: .controlBackgroundColor)))
                     .padding(.top, 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(LocalizedStringKey(tool.titleKey))
+                    Text(verbatim: localization.text(tool.titleKey))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(LocalizedStringKey(selected && tool == .other && settings.usesRestoredFnTap
+                    Text(verbatim: localization.text(selected && tool == .other && settings.usesRestoredFnTap
                         ? "onboarding.gesture.toggle" : tool.detailKey))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -1072,7 +1058,7 @@ struct VoiceInputSettingsView: View {
         .overlay(alignment: .bottomTrailing) {
             if showsWebsiteLink(for: tool), let website = tool.websiteURL {
                 Link(destination: website) {
-                    Text("voice_input.website")
+                    Text(verbatim: localization.text("voice_input.website"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(designAccent)
                         .padding(.vertical, 4)
@@ -1117,15 +1103,15 @@ struct VoiceInputSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             columnHeader(
                 number: 2,
-                title: LocalizedStringKey(triggerTitle),
-                detail: LocalizedStringKey(triggerDetail)
+                title: triggerTitle,
+                detail: triggerDetail
             )
             if selectedToolInstalled {
                 voiceKeySection
             }
             if selectedToolInstalled {
                 if settings.usesRestoredFnTap {
-                    Button("voice_input.legacy.use_hold") { model.useHoldForRestoredTap() }
+                    Button(localization.text("voice_input.legacy.use_hold")) { model.useHoldForRestoredTap() }
                         .disabled(model.isVoiceTriggerShortcutEditingBlocked)
                 }
                 if settings.voiceInputTool == .other {
@@ -1133,7 +1119,7 @@ struct VoiceInputSettingsView: View {
                 } else if settings.voiceInputTool == .typeless {
                     typelessModeCards
                 } else {
-                    Text(LocalizedStringKey(settings.usesRestoredFnTap
+                    Text(verbatim: localization.text(settings.usesRestoredFnTap
                         ? "voice_input.vokie.toggle" : "voice_input.vokie.hold"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -1216,7 +1202,7 @@ struct VoiceInputSettingsView: View {
     private var automaticInputSourceCard: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .center, spacing: 8) {
-                Text("voice_input.auto_switch.title")
+                Text(verbatim: localization.text("voice_input.auto_switch.title"))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 4)
                 Button {
@@ -1250,7 +1236,7 @@ struct VoiceInputSettingsView: View {
             Divider()
 
             HStack(alignment: .top, spacing: 8) {
-                Text("voice_input.auto_switch.current")
+                Text(verbatim: localization.text("voice_input.auto_switch.current"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: true, vertical: false)
@@ -1271,7 +1257,7 @@ struct VoiceInputSettingsView: View {
             .accessibilityElement(children: .combine)
 
             HStack(alignment: .top, spacing: 8) {
-                Text("voice_input.auto_switch.target_label")
+                Text(verbatim: localization.text("voice_input.auto_switch.target_label"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: true, vertical: false)
@@ -1335,7 +1321,7 @@ struct VoiceInputSettingsView: View {
                     }
                 } else {
                     HStack(spacing: 6) {
-                        Text("voice_input.auto_switch.disabled_target")
+                        Text(verbatim: localization.text("voice_input.auto_switch.disabled_target"))
                             .font(.system(size: 12))
                             .foregroundStyle(.tertiary)
                         Spacer(minLength: 4)
@@ -1361,7 +1347,7 @@ struct VoiceInputSettingsView: View {
                     get: { settings.restorePreviousInputSourceEnabled },
                     set: { model.setRestorePreviousInputSourceEnabled($0) }
                 )) {
-                    Text("voice_input.auto_switch.restore")
+                    Text(verbatim: localization.text("voice_input.auto_switch.restore"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -1404,7 +1390,7 @@ struct VoiceInputSettingsView: View {
     private var inputSourceDropdownList: some View {
         VStack(alignment: .leading, spacing: 1) {
             if availableInputSources.isEmpty {
-                Text("voice_input.auto_switch.empty")
+                Text(verbatim: localization.text("voice_input.auto_switch.empty"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -1622,7 +1608,7 @@ struct VoiceInputSettingsView: View {
     ) -> some View {
         let warningColor = adaptiveDanger
         return Button(action: action) {
-            Text(title)
+            Text(verbatim: title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(isWarning ? warningColor : .primary)
                 .padding(.horizontal, 8)
@@ -1723,9 +1709,9 @@ struct VoiceInputSettingsView: View {
                         in: RoundedRectangle(cornerRadius: 8)
                     )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(LocalizedStringKey(mode.titleKey))
+                    Text(verbatim: localization.text(mode.titleKey))
                         .font(.system(size: 13, weight: .semibold))
-                    Text(modeSubtitle(mode))
+                    Text(verbatim: modeSubtitle(mode))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1763,28 +1749,28 @@ struct VoiceInputSettingsView: View {
         return settings.voiceKeyMode == .function && settings.voiceFnTapModeEnabled
     }
 
-    private func modeSubtitle(_ mode: VoiceInputMode) -> LocalizedStringKey {
+    private func modeSubtitle(_ mode: VoiceInputMode) -> String {
         let keyName = currentShortKeyName
         switch mode {
         case .dictation:
-            return LocalizedStringKey(String(
+            return String(
                 format: localization.text("voice_input.mode.dictation.subtitle_key"),
                 keyName
-            ))
+            )
         case .translate:
-            return LocalizedStringKey(String(
+            return String(
                 format: localization.text("voice_input.mode.translate.subtitle_key"),
                 keyName
-            ))
+            )
         case .ask:
-            return LocalizedStringKey(String(
+            return String(
                 format: localization.text("voice_input.mode.ask.subtitle_key"),
                 keyName
-            ))
+            )
         case .custom:
             return settings.voiceTriggerShortcut == nil
-                ? "voice_input.mode.custom.subtitle"
-                : LocalizedStringKey(settings.voiceTriggerShortcut!.displayName(using: localization))
+                ? localization.text("voice_input.mode.custom.subtitle")
+                : settings.voiceTriggerShortcut!.displayName(using: localization)
         }
     }
 
@@ -1807,8 +1793,8 @@ struct VoiceInputSettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             columnHeader(
                 number: 3,
-                title: "voice_input.column.instructions.title",
-                detail: LocalizedStringKey(stepsHint)
+                title: localization.text("voice_input.column.instructions.title"),
+                detail: stepsHint
             )
             if installationState(for: settings.voiceInputTool) != .manual {
                 toolAvailabilityCard
@@ -1822,9 +1808,9 @@ struct VoiceInputSettingsView: View {
                         action: nil
                     )
                 } else {
-                    instructionSection(title: "voice_input.setup.title", steps: setupSteps)
+                    instructionSection(title: localization.text("voice_input.setup.title"), steps: setupSteps)
                     Divider()
-                    instructionSection(title: "voice_input.use.title", steps: useSteps)
+                    instructionSection(title: localization.text("voice_input.use.title"), steps: useSteps)
                 }
             }
         }
@@ -1841,9 +1827,9 @@ struct VoiceInputSettingsView: View {
         action: (() -> Void)?
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
+            Text(verbatim: title)
                 .font(.system(size: 13, weight: .semibold))
-            Text(detail)
+            Text(verbatim: detail)
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1867,19 +1853,19 @@ struct VoiceInputSettingsView: View {
         }
     }
 
-    private func instructionSection(title: LocalizedStringKey, steps: [String]) -> some View {
+    private func instructionSection(title: String, steps: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle()
                     .fill(designAccent)
                     .frame(width: 6, height: 6)
-                Text(title)
+                Text(verbatim: title)
                     .font(.system(size: 12.5, weight: .semibold))
             }
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .top, spacing: 6) {
-                        Text("\(index + 1).")
+                        Text(verbatim: "\(index + 1).")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(designAccent)
                         Text(attributedInstruction(step))
@@ -2003,17 +1989,17 @@ struct VoiceInputSettingsView: View {
         ]
     }
 
-    private func columnHeader(number: Int, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+    private func columnHeader(number: Int, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 9) {
-            Text("\(number)")
+            Text(verbatim: "\(number)")
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 25, height: 25)
                 .background(Circle().fill(designAccent))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
+                Text(verbatim: title)
                     .font(.system(size: 15, weight: .semibold))
-                Text(detail)
+                Text(verbatim: detail)
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2033,9 +2019,9 @@ struct VoiceInputSettingsView: View {
             mode != .toggle || capabilities.supportsToggleVoiceRecording
         }
         return VStack(alignment: .leading, spacing: 8) {
-            Text("chromecast.mode.title")
+            Text(verbatim: localization.text("chromecast.mode.title"))
                 .font(.system(size: 12, weight: .medium))
-            Picker("", selection: Binding(
+            Picker("" as String, selection: Binding(
                 get: { model.effectiveChromecastVoiceMode },
                 set: { newValue in
                     settings.chromecastVoiceMode = newValue
@@ -2052,7 +2038,7 @@ struct VoiceInputSettingsView: View {
             .font(.system(size: 12))
             .frame(maxWidth: 320, alignment: .leading)
             .disabled(!settings.chromecastEnabled || model.isVoiceTriggerShortcutEditingBlocked)
-            Text(LocalizedStringKey(model.effectiveChromecastVoiceMode.detailLocalizationKey))
+            Text(verbatim: localization.text(model.effectiveChromecastVoiceMode.detailLocalizationKey))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -411,6 +411,13 @@
 "connection.voice_key_compatibility.other_detail" = "遥控器可能被其他键盘、鼠标或设备映射工具占用。请检查并暂停相关工具，然后重新检测。";
 "connection.voice_key_compatibility.recheck" = "重新检测语音键";
 "connection.status.waiting_voice_button" = "等待麦克风键";
+"audio.hint.empty.card" = "未选输出设备";
+"audio.hint.empty.status" = "请在「语音设备」中选择输出设备。";
+"audio.hint.empty.help" = "当前设置为「不输出语音」。请到「连接」→「语音设备」中选择输出设备。如果列表中没有需要的设备，请点「刷新音频设备」。";
+"audio.hint.unavailable.status" = "所选输出设备不可用，请刷新音频设备。";
+"audio.hint.unavailable.help" = "所选输出设备不可用。请到「连接」→「语音设备」中点「刷新音频设备」，再重新选择输出设备。";
+"audio.hint.failed.status" = "语音输出启动失败，请点「恢复语音」。";
+"audio.hint.failed.help" = "语音输出启动失败。请点卡片上的「恢复语音」。如果仍未恢复，请到「连接」→「语音设备」中重新选择输出设备。";
 "connection.status.voice_active" = "语音中";
 "common.status.ready" = "已就绪";
 "connection.status.voice_trigger" = "语音触发";
@@ -805,6 +812,8 @@
 "menu.remote_battery" = "遥控器电量：%@";
 "menu.named_remote_battery" = "%@ 电量：%@";
 "menu.show_logs" = "显示日志";
+"menu.developer" = "开发";
+"menu.developer.main_thread_stall" = "卡顿检测";
 "menu.about" = "关于无线麦 SayAll";
 "menu.file" = "文件";
 "menu.edit" = "编辑";
@@ -1895,8 +1904,6 @@
 "voice_input.steps.hint.native_tap" = "原生点按 · 无需模拟";
 "voice_input.steps.hint.hold" = "按住说话";
 "voice_input.steps.hint.custom" = "自定义触发";
-"voice_input.tool.summary" = "已安装 %d 个语音工具";
-"voice_input.tool.summary.none" = "还没有安装语音工具；先安装 Vokie 或 Typeless；语音输入工具可手动配置";
 "voice_input.tool.installed.app_detail" = "需要时点「打开 %@」";
 "voice_input.capability.hold.title" = "按住遥控器语音键";
 "voice_input.capability.hold.detail" = "无需额外设置";

@@ -22,7 +22,7 @@ struct VoiceFunctionKeyLatch {
         !owners.isEmpty
     }
 
-    func isHeld(by owner: Owner) -> Bool {
+    func contains(_ owner: Owner) -> Bool {
         owners.contains(owner)
     }
 

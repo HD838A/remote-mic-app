@@ -18,6 +18,21 @@ struct PublicDiagnosticEventStoreTests {
             .appendingPathComponent("public-events.json")
     }
 
+    @Test func defaultLimitsAre1024EventsForFourteenDays() throws {
+        #expect(PublicDiagnosticEventStore.defaultCapacity == 1024)
+        #expect(PublicDiagnosticEventStore.defaultTTL == 14 * 24 * 60 * 60)
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let url = storeURL()
+        let expected = try event()
+        try PublicDiagnosticEventStore(fileURL: url, now: { now }).append(expected)
+        #expect(PublicDiagnosticEventStore(
+            fileURL: url, now: { now.addingTimeInterval(13 * 24 * 60 * 60) }
+        ).pending() == [expected])
+        #expect(PublicDiagnosticEventStore(
+            fileURL: url, now: { now.addingTimeInterval(15 * 24 * 60 * 60) }
+        ).pending().isEmpty)
+    }
+
     @Test func approvedEventsSurviveRestartWithRestrictedPermissions() throws {
         let url = storeURL()
         let expected = try event()

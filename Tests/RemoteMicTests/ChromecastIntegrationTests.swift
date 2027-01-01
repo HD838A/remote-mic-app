@@ -203,7 +203,18 @@ struct ChromecastIntegrationTests {
             encoding: .utf8
         )
         #expect(modelSource.contains("var isChromecastVoiceRemoteAvailable: Bool"))
-        #expect(modelSource.contains("!connectedChromecastProfileIDs.isEmpty"))
+        let availabilityStart = try #require(modelSource.range(
+            of: "var isChromecastVoiceRemoteAvailable: Bool"
+        ))
+        let availabilityEnd = try #require(modelSource.range(
+            of: "var chromecastVoiceCapabilities: RemoteVoiceCapabilities",
+            range: availabilityStart.upperBound..<modelSource.endIndex
+        ))
+        let availability = modelSource[availabilityStart.lowerBound..<availabilityEnd.lowerBound]
+        #expect(availability.contains(
+            "settings.selectedRemoteProfile?.model.isChromecastRemote == true"
+        ))
+        #expect(!availability.contains("connectedChromecastProfileIDs"))
         #expect(modelSource.contains("var chromecastVoiceCapabilities: RemoteVoiceCapabilities"))
 
         let pageStart = try #require(settingsView.range(of: "private func hardwareMappingPage"))
@@ -406,7 +417,7 @@ struct ChromecastIntegrationTests {
         #expect(modelSource.contains("scheduleChromecastUncertainRecheckIfNeeded"))
         #expect(modelSource.contains("startActivityOverride: VoiceInputActivitySnapshot? = nil"))
         // 开始短按未松开时必须先完成松开，再执行停止短按。
-        #expect(modelSource.contains("voiceKeyLatch.isHeld(by: .chromecast)"))
+        #expect(modelSource.contains("voiceKeyLatch.contains(.chromecast)"))
         #expect(modelSource.contains("scheduleChromecastFunctionKeyTapRelease(operationID: operationID)"))
         // 启动超时先复核 CoreAudio，再释放修饰键/收尾；外部停止与未确认空闲会收尾宿主会话。
         #expect(modelSource.contains("releaseChromecastVoiceKeyAfterStartTimeout"))

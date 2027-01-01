@@ -502,7 +502,7 @@ struct OnboardingView: View {
             reconcilePendingRemoteButtons()
             selectSelectedXiaomiProfileIfNeeded()
         }
-        .onReceive(model.$activeRemoteButtons) { buttons in
+        .onReceive(model.inputActivity.$activeRemoteButtons) { buttons in
             guard settings.onboardingControlMethod == .physicalRemote,
                   selectedPhysicalRemoteProfileMatchesSource,
                   !buttons.isEmpty else { return }
@@ -513,7 +513,7 @@ struct OnboardingView: View {
                 testedControlButtons.formUnion(buttons)
             }
         }
-        .onReceive(model.$lastRemoteButtonPress.compactMap { $0 }) { button in
+        .onReceive(model.inputActivity.$lastRemoteButtonPress.compactMap { $0 }) { button in
             guard settings.onboardingControlMethod == .physicalRemote else { return }
             if settings.onboardingControlSource == .xiaomiRemote {
                 handleXiaomiRemoteButton(button)
@@ -1018,7 +1018,7 @@ struct OnboardingView: View {
                         Text(verbatim: localization.text("onboarding.control_source.more"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        Text("\(availableAlternativeControlSources.count)")
+                        Text(verbatim: "\(availableAlternativeControlSources.count)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -1886,7 +1886,7 @@ struct OnboardingView: View {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 11, weight: .bold))
                                 } else {
-                                    Text("\(step.id)")
+                                    Text(verbatim: "\(step.id)")
                                         .font(.system(size: 12, weight: .bold))
                                 }
                             }
@@ -4605,13 +4605,11 @@ struct OnboardingView: View {
     }
 
     private func bundledRemoteImage(resourceName: String) -> NSImage? {
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: resourceName,
+        BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: resourceName,
             withExtension: "png"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 
     private func voiceToolIcon(_ tool: OnboardingVoiceTool) -> String {
@@ -4763,14 +4761,12 @@ struct OnboardingView: View {
 
     private func onboardingGuideImage(resourceName: String) -> NSImage? {
         let appearance = colorScheme == .dark ? "dark" : "light"
-        guard let url = RemoteMicResourceBundle.mainOrDevelopment.url(
-            forResource: "\(resourceName)-\(appearance)",
+        return BundledImageCache.image(
+            in: RemoteMicResourceBundle.mainOrDevelopment,
+            resource: "\(resourceName)-\(appearance)",
             withExtension: "png",
             subdirectory: "Onboarding"
-        ) else {
-            return nil
-        }
-        return NSImage(contentsOf: url)
+        )
     }
 
     private func selectVoiceTool(_ tool: OnboardingVoiceTool) {

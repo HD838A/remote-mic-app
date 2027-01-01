@@ -94,6 +94,7 @@ version, build = manifest["version"], manifest["build"]
 asset_version = f"{version}-{build}" if manifest["schemaVersion"] == 2 else version
 url_prefix = f"https://download.sayall.app/mac/releases/{manifest['tag']}/"
 ns = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+phased_values = []
 try:
     for feed, suffix in [("appcast.xml", ""), ("appcast-intel.xml", "-Intel")]:
         root = ET.parse(public / feed).getroot()
@@ -102,6 +103,12 @@ try:
         item = items[0]
         assert item.findtext(ns + "version") == build, "wrong Build"
         assert item.findtext(ns + "shortVersionString") == version, "wrong version"
+        phased = item.findall(ns + "phasedRolloutInterval")
+        assert len(phased) <= 1, "expected at most one phased rollout interval"
+        if phased:
+            phased_value = (phased[0].text or "").strip()
+            assert re.fullmatch(r"[1-9][0-9]{0,17}", phased_value), "invalid phased rollout interval"
+            phased_values.append(phased_value)
         enclosures = item.findall("enclosure")
         assert len(enclosures) == 1, "expected one enclosure"
         enclosure = enclosures[0]
@@ -118,6 +125,8 @@ try:
         }, "wrong release notes URLs"
         if manifest["schemaVersion"] == 2:
             assert "Remote-Mic-" not in (public / feed).read_text(), "legacy asset name in new feed"
+    assert len(phased_values) in (0, 2), "phased rollout interval must match across both feeds"
+    assert len(set(phased_values)) <= 1, "phased rollout interval differs between feeds"
 except (AssertionError, ET.ParseError, OSError) as error:
     sys.exit(f"Sparkle appcast validation failed: {error}")
 PYTHON

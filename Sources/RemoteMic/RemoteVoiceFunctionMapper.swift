@@ -345,6 +345,161 @@ final class RemoteVoiceFunctionMapper {
         return isApplied
     }
 
+    /// Only for already configured, idle devices. The single voice-entry write
+    /// mirrors initial setup so macOS 15 keeps F5 delivery if Input Monitoring is
+    /// unavailable and the merged table is dropped while its property still reads
+    /// back. Preserve all other entries in the final table and on rollback.
+    func switchFnRoute(_ route: XiaomiFnRoute) -> Bool {
+        guard route != .unconfirmed else { return false }
+        guard canWrite() else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=switch result=skipped reason=write_not_authorized " +
+                    "route=\(route.rawValue) operation_id=\(mappingOperationID)"
+            )
+            return false
+        }
+        mappingOperationID &+= 1
+        guard isApplied else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=switch result=failed reason=not_applied " +
+                    "route=\(route.rawValue) operation_id=\(mappingOperationID)"
+            )
+            return false
+        }
+        let services = serviceProvider()
+        guard !services.isEmpty else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=switch result=failed reason=no_service " +
+                    "route=\(route.rawValue) services=0 operation_id=\(mappingOperationID)"
+            )
+            return false
+        }
+        let voice = route == .software ? RemoteVoiceFunctionMappingPolicy.neutralRemoteVoiceKey
+                                      : RemoteVoiceFunctionMappingPolicy.remoteVoiceKey
+        let tables = services.map { $0.readMappings() }
+        var missingOriginalCount = 0
+        var invalidVoiceEntryCount = 0
+        for index in services.indices {
+            guard let id = services[index].registryID, originalMappings[id] != nil else {
+                missingOriginalCount += 1
+                continue
+            }
+            if tables[index].filter({ $0.source == voice.source }).count != 1 {
+                invalidVoiceEntryCount += 1
+            }
+        }
+        guard missingOriginalCount == 0, invalidVoiceEntryCount == 0 else {
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=switch result=failed reason=service_state_unconfirmed " +
+                    "route=\(route.rawValue) services=\(services.count) " +
+                    "missing_original=\(missingOriginalCount) invalid_voice_entries=\(invalidVoiceEntryCount) " +
+                    "operation_id=\(mappingOperationID)"
+            )
+            return false
+        }
+
+        var written = [Int]()
+        var tableWrites = 0
+        for index in services.indices {
+            let service = services[index]
+            let current = tables[index]
+            let desired = current.map { $0.source == voice.source ? voice : $0 }
+            guard desired != current else { continue }
+            let voiceOnlyAccepted = service.setMappings([voice])
+            var mergedAccepted = false
+            if voiceOnlyAccepted {
+                tableWrites += 1
+                mergedAccepted = service.setMappings(desired)
+                if mergedAccepted { tableWrites += 1 }
+            }
+            let readbackMatched = mergedAccepted && service.readMappings() == desired
+            guard voiceOnlyAccepted, mergedAccepted, readbackMatched else {
+                let stage = !voiceOnlyAccepted ? "voice_only_write"
+                    : (!mergedAccepted ? "merged_write" : "readback_mismatch")
+                var restored = true
+                var rollbackTargets = 0
+                var restoredCount = 0
+                if voiceOnlyAccepted {
+                    rollbackTargets += 1
+                    if service.setMappings(current), service.readMappings() == current {
+                        restoredCount += 1
+                    } else {
+                        restored = false
+                    }
+                }
+                for prior in written.reversed() {
+                    rollbackTargets += 1
+                    if services[prior].setMappings(tables[prior]),
+                       services[prior].readMappings() == tables[prior] {
+                        restoredCount += 1
+                    } else {
+                        restored = false
+                    }
+                }
+                if !restored { resetAppliedState() }
+                let rollbackResult = restored ? "restored" : "failed"
+                let rollbackSummary =
+                    "route=\(route.rawValue) stage=\(stage) services=\(services.count) " +
+                    "written=\(written.count) table_writes=\(tableWrites) " +
+                    "voice_only_accepted=\(voiceOnlyAccepted) merged_accepted=\(mergedAccepted) " +
+                    "readback_matched=\(readbackMatched) restored=\(restoredCount)/\(rollbackTargets)"
+                diagnosticLogger(
+                    "VOICE FN MAPPING phase=rollback operation_id=\(mappingOperationID) " +
+                        "result=\(rollbackResult) reason=route_write \(rollbackSummary)"
+                )
+                return false
+            }
+            written.append(index)
+        }
+        matchedServiceCount = services.count
+        isVoiceKeyNeutralized = route == .software
+        voiceMappingReadbackMatched = true
+        diagnosticLogger(
+            "VOICE FN MAPPING phase=completed operation_id=\(mappingOperationID) " +
+                "result=route_verified route=\(route.rawValue) services=\(services.count) " +
+                "services_written=\(written.count) table_writes=\(tableWrites) native_delivery=unknown"
+        )
+        return true
+    }
+
+    /// Verifies the neutralized voice mapping with read-only checks before
+    /// writing. Unchanged mappings avoid the two table writes per service while
+    /// keeping the same neutralization guarantee and fallback policy.
+    @discardableResult
+    func ensureNeutralizedMapping(allowRepair: Bool = true) -> Bool {
+        let verification = verify(expectedNeutralized: true)
+        if verification.isHealthy {
+            // Keep originalMappings untouched: a readback that is already
+            // neutralized has no earlier remote F5 entry to restore, and
+            // normal launch initialization populates originals through apply().
+            mappingOperationID &+= 1
+            voiceMappingReadbackMatched = true
+            preservesPowerKeyMapping = true
+            matchedServiceCount = verification.serviceCount
+            isApplied = true
+            isVoiceKeyNeutralized = true
+            isPowerKeySuppressed = false
+            powerSuppressedLocationIDs = nil
+            diagnosticLogger(
+                "VOICE FN MAPPING phase=completed result=verified_no_write " +
+                    "applied=true neutralized=true matched=\(verification.serviceCount) " +
+                    "operation_id=\(mappingOperationID) writes=0 voice_readback=matched"
+            )
+            return true
+        }
+        diagnosticLogger(
+            "VOICE FN MAPPING phase=verify result=mismatch reason=readback_mismatch " +
+                "matched=\(verification.verifiedCount)/\(verification.serviceCount) " +
+                "operation_id=\(mappingOperationID) writes=\(allowRepair ? "fallback" : "deferred")"
+        )
+        guard allowRepair else { return false }
+        return apply(
+            suppressPowerKey: false,
+            neutralizeVoiceKey: true,
+            preservePowerKeyMapping: true
+        )
+    }
+
     /// Read-only check. It never writes or changes mapper state.
     func verify(expectedNeutralized: Bool) -> VoiceMappingVerification {
         let expected = expectedNeutralized

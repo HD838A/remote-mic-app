@@ -11,7 +11,7 @@ enum QRCodeCardKind {
     case mobileDownload
     case websiteShare
 
-    var badgeTitleKey: LocalizedStringKey {
+    var badgeTitleKey: String {
         switch self {
         case .phoneConnection: "connection.phone.qr_badge"
         case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_badge"
@@ -27,7 +27,7 @@ enum QRCodeCardKind {
         }
     }
 
-    var accessibilityLabelKey: LocalizedStringKey {
+    var accessibilityLabelKey: String {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility"
         case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_accessibility"
@@ -35,7 +35,7 @@ enum QRCodeCardKind {
         }
     }
 
-    var accessibilityHintKey: LocalizedStringKey {
+    var accessibilityHintKey: String {
         switch self {
         case .phoneConnection: "connection.phone.qr_accessibility_hint"
         case .mobileDownload: "onboarding.iphone_remote.mobile_download_qr_accessibility_hint"
@@ -69,13 +69,14 @@ enum MobileDownloadQRCode {
 }
 
 struct QRCodeBadge: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let kind: QRCodeCardKind
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: kind.badgeSystemImage)
                 .font(.system(size: 12, weight: .semibold))
-            Text(kind.badgeTitleKey)
+            Text(verbatim: localization.text(kind.badgeTitleKey))
                 .font(.system(size: 12, weight: .semibold))
         }
         .foregroundStyle(.primary)
@@ -92,6 +93,7 @@ struct QRCodeBadge: View {
 }
 
 struct QRCodeImageFrame: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let image: NSImage?
     let size: CGFloat
     let padding: CGFloat
@@ -121,8 +123,8 @@ struct QRCodeImageFrame: View {
                 .stroke(Color.black.opacity(0.12), lineWidth: 0.5)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(kind.accessibilityLabelKey))
-        .accessibilityHint(Text(kind.accessibilityHintKey))
+        .accessibilityLabel(Text(verbatim: localization.text(kind.accessibilityLabelKey)))
+        .accessibilityHint(Text(verbatim: localization.text(kind.accessibilityHintKey)))
         .accessibilityAddTraits(.isImage)
     }
 }

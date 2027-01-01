@@ -242,3 +242,31 @@ SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
 ```
 
 日志量：每次语音会话只增加 `TRANSCRIPT CAPTURE` 行上的长度、光标和焦点字段，不产生输入法面板观察行，也不按 250 毫秒轮询第三方进程的 AX 树。
+
+## 用例 13：软件 Fn 首按闭环恢复日志
+
+适用于 2026-12-31 之后包含首按恢复的候选构建。前提：Fn 按住模式、语音输入工具「其他」、开启自动切换输入法；仅使用测试短句。关联字段为 `operation_id`，不记录输入法名称、系统输入源 ID 或用户内容。
+
+1. 彻底退出 App，把当前输入法切到其他来源，启动后首次按住语音键并朗读带明显首词/尾词的短句。
+   - 正常无回漏或读端很快打开：核对 `VOICE KEY fn_submit mode=fn edge=down ... target_response=unknown` 后出现 `VOICE START GATE phase=released ... reason=reader_opened ... prefix_enqueued=true prefix_preserved=true reader_confirmed=true target_delivery=unknown target_response=unknown first_pcm_to_release_ms=<n>`；不得出现 `fn_trigger_retry`，也不得重复 `fn_submit edge=down`。
+   - 首次合成 Fn 回漏且读端关闭：按顺序出现 `VOICE KEY fn_trigger_ack phase=echo_observed attempt=1 echo_ms=<n>` → 最多一次 `VOICE KEY fn_trigger_retry phase=started attempt=1 reason=target_reader_not_opened reader_state=false buffered_prefix_samples=<n> buffered_prefix_batches=<n>` → `VOICE KEY fn_trigger_retry phase=retry_down attempt=1 ...` → `VOICE START GATE phase=released reason=reader_opened ... prefix_enqueued=true prefix_preserved=true reader_confirmed=true` → `VOICE KEY fn_trigger_ack phase=completed ... attempt=1 trigger_attempts=2 result=reader_opened ... prefix_preserved=true target_delivery=unknown target_response=unknown`。
+   - `prefix_enqueued=true` 只证明前缀按顺序进入本机虚拟音频队列；`prefix_preserved=true` 还要求读端已确认打开。`target_delivery=unknown` 与 `target_response=unknown` 始终表示第三方消费和文字上屏未观察。
+2. 在首次回漏后的 grace、重试 gap 或等待读端期间松开语音键。
+   - 预期：先看到 `VOICE KEY fn_trigger_retry phase=scheduled ... reason=normal_release`（如仍在恢复），前缀入队并排空后才出现 `fn_submit edge=up`、`voice_key_release phase=scheduled/settled` 与 `source_restore`；不得在读取 `VOICE START GATE` 之前出现 `AUDIO DRAIN ... reason=no_pending` 或 `source_restore`。
+   - 预期：尚未观察到回漏且读端未确认时，正常松键同样会延迟到 gate 放行或硬上限（最长 1200 ms）；该等待只用于保护松键后才打开读端的首字，不触发 `fn_trigger_retry`。
+3. 让读端始终不打开直到首批 PCM 的硬上限，另测恢复期间断开蓝牙和退出 App。
+   - 预期：出现 `VOICE START GATE phase=released ... reason=timeout|buffer_overflow ... prefix_enqueued=<true|false> prefix_preserved=false ... completion=forced undelivered_prefix_samples=<n>`，以及 `VOICE KEY fn_trigger_retry phase=exhausted ... result=reader_not_opened completion=forced reason=<timeout|buffer_overflow> retry_used=<true|false> prefix_enqueued=<true|false> prefix_preserved=false target_delivery=unknown target_response=unknown buffered_prefix_samples=<n> undelivered_prefix_samples=<n>`；没有 PCM 的观察窗口到期记录 `result=observation_expired ... prefix_preserved=false completion=unknown`，不得写成强制终止；硬取消出现 `VOICE KEY fn_trigger_retry phase=cancelled ... completion=forced undelivered_prefix_samples=<n>`。不得出现 `fn_trigger_ack phase=completed` 或 `target_response=delivered`。
+   - 预期：配置失败等路径在缓冲为空时结束门控，也会清除恢复状态并出现 `fn_trigger_retry phase=cancelled ... buffered_prefix_samples=0 undelivered_prefix_samples=0`，不遗留待执行恢复。
+4. 回归已选中目标的已就绪会话、Fn 点按、原生 Fn、Command/Option、Apple Remote、Chromecast、手机和网页语音。
+   - 预期：没有软件 Fn 回漏的路径不出现 `fn_trigger_retry`；`reader_confirmed` 仅对实际观察到读端打开写 `true`，无法观察写 `unknown`，其余写 `false`。`target_response` 始终为 `unknown`。
+
+失败判定：同一会话重试超过一次、未回漏或读端已打开/未知仍重试、先 flush/恢复输入源后放行前缀、前缀样本丢失或重复、入队失败却写 `prefix_preserved=true`、读端未确认或硬失败仍写 `prefix_preserved=true` 或 `target_delivery` 为已送达、把 reader 打开/音频入队/样本计数写成文字上屏成功，或在日志出现输入法名称、输入源 ID、音频、转写文字、路径、设备身份和凭据。
+
+自动化命令：
+
+```bash
+SAYALL_PRIVATE_PLATFORM_MODE=public swift test --disable-keychain \
+  --filter 'SoftwareFnTriggerRecoveryPolicyTests|VoiceStartResponsivenessTests'
+```
+
+自动化只证明策略、门控和源码接线；真实 RC001/RC003、豆包冷启动首次上屏、首字/尾字完整性仍须按 [`VoiceKeyModes.md`](VoiceKeyModes.md) 与 [`VoiceInputSettings.md`](VoiceInputSettings.md) 实测。

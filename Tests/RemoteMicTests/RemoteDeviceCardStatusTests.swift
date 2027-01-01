@@ -4,6 +4,17 @@ import Testing
 
 @Suite("Unified remote card readiness")
 struct RemoteDeviceCardStatusTests {
+    @Test func outputHintsOnlySuggestActionsThatAreAvailable() {
+        #expect(VoiceOutputHint(selectionEmpty: true, statusKey: "audio.output.selected_unavailable", showsRecovery: false) == .empty)
+        #expect(VoiceOutputHint(selectionEmpty: false, statusKey: "audio.output.selected_unavailable", showsRecovery: true) == .unavailable)
+        for key in ["audio.output.start_failed", "audio.output.select_failed", "audio.output.core_audio_open_failed"] {
+            #expect(VoiceOutputHint(selectionEmpty: false, statusKey: key, showsRecovery: true) == .failed)
+            #expect(VoiceOutputHint(selectionEmpty: false, statusKey: key, showsRecovery: false) == nil)
+        }
+        #expect(VoiceOutputHint(selectionEmpty: false, statusKey: "audio.output.current_format", showsRecovery: false) == nil)
+        #expect(VoiceOutputHint(selectionEmpty: false, statusKey: "audio.output.none_or_unavailable", showsRecovery: true) == nil)
+    }
+
     @Test func greenStatusRequiresEveryApplicableFunctionToBeReady() {
         let states: [RemoteFunctionReadiness] = [.ready, .checking, .failed, .unknown]
         for buttons in states {

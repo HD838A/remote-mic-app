@@ -3,6 +3,9 @@ import Foundation
 /// Persists only upload-approved events, independently of encrypted local logs.
 /// AppLogger serializes all access to this store.
 final class PublicDiagnosticEventStore {
+    static let defaultCapacity = 1024
+    static let defaultTTL: TimeInterval = 14 * 24 * 60 * 60
+
     private struct Record: Codable {
         let occurredAt: Date
         let line: String
@@ -14,7 +17,8 @@ final class PublicDiagnosticEventStore {
     private let now: () -> Date
     private var records: [Record]
 
-    init(fileURL: URL, capacity: Int = 256, ttl: TimeInterval = 7 * 24 * 60 * 60,
+    init(fileURL: URL, capacity: Int = PublicDiagnosticEventStore.defaultCapacity,
+         ttl: TimeInterval = PublicDiagnosticEventStore.defaultTTL,
          now: @escaping () -> Date = Date.init) {
         self.fileURL = fileURL
         self.capacity = max(1, capacity)

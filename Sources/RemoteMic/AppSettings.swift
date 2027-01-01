@@ -386,6 +386,8 @@ final class AppSettings: ObservableObject {
         static let mouseCursorIndicatorEnabled = "mouseCursorIndicatorEnabled"
         static let openMainWindowAtLaunch = "openMainWindowAtLaunch"
         static let checksForPreReleaseUpdates = "checksForPreReleaseUpdates"
+        /// 开发诊断：主线程卡顿检测，只能从状态栏「开发」菜单切换，不随配置导出。
+        static let mainThreadStallDiagnosticsEnabled = "mainThreadStallDiagnosticsEnabled"
         static let experimentalContinuousRecordingEnabled = "experimentalContinuousRecordingEnabled"
         static let voiceFnTapModeEnabled = "voiceFnTapModeEnabled"
         static let chromecastAllowSystemReservedKeys = "chromecast.allowSystemReservedKeys"
@@ -517,6 +519,8 @@ final class AppSettings: ObservableObject {
         "remoteDeviceProfilesUnreadableBackup",
         "unifiedRemoteProfilesMigrationBackup",
     ]
+    let usageStatisticsNotifier = UsageStatisticsNotifier()
+
     private lazy var localUsageLedger = LocalUsageLedger(defaults: defaults,
         buttonCount: totalButtonPressCount, voiceDuration: totalVoiceDuration,
         longestVoice: voiceSessionRanking.map(\.duration).max() ?? 0)
@@ -900,6 +904,17 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 开发诊断开关：默认关闭，入口只在状态栏菜单「开发 > 卡顿检测」。
+    /// 属于本机诊断，不进入配置导出/导入。
+    @Published var mainThreadStallDiagnosticsEnabled: Bool {
+        didSet {
+            defaults.set(
+                mainThreadStallDiagnosticsEnabled,
+                forKey: Keys.mainThreadStallDiagnosticsEnabled
+            )
+        }
+    }
+
     @Published private(set) var experimentalContinuousRecordingEnabled: Bool {
         didSet {
             defaults.set(
@@ -1147,17 +1162,19 @@ final class AppSettings: ObservableObject {
     /// 自动回退只改变当前画布。后续去重/合并迁移这条临时选中项时，不得写回偏好。
     private var selectedRemoteProfileIsTransient = false
 
-    @Published private(set) var totalButtonPressCount: UInt64 {
+    /// 统计值由 `usageStatisticsNotifier` 单独发布，不经 `AppSettings` 的
+    /// `objectWillChange`，避免每次按键触发整个设置页重算。
+    private(set) var totalButtonPressCount: UInt64 {
         didSet {
             defaults.set(NSNumber(value: totalButtonPressCount), forKey: Keys.totalButtonPressCount)
         }
     }
 
-    @Published private(set) var totalVoiceDuration: TimeInterval {
+    private(set) var totalVoiceDuration: TimeInterval {
         didSet { defaults.set(totalVoiceDuration, forKey: Keys.totalVoiceDuration) }
     }
 
-    @Published private var dailyStatistics: [String: DailyUsageStatistics] {
+    private var dailyStatistics: [String: DailyUsageStatistics] {
         didSet {
             if let data = try? JSONEncoder().encode(dailyStatistics) {
                 defaults.set(data, forKey: Keys.dailyStatistics)
@@ -1165,7 +1182,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published private(set) var voiceSessionRanking: [VoiceSessionUsageRecord] {
+    private(set) var voiceSessionRanking: [VoiceSessionUsageRecord] {
         didSet {
             if let data = try? JSONEncoder().encode(voiceSessionRanking) {
                 defaults.set(data, forKey: Keys.voiceSessionRanking)
@@ -1563,6 +1580,9 @@ final class AppSettings: ObservableObject {
             ? true
             : defaults.bool(forKey: Keys.openMainWindowAtLaunch)
         checksForPreReleaseUpdates = defaults.bool(forKey: Keys.checksForPreReleaseUpdates)
+        mainThreadStallDiagnosticsEnabled = defaults.bool(
+            forKey: Keys.mainThreadStallDiagnosticsEnabled
+        )
         experimentalContinuousRecordingEnabled = defaults.bool(
             forKey: Keys.experimentalContinuousRecordingEnabled
         )
@@ -3798,6 +3818,7 @@ final class AppSettings: ObservableObject {
             to: &statistics.metadata.buttonPressCountByHour
         )
         dailyStatistics[key] = statistics
+        usageStatisticsNotifier.notifyChange()
     }
 
     func beginLocalVoiceUsage(at date: Date) {
@@ -3875,6 +3896,7 @@ final class AppSettings: ObservableObject {
                 applicationName: applicationName
             )]
         )
+        usageStatisticsNotifier.notifyChange()
     }
 
     func usageStatistics(
@@ -5028,11 +5050,15 @@ final class AppSettings: ObservableObject {
         return VoiceInputTool(rawValue: storedOnboardingVoiceTool)?.legacyInputSourceID
     }
 
+    var hasPendingUpgradeInputSource: Bool {
+        defaults.bool(forKey: Keys.pendingUpgradeInputSource)
+    }
+
     func resolveUpgradeInputSourceIfNeeded(
         currentSelectableInputSourceID: () -> String? = SystemInputSourceCatalog.currentSelectableInputSourceID
     ) {
         guard voiceInputTool == .other, automaticInputSourceSwitchEnabled,
-              defaults.bool(forKey: Keys.pendingUpgradeInputSource) else { return }
+              hasPendingUpgradeInputSource else { return }
         guard let current = Self.validatedInputSourceID(currentSelectableInputSourceID()) else {
             AppLogger.shared.write("VOICE INPUT upgrade_target phase=deferred reason=source_unavailable")
             return

@@ -13,6 +13,11 @@ case "$INCLUDE_SAYALL_AI" in
   1) print -u2 "AI distribution requires a published binary artifact contract"; exit 1 ;;
   *) print -u2 "INCLUDE_SAYALL_AI must be 0 or 1"; exit 2 ;;
 esac
+SPARKLE_PHASED_ROLLOUT_INTERVAL="${SPARKLE_PHASED_ROLLOUT_INTERVAL:-86400}"
+if ! [[ "$SPARKLE_PHASED_ROLLOUT_INTERVAL" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+  print -u2 "SPARKLE_PHASED_ROLLOUT_INTERVAL must be a non-negative integer number of seconds that fits in a 64-bit integer"
+  exit 2
+fi
 
 [[ "$REPOSITORY" == "HD838A/remote-mic-app" ]] || {
   print -u2 "Preview staging is restricted to HD838A/remote-mic-app"
@@ -144,7 +149,8 @@ dispatched_at="$(/bin/date -u +'%Y-%m-%dT%H:%M:%SZ')"
   --raw-field "mode=$MODE" \
   --raw-field "source_branch=$source_branch" \
   --raw-field "expected_commit=$commit" \
-  --raw-field "include_ai=$include_ai"
+  --raw-field "include_ai=$include_ai" \
+  --raw-field "phased_rollout_interval=$SPARKLE_PHASED_ROLLOUT_INTERVAL"
 
 run_id=""
 run_url=""

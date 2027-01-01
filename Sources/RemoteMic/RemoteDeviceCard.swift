@@ -113,6 +113,28 @@ struct RemoteCardReadinessSnapshot: Equatable {
     }
 }
 
+/// Copy shared by the connection page and remote cards. Never infer an
+/// output fault from a voice-key or Bluetooth failure.
+enum VoiceOutputHint: String {
+    case empty, unavailable, failed
+
+    init?(selectionEmpty: Bool, statusKey: String, showsRecovery: Bool) {
+        if selectionEmpty {
+            self = .empty
+        } else if statusKey == "audio.output.selected_unavailable" {
+            self = .unavailable
+        } else if showsRecovery && ["audio.output.start_failed", "audio.output.core_audio_open_failed",
+                                    "audio.output.select_failed"].contains(statusKey) {
+            self = .failed
+        } else {
+            return nil
+        }
+    }
+
+    var statusKey: String { "audio.hint.\(rawValue).status" }
+    var helpKey: String { "audio.hint.\(rawValue).help" }
+}
+
 /// Whether the card should offer the explicit audio-output recovery fallback.
 ///
 /// This is intentionally narrow: a green/confirming card, a history card, an
@@ -206,6 +228,7 @@ struct RemoteDeviceCard: View {
     let systemName: String
     let status: RemoteDeviceCardStatus
     let statusDetail: String
+    let outputHint: VoiceOutputHint?
     /// Screenshot fixtures can pin the presented state; production passes nil.
     let statusDisplayOverride: RemoteDeviceCardStatusDisplay?
     /// Absorbs transient readiness states on the live button page. History and
@@ -230,6 +253,8 @@ struct RemoteDeviceCard: View {
     let onRecoverVoice: () -> Void
     let onConnect: () -> Void
 
+    private var outputHelp: String { outputHint == nil ? "" : statusDetail }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -241,8 +266,8 @@ struct RemoteDeviceCard: View {
                 }
                 .buttonStyle(.plain)
                 .modifier(CompatibilityFocusEffectDisabledModifier())
-                .help("\(modelName) · \(systemName)")
-                .accessibilityLabel("\(modelName), \(systemName), \(statusDetail)")
+                .help(outputHint == nil ? "\(modelName) · \(systemName)" : statusDetail)
+                .accessibilityLabel(Text(verbatim: "\(modelName), \(systemName), \(statusDetail)"))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 if let enableTitle {
                     Button(enableTitle, action: onEnable)
@@ -260,13 +285,16 @@ struct RemoteDeviceCard: View {
                 .frame(maxWidth: .infinity, minHeight: 14, maxHeight: 14, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onSelect)
+                .help(outputHelp)
             HStack(spacing: 6) {
                 RemoteDeviceCardStatusReadout(
                     observed: status,
+                    showEmptyOutput: outputHint == .empty,
                     displayOverride: statusDisplayOverride,
                     settlesTransientStatus: settlesTransientStatus,
                     onSelect: onSelect
                 )
+                .help(outputHelp)
                 Spacer(minLength: 0)
                 if let voiceRecoveryTitle {
                     Button(voiceRecoveryTitle, action: onRecoverVoice)
@@ -305,6 +333,7 @@ struct RemoteDeviceCard: View {
                 .fill(selected ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.045))
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .onTapGesture(perform: onSelect)
+                .help(outputHelp)
                 .accessibilityHidden(true)
         }
         .overlay {
@@ -334,6 +363,7 @@ struct RemoteDeviceCard: View {
                 .onTapGesture(perform: onSelect)
         }
         .foregroundStyle(batteryLevel.map { $0 <= 10 ? Color.red : $0 <= 25 ? .orange : .secondary } ?? Color.secondary)
+        .help(outputHelp)
     }
 
     private var batterySymbol: String {
@@ -349,7 +379,9 @@ struct RemoteDeviceCard: View {
 }
 
 private struct RemoteDeviceCardStatusReadout: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let observed: RemoteDeviceCardStatus
+    let showEmptyOutput: Bool
     let displayOverride: RemoteDeviceCardStatusDisplay?
     let settlesTransientStatus: Bool
     let onSelect: () -> Void
@@ -359,11 +391,13 @@ private struct RemoteDeviceCardStatusReadout: View {
 
     init(
         observed: RemoteDeviceCardStatus,
+        showEmptyOutput: Bool,
         displayOverride: RemoteDeviceCardStatusDisplay?,
         settlesTransientStatus: Bool,
         onSelect: @escaping () -> Void
     ) {
         self.observed = observed
+        self.showEmptyOutput = showEmptyOutput
         self.displayOverride = displayOverride
         self.settlesTransientStatus = settlesTransientStatus
         self.onSelect = onSelect
@@ -389,7 +423,7 @@ private struct RemoteDeviceCardStatusReadout: View {
             } else {
                 Circle().fill(display.status.color).frame(width: 4, height: 4)
             }
-            Text(LocalizedStringKey(presentedStatus.message.key))
+            Text(verbatim: localization.text(showEmptyOutput ? "audio.hint.empty.card" : presentedStatus.message.key))
                 .foregroundStyle(presentationColor)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onSelect)

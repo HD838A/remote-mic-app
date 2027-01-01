@@ -281,7 +281,7 @@ struct RemoteMappingCanvas: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .help("\(button.displayName(using: localization)) · \(holdSummary(button))")
+                .help(Text(verbatim: "\(button.displayName(using: localization)) · \(holdSummary(button))"))
             }
 
             HStack(spacing: 4) {
@@ -368,10 +368,10 @@ struct RemoteMappingCanvas: View {
                 HStack(spacing: 6) {
                     Image(systemName: "mic.fill")
                         .frame(width: 14)
-                    Text("button_mapping.voice_button.title")
+                    Text(verbatim: localization.text("button_mapping.voice_button.title"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 0)
-                    Text("button_mapping.voice_button.fixed")
+                    Text(verbatim: localization.text("button_mapping.voice_button.fixed"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(voiceActive ? Color.orange : Color.secondary)
                         .padding(.horizontal, 6)
@@ -381,7 +381,7 @@ struct RemoteMappingCanvas: View {
                             in: Capsule()
                         )
                 }
-                Text("button_mapping.voice_button.detail")
+                Text(verbatim: localization.text("button_mapping.voice_button.detail"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -456,6 +456,7 @@ private enum MappingRemoteImageResource {
 }
 
 private struct MappingRemotePhoto: View {
+    @EnvironmentObject private var localization: LocalizationStore
     let model: XiaomiRemoteModel?
 
     var body: some View {
@@ -468,7 +469,7 @@ private struct MappingRemotePhoto: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(.quaternary)
                     .overlay {
-                        Text("remote.photo.missing")
+                        Text(verbatim: localization.text("remote.photo.missing"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

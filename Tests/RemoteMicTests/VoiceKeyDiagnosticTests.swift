@@ -147,6 +147,43 @@ struct VoiceKeyDiagnosticTests {
         #expect(state.functionObservationForDiagnostics.up == nil)
     }
 
+    @Test func heldOrdinaryKeyBlocksFnRemapUntilReleaseOrDisconnect() throws {
+        let defaults = try #require(TestUserDefaults(suiteName: "VoiceKeyDiagnosticTests-\(UUID().uuidString)"))
+        let settings = AppSettings(defaults: defaults)
+        settings.customMappingEnabled = true
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            ownsEventSuppressor: false,
+            runtimePermissions: { true },
+            actionPerformer: { _, _, _ in true },
+            diagnosticLogger: { _ in }
+        )
+        #expect(monitor.connectSimulatedDevice(
+            fingerprint: "fn-route", profileID: settings.selectedRemoteProfileID
+        ))
+        var route = XiaomiFnRoute.native
+        var writes = [XiaomiFnRoute]()
+        func refresh(_ source: String) {
+            _ = route.reconcile(current: source, target: "target", busy: monitor.hasPressedUsages) {
+                writes.append($0)
+                return true
+            }
+        }
+        let down = Data([UInt8(RemoteButton.down.hidUsage), 0, 0, 0, 0, 0])
+        monitor.handleSimulatedReport(reportID: 1, data: down)
+        refresh("other")
+        #expect(writes.isEmpty)
+        monitor.handleSimulatedReport(reportID: 1, data: Data(repeating: 0, count: 6))
+        refresh("other")
+        #expect(writes == [.software])
+        monitor.handleSimulatedReport(reportID: 1, data: down)
+        refresh("target")
+        #expect(writes == [.software])
+        monitor.disconnectSimulatedDevice()
+        refresh("target")
+        #expect(writes == [.software, .native])
+    }
+
     @Test func voiceUsageEdgesInvokeOneIntentPerEdge() throws {
         let suite = "VoiceKeyDiagnosticTests-\(UUID().uuidString)"
         let defaults = try #require(TestUserDefaults(suiteName: suite))

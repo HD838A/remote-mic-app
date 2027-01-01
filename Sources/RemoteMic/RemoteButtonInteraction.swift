@@ -181,6 +181,8 @@ final class RemoteButtonInteractionController {
               !(current.snapshot.mode?.isHoldDown ?? false) else { return }
         current.timer = schedule(button, current, after: delay) { owner, value in
             guard value.pressed else { return }
+            MainThreadStallMonitor.enterPhase(.repeatTick)
+            defer { MainThreadStallMonitor.leavePhase(.repeatTick) }
             owner.fire(button, value, trigger)
             owner.scheduleRepeat(button, value, trigger, delay: value.snapshot.repeatInterval)
         }
@@ -194,6 +196,8 @@ final class RemoteButtonInteractionController {
             (trigger == .doubleClick ? current.snapshot.double : current.snapshot.long)
         current.consumed = true
         current.count += 1
+        MainThreadStallMonitor.enterPhase(.actionPerform)
+        defer { MainThreadStallMonitor.leavePhase(.actionPerform) }
         if !current.perform(trigger, action) { cancel(button, reason: "action_failed") }
     }
 

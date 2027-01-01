@@ -353,6 +353,44 @@ struct AppLoggerTests {
         #expect(try Data(contentsOf: active).count > 118)
     }
 
+    @Test func defaultRetentionKeepsLogsWithinFourteenDaysAndRetiresOlder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let retired = root.appendingPathComponent("recoverable", isDirectory: true)
+        try FileManager.default.createDirectory(at: retired, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let recent = root.appendingPathComponent("sayall.app-2026-12-20-session-ABCDEF01.rmlog")
+        let stale = root.appendingPathComponent("sayall.app-2026-12-10-session-ABCDEF02.rmlog")
+        try Data([1]).write(to: recent)
+        try Data([2]).write(to: stale)
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-10 * 24 * 60 * 60)],
+            ofItemAtPath: recent.path
+        )
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-15 * 24 * 60 * 60)],
+            ofItemAtPath: stale.path
+        )
+        let key = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation
+        let logger = AppLogger(
+            logURL: root.appendingPathComponent("sayall.app-2026-12-30-session-ABCDEF03.rmlog"),
+            retirementHandler: { url in
+                try FileManager.default.moveItem(
+                    at: url,
+                    to: retired.appendingPathComponent(url.lastPathComponent)
+                )
+            },
+            now: { now },
+            publicKeyDataProvider: { key }
+        )
+        logger.write("START")
+        logger.flush()
+        #expect(FileManager.default.fileExists(atPath: recent.path))
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        #expect(FileManager.default.fileExists(
+            atPath: retired.appendingPathComponent(stale.lastPathComponent).path
+        ))
+    }
+
     @Test func failedWriteRecoversInNewDecryptableSegmentAndReportsGap() throws {
         let harness = try LoggerHarness()
         let saved = harness.logURL.appendingPathExtension("saved")
