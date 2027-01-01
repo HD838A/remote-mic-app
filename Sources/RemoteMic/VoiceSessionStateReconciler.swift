@@ -257,7 +257,9 @@ final class VoiceSessionReconciler {
 
     init(
         activityProvider: @escaping ActivityProvider,
-        startTimeout: TimeInterval = 2.0,
+        // 活动监听按 1 秒轮询、连续 2 次确认；开始超时须覆盖最坏确认时延，
+        // 避免工具刚启动就被误判为 start_timeout。
+        startTimeout: TimeInterval = 3.0,
         stopTimeout: TimeInterval = 2.5,
         schedule: @escaping Scheduler = VoiceFnTapScheduledTask.mainQueue,
         logger: @escaping (String) -> Void = { _ in }

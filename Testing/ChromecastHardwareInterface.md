@@ -323,11 +323,12 @@ toggle 语义本身没错（第 1 按开、第 2 按关），但**快速连按�
 真想关的人至少会先说一句话。第 1 按其实已经成功开启持续收音，用户「没反应」是因为第 2 按紧跟着
 把它关了。修复（私有包 `d25948c`）：**连按防抖**——
 
-- `latchGraceInterval = 0.6` 秒：latch 之后 0.6 秒内到来的再次按下，整个手势标记
-  `withinLatchGrace`，其松键**不执行 stop**、收音保持；
+- `latchGraceInterval = 0.15` 秒（2027-01-01 由 0.6 秒缩短：实测 0.26–0.59 秒的有意快速
+  第二按被 0.6 秒窗口吞掉，电平图不消失、要按第三次才停）：latch 之后极短窗口内到来的再次按下，
+  整个手势标记 `withinLatchGrace`，其松键**不执行 stop**、收音保持；
 - 窗口判定用**按下时刻**与 latch 时刻的间隔（松键可能延迟很久才来）；
 - 日志 `action=` 新增 `debounced`，区分「连按被防抖」与「无动作」；
-- 窗口外的第 2 次按下（≥0.6 秒）仍正常关闭，防抖不得扩大成「一段时间内无法关闭」。
+- 窗口外的第 2 次按下（≥0.15 秒）仍正常关闭，防抖不得扩大成「一段时间内无法关闭」。
 
 ### 已确认（2026-09-15 01:29:01，本机真机）
 
@@ -492,7 +493,7 @@ CODE_SIGN_IDENTITY="Developer ID Application: lei qian (L3QHLDRPAY)" \
 - 日志出现 `ATVV CONTROL source=control opcode=0x04 bytes=4`（本型号是 HTT：远端按下即自行起流），
   随后才是 `CHROMECAST VOICE phase=started`。
 - **每次松键都必须有** `ATVV VOICE gesture duration_ms=… action=…`：第 1 次松键应为 `action=latch`、
-  第 2 次为 `action=stop`；`action=debounced` 表示 latch 后 0.6 秒内的连按被忽略（收音保持，
+  第 2 次为 `action=stop`；`action=debounced` 表示 latch 后 0.15 秒内的连按被忽略（收音保持，
   详见「根因 #5」）。**时长只作记录，不参与判定**（本版已彻底移除时长判定，详见「根因 #3」）。
 - **按下期间不得出现 `ATVV MIC_OPEN written`**：本型号远端自己开麦，宿主补发会被样机当成新请求、
   拆掉正在推送的流（规范 4.7.5 明令禁止，详见上文「语音流根因」）。

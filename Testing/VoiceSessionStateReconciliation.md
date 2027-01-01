@@ -6,7 +6,7 @@
 - 分支：`feat/voice-state-reconciliation-20261223`。
 - 基线：创建基线 `origin/main@488d0d6c`；已合并 `origin/main@61e1cafa`（merge commit `ce028795`），并于 2027-01-01 再次合并最新 `origin/main@299d259097705b31f3cabaa68be880037a9fcc96`（merge commit `45768fb8`）；实现提交以 PR head 为准。
 - 目标：验证宿主以 SayAll 虚拟麦克风 UID（`MiRemoteV2ch_UID`）为锚点观察 CoreAudio 输入流，并用同一套状态机约束 Chromecast 语音键驱动。
-- 覆盖：CoreAudio 进程监听、开始/停止确认、外部开始/结束、开始超时（2.0 秒）、停止超时（2.5 秒）、停止超时后的用户重试、短按串行、按住模式、Vokie 双麦克风作用域、设备不匹配。
+- 覆盖：CoreAudio 进程监听、开始/停止确认、外部开始/结束、开始超时（3.0 秒）、停止超时（2.5 秒）、停止超时后的用户重试、短按串行、按住模式、Vokie 双麦克风作用域、设备不匹配。
 - 不在本阶段范围：移动端协议与界面、自定义快捷键校准页面、输入源自动切换策略的修改。
 - 相关方案：私有仓 PR #876 `docs/architecture/voice-session-generic-reconciliation-20261223.am.md`。
 - 跨平台基础约束见 [`Testing/HardwareCompatibilityContract.md`](HardwareCompatibilityContract.md)；语音完整性门槛见 [`Testing/HardwareVoiceAudioContract.md`](HardwareVoiceAudioContract.md)；日志格式与解密边界见 [`Testing/RuntimeLogging.md`](RuntimeLogging.md)。
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | CoreAudio 活动监听 | `Sources/RemoteMic/VoiceInputActivityMonitor.swift` | 在专用串行队列读取进程输入流与输入设备 UID；先检查 `kAudioProcessPropertyIsRunningInput`，再读取 PID、bundle ID 与输入设备；排除宿主 PID 及自身 bundle 前缀；连续采样去抖；属性监听为主、1.0 秒轮询兜底；主线程只读缓存快照，需要即时复核时异步读取并在主队列回调；只记录聚合计数与布尔值。 |
 | 通用状态机 | `Sources/RemoteMic/VoiceSessionStateReconciler.swift` | `Idle → Starting → Recording → Stopping → Idle`；开始超时进入 `Uncertain(start)`，停止超时进入 `Uncertain(stop)`；外部开始/结束、旧操作号隔离、超时后不自动重复发送开关键。 |
-| Chromecast 语音键 | `Sources/RemoteMic/BridgeAppModel.swift` | 开始前检查活跃状态；外部已活跃时点按模式直接采纳、不发送开始键；`Uncertain(start|stop)` 下再次按键先异步复核 CoreAudio，避免用旧样本误发开始或停止键；停止排空完成后异步复核 CoreAudio，仅在活跃时发送停止键；开始超时后复核发现已活跃则恢复录音，仍空闲才释放修饰键并收尾；停止超时且复核仍活跃时只重试一次停止键；启动短按未松开时先完成松开再发送停止短按。 |
+| Chromecast 语音键 | `Sources/RemoteMic/BridgeAppModel.swift` | 开始前检查活跃状态；外部已活跃时点按模式直接采纳、不发送开始键；`Uncertain(start|stop)` 下再次按键先异步复核 CoreAudio，避免用旧样本误发开始或停止键；停止排空完成后异步复核 CoreAudio，仅在活跃时发送停止键；开始超时后复核发现已活跃则恢复录音，仍空闲才释放修饰键并收尾；非正常收尾立即关闭宿主请求的远端流，避免排空等待期间继续推流；停止超时且复核仍活跃时只重试一次停止键；启动短按未松开时先完成松开再发送停止短按。 |
 | 生命周期 | `BridgeAppModel.startIfNeeded()` / `stop()` / `syncChromecastRuntimeState()` | 监听只在已启动、已包含 Chromecast 私有包且 Chromecast 开关开启时运行；关闭开关或退出应用时停止监听、取消超时并复位状态机。 |
 
 ### 本阶段未接入
@@ -123,14 +123,14 @@ CHROMECAST VOICE phase=started|uncertain|ended|stop_retry|attention|start_timeou
 ### 5. 开始超时
 
 1. 使用不响应快捷键的目标工具或错误快捷键，使开始后 SayAll 始终不活跃。
-2. 按 Chromecast 语音键开始，等待超过 2.0 秒。
+2. 按 Chromecast 语音键开始，等待超过 3.0 秒。
 3. 可选：在超时后让工具才开始录音，观察恢复与外部开始路径。
 
 预期：
 
 - 日志出现 `phase=start_timed_out ... result=uncertain`。
 - 超时处理先读取 CoreAudio 最新状态；最新样本未活跃时在后台读取一次当前状态，不阻塞主线程。
-- 仍空闲时：释放按住模式的修饰键或取消未完成的开始短按，日志为 `CHROMECAST VOICE phase=start_timeout result=released|release_failed|not_held`；宿主以 `cancelled.start_timeout` 收尾本次音频会话，不假装开始成功。
+- 仍空闲时：释放按住模式的修饰键或取消未完成的开始短按，日志为 `CHROMECAST VOICE phase=start_timeout result=released|release_failed|not_held`；宿主以 `cancelled.start_timeout` 收尾本次音频会话，不假装开始成功，并立即关闭宿主请求的远端流，避免音频/电平图在已收尾会话里继续。
 - 复核发现目标设备已活跃时：不释放修饰键、不结束会话，状态恢复为 `Recording`，日志出现 `phase=recovered ... result=recording`；下一次结束按正常停止处理。
 - 超时后若 CoreAudio 才变为活跃：按外部开始/恢复处理，不自动补发开始键；下一次用户操作再决定停止或采纳。
 - 若在超时处理完成前再次按键且状态仍为 `Uncertain(start)`，运行时会先异步复核 CoreAudio，再用本次复核结果决定采纳活跃录音还是发送开始键；不得使用旧快照误翻转已活跃的工具。
@@ -174,7 +174,7 @@ CHROMECAST VOICE phase=started|uncertain|ended|stop_retry|attention|start_timeou
 - 先完成开始短按的松开，再发送停止短按的按下与松开；不会出现两个按下重叠或只发送一次点按。
 - 日志依次出现 `phase=start_tap`、`phase=stop_tap`，没有遗留修饰键。
 - 极快结束若 CoreAudio 还处于空闲且尚未确认活跃，可能跳过停止点按；之后若观察到活跃应转为外部活跃，下一次结束仍可收尾。详见方案 E1/E2。
-- 若开始后 2.0 秒仍未确认活跃，按用例 5 处理；超时复核可能恢复为 `Recording`，也可能释放按键并收尾。
+- 若开始后 3.0 秒仍未确认活跃，按用例 5 处理；超时复核可能恢复为 `Recording`，也可能释放按键并收尾。
 
 ### 9. 停止排空中快速再按
 

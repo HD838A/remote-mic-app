@@ -80,6 +80,22 @@ struct VoiceSessionStateReconcilerTests {
         #expect(harness.effects.last == .recoveredActive(identity("op1")))
     }
 
+    @Test func defaultStartTimeoutCoversActivityConfirmationWindow() {
+        let scheduler = VoiceSessionTestScheduler()
+        let reconciler = VoiceSessionReconciler(
+            activityProvider: { .idle },
+            schedule: scheduler.scheduler
+        )
+
+        _ = reconciler.startSession(
+            operationID: "op1",
+            source: "chromecast",
+            canAdoptActive: true
+        )
+
+        #expect(scheduler.firstActiveIndex(delay: 3.0) != nil)
+    }
+
     @Test func stopWhileAlreadyInactiveSkipsStopKey() {
         let scheduler = VoiceSessionTestScheduler()
         let harness = Harness(scheduler: scheduler, activity: activeSnapshot())

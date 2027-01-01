@@ -425,6 +425,9 @@ struct ChromecastIntegrationTests {
         #expect(modelSource.contains("result=start_timeout"))
         #expect(modelSource.contains("result=external_stop"))
         #expect(modelSource.contains("phase=stop_skipped result=already_inactive"))
+        // 非正常收尾立即关闭宿主请求的远端流，避免排空等待期间继续推流。
+        #expect(modelSource.contains("if !reason.isNormal"))
+        #expect(modelSource.contains("chromecastFeature.notifyHostVoiceSessionEnded()"))
         // CoreAudio 监听随应用生命周期与 Chromecast 开关启停，读取不在主线程阻塞。
         #expect(modelSource.contains("voiceInputActivityMonitor.start()"))
         #expect(modelSource.contains("voiceInputActivityMonitor.stop()"))

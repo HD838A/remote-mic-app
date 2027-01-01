@@ -15503,6 +15503,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         chromecastVoiceStopping = true
         chromecastVoiceStopOperation &+= 1
+        if !reason.isNormal {
+            // 非用户正常停止：立即关闭宿主请求的远端流，避免排空等待期间继续推流、
+            // 输入法电平图/音频在已收尾的会话里残留。
+            chromecastFeature.notifyHostVoiceSessionEnded()
+        }
         // 会话很短时预卷缓冲可能还没到期——先排入播放器，再走自然排空，尾段不丢。
         flushChromecastAudioPreroll()
         let stopOperation = chromecastVoiceStopOperation
