@@ -1136,7 +1136,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             cursorMoved: { [weak self] in
                 // 引擎在自己的串行队列上回调；定位圈是 AppKit 视图，必须在主线程创建和更新。
                 DispatchQueue.main.async { [weak self] in
-                    self?.mouseCursorIndicator.show()
+                    guard let self, !self.isMouseModeActive else { return }
+                    self.mouseCursorIndicator.show()
                 }
             }
         ))
@@ -1144,6 +1145,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     /// Mouse Mode 持有的移动 token。token 用字符串跨私有包边界，避免把宿主
     /// 内部类型暴露到成员适配器。
     private var mouseModeTokens: [String: MouseMotionToken] = [:]
+    /// Mouse Mode 自己绘制常驻定位环；期间关闭普通鼠标移动定位圈，避免双环重叠。
+    private var isMouseModeActive = false
     /// 只有成功移动后的短暂窗口内，OK 才改为单击；编辑器打开时不抢占 OK。
     private lazy var mouseClickOnOK = MouseClickOnOKController(
         isEnabled: { [weak self] in
@@ -1784,6 +1787,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             },
             clearRecentMouseMoveWindow: { [weak self] in
                 self?.mousePointerMotion.clearRecentMoveWindow()
+            },
+            setMouseModeActive: { [weak self] active in
+                self?.setMouseModeActive(active)
             }
         ))
         macroFeature.configurePortableTransfer(settings: settings) { [weak self] snapshot in
@@ -5368,6 +5374,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
 #endif
         AppLogger.shared.write("SIRI REMOTE ACTIVATION phase=changed enabled=\(enabled)")
+    }
+
+    /// Mouse Mode 的常驻定位环由私有模式层绘制；这里只负责抑制普通移动定位圈。
+    private func setMouseModeActive(_ active: Bool) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.setMouseModeActive(active) }
+            return
+        }
+        isMouseModeActive = active
+        if active {
+            mouseCursorIndicator.hide(reason: "mouse_mode")
+        }
     }
 
     /// 只切换遥控器鼠标定位圈的可见性；鼠标移动本身不受影响。
@@ -12524,7 +12542,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             if success, configured.action.isMouseMove {
                 self.mousePointerMotion.recordSuccessfulMove()
                 DispatchQueue.main.async { [weak self] in
-                    self?.mouseCursorIndicator.show()
+                    guard let self, !self.isMouseModeActive else { return }
+                    self.mouseCursorIndicator.show()
                 }
             }
             report(

@@ -82,6 +82,7 @@ struct RemoteModeHostCapabilities {
     let endMouseMove: (String) -> Void
     let stopMouseMove: () -> Void
     let clearRecentMouseMoveWindow: () -> Void
+    let setMouseModeActive: (Bool) -> Void
 }
 
 final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable {
@@ -341,6 +342,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             endMouseMove: { capabilities.endMouseMove($0) },
             stopMouseMove: { capabilities.stopMouseMove() },
             clearRecentMouseMoveWindow: { capabilities.clearRecentMouseMoveWindow() },
+            setMouseModeActive: { active in capabilities.setMouseModeActive(active) },
             showNotice: { message in
                 NoticeCenter.shared.show(Notice(
                     tier: .warning,
