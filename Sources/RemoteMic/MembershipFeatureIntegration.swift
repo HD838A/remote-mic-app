@@ -108,6 +108,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     #endif
     #if DEBUG
     private var testRemoteSessionAuthorization: (() async throws -> HostRemoteSessionAuthorization)?
+    var testOpenRemoteModeHandler: ((ButtonAction, String, String?) -> Bool)?
     #endif
 
     var supportsRemoteSessionAuthorization: Bool {
@@ -269,22 +270,32 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     }
 
     func openClickMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
+        #if DEBUG
+        if let testOpenRemoteModeHandler {
+            return testOpenRemoteModeHandler(.clickMode, source, openingButton)
+        }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated {
+        return MainActor.assumeIsolated {
             adapter?.openClickMode(source: source, openingButton: openingButton) ?? false
         }
         #else
-        false
+        return false
         #endif
     }
 
     func openMouseMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
+        #if DEBUG
+        if let testOpenRemoteModeHandler {
+            return testOpenRemoteModeHandler(.mouseMode, source, openingButton)
+        }
+        #endif
         #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
-        MainActor.assumeIsolated {
+        return MainActor.assumeIsolated {
             adapter?.openMouseMode(source: source, openingButton: openingButton) ?? false
         }
         #else
-        false
+        return false
         #endif
     }
 

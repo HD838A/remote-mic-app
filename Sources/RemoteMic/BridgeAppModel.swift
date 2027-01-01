@@ -6373,8 +6373,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             excludedFingerprints: excludedFingerprints,
             eventSuppressor: hidEventSuppressor,
             ownsEventSuppressor: false,
-            actionPerformer: { [weak self] _, _, configured in
-                self?.performExternalConfiguredAction(configured) ?? false
+            actionPerformer: { [weak self] button, _, configured in
+                self?.performExternalConfiguredAction(
+                    configured,
+                    openingButton: button
+                ) ?? false
             },
             holdBeginPerformer: { [weak self] configured in
                 self?.beginHeldKeyExecution(configured) ?? false
@@ -8779,7 +8782,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 )
                 return false
             }
-            handled = performExternalConfiguredAction(configured)
+            handled = performExternalConfiguredAction(
+                configured,
+                openingButton: button
+            )
         }
         if handled {
             settings.recordButtonPress(
@@ -12219,7 +12225,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         guard requireAccessibilityForAction(configured) else {
             return false
         }
-        guard performExternalConfiguredAction(configured) else {
+        guard performExternalConfiguredAction(
+            configured,
+            openingButton: button
+        ) else {
             return false
         }
         settings.recordButtonPress(control: .remoteButton(button), source: source)
@@ -12246,7 +12255,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             button: button,
             trigger: trigger,
             hostActionPerformer: { [weak self] payload in
-                self?.performButtonProfileHostAction(payload, source: source) ?? false
+                self?.performButtonProfileHostAction(
+                    payload,
+                    source: source,
+                    openingButton: button
+                ) ?? false
             },
             shortcutPerformer: { [weak self] keyCode, modifiers in
                 self?.performButtonProfileShortcut(keyCode: keyCode, modifiers: modifiers) ?? false
@@ -12281,15 +12294,26 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         return handled
     }
 
-    private func performButtonProfileHostAction(_ payload: Data, source: String) -> Bool {
+    func performButtonProfileHostAction(
+        _ payload: Data,
+        source: String,
+        openingButton: RemoteButton? = nil
+    ) -> Bool {
         guard !macroFeature.hasPendingPortableImport else { return false }
         guard let configured = try? JSONDecoder().decode(ConfiguredButtonAction.self, from: payload)
         else { return false }
         if configured.action.isAppInternal {
-            return performInternalAction(configured.action, source: source)
+            return performInternalAction(
+                configured.action,
+                source: source,
+                openingButton: openingButton
+            )
         }
         guard requireAccessibilityForAction(configured) else { return false }
-        return performExternalConfiguredAction(configured)
+        return performExternalConfiguredAction(
+            configured,
+            openingButton: openingButton
+        )
     }
 
     private func performButtonProfileShortcut(
@@ -12318,11 +12342,17 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     @discardableResult
-    func performExternalConfiguredAction(_ configured: ConfiguredButtonAction) -> Bool {
+    func performExternalConfiguredAction(
+        _ configured: ConfiguredButtonAction,
+        openingButton: RemoteButton? = nil
+    ) -> Bool {
         let configured = configured.normalizedForExecution
         guard configured.action != .disabled else { return true }
         if configured.action.isAppInternal {
-            return performInternalAction(configured.action)
+            return performInternalAction(
+                configured.action,
+                openingButton: openingButton
+            )
         }
         guard !configured.action.requiresAccessibilityForAction
                 || KeyboardInjector.isAccessibilityTrusted else {
@@ -15914,7 +15944,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             mousePointerMotion.stopAll(reason: "app_switcher")
             return chromecastAppSwitcher.start(button: button)
         }
-        guard performExternalConfiguredAction(configured) else {
+        guard performExternalConfiguredAction(
+            configured,
+            openingButton: button
+        ) else {
             AppLogger.shared.write(
                 "CHROMECAST ACTION phase=failed result=submission_failed " +
                     "button=\(button.rawValue) trigger=\(trigger.rawValue) " +
