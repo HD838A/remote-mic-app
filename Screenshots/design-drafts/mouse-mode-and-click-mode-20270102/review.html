@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayAll · 鼠标模式状态标识与点击模式可见性 · 设计确认稿</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    --paper: #fff;
+    --canvas: #f4f4f6;
+    --ink: #1d1d1f;
+    --ink-2: #56565c;
+    --ink-3: #8a8a90;
+    --hair: rgba(0, 0, 0, .085);
+    --hair-strong: rgba(0, 0, 0, .16);
+    --blue: #0a84ff;
+    --blue-deep: #0066d6;
+    --green: #1f9d55;
+    --amber: #f2d95c;
+    --amber-ink: #171717;
+    --red: #d9433f;
+    --shadow: 0 12px 32px -14px rgba(0, 0, 0, .22), 0 2px 6px rgba(0, 0, 0, .05);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; padding: 0 0 100px; background: var(--canvas); color: var(--ink);
+    font-family: var(--font); font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+
+  /* ---------- header ---------- */
+  .doc-head { padding: 56px 0 0; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; margin-bottom: 16px; }
+  h1 { font-size: 40px; line-height: 1.15; letter-spacing: -.025em; margin: 0 0 16px; font-weight: 700; }
+  .lede { font-size: 16px; color: var(--ink-2); max-width: 850px; margin: 0; line-height: 1.7; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  .meta-row { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 22px; }
+  .tag { font-size: 11.5px; padding: 4px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--hair); color: var(--ink-2); }
+  .tag--wait { background: #fff8e9; border-color: #f0dcb0; color: #855607; }
+  .tag--new { background: #edf5ff; border-color: #cfe2ff; color: #1559b3; }
+
+  /* ---------- sections ---------- */
+  section { margin-top: 56px; }
+  .sec-head { display: flex; align-items: baseline; gap: 13px; margin-bottom: 6px; }
+  .sec-num { font-family: var(--mono); font-size: 11.5px; color: var(--blue-deep); font-weight: 600; letter-spacing: .04em; }
+  h2.sec { font-size: 25px; margin: 0; letter-spacing: -.02em; font-weight: 700; }
+  .sec-note { font-size: 13px; color: var(--ink-3); margin: 8px 0 20px; max-width: 900px; line-height: 1.65; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+  .card { background: var(--paper); border: 1px solid var(--hair); border-radius: 16px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(0,0,0,.02); }
+  .card h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+  .card p { margin: 0; font-size: 12.8px; color: var(--ink-2); line-height: 1.62; }
+  .card .kicker { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 7px; }
+  .card .state { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 11.5px; color: var(--ink-3); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); display: inline-block; }
+  .dot--ok { background: var(--green); }
+  .dot--blue { background: var(--blue); }
+
+  /* ---------- option cards ---------- */
+  .option-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 960px) { .option-grid { grid-template-columns: 1fr; } }
+  .option-card { background: var(--paper); border: 1px solid var(--hair); border-radius: 16px; padding: 17px 18px 15px; display: flex; flex-direction: column; gap: 9px; }
+  .option-card.pick { border-color: #b9d7ff; box-shadow: 0 0 0 2px rgba(10, 132, 255, .10); }
+  .option-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
+  .option-head .flag { margin-left: auto; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: #edf5ff; color: #1559b3; white-space: nowrap; }
+  .option-head .flag.gray { background: #eef0f3; color: #54545a; }
+  .option-head .flag.warn { background: #fff2e8; color: #9a4a0a; }
+  .option-card p { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.58; }
+  .option-card ul { margin: 0; padding-left: 17px; font-size: 12.3px; color: var(--ink-2); line-height: 1.65; }
+  .option-card li + li { margin-top: 2px; }
+
+  .mini-hud { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; padding: 6px 10px; border-radius: 999px; background: rgba(28, 28, 30, .88); color: #fff; font-size: 11.5px; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+  .mini-hud .mini-ic { width: 17px; height: 17px; border-radius: 5px; background: var(--blue); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; }
+  .mini-hud .sep { width: 1px; height: 11px; background: rgba(255,255,255,.24); }
+  .mini-hud small { color: rgba(255,255,255,.72); font-size: 10.5px; }
+  .mini-ring { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--blue); box-shadow: 0 0 0 4px rgba(10,132,255,.20); display: inline-block; position: relative; align-self: flex-start; margin: 2px 2px 4px; }
+  .mini-ring::after { content: ""; position: absolute; left: 8px; top: 7px; width: 10px; height: 14px; background: #1d1d1f; clip-path: polygon(0 0, 100% 74%, 58% 78%, 72% 100%, 58% 100%, 44% 80%, 22% 100%); }
+  .mini-cursor-x { align-self: flex-start; font-size: 24px; line-height: 1; color: var(--ink); transform: rotate(-8deg); margin: 0 0 0 2px; }
+
+  /* ---------- stage ---------- */
+  .stage-card { background: var(--paper); border: 1px solid var(--hair); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+  .stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 15px; border-bottom: 1px solid var(--hair); background: #fbfbfc; }
+  .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar-label { font-size: 12px; font-weight: 650; color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #eef0f3; color: var(--ink-2); white-space: nowrap; }
+  .pill--on { background: #e9f2ff; color: #1458b0; }
+  .pill--off { background: #f2f2f4; color: #6b6b72; }
+  .pill--warn { background: #fff2e8; color: #9a4a0a; }
+  .pill--ok { background: #eaf7ef; color: #1b7642; }
+  .btn { appearance: none; border: 1px solid var(--hair-strong); background: #fff; color: var(--ink); border-radius: 9px; padding: 6px 11px; font-size: 12px; font-family: var(--font); font-weight: 550; cursor: pointer; line-height: 1.3; }
+  .btn:hover { background: #f7f7f8; }
+  .btn:active { transform: translateY(1px); }
+  .btn--primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn--primary:hover { background: var(--blue-deep); }
+  .btn--ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+  .btn--ghost:hover { background: rgba(0,0,0,.04); }
+  .btn.is-on { background: #e9f2ff; border-color: #b9d7ff; color: #1458b0; }
+  .btn:disabled { opacity: .45; cursor: default; transform: none; }
+  .segmented { display: inline-flex; padding: 3px; background: #ececf0; border-radius: 10px; gap: 2px; }
+  .segmented button { appearance: none; border: 0; background: transparent; color: var(--ink-2); font-size: 11.5px; font-weight: 550; padding: 5px 10px; border-radius: 8px; cursor: pointer; font-family: var(--font); }
+  .segmented button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .stage-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 15px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--ink-2); background: #fbfbfc; }
+  .stage-foot code { font-family: var(--mono); font-size: 11px; background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 4px; }
+  .stage-hint { font-size: 11.5px; color: var(--ink-3); }
+
+  /* ---------- mouse mode stage ---------- */
+  .mouse-stage {
+    position: relative; height: 480px; overflow: hidden; outline: none;
+    background:
+      radial-gradient(1100px 520px at 18% 8%, rgba(255,255,255,.95), transparent 58%),
+      linear-gradient(135deg, #d7e6f8 0%, #e7e3f4 42%, #f6e7df 100%);
+    transition: background .25s ease;
+  }
+  .mouse-stage:focus-visible { box-shadow: inset 0 0 0 3px rgba(10, 132, 255, .45); }
+  .mouse-stage.theme-dark {
+    background:
+      radial-gradient(1000px 500px at 18% 8%, rgba(64, 82, 122, .55), transparent 60%),
+      linear-gradient(135deg, #11151d 0%, #1a1725 46%, #241b1c 100%);
+  }
+  .mm-wallpaper-note { position: absolute; left: 20px; top: 18px; font-size: 11px; color: rgba(0,0,0,.38); letter-spacing: .02em; }
+  .theme-dark .mm-wallpaper-note { color: rgba(255,255,255,.35); }
+  .mm-dock { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; padding: 7px 10px; border-radius: 16px; background: rgba(255,255,255,.34); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.45); }
+  .theme-dark .mm-dock { background: rgba(0,0,0,.32); border-color: rgba(255,255,255,.14); }
+  .mm-dock span { width: 28px; height: 28px; border-radius: 8px; background: rgba(255,255,255,.72); box-shadow: 0 2px 5px rgba(0,0,0,.10); }
+  .theme-dark .mm-dock span { background: rgba(255,255,255,.16); }
+
+  .mm-app {
+    position: absolute; left: 50%; top: 58%; width: 590px; max-width: 74%; height: 352px;
+    transform: translate(-50%, -50%) translateX(-30px) scale(.96);
+    border-radius: 14px; overflow: hidden; background: #fff; color: #1d1d1f;
+    box-shadow: 0 24px 60px -22px rgba(20, 24, 40, .48), 0 4px 12px rgba(20, 24, 40, .12);
+    transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .32s ease, filter .32s ease;
+    opacity: .88; filter: saturate(.92);
+  }
+  .mm-app.is-front { transform: translate(-50%, -50%) translateX(-30px) scale(1); opacity: 1; filter: none; z-index: 2; }
+  .mm-app--b { background: #f7f9fc; transform: translate(-50%, -50%) translateX(34px) scale(.93); opacity: .76; filter: saturate(.7); }
+  .mm-app--b.is-front { transform: translate(-50%, -50%) translateX(34px) scale(1); opacity: 1; filter: none; z-index: 3; }
+  .mm-titlebar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #f1f1f3; border-bottom: 1px solid rgba(0,0,0,.08); font-size: 11.5px; color: #6a6a72; font-weight: 600; }
+  .mm-lights { display: flex; gap: 5px; margin-right: 4px; }
+  .mm-lights i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .mm-lights i:nth-child(1) { background: #ff5f57; }
+  .mm-lights i:nth-child(2) { background: #febc2e; }
+  .mm-lights i:nth-child(3) { background: #28c840; }
+  .mm-body { display: grid; grid-template-columns: 132px 1fr; height: calc(100% - 34px); }
+  .mm-side { background: #f6f6f8; border-right: 1px solid rgba(0,0,0,.07); padding: 12px 9px; display: flex; flex-direction: column; gap: 4px; }
+  .mm-side div { font-size: 11px; padding: 6px 8px; border-radius: 7px; color: #55555d; }
+  .mm-side div.on { background: #e6f0ff; color: #1258b3; font-weight: 650; }
+  .mm-main { padding: 18px 20px; overflow: hidden; }
+  .mm-main .mm-kicker { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8c8c94; margin-bottom: 4px; }
+  .mm-main h4 { margin: 0 0 4px; font-size: 16px; letter-spacing: -.01em; }
+  .mm-main p { margin: 0 0 14px; font-size: 11.5px; color: #73737b; }
+  .mm-note-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .mm-note { border: 1px solid rgba(0,0,0,.08); border-radius: 9px; padding: 9px 10px; background: #fbfbfc; }
+  .mm-note b { display: block; font-size: 11px; margin-bottom: 3px; }
+  .mm-note span { font-size: 10.5px; color: #85858d; line-height: 1.45; display: block; }
+  .theme-dark .mm-app:not(.mm-app--b) { background: #1f1f22; color: #f2f2f4; }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-titlebar { background: #2a2a2e; color: #a8a8b0; border-color: rgba(255,255,255,.08); }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-side { background: #26262a; border-color: rgba(255,255,255,.08); }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-side div { color: #b6b6be; }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-side div.on { background: rgba(10,132,255,.22); color: #8fc4ff; }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-main p, .theme-dark .mm-app:not(.mm-app--b) .mm-main .mm-kicker { color: #9c9ca5; }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-note { background: #26262a; border-color: rgba(255,255,255,.09); }
+  .theme-dark .mm-app:not(.mm-app--b) .mm-note span { color: #9c9ca5; }
+
+  .mm-hud {
+    position: absolute; left: 50%; top: 20px; transform: translate(-50%, -12px) scale(.96); opacity: 0; pointer-events: none;
+    display: inline-flex; align-items: center; gap: 9px; padding: 8px 13px 8px 9px; border-radius: 999px;
+    background: rgba(24, 24, 27, .88); color: #fff; border: 1px solid rgba(255,255,255,.17);
+    box-shadow: 0 12px 34px -8px rgba(0,0,0,.45), 0 2px 7px rgba(0,0,0,.18);
+    backdrop-filter: blur(18px) saturate(1.35); -webkit-backdrop-filter: blur(18px) saturate(1.35);
+    z-index: 20; transition: opacity .18s ease, transform .22s cubic-bezier(.2,.9,.3,1.1); white-space: nowrap;
+  }
+  .mm-hud.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .mm-hud.is-exit { background: rgba(24, 24, 27, .9); }
+  .mm-hud-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--blue); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 26px; }
+  .mm-hud-ic svg { width: 15px; height: 15px; display: block; }
+  .mm-hud-title { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; }
+  .mm-hud-sep { width: 1px; height: 16px; background: rgba(255,255,255,.22); margin: 0 1px; }
+  .mm-hud-hints { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: rgba(255,255,255,.76); }
+  .mm-hud-hints span { display: inline-flex; align-items: center; gap: 4px; }
+  .mm-hud-hints kbd { font-family: var(--font); font-size: 10.5px; font-weight: 600; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.16); border-radius: 5px; padding: 1px 5px; line-height: 1.35; }
+  .mm-hud-dot { width: 6px; height: 6px; border-radius: 50%; background: #5ac8fa; box-shadow: 0 0 0 3px rgba(90,200,250,.20); }
+  .mm-hud.is-exit .mm-hud-ic { background: #2f9e5b; }
+
+  .mm-cursor { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; width: 18px; height: 24px; transition: left .08s linear, top .08s linear; filter: drop-shadow(0 2px 3px rgba(0,0,0,.28)); }
+  .mm-cursor svg { display: block; width: 18px; height: 24px; }
+  .mm-ring {
+    position: absolute; left: 0; top: 0; width: 40px; height: 40px; border-radius: 50%; z-index: 29; pointer-events: none;
+    border: 2.5px solid rgba(10, 132, 255, .96); box-shadow: 0 0 0 5px rgba(10, 132, 255, .21), 0 0 0 1px rgba(255,255,255,.55) inset;
+    transform: translate(-50%, -50%) scale(.82); opacity: 0; transition: opacity .16s ease, transform .12s ease, left .08s linear, top .08s linear;
+  }
+  .mm-ring.is-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .mm-ring.pulse { transform: translate(-50%, -50%) scale(1.12); }
+  .click-ripple { position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px solid rgba(10,132,255,.85); background: rgba(10,132,255,.14); z-index: 28; pointer-events: none; opacity: 0; transform: scale(.4); }
+  .click-ripple.go { animation: ripple .42s ease-out; }
+  @keyframes ripple { 0% { opacity: 1; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.2); } }
+  .mm-stage-tip { position: absolute; left: 20px; top: 42px; z-index: 15; font-size: 11px; color: rgba(0,0,0,.55); background: rgba(255,255,255,.64); border: 1px solid rgba(255,255,255,.75); border-radius: 999px; padding: 4px 10px; backdrop-filter: blur(10px); white-space: nowrap; pointer-events: none; }
+  .theme-dark .mm-stage-tip { color: rgba(255,255,255,.72); background: rgba(0,0,0,.38); border-color: rgba(255,255,255,.13); }
+
+  /* ---------- click mode stage ---------- */
+  .click-stage { position: relative; padding: 28px 24px 30px; background: linear-gradient(180deg, #eef0f4 0%, #e5e8ee 100%); overflow-x: auto; }
+  .click-window-wrap { position: relative; width: 680px; margin: 0 auto; }
+  .click-window { position: relative; width: 680px; height: 392px; border-radius: 14px; background: #fff; box-shadow: 0 24px 60px -24px rgba(20,24,40,.45), 0 4px 12px rgba(20,24,40,.12); overflow: hidden; }
+  .cw-titlebar { height: 44px; background: #f2f2f4; border-bottom: 1px solid rgba(0,0,0,.08); display: flex; align-items: center; padding: 0 14px; gap: 7px; }
+  .cw-titlebar .cw-title { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: #77777f; font-weight: 600; }
+  .cw-tabbar { height: 34px; background: #fafafb; border-bottom: 1px solid rgba(0,0,0,.07); position: relative; }
+  .cw-tab { position: absolute; top: 6px; height: 22px; border-radius: 6px; font-size: 10.5px; display: flex; align-items: center; justify-content: center; }
+  .cw-tab.on { background: #e6f0ff; color: #1458b0; font-weight: 650; }
+  .cw-tab.off { color: #8a8a92; }
+  .cw-sidebar { position: absolute; left: 0; top: 78px; bottom: 0; width: 160px; background: #f8f8fa; border-right: 1px solid rgba(0,0,0,.07); }
+  .cw-side-item { position: absolute; left: 14px; width: 132px; height: 32px; border-radius: 8px; font-size: 11.5px; display: flex; align-items: center; padding: 0 10px; color: #55555d; }
+  .cw-side-item.on { background: #e6f0ff; color: #1458b0; font-weight: 650; }
+  .cw-content { position: absolute; left: 160px; top: 78px; right: 0; bottom: 0; background: #fff; }
+  .cw-subject { position: absolute; left: 24px; top: 16px; font-size: 15px; font-weight: 650; }
+  .cw-sub { position: absolute; left: 24px; top: 40px; font-size: 10.5px; color: #8a8a92; }
+  .cw-btn { position: absolute; height: 28px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 10.5px; display: flex; align-items: center; justify-content: center; color: #333; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .cw-btn.primary { background: #0a84ff; border-color: #0a84ff; color: #fff; }
+  .cw-btn.danger { background: #fff0ef; border-color: #f2c4c1; color: #b42d28; }
+  .cw-scroll { position: absolute; left: 24px; top: 208px; width: 456px; height: 66px; border: 1px solid rgba(0,0,0,.08); border-radius: 9px; overflow: hidden; background: #fbfbfc; }
+  .cw-scroll-row { height: 30px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid rgba(0,0,0,.05); font-size: 10.5px; color: #67676f; }
+  .cw-scroll-off { position: absolute; left: 194px; top: 360px; height: 28px; width: 112px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 10.5px; display: flex; align-items: center; justify-content: center; color: #333; opacity: 0; }
+  .cw-modal-backdrop { position: absolute; left: 160px; top: 78px; right: 0; bottom: 0; background: rgba(20, 24, 32, .22); }
+  .cw-modal { position: absolute; left: 290px; top: 110px; width: 310px; height: 160px; border-radius: 13px; background: #fff; box-shadow: 0 20px 44px -16px rgba(0,0,0,.35), 0 2px 7px rgba(0,0,0,.12); z-index: 6; }
+  .cw-modal h5 { margin: 0; position: absolute; left: 18px; top: 16px; font-size: 13px; }
+  .cw-modal p { margin: 0; position: absolute; left: 18px; top: 40px; width: 270px; font-size: 11px; color: #77777f; line-height: 1.5; }
+  .cw-modal .cw-btn { top: 112px; width: 64px; }
+  .cw-covered { position: absolute; left: 352px; top: 154px; width: 86px; height: 28px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 10.5px; display: flex; align-items: center; justify-content: center; color: #333; z-index: 4; opacity: 0; }
+  .cw-hidden-tab { position: absolute; left: 194px; top: 86px; width: 132px; height: 28px; border-radius: 7px; font-size: 10.5px; display: flex; align-items: center; justify-content: center; background: #f0f0f3; color: #55555d; z-index: 5; opacity: 0; }
+  .cw-transparent { position: absolute; left: 438px; top: 288px; width: 126px; height: 28px; border-radius: 7px; font-size: 10.5px; display: flex; align-items: center; justify-content: center; background: #fff; color: #333; z-index: 5; opacity: 0; }
+
+  .hint { position: absolute; width: 40px; height: 24px; border-radius: 5px; background: rgba(245, 217, 90, .97); border: 1px solid rgba(20, 20, 20, .72); color: #171717; font-family: var(--mono); font-size: 14px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; z-index: 12; box-shadow: 0 1px 3px rgba(0,0,0,.18); letter-spacing: -.02em; }
+  .hint.is-hidden { transition: opacity .16s ease, transform .16s ease; }
+  .click-stage[data-mode="filtered"] .hint.is-hidden { opacity: 0; transform: scale(.8); pointer-events: none; }
+  .diag { position: absolute; border: 1.5px dashed rgba(217, 67, 63, .82); border-radius: 7px; z-index: 10; pointer-events: none; }
+  .diag::after { content: "不可见"; position: absolute; right: -2px; top: -18px; font-size: 9.5px; font-weight: 600; color: #b42d28; background: #fff0ef; border: 1px solid #f2c4c1; border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+  .diag--transparent::after { content: "透明按钮"; }
+  .diag--covered::after { content: "被弹窗遮挡"; }
+  .diag--hidden::after { content: "隐藏页"; }
+  .diag--offscreen::after { content: "滚动区外"; }
+  .click-stage[data-mode="filtered"] .diag { display: none; }
+
+  .filter-flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+  @media (max-width: 900px) { .filter-flow { grid-template-columns: 1fr 1fr; } }
+  .flow-step { background: var(--paper); border: 1px solid var(--hair); border-radius: 13px; padding: 12px 13px; position: relative; }
+  .flow-step .num { font-family: var(--mono); font-size: 10px; color: var(--blue-deep); font-weight: 600; }
+  .flow-step b { display: block; font-size: 12px; margin: 3px 0 4px; }
+  .flow-step span { display: block; font-size: 11px; color: var(--ink-2); line-height: 1.5; }
+  .flow-step:not(:last-child)::after { content: "→"; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--ink-3); font-size: 12px; background: var(--canvas); padding: 0 2px; z-index: 2; }
+  @media (max-width: 900px) { .flow-step:not(:last-child)::after { display: none; } }
+
+  /* ---------- foreground stage ---------- */
+  .fg-stage { position: relative; height: 270px; overflow: hidden; background: linear-gradient(135deg, #e8edf5 0%, #f1e9e5 100%); }
+  .fg-window { position: absolute; top: 38px; width: 340px; height: 176px; border-radius: 13px; background: #fff; box-shadow: 0 16px 38px -16px rgba(20,24,40,.38), 0 2px 7px rgba(0,0,0,.08); transition: transform .28s ease, opacity .28s ease, filter .28s ease, border-color .28s ease; border: 2px solid transparent; padding: 13px 14px; }
+  .fg-window h5 { margin: 0 0 2px; font-size: 13px; }
+  .fg-window p { margin: 0 0 10px; font-size: 10.5px; color: #7a7a82; }
+  .fg-row { display: flex; gap: 7px; margin-bottom: 7px; }
+  .fg-row .cw-btn { position: static; height: 25px; padding: 0 10px; }
+  .fg-window--a { left: calc(50% - 366px); }
+  .fg-window--b { left: calc(50% + 26px); }
+  .fg-window.is-front { border-color: rgba(10,132,255,.65); z-index: 3; }
+  .fg-window:not(.is-front) { opacity: .55; filter: saturate(.7); transform: scale(.94); z-index: 1; }
+  .fg-marker { position: absolute; width: 30px; height: 18px; border-radius: 4px; background: rgba(245,217,90,.97); border: 1px solid rgba(20,20,20,.72); font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: #171717; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .fg-marker.fg-extra { opacity: 0; transform: scale(.8); transition: opacity .18s ease, transform .18s ease; }
+  .fg-window.is-front .fg-marker.fg-extra { opacity: 1; transform: scale(1); }
+  .fg-scan-pill { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 20; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(24,24,27,.88); color: #fff; font-size: 11.5px; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 8px 24px -8px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .16s ease; white-space: nowrap; }
+  .fg-scan-pill.is-visible { opacity: 1; }
+  .fg-scan-pill .spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.28); border-top-color: #5ac8fa; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .fg-exit-toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -8px); z-index: 21; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(24,24,27,.9); color: #fff; font-size: 11.5px; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 8px 24px -8px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .2s ease; white-space: nowrap; }
+  .fg-exit-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+  .fg-exit-toast i { width: 7px; height: 7px; border-radius: 50%; background: #ff9f0a; display: inline-block; }
+  .fg-note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 11px; color: var(--ink-2); background: rgba(255,255,255,.66); border: 1px solid rgba(255,255,255,.8); border-radius: 999px; padding: 4px 11px; backdrop-filter: blur(10px); white-space: nowrap; }
+
+  /* ---------- specs & decisions ---------- */
+  .spec-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 900px) { .spec-grid { grid-template-columns: 1fr; } }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .spec-table th { text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; padding: 0 0 8px; border-bottom: 1px solid var(--hair); }
+  .spec-table td { padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.045); vertical-align: top; color: var(--ink-2); line-height: 1.55; }
+  .spec-table td:first-child { width: 34%; color: var(--ink); font-weight: 550; }
+  .callout { background: #fff; border: 1px solid var(--hair); border-left: 3px solid var(--blue); border-radius: 12px; padding: 13px 15px; font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+  .callout b { color: var(--ink); }
+  .callout + .callout { margin-top: 10px; }
+  .callout--warn { border-left-color: #e8a23a; }
+  .callout--red { border-left-color: var(--red); }
+
+  .decision-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .decision-grid { grid-template-columns: 1fr; } }
+  .decision { background: var(--paper); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 15px; }
+  .decision h3 { margin: 0 0 4px; font-size: 13px; }
+  .decision .dec-note { margin: 0 0 10px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+  .decision label { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--ink-2); padding: 5px 0; cursor: pointer; line-height: 1.45; }
+  .decision label input { margin: 3px 0 0; accent-color: var(--blue); }
+  .decision label b { color: var(--ink); font-weight: 600; }
+  .decision label.is-pick { color: var(--ink); }
+  .summary-box { margin-top: 14px; background: var(--paper); border: 1px solid var(--hair); border-radius: 14px; padding: 13px 15px; display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .summary-box .summary-text { flex: 1; min-width: 280px; font-size: 12px; color: var(--ink-2); line-height: 1.6; white-space: pre-line; }
+  .summary-box .summary-text b { color: var(--ink); }
+  .footer-note { margin-top: 36px; font-size: 11.5px; color: var(--ink-3); line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="doc-head">
+    <div class="eyebrow">SayAll · 远程模式交互 · 设计确认稿</div>
+    <h1>鼠标模式状态标识<br>与点击模式可见性</h1>
+    <p class="lede">
+      本稿对应三个问题：<b>鼠标模式开始和结束没有明显提示</b>、<b>点击模式误标不可见元素</b>、<b>切换前台 App 后点击模式不可用</b>。
+      推荐方案是：鼠标模式使用「顶部状态胶囊 + 光标常驻定位环 + 退出提示」，不直接替换系统光标；点击模式增加可见性过滤，并在前台 App 变化时自动重扫新窗口。
+    </p>
+    <div class="meta-row">
+      <span class="tag tag--wait">待确认，确认前不改页面代码</span>
+      <span class="tag tag--new">可操作 HTML 设计稿</span>
+      <span class="tag">不修改功能面板样式</span>
+      <span class="tag">2027-01-02</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">01</span><h2 class="sec">现状与结论</h2></div>
+    <div class="grid-3">
+      <article class="card">
+        <div class="kicker">Mouse Mode</div>
+        <h3>没有持续标识，且切前台会退出</h3>
+        <p>当前进入鼠标模式后不显示任何界面。光标定位环只在移动后出现约 0.55 秒；切换到其他前台 App 时，鼠标模式也会被静默关闭。</p>
+        <div class="state"><span class="dot"></span>开始与结束都不可见</div>
+      </article>
+      <article class="card">
+        <div class="kicker">Click Mode · Visibility</div>
+        <h3>AX 树里的不可见元素被标记</h3>
+        <p>当前只排除 <code>AXHidden</code>、禁用项和部分裁剪区域。隐藏标签页、被弹窗遮挡、透明按钮和滚动区外的控件仍可能带有可点击角色和窗口内坐标。</p>
+        <div class="state"><span class="dot"></span>页面上出现“幽灵标记”</div>
+      </article>
+      <article class="card">
+        <div class="kicker">Click Mode · Foreground</div>
+        <h3>前台 App 变化就关闭会话</h3>
+        <p>点击模式的标记和点击校验绑定扫描时的 PID 与窗口。收到前台变化通知后，当前实现直接以 <code>frontmost_changed</code> 退出，所以切换 App 后无法继续使用同一个会话。</p>
+        <div class="state"><span class="dot"></span>需要重新进入点击模式</div>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">02</span><h2 class="sec">鼠标模式：让开始和结束都看得见</h2></div>
+    <p class="sec-note">
+      推荐保留系统原生光标，不改变指针形状。原因：macOS 的 <code>NSCursor</code> 只作用于当前 App 的窗口，无法覆盖其他前台 App；全局隐藏系统光标再画假光标会影响文本输入、窗口缩放等系统光标，异常退出时还可能留下“光标消失”的状态。
+      更稳妥的做法是「顶部状态胶囊 + 光标常驻定位环 + 退出提示」三层反馈。
+    </p>
+
+    <div class="option-grid">
+      <article class="option-card pick">
+        <div class="option-head">A · 顶部胶囊 + 光标常驻环 <span class="flag">推荐</span></div>
+        <div class="mini-hud"><span class="mini-ic">↕</span><b>鼠标模式</b><span class="sep"></span><small>方向键 移动 · OK 点击 · 返回 退出</small></div>
+        <div class="mini-ring"></div>
+        <p>进入时顶部胶囊滑入，光标周围常驻蓝色定位环；退出时定位环立即消失，胶囊变为「已退出鼠标模式」停留约 1.4 秒。</p>
+        <ul>
+          <li>看屏幕顶部或看光标，都能确认当前状态</li>
+          <li>保留系统光标，不破坏文本与缩放光标</li>
+          <li>切换前台 App 不退出，胶囊与定位环继续显示</li>
+        </ul>
+      </article>
+      <article class="option-card">
+        <div class="option-head">B · 仅光标常驻环 <span class="flag gray">次选</span></div>
+        <div class="mini-ring"></div>
+        <p>只让光标定位环常驻，不加顶部胶囊。改动最小，但用户视线不在光标附近时仍可能不知道模式已开启；退出时也没有文字提示。</p>
+      </article>
+      <article class="option-card">
+        <div class="option-head">C · 直接替换系统光标 <span class="flag warn">不推荐</span></div>
+        <div class="mini-cursor-x">✥</div>
+        <p>把系统箭头换成十字或手型。跨 App 不可靠，还会覆盖文本输入、窗口缩放、拖拽等上下文光标；需要全局隐藏真实光标，失败时恢复风险高。</p>
+      </article>
+    </div>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">可操作预览</span>
+          <span class="pill pill--off" id="mm-status">未开启</span>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn--primary" id="mm-enter" type="button">进入鼠标模式</button>
+          <button class="btn" id="mm-click" type="button">OK 点击</button>
+          <button class="btn" id="mm-exit" type="button">返回退出</button>
+          <button class="btn" id="mm-switch" type="button">切到另一个 App</button>
+          <button class="btn btn--ghost" id="mm-theme" type="button">切换浅色 / 深色</button>
+        </div>
+      </div>
+
+      <div class="mouse-stage theme-light" id="mouse-stage" tabindex="0" aria-label="鼠标模式交互预览">
+        <div class="mm-wallpaper-note">桌面预览 · 模拟其他前台 App</div>
+
+        <div class="mm-app mm-app--a is-front" id="mm-app-a">
+          <div class="mm-titlebar"><span class="mm-lights"><i></i><i></i><i></i></span>项目笔记 · App A</div>
+          <div class="mm-body">
+            <div class="mm-side">
+              <div class="on">全部笔记</div>
+              <div>最近修改</div>
+              <div>收藏</div>
+              <div>归档</div>
+            </div>
+            <div class="mm-main">
+              <div class="mm-kicker">今天</div>
+              <h4>远程模式体验检查</h4>
+              <p>用方向键移动光标，用 OK 点击，用返回退出。</p>
+              <div class="mm-note-grid">
+                <div class="mm-note"><b>鼠标模式</b><span>方向键连续移动，OK 触发点击。</span></div>
+                <div class="mm-note"><b>点击模式</b><span>组合键选择页面上的可见控件。</span></div>
+                <div class="mm-note"><b>焦点</b><span>不激活无线麦 SayAll，不打断前台 App。</span></div>
+                <div class="mm-note"><b>退出</b><span>返回、菜单、Home 或 TV 键退出。</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mm-app mm-app--b" id="mm-app-b">
+          <div class="mm-titlebar"><span class="mm-lights"><i></i><i></i><i></i></span>浏览器 · App B</div>
+          <div class="mm-body">
+            <div class="mm-side">
+              <div class="on">工作台</div>
+              <div>收件箱</div>
+              <div>日程</div>
+              <div>文档</div>
+            </div>
+            <div class="mm-main">
+              <div class="mm-kicker">App B · 当前前台</div>
+              <h4>切换前台 App 后，鼠标模式保持开启</h4>
+              <p>顶部胶囊与光标环继续显示；无需重新进入鼠标模式。</p>
+              <div class="mm-note-grid">
+                <div class="mm-note"><b>方向键</b><span>继续移动光标。</span></div>
+                <div class="mm-note"><b>OK</b><span>继续点击当前光标位置。</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mm-hud" id="mm-hud" role="status" aria-live="polite">
+          <span class="mm-hud-ic" id="mm-hud-ic">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="4.2" y="1.8" width="7.6" height="12.4" rx="3.8" stroke="white" stroke-width="1.5"/>
+              <path d="M8 4.2v3.2" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="mm-hud-title" id="mm-hud-title">鼠标模式</span>
+          <span class="mm-hud-sep" id="mm-hud-sep"></span>
+          <span class="mm-hud-hints" id="mm-hud-hints">
+            <span><kbd>方向键</kbd>移动</span>
+            <span><kbd>OK</kbd>点击</span>
+            <span><kbd>返回</kbd>退出</span>
+          </span>
+          <span class="mm-hud-dot" id="mm-hud-dot"></span>
+        </div>
+
+        <div class="mm-ring" id="mm-ring"></div>
+        <div class="click-ripple" id="mm-ripple"></div>
+        <div class="mm-cursor" id="mm-cursor" aria-hidden="true">
+          <svg viewBox="0 0 18 24" fill="none">
+            <path d="M1.5 1.5 16 14.2l-6.4.6 3.6 6.8-2.7 1.4-3.6-6.9-4.9 4.2L1.5 1.5Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <div class="mm-stage-tip" id="mm-stage-tip">点击预览区域后，可用方向键、Enter、Esc 模拟遥控器</div>
+        <div class="mm-dock"><span></span><span></span><span></span><span></span><span></span></div>
+      </div>
+
+      <div class="stage-foot">
+        <div>状态：<span id="mm-foot-status">未开启鼠标模式</span> · 模拟点击次数：<span id="mm-click-count">0</span> · 当前前台：<span id="mm-front-app">App A</span></div>
+        <div class="stage-hint">建议：切换前台 App 时鼠标模式保持开启；仅返回/菜单/Home/TV/电源、锁屏或权限撤销时退出。</div>
+      </div>
+    </div>
+
+    <div class="spec-grid">
+      <div class="card">
+        <h3>视觉与行为规格</h3>
+        <table class="spec-table">
+          <tr><th>项目</th><th>建议</th></tr>
+          <tr><td>顶部胶囊位置</td><td>当前光标所在屏幕的顶部居中，避开菜单栏与刘海安全区，距顶部约 16–20pt。</td></tr>
+          <tr><td>胶囊内容</td><td>鼠标图标 + 「鼠标模式」+ 按键提示「方向键 移动 · OK 点击 · 返回 退出」+ 运行指示点。</td></tr>
+          <tr><td>光标定位环</td><td>鼠标模式期间常驻，跟随真实光标；40pt 圆环，2.5pt 蓝色描边 + 5pt 22% 蓝色光晕；移动时轻微放大。</td></tr>
+          <tr><td>进入反馈</td><td>胶囊从顶部滑入并淡入；定位环淡入。约 180ms，不使用声音。</td></tr>
+          <tr><td>退出反馈</td><td>定位环立即消失；胶囊切换为「已退出鼠标模式」并停留约 1.4 秒后淡出。</td></tr>
+          <tr><td>前台 App 变化</td><td>鼠标模式保持开启，胶囊与定位环继续显示；点击另一个 App 也不会退出。</td></tr>
+        </table>
+      </div>
+      <div>
+        <div class="callout">
+          <b>为什么不直接改鼠标指针？</b>系统光标由每个 App 自己决定（箭头、文本工字、缩放、手型）。在无线麦 SayAll 里 push 一个 <code>NSCursor</code> 只影响无线麦 SayAll 自己的窗口；全局隐藏真实光标再画假光标则会破坏其他 App 的上下文光标，并在异常退出时留下不可见光标。
+        </div>
+        <div class="callout callout--warn">
+          <b>与现有「光标定位圈」设置的关系：</b>现有普通鼠标移动定位圈继续受「显示鼠标反馈」开关控制；鼠标模式的常驻定位环作为模式标识，不因该开关关闭而隐藏，否则用户又会失去开始/结束反馈。若你希望它也受开关控制，请在确认时说明。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">03</span><h2 class="sec">点击模式：只标记看得见的控件</h2></div>
+    <p class="sec-note">
+      不可见元素不是单个 bug，而是扫描阶段缺少两类判断：部分容器没有优先读取 <code>AXVisibleChildren</code>，候选元素也没有做扫描时的命中测试。建议在扫描阶段过滤，而不是等用户按下组合键才在点击校验里报失败。
+    </p>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">标记对比</span>
+          <div class="segmented" id="click-mode-toggle" role="group" aria-label="点击模式过滤对比">
+            <button type="button" data-mode="current" class="is-on">当前实现</button>
+            <button type="button" data-mode="filtered">建议过滤后</button>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <span class="pill pill--warn" id="click-count-pill">当前标记 10 项 · 4 项不可见</span>
+        </div>
+      </div>
+
+      <div class="click-stage" id="click-stage" data-mode="current">
+        <div class="click-window-wrap">
+          <div class="click-window">
+            <div class="cw-titlebar">
+              <span class="mm-lights"><i></i><i></i><i></i></span>
+              <span class="cw-title">收件箱 — 演示窗口</span>
+              <span class="cw-btn" style="left:64px; top:9px; width:58px; height:26px;">返回</span>
+              <span class="cw-btn" style="left:132px; top:9px; width:58px; height:26px;">分享</span>
+            </div>
+            <div class="cw-tabbar">
+              <span class="cw-tab on" style="left:18px; width:82px;">收件箱</span>
+              <span class="cw-tab off" style="left:106px; width:82px;">已发送</span>
+            </div>
+            <div class="cw-sidebar">
+              <span class="cw-side-item on" style="top:16px;">收件箱</span>
+              <span class="cw-side-item" style="top:54px;">已发送</span>
+              <span class="cw-side-item" style="top:92px;">草稿</span>
+              <span class="cw-side-item" style="top:130px;">垃圾箱</span>
+            </div>
+            <div class="cw-content">
+              <span class="cw-subject">项目周报</span>
+              <span class="cw-sub">今天 09:41 · 产品组</span>
+              <span class="cw-btn" style="left:30px; top:54px; width:58px;">回复</span>
+              <span class="cw-btn" style="left:96px; top:54px; width:58px;">转发</span>
+              <div class="cw-scroll">
+                <div class="cw-scroll-row">第 10 封 · 设计评审记录</div>
+                <div class="cw-scroll-row">第 11 封 · 本周发布计划</div>
+              </div>
+              <span class="cw-btn primary" style="left:30px; top:146px; width:76px;">写邮件</span>
+            </div>
+
+            <span class="cw-hidden-tab">隐藏页：草稿箱</span>
+            <span class="cw-covered">归档</span>
+            <span class="cw-transparent">透明快捷操作</span>
+            <span class="cw-scroll-off">第 12 封</span>
+
+            <div class="cw-modal-backdrop"></div>
+            <div class="cw-modal">
+              <h5>删除这封邮件？</h5>
+              <p>删除后可在「垃圾箱」中恢复。当前弹窗会遮挡下方内容。</p>
+              <span class="cw-btn" style="left:112px;">取消</span>
+              <span class="cw-btn danger" style="left:184px;">删除</span>
+            </div>
+
+            <!-- 可见控件标记：6 项 -->
+            <span class="hint" style="left:64px; top:38px;">↑↑</span>
+            <span class="hint" style="left:132px; top:38px;">↑↓</span>
+            <span class="hint" style="left:18px; top:50px;">↑←</span>
+            <span class="hint" style="left:190px; top:156px;">↑→</span>
+            <span class="hint" style="left:388px; top:238px;">↑●</span>
+            <span class="hint" style="left:460px; top:238px;">↑+</span>
+
+            <!-- 当前实现会误标的不可见元素：4 项 -->
+            <span class="hint is-hidden" data-hidden="true" style="left:194px; top:90px;">↓↑</span>
+            <span class="hint is-hidden" data-hidden="true" style="left:352px; top:160px;">↓↓</span>
+            <span class="hint is-hidden" data-hidden="true" style="left:438px; top:294px;">↓←</span>
+            <span class="hint is-hidden" data-hidden="true" style="left:194px; top:356px;">↓→</span>
+
+            <!-- 诊断轮廓：仅当前实现显示，帮助说明误标位置 -->
+            <span class="diag diag--hidden" style="left:194px; top:86px; width:132px; height:28px;"></span>
+            <span class="diag diag--covered" style="left:352px; top:154px; width:86px; height:28px;"></span>
+            <span class="diag diag--transparent" style="left:438px; top:288px; width:126px; height:28px;"></span>
+            <span class="diag diag--offscreen" style="left:194px; top:356px; width:112px; height:28px;"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <div id="click-foot-text">当前实现：标记 10 项，其中 4 项是隐藏页、被弹窗遮挡、透明按钮和滚动区外元素。</div>
+        <div class="stage-hint">标记样式保持现有黄色双键码；只改变“哪些元素被标记”。</div>
+      </div>
+    </div>
+
+    <div class="filter-flow">
+      <div class="flow-step">
+        <div class="num">01</div>
+        <b>优先 AXVisibleChildren</b>
+        <span>对滚动区、列表、表格、标签页和分栏等容器优先读取可见子元素；不再只对大列表生效。</span>
+      </div>
+      <div class="flow-step">
+        <div class="num">02</div>
+        <b>保留基础过滤</b>
+        <span>继续排除隐藏、禁用、无效尺寸、裁剪后无可见区域的元素，并保留父子去重。</span>
+      </div>
+      <div class="flow-step">
+        <div class="num">03</div>
+        <b>候选命中测试</b>
+        <span>在点击点调用系统命中测试；只接受自身、祖先或后代，其他进程、无关元素视为被遮挡或不可见。</span>
+      </div>
+      <div class="flow-step">
+        <div class="num">04</div>
+        <b>预算内填满 49 项</b>
+        <span>按阅读顺序过滤并补足可见候选；命中测试有数量与时间预算，超出时保持部分结果并记录日志。</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2 class="sec">前台应用变化：鼠标模式保持，点击模式跟随</h2></div>
+    <p class="sec-note">
+      点击模式目前把会话绑定在扫描时的前台 App。切换前台后旧标记不能继续使用，直接保留会有点击错位风险；但静默关闭会让用户以为功能失效。推荐自动跟随新前台 App 重新扫描，并让鼠标模式完全不受前台切换影响。
+    </p>
+
+    <div class="grid-2" style="margin-bottom:16px;">
+      <article class="card">
+        <div class="kicker">Mouse Mode</div>
+        <h3>切换前台不退出 <span class="pill pill--ok" style="margin-left:6px;">建议修改</span></h3>
+        <p>鼠标模式只移动指针和发送点击，不依赖任何 App 的扫描快照。切到另一个 App，或点击另一个 App 的窗口时，继续保留鼠标模式、顶部胶囊和光标环。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Click Mode</div>
+        <h3>前台变化时处理旧快照 <span class="pill pill--warn" style="margin-left:6px;">需确认方案</span></h3>
+        <p>方案 A 自动跟随：立即隐藏旧标记，重新扫描新前台 App 的聚焦窗口，扫描完成后显示新标记；没有目标时提示并退出。方案 B 保持退出：明确提示「前台应用已切换，点击模式已退出」。点击模式仍然是点击一次后退出。</p>
+      </article>
+    </div>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">前台切换预览</span>
+          <div class="segmented" id="fg-mode-toggle" role="group" aria-label="点击模式前台切换方案">
+            <button type="button" data-fg="rescan" class="is-on">方案 A · 自动重扫</button>
+            <button type="button" data-fg="notice">方案 B · 退出并提示</button>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn--primary" id="fg-switch" type="button">切到 App B</button>
+          <button class="btn" id="fg-reset" type="button">重置为 App A</button>
+        </div>
+      </div>
+
+      <div class="fg-stage" id="fg-stage">
+        <div class="fg-scan-pill" id="fg-scan-pill"><span class="spinner"></span>点击模式 · 正在识别新窗口…</div>
+        <div class="fg-exit-toast" id="fg-exit-toast"><i></i>前台应用已切换，点击模式已退出</div>
+
+        <div class="fg-window fg-window--a is-front" id="fg-window-a">
+          <h5>App A · 项目笔记</h5>
+          <p>当前前台窗口 · 点击模式标记已显示</p>
+          <div class="fg-row">
+            <span class="cw-btn">返回</span>
+            <span class="cw-btn">分享</span>
+            <span class="cw-btn primary">保存</span>
+          </div>
+          <div class="fg-row">
+            <span class="cw-btn">新建</span>
+            <span class="cw-btn">归档</span>
+          </div>
+          <span class="fg-marker" style="left:18px; top:66px;">↑↑</span>
+          <span class="fg-marker" style="left:72px; top:66px;">↑↓</span>
+          <span class="fg-marker fg-extra" style="left:126px; top:66px;">↑←</span>
+          <span class="fg-marker fg-extra" style="left:18px; top:99px;">↑→</span>
+          <span class="fg-marker fg-extra" style="left:72px; top:99px;">↑●</span>
+        </div>
+
+        <div class="fg-window fg-window--b" id="fg-window-b">
+          <h5>App B · 浏览器</h5>
+          <p>新前台窗口 · 扫描完成后刷新标记</p>
+          <div class="fg-row">
+            <span class="cw-btn">后退</span>
+            <span class="cw-btn">刷新</span>
+            <span class="cw-btn primary">登录</span>
+          </div>
+          <div class="fg-row">
+            <span class="cw-btn">注册</span>
+            <span class="cw-btn">帮助</span>
+          </div>
+          <span class="fg-marker" style="left:18px; top:66px;">↑↑</span>
+          <span class="fg-marker" style="left:72px; top:66px;">↑↓</span>
+          <span class="fg-marker fg-extra" style="left:126px; top:66px;">↑←</span>
+          <span class="fg-marker fg-extra" style="left:18px; top:99px;">↑→</span>
+          <span class="fg-marker fg-extra" style="left:72px; top:99px;">↑●</span>
+        </div>
+
+        <div class="fg-note" id="fg-note">点击「切到 App B」查看前台变化时的处理</div>
+      </div>
+
+      <div class="stage-foot">
+        <div>当前方案：<span id="fg-foot-mode">方案 A · 自动重扫新前台 App</span> · 状态：<span id="fg-foot-status">点击模式已就绪，前台 App A</span></div>
+        <div class="stage-hint">点击模式在成功点击一次后仍会退出；本项只解决尚未点击时前台 App 变化。</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">05</span><h2 class="sec">待确认</h2></div>
+    <p class="sec-note">请选择下面三项；默认勾选的是推荐方案。确认后我再修改代码并重新构建本地测试包。</p>
+    <div class="decision-grid">
+      <div class="decision">
+        <h3>1. 鼠标模式标识</h3>
+        <p class="dec-note">开始与结束提示采用哪种样式？</p>
+        <label class="is-pick"><input type="radio" name="mm-style" value="A" checked><span><b>A 推荐：</b>顶部状态胶囊 + 光标常驻定位环 + 退出提示</span></label>
+        <label><input type="radio" name="mm-style" value="B"><span><b>B：</b>仅光标常驻定位环，不加顶部胶囊</span></label>
+        <label><input type="radio" name="mm-style" value="C"><span><b>C：</b>替换系统光标样式</span></label>
+      </div>
+      <div class="decision">
+        <h3>2. 鼠标模式切前台</h3>
+        <p class="dec-note">切换到其他前台 App 时如何处理？</p>
+        <label class="is-pick"><input type="radio" name="mm-front" value="keep" checked><span><b>保持开启（推荐）：</b>继续显示胶囊和定位环</span></label>
+        <label><input type="radio" name="mm-front" value="exit"><span><b>保持现状：</b>前台变化时退出鼠标模式</span></label>
+      </div>
+      <div class="decision">
+        <h3>3. 点击模式切前台</h3>
+        <p class="dec-note">尚未点击时前台 App 变化，如何处理？</p>
+        <label class="is-pick"><input type="radio" name="cm-front" value="rescan" checked><span><b>方案 A（推荐）：</b>自动重扫新前台 App 并刷新标记</span></label>
+        <label><input type="radio" name="cm-front" value="notice"><span><b>方案 B：</b>退出点击模式，并提示「前台应用已切换」</span></label>
+      </div>
+    </div>
+    <div class="summary-box">
+      <div class="summary-text" id="decision-summary"></div>
+      <button class="btn" id="copy-summary" type="button">复制选择结果</button>
+    </div>
+    <div class="footer-note">
+      点击模式过滤默认执行，不再单独询问：优先读取 <code>AXVisibleChildren</code>，并对候选做扫描时命中测试。该改动不改变黄色双键码标记样式，也不修改功能面板样式。
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- mouse mode stage ---------------- */
+  var stage = document.getElementById("mouse-stage");
+  var cursor = document.getElementById("mm-cursor");
+  var ring = document.getElementById("mm-ring");
+  var ripple = document.getElementById("mm-ripple");
+  var hud = document.getElementById("mm-hud");
+  var hudTitle = document.getElementById("mm-hud-title");
+  var hudSep = document.getElementById("mm-hud-sep");
+  var hudHints = document.getElementById("mm-hud-hints");
+  var hudDot = document.getElementById("mm-hud-dot");
+  var hudIcon = document.getElementById("mm-hud-ic");
+  var statusPill = document.getElementById("mm-status");
+  var footStatus = document.getElementById("mm-foot-status");
+  var clickCountEl = document.getElementById("mm-click-count");
+  var frontAppEl = document.getElementById("mm-front-app");
+  var enterBtn = document.getElementById("mm-enter");
+  var exitBtn = document.getElementById("mm-exit");
+  var clickBtn = document.getElementById("mm-click");
+  var switchBtn = document.getElementById("mm-switch");
+  var themeBtn = document.getElementById("mm-theme");
+  var tip = document.getElementById("mm-stage-tip");
+  var appA = document.getElementById("mm-app-a");
+  var appB = document.getElementById("mm-app-b");
+
+  var mmActive = false;
+  var mmClicks = 0;
+  var mmFrontB = false;
+  var mmExitTimer = null;
+  var mmRingPulseTimer = null;
+  var mmCursorPos = { x: 0, y: 0 };
+  var mmCursorInitialized = false;
+
+  var mouseSvg = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="4.2" y="1.8" width="7.6" height="12.4" rx="3.8" stroke="white" stroke-width="1.5"/><path d="M8 4.2v3.2" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  var checkSvg = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3.5 8.2 3 3 6-6.4" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function mmClampCursor() {
+    var rect = stage.getBoundingClientRect();
+    mmCursorPos.x = Math.max(10, Math.min(rect.width - 26, mmCursorPos.x));
+    mmCursorPos.y = Math.max(44, Math.min(rect.height - 66, mmCursorPos.y));
+  }
+
+  function mmRenderCursor() {
+    cursor.style.left = mmCursorPos.x + "px";
+    cursor.style.top = mmCursorPos.y + "px";
+    ring.style.left = (mmCursorPos.x + 9) + "px";
+    ring.style.top = (mmCursorPos.y + 12) + "px";
+    ripple.style.left = (mmCursorPos.x + 9) + "px";
+    ripple.style.top = (mmCursorPos.y + 12) + "px";
+  }
+
+  function mmInitCursor() {
+    if (mmCursorInitialized) return;
+    var rect = stage.getBoundingClientRect();
+    if (!rect.width) return;
+    mmCursorPos.x = rect.width * 0.52;
+    mmCursorPos.y = rect.height * 0.56;
+    mmCursorInitialized = true;
+    mmRenderCursor();
+  }
+
+  function mmSetStatus() {
+    if (mmActive) {
+      statusPill.textContent = "运行中";
+      statusPill.className = "pill pill--on";
+      footStatus.textContent = "鼠标模式运行中 · 前台：" + (mmFrontB ? "App B" : "App A") + "（保持开启）";
+      frontAppEl.textContent = mmFrontB ? "App B" : "App A";
+      tip.textContent = "鼠标模式已开启：方向键移动，Enter 点击，Esc 退出";
+    } else {
+      statusPill.textContent = "未开启";
+      statusPill.className = "pill pill--off";
+      footStatus.textContent = "未开启鼠标模式";
+      frontAppEl.textContent = mmFrontB ? "App B" : "App A";
+      tip.textContent = "点击预览区域后，可用方向键、Enter、Esc 模拟遥控器";
+    }
+  }
+
+  function mmShowHudActive() {
+    if (mmExitTimer) { clearTimeout(mmExitTimer); mmExitTimer = null; }
+    hud.classList.remove("is-exit");
+    hud.classList.add("is-visible");
+    hudIcon.innerHTML = mouseSvg;
+    hudTitle.textContent = "鼠标模式";
+    hudSep.style.display = "";
+    hudHints.style.display = "";
+    hudHints.innerHTML = '<span><kbd>方向键</kbd>移动</span><span><kbd>OK</kbd>点击</span><span><kbd>返回</kbd>退出</span>';
+    hudDot.style.display = "";
+  }
+
+  function mmShowHudExit() {
+    if (mmExitTimer) clearTimeout(mmExitTimer);
+    hud.classList.add("is-exit", "is-visible");
+    hudIcon.innerHTML = checkSvg;
+    hudTitle.textContent = "已退出鼠标模式";
+    hudSep.style.display = "none";
+    hudHints.style.display = "none";
+    hudDot.style.display = "none";
+    mmExitTimer = setTimeout(function () {
+      hud.classList.remove("is-visible", "is-exit");
+      mmExitTimer = null;
+    }, 1400);
+  }
+
+  function mmEnter() {
+    mmActive = true;
+    mmShowHudActive();
+    ring.classList.add("is-visible");
+    mmSetStatus();
+    stage.focus({ preventScroll: true });
+  }
+
+  function mmExit(showNotice) {
+    if (!mmActive) return;
+    mmActive = false;
+    ring.classList.remove("is-visible", "pulse");
+    mmSetStatus();
+    if (showNotice) mmShowHudExit();
+    else hud.classList.remove("is-visible", "is-exit");
+  }
+
+  function mmMove(dx, dy) {
+    if (!mmActive) return;
+    mmCursorPos.x += dx;
+    mmCursorPos.y += dy;
+    mmClampCursor();
+    mmRenderCursor();
+    ring.classList.add("pulse");
+    if (mmRingPulseTimer) clearTimeout(mmRingPulseTimer);
+    mmRingPulseTimer = setTimeout(function () { ring.classList.remove("pulse"); }, 120);
+  }
+
+  function mmClick() {
+    if (!mmActive) return;
+    mmClicks += 1;
+    clickCountEl.textContent = String(mmClicks);
+    ripple.classList.remove("go");
+    void ripple.offsetWidth;
+    ripple.classList.add("go");
+  }
+
+  function mmSetFront(isB) {
+    mmFrontB = isB;
+    appA.classList.toggle("is-front", !isB);
+    appB.classList.toggle("is-front", isB);
+    switchBtn.textContent = isB ? "切回第一个 App" : "切到另一个 App";
+    mmSetStatus();
+  }
+
+  enterBtn.addEventListener("click", mmEnter);
+  exitBtn.addEventListener("click", function () { mmExit(true); });
+  clickBtn.addEventListener("click", mmClick);
+  switchBtn.addEventListener("click", function () { mmSetFront(!mmFrontB); });
+  themeBtn.addEventListener("click", function () {
+    var dark = stage.classList.toggle("theme-dark");
+    stage.classList.toggle("theme-light", !dark);
+  });
+  stage.addEventListener("pointerdown", function () {
+    stage.focus({ preventScroll: true });
+  });
+  window.addEventListener("resize", function () {
+    if (!mmCursorInitialized) return;
+    mmClampCursor();
+    mmRenderCursor();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (!mmActive) return;
+    var tag = (event.target && event.target.tagName) ? event.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    var step = 16;
+    if (event.key === "ArrowUp") { event.preventDefault(); mmMove(0, -step); }
+    else if (event.key === "ArrowDown") { event.preventDefault(); mmMove(0, step); }
+    else if (event.key === "ArrowLeft") { event.preventDefault(); mmMove(-step, 0); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); mmMove(step, 0); }
+    else if (event.key === "Enter") { event.preventDefault(); mmClick(); }
+    else if (event.key === "Escape") { event.preventDefault(); mmExit(true); }
+  });
+
+  mmInitCursor();
+  mmSetStatus();
+
+  /* ---------------- click mode visibility stage ---------------- */
+  var clickStage = document.getElementById("click-stage");
+  var clickToggle = document.getElementById("click-mode-toggle");
+  var clickCountPill = document.getElementById("click-count-pill");
+  var clickFootText = document.getElementById("click-foot-text");
+
+  function setClickMode(mode) {
+    clickStage.dataset.mode = mode;
+    clickToggle.querySelectorAll("button").forEach(function (btn) {
+      btn.classList.toggle("is-on", btn.dataset.mode === mode);
+    });
+    if (mode === "filtered") {
+      clickCountPill.textContent = "过滤后标记 6 项 · 全部可见";
+      clickCountPill.className = "pill pill--ok";
+      clickFootText.textContent = "建议过滤后：只标记 6 个真实可见控件；隐藏页、被遮挡、透明和滚动区外元素不再获得双键码。";
+    } else {
+      clickCountPill.textContent = "当前标记 10 项 · 4 项不可见";
+      clickCountPill.className = "pill pill--warn";
+      clickFootText.textContent = "当前实现：标记 10 项，其中 4 项是隐藏页、被弹窗遮挡、透明按钮和滚动区外元素。";
+    }
+  }
+  clickToggle.addEventListener("click", function (event) {
+    var btn = event.target.closest("button[data-mode]");
+    if (!btn) return;
+    setClickMode(btn.dataset.mode);
+  });
+  setClickMode("current");
+
+  /* ---------------- foreground switch stage ---------------- */
+  var fgModeToggle = document.getElementById("fg-mode-toggle");
+  var fgSwitchBtn = document.getElementById("fg-switch");
+  var fgResetBtn = document.getElementById("fg-reset");
+  var fgWindowA = document.getElementById("fg-window-a");
+  var fgWindowB = document.getElementById("fg-window-b");
+  var fgScanPill = document.getElementById("fg-scan-pill");
+  var fgExitToast = document.getElementById("fg-exit-toast");
+  var fgNote = document.getElementById("fg-note");
+  var fgFootMode = document.getElementById("fg-foot-mode");
+  var fgFootStatus = document.getElementById("fg-foot-status");
+  var fgMode = "rescan";
+  var fgCurrent = "A";
+  var fgTimer = null;
+  var fgExited = false;
+
+  function fgRender() {
+    fgWindowA.classList.toggle("is-front", fgCurrent === "A");
+    fgWindowB.classList.toggle("is-front", fgCurrent === "B");
+    fgSwitchBtn.textContent = fgCurrent === "A" ? "切到 App B" : "切回 App A";
+    if (fgMode === "rescan") {
+      fgFootMode.textContent = "方案 A · 自动重扫新前台 App";
+    } else {
+      fgFootMode.textContent = "方案 B · 退出并提示";
+    }
+  }
+
+  function fgClearTimer() {
+    if (fgTimer) { clearTimeout(fgTimer); fgTimer = null; }
+  }
+
+  function fgReset() {
+    fgClearTimer();
+    fgCurrent = "A";
+    fgExited = false;
+    fgScanPill.classList.remove("is-visible");
+    fgExitToast.classList.remove("is-visible");
+    fgNote.textContent = "点击「切到 App B」查看前台变化时的处理";
+    fgFootStatus.textContent = "点击模式已就绪，前台 App A";
+    fgWindowA.style.opacity = "";
+    fgWindowB.style.opacity = "";
+    fgRender();
+  }
+
+  function fgSwitch() {
+    if (fgExited) {
+      fgReset();
+      return;
+    }
+    var target = fgCurrent === "A" ? "B" : "A";
+    fgCurrent = target;
+    fgRender();
+    fgClearTimer();
+    if (fgMode === "rescan") {
+      fgScanPill.classList.add("is-visible");
+      fgExitToast.classList.remove("is-visible");
+      fgFootStatus.textContent = "旧快照已作废，正在扫描 App " + target + " 的聚焦窗口…";
+      fgNote.textContent = "方案 A：旧标记立即隐藏，扫描完成后显示新前台窗口的标记";
+      fgTimer = setTimeout(function () {
+        fgScanPill.classList.remove("is-visible");
+        fgFootStatus.textContent = "已跟随前台 App " + target + "，标记已刷新";
+        fgNote.textContent = "方案 A：已刷新为 App " + target + " 的可见控件标记";
+        fgTimer = null;
+      }, 520);
+    } else {
+      fgExited = true;
+      fgScanPill.classList.remove("is-visible");
+      fgExitToast.classList.add("is-visible");
+      fgFootStatus.textContent = "点击模式已退出：前台应用已切换";
+      fgNote.textContent = "方案 B：不自动跟随，明确提示后退出；需要重新进入点击模式";
+      fgWindowA.style.opacity = "0.35";
+      fgWindowB.style.opacity = "0.35";
+    }
+  }
+
+  fgModeToggle.addEventListener("click", function (event) {
+    var btn = event.target.closest("button[data-fg]");
+    if (!btn) return;
+    fgMode = btn.dataset.fg;
+    fgModeToggle.querySelectorAll("button").forEach(function (b) {
+      b.classList.toggle("is-on", b.dataset.fg === fgMode);
+    });
+    fgReset();
+  });
+  fgSwitchBtn.addEventListener("click", fgSwitch);
+  fgResetBtn.addEventListener("click", fgReset);
+  fgReset();
+
+  /* ---------------- decisions ---------------- */
+  var summaryEl = document.getElementById("decision-summary");
+  var copyBtn = document.getElementById("copy-summary");
+  var styleLabels = {
+    A: "A · 顶部状态胶囊 + 光标常驻定位环 + 退出提示",
+    B: "B · 仅光标常驻定位环",
+    C: "C · 替换系统光标样式"
+  };
+  var mmFrontLabels = {
+    keep: "保持开启（推荐）",
+    exit: "保持现状：前台变化时退出"
+  };
+  var cmFrontLabels = {
+    rescan: "方案 A · 自动重扫新前台 App 并刷新标记（推荐）",
+    notice: "方案 B · 退出点击模式并提示前台已切换"
+  };
+
+  function selected(name) {
+    var input = document.querySelector('input[name="' + name + '"]:checked');
+    return input ? input.value : "";
+  }
+
+  function updateDecisions() {
+    document.querySelectorAll(".decision label").forEach(function (label) {
+      var input = label.querySelector("input");
+      label.classList.toggle("is-pick", !!(input && input.checked));
+    });
+    summaryEl.innerHTML =
+      "<b>鼠标模式标识：</b>" + styleLabels[selected("mm-style")] + "\n" +
+      "<b>鼠标模式切前台：</b>" + mmFrontLabels[selected("mm-front")] + "\n" +
+      "<b>点击模式切前台：</b>" + cmFrontLabels[selected("cm-front")] + "\n" +
+      "<b>点击模式可见性过滤：</b>按设计稿默认执行";
+  }
+
+  document.querySelectorAll('.decision input[type="radio"]').forEach(function (input) {
+    input.addEventListener("change", updateDecisions);
+  });
+  copyBtn.addEventListener("click", function () {
+    var text = summaryEl.innerText.replace(/\n/g, "；");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        copyBtn.textContent = "已复制";
+        setTimeout(function () { copyBtn.textContent = "复制选择结果"; }, 1400);
+      }).catch(function () { copyBtn.textContent = "请手动复制"; });
+    } else {
+      copyBtn.textContent = "请手动复制";
+    }
+  });
+  updateDecisions();
+})();
+</script>
+</body>
+</html>
