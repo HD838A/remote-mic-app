@@ -2,6 +2,7 @@
 
 排查当前版本的问题，请先看[排障指南](../TROUBLESHOOTING.md)。以下记录按当时的版本描述故障。
 
+- [小米蓝牙遥控器 2（RC001）首次向导反复 `bridge_failed`：现有日志无法区分 GATT 初始化阶段](./2026-12-31-xiaomi-bridge-failed-rc001.md)
 - [启动后首次按住语音键未唤起输入法](./2026-12-31-first-press-voice-input-not-opened.md)
 - [选中其他遥控器时语音输入页仍显示 Chromecast 语音键模式](./2026-12-31-chromecast-voice-mode-visible-for-other-remotes.md)
 - [苹果遥控器在 Typeless Fn 点按模式下持续按住 Fn](./2026-12-30-apple-remote-typeless-fn-tap.md)
