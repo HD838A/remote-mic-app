@@ -186,6 +186,96 @@ struct LocalizationTests {
         #expect(english.text("permission.guide.scope.body").contains("does not read your photos"))
     }
 
+    @Test func backgroundItemPermissionCopyGivesExactRecoveryPathBySystemVersion() throws {
+        let chinese = try strings(
+            at: repositoryRoot.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")
+        )
+        let english = try strings(
+            at: repositoryRoot.appendingPathComponent("Resources/en.lproj/Localizable.strings")
+        )
+        #expect(chinese["permission.background_item.title"] == "允许在后台")
+        #expect(chinese["permission.status.not_configured"] == "未设置")
+        #expect(chinese["permission.status.not_enabled"] == nil)
+        #expect(english["permission.background_item.title"] == "Allow in the Background")
+        #expect(english["permission.status.not_configured"] == "Not Set Up")
+        #expect(english["permission.status.not_enabled"] == nil)
+        for copy in [chinese, english] {
+            for key in [
+                "permission.background_item.description",
+                "permission.background_item.not_configured_description",
+                "permission.background_item.disabled_description",
+                "permission.background_item.unavailable_description",
+                "permission.background_item.checking_description",
+                "permission.background_item.recheck",
+            ] {
+                let value = try #require(copy[key])
+                #expect(!value.isEmpty)
+                for internalTerm in [
+                    "LaunchAgent", "launchctl", "SMAppService", "plist", "background item",
+                ] {
+                    #expect(!value.localizedCaseInsensitiveContains(internalTerm), "\(key): \(value)")
+                }
+            }
+        }
+
+        let suiteName = "RemoteMicTests.Localization.BackgroundItem.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        let cases: [(
+            OperatingSystemVersion,
+            String,
+            String
+        )] = [
+            (
+                OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0),
+                "通用 → 登录项与扩展 → 后台App活动",
+                "General → Login Items & Extensions → Background App Activity"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 15, minorVersion: 7, patchVersion: 0),
+                "通用 → 登录项与扩展 → 允许在后台",
+                "General → Login Items & Extensions → Allow in the Background"
+            ),
+            (
+                OperatingSystemVersion(majorVersion: 13, minorVersion: 7, patchVersion: 0),
+                "通用 → 登录项 → 允许在后台",
+                "General → Login Items → Allow in the Background"
+            ),
+        ]
+        for (version, chinesePath, englishPath) in cases {
+            settings.applicationLanguage = .simplifiedChinese
+            let chineseLocalization = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            let chineseDescription = chineseLocalization.text(
+                "permission.background_item.disabled_description"
+            )
+            #expect(chineseDescription.contains(chinesePath))
+            #expect(chineseDescription.contains("打开系统设置"))
+            #expect(chineseDescription.contains("定时与间隔触发不可用"))
+            #expect(!chineseDescription.contains("%{"))
+            #expect(chineseLocalization.text("permission.status.not_configured") == "未设置")
+
+            settings.applicationLanguage = .english
+            let englishLocalization = LocalizationStore(
+                settings: settings,
+                resourceBundle: RemoteMicResourceBundle.mainOrDevelopment,
+                operatingSystemVersion: version
+            )
+            let englishDescription = englishLocalization.text(
+                "permission.background_item.disabled_description"
+            )
+            #expect(englishDescription.contains(englishPath))
+            #expect(englishDescription.contains("Open System Settings"))
+            #expect(englishDescription.contains("remain unavailable"))
+            #expect(!englishDescription.contains("%{"))
+            #expect(englishLocalization.text("permission.status.not_configured") == "Not Set Up")
+        }
+    }
+
     @Test func communityHelpCopyUsesUnifiedProductNaming() throws {
         let chinese = try strings(
             at: repositoryRoot.appendingPathComponent("Resources/zh-Hans.lproj/Localizable.strings")

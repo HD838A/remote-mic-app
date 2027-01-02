@@ -1,0 +1,256 @@
+{
+  "batch": "background-item-permission-20261227",
+  "date": "2026-12-27",
+  "purpose": "PR #1476: add the Allow in the Background permission row after the existing four permissions in Settings",
+  "branch": "feat/settings-background-permission-20261227",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1476",
+  "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+  "app_version": "2.1.3",
+  "app_build": "699",
+  "build_mode": "local ad-hoc test bundle (SayAllBuildChannel=local, SayAllSourceDirty=false); combines the public host with local private source fa359677cdee242934f08747ac7a5cc423acf1ab; local UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "notes": [
+    "Screenshots come from the production SettingsScreenshotRenderer about section using the production SettingsView with REMOTE_MIC_SETTINGS_SCREENSHOT_BACKGROUND_ITEM set to disabled, notConfigured, enabled, unavailable or checking and isolated screenshot storage.",
+    "The captured local ad-hoc test bundle dist/SayAll.app was built from commit 77c884a1fa786051afa4a035cc21275b9145830f with SayAllBuildChannel=local, SayAllCombinationActionsIncluded=true and SayAllPrivateArtifactsIncluded=false; codesign --verify --deep --strict passed.",
+    "All twelve screenshots show the fifth permission row Allow in the Background / 允许在后台 below Automation / 自动化 with complete title, description, status dot, status label and both buttons (Open System Settings and Recheck / 打开系统设置 and 重新检查).",
+    "The status column now keeps each label on a single line and sizes to content; the earlier wrapping of Not Set Up, Unavailable and Checking... (including the mid-word break Unavailabl/e) was fixed in 77c884a1 and verified in these screenshots.",
+    "Screenshots only prove static layout and localized copy. Real System Settings background-item toggling, LaunchAgent wake-up while SayAll is not running, and manual recovery remain pending signed-bundle acceptance.",
+    "Image bytes are not committed. This manifest is the auditable index and records exact dimensions, SHA-256 values and external evidence URLs."
+  ],
+  "images": [
+    {
+      "file": "screenshots/zh-Hans-light/disabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e086a490303f977a7ed0918ff1554208811ce563d7ef0f8ec7a48e0caacb304e",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "disabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/a88dd561-d472-4312-b003-ea880882f2f3"
+    },
+    {
+      "file": "screenshots/zh-Hans-light/notConfigured-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "c46970c2362dc1048aae03ab175dcb4310c59f6732cd4ed4bc3ba8856e326a7f",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "notConfigured",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/85a4ecb0-1637-4357-a025-803b3b0ba9ea"
+    },
+    {
+      "file": "screenshots/zh-Hans-light/enabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "5de6773bc46aa6efbee5b4c752a0134818934619cce0ecaba18bad3593a67e7b",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "enabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/b880c37c-2210-4ea3-b008-d53ed393cb10"
+    },
+    {
+      "file": "screenshots/zh-Hans-light/unavailable-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "01dba5dc1c28ff6d23080ecc84cd1f39cc787326d3c3773ed878af3c4d6d6354",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "unavailable",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/0ccee9f6-778c-4975-a795-4c1814d4437b"
+    },
+    {
+      "file": "screenshots/zh-Hans-light/checking-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "119240578e4da37d1cc868eda3472aa6cc695d11364fc822d97f42316558c1ac",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "state": "checking",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/c748e9ee-07fc-4bb7-a181-b8683e01b95c"
+    },
+    {
+      "file": "screenshots/zh-Hans-dark/disabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "4986807357af718e190e6d2a114d01f3ccd7d99e3a24b1d6a50430b1623c049f",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "state": "disabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/f75b3e9c-8df9-44b8-b7ec-c2fc8a301b39"
+    },
+    {
+      "file": "screenshots/en-light/disabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "9d1c20fca390f5c0cb6ef9a53ff97bc8c17ea53f65ced8beb8ed996fddcc4211",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "state": "disabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/c3a4bba3-3ff7-4c3e-bd3e-b46eafbb4c45"
+    },
+    {
+      "file": "screenshots/en-light/notConfigured-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "f612eb18817b44b0ce7b47877403a12038f335e28a861fadcfde237f3b62c734",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "state": "notConfigured",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/ca3c43da-6962-4d6b-b00e-2cdede5d7e94"
+    },
+    {
+      "file": "screenshots/en-light/enabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "03d84aee1452b98bab5f4bde515f2b806f4c2af11d5b197bb607954e23ebad9a",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "state": "enabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/ebcea021-80fb-415c-90b8-5e0651e8eb57"
+    },
+    {
+      "file": "screenshots/en-light/unavailable-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "852300123a48ab191bbd270f73268f1f2aeb7881ecd2e95fbb0d22669c19201b",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "state": "unavailable",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/376219d4-f19c-42e1-9b2e-f035d0a95441"
+    },
+    {
+      "file": "screenshots/en-light/checking-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "10bafe75c4c3fe053696e901d2ff418c27ea12754c4d446e7e7cf6e81db292d7",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "state": "checking",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/6d84c46f-da8d-4f25-a0fa-e9b07f7cbb3f"
+    },
+    {
+      "file": "screenshots/en-dark/disabled-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e76557c2fbb69e3d15377f83c8f14e5cb496db8ecd66a03ffccc92df5398dcc9",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "dark",
+      "state": "disabled",
+      "window_points": [
+        1067,
+        760
+      ],
+      "source_commit": "77c884a1fa786051afa4a035cc21275b9145830f",
+      "app_build": "699",
+      "external_url": "https://github.com/user-attachments/assets/dca55bb4-97d9-4e68-853f-3c8f779a4a5f"
+    }
+  ]
+}

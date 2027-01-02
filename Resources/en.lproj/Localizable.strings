@@ -372,6 +372,10 @@
 "settings.section.permissions" = "Permissions";
 "permission.status.enabled" = "Enabled";
 "permission.status.pending" = "Needs Permission";
+"permission.status.checking" = "Checking…";
+"permission.status.not_configured" = "Not Set Up";
+"permission.status.disabled" = "Off";
+"permission.status.unavailable" = "Unavailable";
 "connection.page.title" = "Connection & Voice";
 "connection.page.subtitle" = "Connect a remote or phone and set up voice input";
 "connection.device.name" = "Xiaomi Bluetooth Remote 2 / 2 Pro";
@@ -714,6 +718,13 @@
 "permission.automation.title" = "Automation";
 "permission.automation.description" = "Control System Events to switch between light and dark appearance";
 "permission.automation.denied_notice" = "System Settings is open to Automation. Allow SayAll to control System Events, then return to use Toggle Dark Mode.";
+"permission.background_item.title" = "Allow in the Background";
+"permission.background_item.description" = "macOS wakes SayAll at the scheduled time to run scheduled and interval triggers, even when SayAll isn't open.";
+"permission.background_item.not_configured_description" = "Turns on automatically when you add a scheduled or interval trigger. If you turn it off in System Settings, those triggers will be unavailable.";
+"permission.background_item.disabled_description" = "Turned off in System Settings. Click Open System Settings, then turn SayAll back on in %{background_item_path}. Scheduled and interval triggers remain unavailable until you do.";
+"permission.background_item.unavailable_description" = "Background wake-up is unavailable. Open System Settings to check, or click Recheck to try again.";
+"permission.background_item.checking_description" = "Checking whether background wake-ups are available…";
+"permission.background_item.recheck" = "Recheck";
 "permission.helper.product" = "SayAll";
 "permission.helper.drag" = "Drag me";
 "permission.helper.hint" = "Drag into the list, or click + to add";

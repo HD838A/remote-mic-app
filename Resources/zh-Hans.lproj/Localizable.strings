@@ -372,6 +372,10 @@
 "settings.section.permissions" = "权限";
 "permission.status.enabled" = "已开启";
 "permission.status.pending" = "待授权";
+"permission.status.checking" = "正在检查…";
+"permission.status.not_configured" = "未设置";
+"permission.status.disabled" = "已关闭";
+"permission.status.unavailable" = "不可用";
 "connection.page.title" = "连接与语音";
 "connection.page.subtitle" = "连接小米蓝牙遥控器 2 Pro，并配置语音输出与触发方式";
 "connection.device.name" = "小米蓝牙遥控器 2 和 2 Pro";
@@ -714,6 +718,13 @@
 "permission.automation.title" = "自动化";
 "permission.automation.description" = "切换深色模式动作需要控制“系统事件”";
 "permission.automation.denied_notice" = "已在系统设置中打开“自动化”权限页，请允许“无线麦 SayAll”控制“系统事件”，返回后即可使用。";
+"permission.background_item.title" = "允许在后台";
+"permission.background_item.description" = "系统到点时唤醒无线麦 SayAll 执行定时与间隔触发；退出应用后仍会生效。";
+"permission.background_item.not_configured_description" = "添加定时或间隔触发时会自动开启；如果之后在系统设置中关闭，这些触发将不可用。";
+"permission.background_item.disabled_description" = "已在“系统设置”中关闭。请点“打开系统设置”，在“%{background_item_path}”重新打开无线麦 SayAll；重新打开前定时与间隔触发不可用。";
+"permission.background_item.unavailable_description" = "后台唤醒当前不可用。请点“打开系统设置”检查，或点“重新检查”重试。";
+"permission.background_item.checking_description" = "正在检查后台唤醒是否可用…";
+"permission.background_item.recheck" = "重新检查";
 "permission.helper.product" = "无线麦 SayAll";
 "permission.helper.drag" = "拖我";
 "permission.helper.hint" = "拖入列表，或点 + 添加";

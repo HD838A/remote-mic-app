@@ -84,18 +84,73 @@ enum SettingsPermissionKind {
     case inputMonitoring
     case accessibility
     case automation
+    case backgroundItem
 }
 
 enum SettingsPermissionAction: Equatable {
     case request
     case openSystemSettings(String)
+    case openLoginItems
 
     var titleKey: String {
         switch self {
         case .request:
             "permission.action.request"
-        case .openSystemSettings:
+        case .openSystemSettings, .openLoginItems:
             "permission.action.open_settings"
+        }
+    }
+}
+
+enum SettingsBackgroundItemState: Equatable {
+    case unknown
+    case notConfigured
+    case enabled
+    case disabled
+    case unavailable
+
+    var statusTitleKey: String {
+        switch self {
+        case .unknown:
+            "permission.status.checking"
+        case .notConfigured:
+            "permission.status.not_configured"
+        case .enabled:
+            "permission.status.enabled"
+        case .disabled:
+            "permission.status.disabled"
+        case .unavailable:
+            "permission.status.unavailable"
+        }
+    }
+
+    var descriptionKey: String {
+        switch self {
+        case .unknown:
+            "permission.background_item.checking_description"
+        case .notConfigured:
+            "permission.background_item.not_configured_description"
+        case .enabled:
+            "permission.background_item.description"
+        case .disabled:
+            "permission.background_item.disabled_description"
+        case .unavailable:
+            "permission.background_item.unavailable_description"
+        }
+    }
+
+    var visualState: PermissionVisualState {
+        switch self {
+        case .unknown:
+            .checking
+        case .notConfigured:
+            .notEnabled
+        case .enabled:
+            .granted
+        case .disabled:
+            .disabled
+        case .unavailable:
+            .unavailable
         }
     }
 }
@@ -337,6 +392,8 @@ enum SettingsPageBehavior {
             isGranted
                 ? .openSystemSettings(SystemAppearanceController.automationSettingsURL)
                 : .request
+        case .backgroundItem:
+            .openLoginItems
         }
     }
 
@@ -360,13 +417,16 @@ enum SettingsPageBehavior {
     static func perform(
         _ action: SettingsPermissionAction,
         requestPermission: () -> Void,
-        openSystemSettings: (String) -> Void
+        openSystemSettings: (String) -> Void,
+        openLoginItems: () -> Void = {}
     ) {
         switch action {
         case .request:
             requestPermission()
         case let .openSystemSettings(url):
             openSystemSettings(url)
+        case .openLoginItems:
+            openLoginItems()
         }
     }
 
@@ -402,21 +462,31 @@ private enum BrandFont {
 
 extension BridgeAppModel: WebRemoteSessionModel {}
 
-private enum PermissionVisualState {
+enum PermissionVisualState: Equatable {
     case granted
     case pending
+    case checking
+    case notEnabled
+    case disabled
+    case unavailable
 
     func title(using localization: LocalizationStore) -> String {
         switch self {
         case .granted: return localization.text("permission.status.enabled")
         case .pending: return localization.text("permission.status.pending")
+        case .checking: return localization.text("permission.status.checking")
+        case .notEnabled: return localization.text("permission.status.not_configured")
+        case .disabled: return localization.text("permission.status.disabled")
+        case .unavailable: return localization.text("permission.status.unavailable")
         }
     }
 
     var tint: Color {
         switch self {
         case .granted: return .green
-        case .pending: return .orange
+        case .pending, .disabled: return .orange
+        case .checking, .notEnabled: return .secondary
+        case .unavailable: return .red
         }
     }
 }
@@ -875,6 +945,7 @@ struct SettingsView: View {
     @State private var inputMonitoringGranted = HIDRemoteMonitor.isInputMonitoringGranted
     @State private var accessibilityGranted = KeyboardInjector.isAccessibilityTrusted
     @State private var automationPermission: SystemAppearanceAutomationStatus = .unknown
+    @State private var isRecheckingBackgroundItemPermission = false
     @State private var automationDeniedNoticeID: UUID?
     @State private var configurationExportSequence = 0
     @State private var configurationImportSequence = 0
@@ -1060,6 +1131,7 @@ struct SettingsView: View {
             }
             model.refreshRemoteDeviceNames(reason: .page)
             refreshPermissionStates()
+            refreshBackgroundItemPermission()
             loginItemService.refresh()
             macroFeature.setEditorActive(false)
             routePendingButtonProfileImportIfNeeded()
@@ -1094,6 +1166,9 @@ struct SettingsView: View {
             if section == .connection || section == .mapping {
                 model.refreshRemoteDeviceNames(reason: .page)
             }
+            if section == .permissions || section == .about {
+                refreshBackgroundItemPermission()
+            }
             if section != .macros, section != .buttonProfiles {
                 macroFeature.setEditorActive(false)
             }
@@ -1117,6 +1192,7 @@ struct SettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshPermissionStates()
+            refreshBackgroundItemPermission()
             loginItemService.refresh()
             resumeCustomMappingIfPermissionsGranted()
         }
@@ -7506,6 +7582,11 @@ struct SettingsView: View {
             for: .automation,
             isGranted: automationPermission == .granted
         )
+        let backgroundItemPermission = macroFeature.backgroundItemPermission
+        let backgroundItemAction = SettingsPageBehavior.permissionAction(
+            for: .backgroundItem,
+            isGranted: backgroundItemPermission == .enabled
+        )
 
         return VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: localization.text("settings.permissions.title"))
@@ -7564,6 +7645,29 @@ struct SettingsView: View {
             ) {
                 performPermissionAction(automationAction) {
                     requestAutomationPermission()
+                }
+            }
+
+            if macroFeature.supportsBackgroundItemPermission {
+                Divider().padding(.leading, 48)
+
+                permissionRow(
+                    symbol: "clock.arrow.circlepath",
+                    title: localization.text("permission.background_item.title"),
+                    detail: localization.text(backgroundItemPermission.descriptionKey),
+                    state: backgroundItemPermission.visualState,
+                    actionTitle: localization.text(backgroundItemAction.titleKey),
+                    secondaryActionTitle: localization.text(
+                        isRecheckingBackgroundItemPermission
+                            ? "permission.status.checking"
+                            : "permission.background_item.recheck"
+                    ),
+                    secondaryActionDisabled: isRecheckingBackgroundItemPermission,
+                    secondaryAction: {
+                        refreshBackgroundItemPermission(showProgress: true)
+                    }
+                ) {
+                    performPermissionAction(backgroundItemAction) {}
                 }
             }
 
@@ -8752,6 +8856,7 @@ struct SettingsView: View {
         state: PermissionVisualState,
         actionTitle: String,
         secondaryActionTitle: String? = nil,
+        secondaryActionDisabled: Bool = false,
         secondaryAction: (() -> Void)? = nil,
         action: @escaping () -> Void
     ) -> some View {
@@ -8774,8 +8879,10 @@ struct SettingsView: View {
                 Text(state.title(using: localization))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .frame(width: 78, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: 78, alignment: .leading)
             HStack(spacing: 7) {
                 Button(actionTitle, action: action)
                     .compatibilityButtonStyle(.standard)
@@ -8784,6 +8891,7 @@ struct SettingsView: View {
                     Button(secondaryActionTitle, action: secondaryAction)
                         .compatibilityButtonStyle(.standard)
                         .frame(minWidth: 126)
+                        .disabled(secondaryActionDisabled)
                 }
             }
         }
@@ -8802,7 +8910,8 @@ struct SettingsView: View {
         SettingsPageBehavior.perform(
             action,
             requestPermission: requestPermission,
-            openSystemSettings: openSettingsURL
+            openSystemSettings: openSettingsURL,
+            openLoginItems: macroFeature.openBackgroundItemSettings
         )
     }
 
@@ -8909,6 +9018,22 @@ struct SettingsView: View {
             if status == .granted {
                 clearAutomationDeniedNotice()
             }
+        }
+    }
+
+    private func refreshBackgroundItemPermission(showProgress: Bool = false) {
+        guard macroFeature.supportsBackgroundItemPermission else { return }
+        if showProgress {
+            guard !isRecheckingBackgroundItemPermission else { return }
+            isRecheckingBackgroundItemPermission = true
+        }
+        Task { @MainActor in
+            defer {
+                if showProgress {
+                    isRecheckingBackgroundItemPermission = false
+                }
+            }
+            _ = await macroFeature.recheckBackgroundItemPermission()
         }
     }
 

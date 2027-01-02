@@ -4,6 +4,9 @@ import CoreBluetooth
 import Darwin
 import Sparkle
 import SwiftUI
+#if canImport(SayAllMacroRemoteMic)
+import SayAllMacroRemoteMic
+#endif
 
 struct UpdateFeedSelection {
     let stableFeedURLString: String?
@@ -122,6 +125,11 @@ final class ButtonProfileImportRequestStore: ObservableObject {
 enum RemoteMicApp {
     @MainActor
     static func main() {
+        #if canImport(SayAllMacroRemoteMic) && SAYALL_MACRO_BACKGROUND_ITEM_PERMISSION
+        if let exitCode = MacroBackgroundWakeCommand.runIfRequested() {
+            exit(exitCode)
+        }
+        #endif
         if ProcessInfo.processInfo.arguments.contains("--agent-configure") {
             let arguments = Array(ProcessInfo.processInfo.arguments.dropFirst())
             exit(AgentConfigurationCommand.run(arguments: arguments))

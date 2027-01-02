@@ -98,6 +98,7 @@ final class LocalizationStore: ObservableObject {
     private let settings: AppSettings
     private let resourceBundle: Bundle
     private let accessibilityPermissionEra: AccessibilityPermissionEra
+    private let operatingSystemVersion: OperatingSystemVersion
     private var localeObserver: NSObjectProtocol?
     /// 按语言缓存的 Localizable.strings 表。`Bundle.localizedString` 走新 Bundle
     /// 会重新解析整份 strings 文件；在 Intel 上单次就是几百毫秒，主线程反复查文案
@@ -119,6 +120,7 @@ final class LocalizationStore: ObservableObject {
     ) {
         self.settings = settings
         self.resourceBundle = resourceBundle
+        self.operatingSystemVersion = operatingSystemVersion
         accessibilityPermissionEra = AccessibilityPermissionEra.resolve(
             operatingSystemVersion: operatingSystemVersion
         )
@@ -158,14 +160,45 @@ final class LocalizationStore: ObservableObject {
     }
 
     func text(_ key: String) -> String {
-        let template = rawText(key)
-        guard template.contains("%{accessibility") else { return template }
+        var text = rawText(key)
+        guard text.contains("%{") else { return text }
         let isEnglish = locale.language.languageCode?.identifier == "en"
-        let name = accessibilityPermissionEra.systemName(isEnglish: isEnglish)
-        let title = accessibilityPermissionEra.displayTitle(isEnglish: isEnglish)
-        return template
-            .replacingOccurrences(of: "%{accessibility_name}", with: name)
-            .replacingOccurrences(of: "%{accessibility}", with: title)
+        if text.contains("%{accessibility") {
+            let name = accessibilityPermissionEra.systemName(isEnglish: isEnglish)
+            let title = accessibilityPermissionEra.displayTitle(isEnglish: isEnglish)
+            text = text
+                .replacingOccurrences(of: "%{accessibility_name}", with: name)
+                .replacingOccurrences(of: "%{accessibility}", with: title)
+        }
+        if text.contains("%{background_item_path}") {
+            text = text.replacingOccurrences(
+                of: "%{background_item_path}",
+                with: Self.backgroundItemSettingsPath(
+                    operatingSystemVersion: operatingSystemVersion,
+                    isEnglish: isEnglish
+                )
+            )
+        }
+        return text
+    }
+
+    private static func backgroundItemSettingsPath(
+        operatingSystemVersion: OperatingSystemVersion,
+        isEnglish: Bool
+    ) -> String {
+        if operatingSystemVersion.majorVersion >= 26 {
+            return isEnglish
+                ? "General → Login Items & Extensions → Background App Activity"
+                : "通用 → 登录项与扩展 → 后台App活动"
+        }
+        if operatingSystemVersion.majorVersion >= 15 {
+            return isEnglish
+                ? "General → Login Items & Extensions → Allow in the Background"
+                : "通用 → 登录项与扩展 → 允许在后台"
+        }
+        return isEnglish
+            ? "General → Login Items → Allow in the Background"
+            : "通用 → 登录项 → 允许在后台"
     }
 
     private func rawText(_ key: String) -> String {
