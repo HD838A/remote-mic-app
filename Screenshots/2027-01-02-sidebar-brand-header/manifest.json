@@ -3,8 +3,8 @@
   "date": "2027-01-02",
   "purpose": "侧边栏品牌区改版（方案一 · 光学居中）：Logo 到文字间距 12pt，文字块按 Logo 可见方块中心光学居中，SayAll 下伸部到版本顶部约 4pt，侧边栏宽度 133pt",
   "branch": "fix/sidebar-brand-header-20270102",
-  "pr": "",
-  "source_commit": "",
+  "pr": "https://github.com/HD838A/remote-mic-app/pull/1510",
+  "source_commit": "1975f1ea555becb7303b39ac28cc2874340abe87",
   "app_version": "2.1.9",
   "app_build": "747",
   "build_mode": "public release build (ad-hoc signed); offscreen production UI evidence only, not a distributed candidate",
@@ -42,7 +42,7 @@
       "appearance": "light",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页中文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": ""
+      "external_url": "https://github.com/user-attachments/assets/6faaf3a8-ba89-4c48-a2c4-cd719ce15803"
     },
     {
       "file": "images/zh-Hans-dark-about-1067x760.png",
@@ -56,7 +56,7 @@
       "appearance": "dark",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页中文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": ""
+      "external_url": "https://github.com/user-attachments/assets/609628a0-dc8b-464f-99da-c710edb589d7"
     },
     {
       "file": "images/en-light-about-1067x760.png",
@@ -70,7 +70,7 @@
       "appearance": "light",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页英文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": ""
+      "external_url": "https://github.com/user-attachments/assets/1d9322fe-8127-474b-b686-b3ad3a71579a"
     },
     {
       "file": "images/en-dark-about-1067x760.png",
@@ -84,7 +84,7 @@
       "appearance": "dark",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页英文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": ""
+      "external_url": "https://github.com/user-attachments/assets/7ed9aa7f-772b-4055-9a8b-e7f7aed81bd8"
     }
   ]
 }
