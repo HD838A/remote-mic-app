@@ -1262,6 +1262,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self?.logMobileFunctionKeyTap(pressed: pressed, success: success)
             return success
         },
+        sendPreset: { KeyboardInjector.sendVoiceTrigger($0) },
         setHeldVoiceKeyPressed: { [weak self] pressed in
             guard let self else { return false }
             if pressed {
@@ -12812,7 +12813,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let accessibilityDenied = useFnTap && !KeyboardInjector.isAccessibilityTrusted
         let keyStarted = accessibilityDenied
             ? false
-            : mobileVoiceInputSession.start(source: source, useFnTap: useFnTap)
+            : mobileVoiceInputSession.start(
+                source: source,
+                useFnTap: useFnTap,
+                typelessMode: settings.voiceInputTool == .typeless ? settings.voiceInputMode : nil
+            )
         guard keyStarted else {
             AppLogger.shared.write(
                 "MOBILE VOICE start_rejected operation_id=\(operationID) " +
