@@ -623,6 +623,38 @@ struct VoiceInputSettingsTests {
         ) == .manual)
     }
 
+    @Test func currentRemoteIndicatorRequiresTwoDifferentConnectedModelFamilies() {
+        #expect(!RemoteDeviceFamily.requiresCurrentRemoteIndicator(forConnectedModels: []))
+        #expect(!RemoteDeviceFamily.requiresCurrentRemoteIndicator(forConnectedModels: [.rc001]))
+        #expect(!RemoteDeviceFamily.requiresCurrentRemoteIndicator(forConnectedModels: [.rc001, .rc003]))
+        #expect(!RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.appleSiriRemoteA2540, .appleSiriRemoteA2854]
+        ))
+        #expect(!RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.chromecastVoiceRemote]
+        ))
+        #expect(RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.rc001, .appleSiriRemoteA2854]
+        ))
+        #expect(RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.rc003, .chromecastVoiceRemote]
+        ))
+        #expect(RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.appleSiriRemoteA2540, .chromecastVoiceRemote]
+        ))
+        #expect(RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.rc001, .appleSiriRemoteA2540, .chromecastVoiceRemote]
+        ))
+        #expect(RemoteDeviceFamily.requiresCurrentRemoteIndicator(
+            forConnectedModels: [.unknown, .rc001]
+        ))
+        #expect(XiaomiRemoteModel.rc001.deviceFamily == .xiaomi)
+        #expect(XiaomiRemoteModel.rc003.deviceFamily == .xiaomi)
+        #expect(XiaomiRemoteModel.appleSiriRemoteA2540.deviceFamily == .apple)
+        #expect(XiaomiRemoteModel.appleSiriRemoteA2854.deviceFamily == .apple)
+        #expect(XiaomiRemoteModel.chromecastVoiceRemote.deviceFamily == .chromecast)
+    }
+
 }
 
 @Suite("Automatic input source settings")

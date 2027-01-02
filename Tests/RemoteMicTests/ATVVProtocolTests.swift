@@ -216,7 +216,9 @@ struct ATVVProtocolTests {
             range: chromecastStart.upperBound..<source.endIndex
         ))
         let chromecast = source[chromecastStart.lowerBound..<chromecastStop.lowerBound]
-        let chromecastKey = try #require(chromecast.range(of: "beginChromecastFunctionKeyDrive()"))
+        let chromecastKey = try #require(
+            chromecast.range(of: "beginChromecastFunctionKeyDrive(operationID: operationID)")
+        )
         let chromecastConfigure = try #require(chromecast.range(
             of: "ensureVirtualAudioOutputReady(reason: \"chromecast_voice_start\")",
             range: chromecastKey.upperBound..<chromecast.endIndex

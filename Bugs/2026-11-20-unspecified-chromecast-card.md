@@ -11,7 +11,7 @@
 - PR：`HD838A/remote-mic-app#1118`，标题“fix(settings): 恢复连接态 Chromecast 遥控器卡片”，2026-11-18 合入
 - 该 PR 的说明只称“恢复卡片”，没有引用新的产品规范或设计稿；合入时 PR 仍标记为 Draft，真实运行截图待补
 - 被覆盖的旧代码注释明确写着：“Chromecast 连接卡片已按产品要求移除”
-- `Testing/ChromecastHardwareInterface.md` 写明：连接页只在**左列设备面板**显示当前遥控器、照片、三行状态和“重新连接”；侧边栏没有单独的 Chromecast 面板
+- 私有仓 Chromecast 测试手册写明：连接页只在**左列设备面板**显示当前遥控器、照片、三行状态和“重新连接”；侧边栏没有单独的 Chromecast 面板
 - `feature/remote-connection-lifecycle/PRODUCT_SPEC.md` 只要求连接页当前设备和“连接过的设备”使用统一卡片，没有要求额外的右侧 Chromecast 卡片
 
 ## 处理

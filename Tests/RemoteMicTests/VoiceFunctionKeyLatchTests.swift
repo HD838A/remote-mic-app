@@ -48,11 +48,16 @@ struct VoiceFunctionKeyLatchTests {
         var latch = VoiceFunctionKeyLatch()
 
         #expect(latch.transition(streaming: true, owner: .bluetooth) == .press)
+        #expect(latch.contains(.bluetooth))
+        #expect(!latch.contains(.mobile))
         #expect(latch.transition(streaming: true, owner: .mobile) == nil)
+        #expect(latch.contains(.mobile))
         #expect(latch.transition(streaming: false, owner: .bluetooth) == nil)
         #expect(latch.isHeld)
+        #expect(!latch.contains(.bluetooth))
         #expect(latch.transition(streaming: false, owner: .mobile) == .release)
         #expect(!latch.isHeld)
+        #expect(!latch.contains(.mobile))
     }
 
     @Test func appleRemoteVoiceOwnerDoesNotReleaseOtherSources() {

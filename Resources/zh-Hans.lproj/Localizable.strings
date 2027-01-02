@@ -386,6 +386,10 @@
 "remote.device.model.apple_siri_remote_a2540" = "苹果遥控器 Lightning";
 "remote.device.model.chromecast_voice_remote" = "Chromecast 遥控器";
 "remote.device.model.unknown" = "未识别的遥控器";
+"remote.device.family.xiaomi" = "小米遥控器";
+"remote.device.family.apple" = "苹果遥控器";
+"remote.device.family.chromecast" = "Chromecast 遥控器";
+"remote.device.family.unknown" = "未识别的遥控器";
 "remote.device.custom_name" = "自定义名称";
 "remote.device.bind_button" = "绑定普通按键";
 "remote.device.binding_waiting" = "请按这只遥控器的任意普通键";
@@ -1962,6 +1966,9 @@
 "voice_input.header.hold" = "「%@」按住说话即可";
 "voice_input.header.other" = "开口即文字：按住说，松开停，让表达快一步";
 "voice_input.header.missing" = "请先安装「%@」";
+"voice_input.current_remote.label" = "当前遥控器";
+"voice_input.current_remote.switch" = "去「按键」页切换";
+"voice_input.current_remote.disconnected" = "未连接";
 "voice_input.trigger.title.typeless" = "Typeless 的触发方式";
 "voice_input.trigger.title.hold" = "「%@」的触发方式";
 "voice_input.trigger.title.other" = "语音输入工具的触发方式";

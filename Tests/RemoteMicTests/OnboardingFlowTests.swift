@@ -78,15 +78,14 @@ struct OnboardingFlowTests {
     }
     #endif
 
-    @Test func onboardingSourceVisibilityHidesChromecastButKeepsOtherSources() {
-        let visible = OnboardingControlSourceVisibilityPolicy.visibleSources(
-            OnboardingControlSource.allCases
-        )
-        #expect(!visible.contains(.chromecastRemote))
-        #expect(visible.contains(.xiaomiRemote))
-        #expect(visible.contains(.appleCompanion))
-        #expect(visible.contains(.webRemote))
-        #expect(visible.contains(.unselected))
+    @Test func onboardingControlSourcesFollowBuildCapabilities() {
+        let sources = OnboardingBuildCapabilities.availableControlSources
+        #if SAYALL_CHROMECAST_ENABLED
+        #expect(sources.contains(.chromecastRemote))
+        #else
+        #expect(!sources.contains(.chromecastRemote))
+        #endif
+        #expect(sources.contains(.xiaomiRemote))
     }
 
     @Test func onboardingRightPaneAndSourceScrollerUseTheApprovedLayoutRules() throws {
@@ -197,15 +196,34 @@ struct OnboardingFlowTests {
         }
     }
 
-    @Test @MainActor func hiddenChromecastSelectionReturnsToTheSourcePage() throws {
+    @Test @MainActor func chromecastSelectionStaysSelectedOnlyWhenBuildSupportsIt() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .remoteAvailability,
             controlSource: .chromecastRemote
         )
         defer { fixture.close() }
         #expect(fixture.settings.onboardingStep == .remoteAvailability)
+        #if SAYALL_CHROMECAST_ENABLED
+        #expect(fixture.settings.onboardingControlSource == .chromecastRemote)
+        #expect(fixture.probe.actions["control-source.chromecast_remote"] != nil)
+        #else
         #expect(fixture.settings.onboardingControlSource == .unselected)
         #expect(fixture.probe.actions["control-source.chromecast_remote"] == nil)
+        #endif
+
+        let resumed = try OnboardingOffscreenFixture(
+            step: .permissions,
+            controlSource: .chromecastRemote
+        )
+        defer { resumed.close() }
+        #if SAYALL_CHROMECAST_ENABLED
+        #expect(resumed.settings.onboardingStep == .permissions)
+        #expect(resumed.settings.onboardingControlSource == .chromecastRemote)
+        #else
+        #expect(resumed.settings.onboardingStep == .remoteAvailability)
+        #expect(resumed.settings.onboardingControlSource == .unselected)
+        #expect(resumed.probe.actions["control-source.chromecast_remote"] == nil)
+        #endif
     }
 
     #if SAYALL_SIRI_REMOTE_ENABLED
@@ -5497,11 +5515,13 @@ struct OnboardingFlowTests {
             invoke("control-source.more", on: remoteSource)
         }
         #expect(!remoteSource.settings.siriRemoteEnabled)
+        #if SAYALL_CHROMECAST_ENABLED
+        #expect(remoteSource.probe.actions["control-source.chromecast_remote"] != nil)
+        #else
         #expect(remoteSource.probe.actions["control-source.chromecast_remote"] == nil)
-        let visibleSources = OnboardingControlSourceVisibilityPolicy.visibleSources(
-            OnboardingBuildCapabilities.availableControlSources
-        )
-        for card in OnboardingPhysicalRemoteCard.ordered(availableSources: visibleSources) {
+        #endif
+        let availableSources = OnboardingBuildCapabilities.availableControlSources
+        for card in OnboardingPhysicalRemoteCard.ordered(availableSources: availableSources) {
             let id = "control-source.\(card.id)"
             invoke(id, on: remoteSource)
             switch card {
@@ -5515,7 +5535,7 @@ struct OnboardingFlowTests {
                 #expect(remoteSource.settings.siriRemoteEnabled)
             }
         }
-        for source in visibleSources where source != .siriRemote {
+        for source in availableSources where source != .siriRemote {
             guard source != .xiaomiRemote else { continue }
             let id = "control-source.\(source.rawValue)"
             invoke(id, on: remoteSource)

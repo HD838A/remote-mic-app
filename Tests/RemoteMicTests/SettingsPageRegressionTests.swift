@@ -1245,7 +1245,7 @@ struct SettingsPageRegressionTests {
             membershipVisible: false
         ).prefix(2) == [.mapping, .voiceInput])
         #expect(settingsSource.contains("case .voiceInput:"))
-        #expect(settingsSource.contains("VoiceInputSettingsView(model: model, settings: settings)"))
+        #expect(settingsSource.contains("onOpenMapping: { selectedSection = .mapping }"))
         #expect(voiceSource.contains("voice_input.voice_key.title"))
         #expect(!voiceSource.contains("fnTapControl"))
         #expect(!voiceSource.contains("customModeAccessory"))
@@ -1954,7 +1954,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("showsAnchor: activeButtons.contains(placement.button)"))
         #expect(source.contains(".toggleStyle(.switch)"))
         #expect(source.contains("button_mapping.permission_prompt.open"))
-        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
+        #expect(source.contains("onOpenMapping: { selectedSection = .mapping }"))
         #expect(source.contains("Text(verbatim: localization.text(\"button_mapping.rapid_press\"))"))
         #expect(source.contains("set: { settings.setAllowsRapidPress($0, for: button) }"))
         #expect(source.contains("button_mapping.hold.rapid_press_description"))
@@ -1965,7 +1965,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("siriRemoteScrollArrowControl"))
         #expect(RemoteMappingLayout.remoteSize.height == 510)
         #expect(source.contains("!snapshot.single.action.allowsRepeat"))
-        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
+        #expect(source.contains("onOpenMapping: { selectedSection = .mapping }"))
         #expect(source.contains("ButtonActionCategory.allCases"))
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
@@ -2111,7 +2111,7 @@ struct SettingsPageRegressionTests {
 
         let voiceFnToggle = "Toggle(\"connection.voice_fn_tap.enabled\""
         #expect(!source.contains(voiceFnToggle))
-        #expect(source.contains("VoiceInputSettingsView(model: model, settings: settings)"))
+        #expect(source.contains("onOpenMapping: { selectedSection = .mapping }"))
     }
 
     @Test func mappingCardsKeepThreeActionColumnsAndUseASeparateHoldEditor() throws {

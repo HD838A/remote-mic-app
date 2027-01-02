@@ -386,6 +386,10 @@
 "remote.device.model.apple_siri_remote_a2540" = "Apple Remote Lightning";
 "remote.device.model.chromecast_voice_remote" = "Chromecast Remote";
 "remote.device.model.unknown" = "Unidentified remote";
+"remote.device.family.xiaomi" = "Xiaomi Remote";
+"remote.device.family.apple" = "Apple Remote";
+"remote.device.family.chromecast" = "Chromecast Remote";
+"remote.device.family.unknown" = "Unidentified Remote";
 "remote.device.custom_name" = "Custom name";
 "remote.device.bind_button" = "Set Up Button Controls";
 "remote.device.binding_waiting" = "Press any button except the voice button on this remote";
@@ -1963,6 +1967,9 @@
 "voice_input.header.hold" = "%@ uses hold-to-talk";
 "voice_input.header.other" = "Speak and see text: hold to talk, release to stop—move faster";
 "voice_input.header.missing" = "Install %@ first";
+"voice_input.current_remote.label" = "Current remote";
+"voice_input.current_remote.switch" = "Switch in Buttons";
+"voice_input.current_remote.disconnected" = "Not connected";
 "voice_input.trigger.title.typeless" = "Typeless trigger";
 "voice_input.trigger.title.hold" = "How %@ is triggered";
 "voice_input.trigger.title.other" = "Voice Input Tool trigger";

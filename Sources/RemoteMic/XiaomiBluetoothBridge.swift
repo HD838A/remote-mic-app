@@ -1175,6 +1175,11 @@ final class XiaomiBluetoothBridge: NSObject {
                   self.lifecycle == .discovering(generation) ||
                     self.lifecycle == .awaitingCapabilities(generation)
             else { return }
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=initialization_timeout result=failed " +
+                    "reason=voice_service_timeout operation_id=\(self.discoveryOperationID) " +
+                    "lifecycle=\(self.lifecycle.logName)"
+            )
             self.failInitialization(LocalizedMessage("connection.error.voice_service_timeout"))
         }
         initializationTimeoutWorkItem = work
@@ -1466,6 +1471,11 @@ final class XiaomiBluetoothBridge: NSObject {
                 return
             }
             guard let parsed = ATVVCapabilities.parse(data) else {
+                AppLogger.shared.write(
+                    "BLE INIT phase=failed stage=capabilities result=failed " +
+                        "reason=invalid_voice_response operation_id=\(discoveryOperationID) " +
+                        "bytes=\(data.count)"
+                )
                 failInitialization(LocalizedMessage("connection.error.invalid_voice_response"))
                 return
             }
@@ -1997,6 +2007,11 @@ extension XiaomiBluetoothBridge {
               lifecycle.acceptsInitializationCallback(generation: generation)
         else { return }
         if let error {
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=service_discovery result=failed " +
+                    "reason=voice_service_discovery_failed operation_id=\(discoveryOperationID) " +
+                    AppLogger.errorFields(error)
+            )
             state = .failed(
                 LocalizedMessage(
                     "connection.error.voice_service_discovery_failed",
@@ -2006,11 +2021,24 @@ extension XiaomiBluetoothBridge {
             scheduleReconnect(bypassCachedTarget: true)
             return
         }
-        guard let service = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
+        let discoveredServices = peripheral.services ?? []
+        guard let service = discoveredServices.first(where: { $0.uuid == serviceUUID }) else {
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=service_discovery result=failed " +
+                    "reason=voice_service_missing operation_id=\(discoveryOperationID) " +
+                    "service_count=\(discoveredServices.count)"
+            )
             state = .failed(LocalizedMessage("connection.error.voice_service_missing"))
             scheduleReconnect(bypassCachedTarget: true)
             return
         }
+        AppLogger.shared.write(
+            "BLE INIT phase=completed stage=service_discovery result=completed " +
+                "reason=services_discovered operation_id=\(discoveryOperationID) " +
+                "service_count=\(discoveredServices.count) " +
+                "battery_service=\(discoveredServices.contains { $0.uuid == batteryServiceUUID }) " +
+                "device_information_service=\(discoveredServices.contains { $0.uuid == deviceInformationServiceUUID })"
+        )
         peripheral.discoverCharacteristics(
             [transmitUUID, audioUUID, controlUUID],
             for: service
@@ -2107,6 +2135,11 @@ extension XiaomiBluetoothBridge {
             return
         }
         if let error {
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=characteristic_discovery result=failed " +
+                    "reason=voice_channel_discovery_failed operation_id=\(discoveryOperationID) " +
+                    AppLogger.errorFields(error)
+            )
             state = .failed(
                 LocalizedMessage(
                     "connection.error.voice_channel_discovery_failed",
@@ -2116,7 +2149,8 @@ extension XiaomiBluetoothBridge {
             scheduleReconnect(bypassCachedTarget: true)
             return
         }
-        for characteristic in service.characteristics ?? [] {
+        let discoveredCharacteristics = service.characteristics ?? []
+        for characteristic in discoveredCharacteristics {
             switch characteristic.uuid {
             case transmitUUID:
                 transmitCharacteristic = characteristic
@@ -2134,10 +2168,23 @@ extension XiaomiBluetoothBridge {
               audioCharacteristic != nil,
               controlCharacteristic != nil
         else {
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=characteristic_discovery result=failed " +
+                    "reason=voice_channel_incomplete operation_id=\(discoveryOperationID) " +
+                    "characteristic_count=\(discoveredCharacteristics.count) " +
+                    "transmit=\(transmitCharacteristic != nil) " +
+                    "audio=\(audioCharacteristic != nil) " +
+                    "control=\(controlCharacteristic != nil)"
+            )
             state = .failed(LocalizedMessage("connection.error.voice_channel_incomplete"))
             scheduleReconnect(bypassCachedTarget: true)
             return
         }
+        AppLogger.shared.write(
+            "BLE INIT phase=completed stage=characteristic_discovery result=completed " +
+                "reason=voice_channel_ready operation_id=\(discoveryOperationID) " +
+                "characteristic_count=\(discoveredCharacteristics.count)"
+        )
         requestCapabilitiesIfPossible()
     }
 
@@ -2176,7 +2223,15 @@ extension XiaomiBluetoothBridge {
             updateBatteryPollingSchedule(generation: generation)
             return
         }
+        let role = characteristic.uuid == audioUUID ? "audio"
+            : characteristic.uuid == controlUUID ? "control" : "other"
         if let error {
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=notification_subscription result=failed " +
+                    "reason=voice_channel_subscription_failed operation_id=\(discoveryOperationID) " +
+                    "role=\(role) " +
+                    AppLogger.errorFields(error)
+            )
             state = .failed(
                 LocalizedMessage(
                     "connection.error.voice_channel_subscription_failed",
@@ -2191,10 +2246,20 @@ extension XiaomiBluetoothBridge {
         }
         guard characteristic.isNotifying else {
             subscribedUUIDs.remove(characteristic.uuid)
+            AppLogger.shared.write(
+                "BLE INIT phase=failed stage=notification_subscription result=failed " +
+                    "reason=voice_channel_subscription_inactive operation_id=\(discoveryOperationID) " +
+                    "role=\(role)"
+            )
             failInitialization(LocalizedMessage("connection.error.voice_channel_subscription_inactive"))
             return
         }
         subscribedUUIDs.insert(characteristic.uuid)
+        AppLogger.shared.write(
+            "BLE INIT phase=completed stage=notification_subscription result=completed " +
+                "reason=notification_subscribed operation_id=\(discoveryOperationID) " +
+                "role=\(role) subscribed_count=\(subscribedUUIDs.count)"
+        )
         requestCapabilitiesIfPossible()
     }
 

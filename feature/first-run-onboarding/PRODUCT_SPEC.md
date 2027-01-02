@@ -145,7 +145,7 @@ Onboarding 不负责：
 - 首次使用向导的手机 App 下载态显示一张统一的下载页二维码，编码 `https://sayall.app/mobile/`；二维码下方提供“打开 SayAll iOS 和 Android 下载页”按钮，点击打开同一页面，不显示重复的仅下载说明或旧能力受限文案。该二维码只用于下载 iOS 和 Android App，不能用于连接；页面正式上线前也保持该目标地址。设置页移动端行在“无线麦 SayAll App”标题后显示可点击的“下载 iOS 或 Android App”胶囊入口，点击打开同一页面；不显示 App Store、Google Play 或复制按钮。首次用户不显示关闭入口；可关闭重跑时右上角使用圆形灰色关闭图标，不显示文字按钮。
 - iOS、Android 和小程序均支持语音输入。下载入口和连接入口不得暗示某平台不支持语音，也不得用其他平台证据替代当前所选来源的真实语音测试和完成门禁。
 - 已经由生产状态确认主设备可用时可以预选对应实体设备，但仍保留本页供用户确认，不能为判断而提前触发权限或扫描。
-- Onboarding 控制来源页必须隐藏 Chromecast 选项。Chromecast 的运行时实现、持久化值和兼容代码必须保留，隐藏只适用于本次 Onboarding 选择界面。
+- Onboarding 控制来源页按当前构建能力显示 Chromecast 入口：包含 Chromecast 实现的构建把 Chromecast 语音遥控器收入默认折叠的“更多控制方式”（同时包含 Mac Remote Package 时与其他备用方式共同显示，共 3 项），公开构建或不包含该实现的构建不得显示 Chromecast。Chromecast 的运行时实现、持久化值和兼容代码必须保留。
 
 #### 选择语音工具
 
