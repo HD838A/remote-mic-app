@@ -1,5 +1,25 @@
 import Foundation
 
+enum RemoteDeviceFamily: Hashable {
+    case xiaomi
+    case apple
+    case chromecast
+    case unknown
+
+    var localizationKey: String {
+        switch self {
+        case .xiaomi: return "remote.device.family.xiaomi"
+        case .apple: return "remote.device.family.apple"
+        case .chromecast: return "remote.device.family.chromecast"
+        case .unknown: return "remote.device.family.unknown"
+        }
+    }
+
+    static func requiresCurrentRemoteIndicator(forConnectedModels models: [XiaomiRemoteModel]) -> Bool {
+        Set(models.map(\.deviceFamily)).count >= 2
+    }
+}
+
 enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
     case rc001
     case rc003
@@ -65,6 +85,16 @@ enum XiaomiRemoteModel: String, Codable, CaseIterable, Identifiable {
     /// 这类型号的档案不得被小米 HID 发现链路当成候选。
     var usesPrivateAdapter: Bool {
         isAppleSiriRemote || isChromecastRemote
+    }
+
+    /// 语音输入页只按型号族判断是否需要提示当前遥控器；同族子型号视为同一个型号。
+    var deviceFamily: RemoteDeviceFamily {
+        switch self {
+        case .rc001, .rc003: return .xiaomi
+        case .appleSiriRemoteA2854, .appleSiriRemoteA2540: return .apple
+        case .chromecastVoiceRemote: return .chromecast
+        case .unknown: return .unknown
+        }
     }
 
     /// 按 DIS 型号串识别型号。规则集中在 `VoiceRemoteCatalog`——这里不再单独写名单。

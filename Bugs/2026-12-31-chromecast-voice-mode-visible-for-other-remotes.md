@@ -20,7 +20,7 @@
 
 - `Sources/RemoteMic/BridgeAppModel.swift`：`isChromecastVoiceRemoteAvailable` 改为 `settings.selectedRemoteProfile?.model.isChromecastRemote == true`，并更新注释。
 - `Tests/RemoteMicTests/ChromecastIntegrationTests.swift`：断言新条件，并要求该属性不再读取 `connectedChromecastProfileIDs`。
-- `Testing/ChromecastHardwareInterface.md` 用例 2：更新为只有选中 Chromecast 档案时显示，切到苹果或小米等其他档案后隐藏。
+- 私有仓 Chromecast 测试手册用例 2：更新为只有选中 Chromecast 档案时显示，切到苹果或小米等其他档案后隐藏。
 - 明确不做：不改变 Chromecast 语音键模式本身、运行时模式选择、其他设置页和遥控器连接逻辑。
 
 ## 验证

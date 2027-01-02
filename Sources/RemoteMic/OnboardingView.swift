@@ -324,7 +324,7 @@ struct OnboardingView: View {
             initialValue: model.settings.pendingOnboardingVoiceKeyMigration
         )
         _showAlternativeControlSources = State(
-            initialValue: [.appleCompanion, .webRemote].contains(
+            initialValue: [.chromecastRemote, .appleCompanion, .webRemote].contains(
                 model.settings.onboardingControlSource
             )
         )
@@ -1051,16 +1051,12 @@ struct OnboardingView: View {
         OnboardingBuildCapabilities.availableControlSources
     }
 
-    private var visibleControlSources: [OnboardingControlSource] {
-        OnboardingControlSourceVisibilityPolicy.visibleSources(availableControlSources)
-    }
-
     private var availablePhysicalControlCards: [OnboardingPhysicalRemoteCard] {
-        OnboardingPhysicalRemoteCard.ordered(availableSources: visibleControlSources)
+        OnboardingPhysicalRemoteCard.ordered(availableSources: availableControlSources)
     }
 
     private var availablePhysicalControlSources: [OnboardingControlSource] {
-        visibleControlSources.filter {
+        availableControlSources.filter {
             [.xiaomiRemote, .siriRemote].contains($0)
         }
     }
@@ -1192,8 +1188,8 @@ struct OnboardingView: View {
     }
 
     private var availableAlternativeControlSources: [OnboardingControlSource] {
-        visibleControlSources.filter {
-            [.appleCompanion, .webRemote].contains($0)
+        availableControlSources.filter {
+            [.chromecastRemote, .appleCompanion, .webRemote].contains($0)
         }
     }
 
@@ -4101,7 +4097,7 @@ struct OnboardingView: View {
             )
         }
         if settings.onboardingStep == .remoteAvailability {
-            return visibleControlSources.contains(settings.onboardingControlSource) &&
+            return availableControlSources.contains(settings.onboardingControlSource) &&
                 OnboardingControlSourceSelectionPolicy.isComplete(
                     source: settings.onboardingControlSource,
                     xiaomiModel: settings.onboardingXiaomiRemoteModel
@@ -5097,7 +5093,8 @@ struct OnboardingView: View {
                 return
             }
         }
-        if settings.onboardingControlSource == .chromecastRemote {
+        if settings.onboardingControlSource == .chromecastRemote,
+           !availableControlSources.contains(.chromecastRemote) {
             selectControlSource(.unselected)
             settings.setOnboardingStep(.remoteAvailability)
             return

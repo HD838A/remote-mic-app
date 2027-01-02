@@ -73,7 +73,7 @@
 | VOICE-05 | 打开或聚焦目标 App 后第一次语音就进入正确输入框；等待期缓存、提前松开、取消、超时、敏感字段阻断正确；不能第二次或第三次才成功。 | `Testing/VoiceInputDestinationReadiness.md` 用例 1–9 | `VoiceInputDestinationCoordinatorTests`、`CoreVoiceInputJourneyTests`、`FirstVoiceReflectionJourneyTests`；真实 AX、第三方 App 和文字上屏必须人工 |
 | VOICE-06 | Mac 麦克风待命、按住、点按三个入口正确；设备只列当前可用物理输入；默认输入策略、AirPods/HFP 长准备、无 PCM 超时、设备断开和恢复正确；与遥控器语音互斥。 | `Testing/MacMicrophoneInput.md`；`feature/mac-microphone-input/PRODUCT_SPEC.md` | `MacMicrophoneInputTests`；真实权限、AirPods、第三方工具和互斥必须人工 |
 | VOICE-07 | Siri Remote 识别/配对、实体键、语音、触摸光标/滚动/确认、App 切换器和断连恢复正确；语音路径不增加长按阈值，触摸在语音和尾音期间不误发。 | `Testing/AppleRemoteHardwareInterface.md` 用例一–七；`Testing/HardwareCompatibilityContract.md` C 节 | 组件测试与公开适配测试；A2854/A2540 真机、HCI helper 和最终文字必须人工 |
-| VOICE-08 | Chromecast 连接/重连、toggle/hold、首字、尾字、断连、快速点按、8 kHz 拒绝和普通按键映射正确。 | `Testing/ChromecastHardwareInterface.md` 用例 1–11 | `ChromecastIntegrationTests`、`ChromecastCapabilityContractTests`；正品固件和真实 ATVV 流必须人工 |
+| VOICE-08 | Chromecast 连接/重连、toggle/hold、首字、尾字、断连、快速点按、8 kHz 拒绝和普通按键映射正确。 | 私有仓库 Chromecast 测试手册用例 1–11 | `ChromecastIntegrationTests`、`ChromecastCapabilityContractTests`；正品固件和真实 ATVV 流必须人工 |
 | VOICE-09 | 尾音排空期间切换音频输出、断连、睡眠、手机语音介入或切换目标 App 后，正常尾音不丢，下一次语音无需第二次成功，旧 generation 不串入。 | `Testing/VoiceDrainInterruptionRecovery.md` 用例 1–7 | `VirtualAudioConnectionLifecycleTests`、`VoiceFnTapSessionControllerTests`；真实拔插、睡眠、手机介入和第三方文字必须人工 |
 | VOICE-10 | RC003 接近 60 秒长会话：53 秒黄色提醒、57 秒红色提醒、固件自然结束边界正确；长尾字完整，提醒不被当作续流或成功证明。 | `Testing/ExtendedVoiceRecording.md` 用例一、二、五；`Testing/StatusBarConnectionAppearance.md` 用例 4 | `StatusItemPresentationTests` 只覆盖阈值；真实 RC003 长会话、提示音和尾字必须人工 |
 | VOICE-11 | Karabiner 或其他第三方 HID 工具占用语音键时，诊断、权限提示、恢复路径和正常语音路径正确；不把其他 HID 故障误报为 App 失败。 | `Testing/KarabinerVoiceKeyCompatibility.md` 用例 1–4 | `HIDPrearmSessionTests`、`HIDPermissionPollTests`、`VoiceKeyModeTests`；真实 Karabiner、系统 HID 和其他工具必须人工 |
@@ -152,7 +152,7 @@
 - 第三方 HID/键盘工具占用语音键：`KarabinerVoiceKeyCompatibility.md`。
 - 目标 App 就绪：`VoiceInputDestinationReadiness.md`；Mac 麦克风：`MacMicrophoneInput.md`。
 - 虚拟声卡静音/音量：`VirtualAudioAudibilityRecovery.md`；断连释放：`BluetoothDisconnectAudioRelease.md`；休眠/空闲：`MacIdleSleepAudioRelease.md`；引擎配置变化：`AudioConfigurationChangeRecovery.md`；启动选择恢复：`MiRemoteVAudioStaleRecovery.md`。
-- 苹果遥控器：`AppleRemoteHardwareInterface.md`；Chromecast：`ChromecastHardwareInterface.md`。两者共同遵守 `HardwareCompatibilityContract.md` 和 `HardwareVoiceAudioContract.md`。连接页状态：`ConnectionStatus.md`；幽灵档案：`GhostRemoteProfileGate.md`；实体键盘抑制：`PhysicalArrowKeySuppression.md`。
+- 苹果遥控器：`AppleRemoteHardwareInterface.md`；Chromecast：私有仓库 Chromecast 测试手册。两者共同遵守 `HardwareCompatibilityContract.md` 和 `HardwareVoiceAudioContract.md`。连接页状态：`ConnectionStatus.md`；幽灵档案：`GhostRemoteProfileGate.md`；实体键盘抑制：`PhysicalArrowKeySuppression.md`。
 - 按键、手势、按住、方案作用域：`UnifiedButtonConfiguration.md`；连续快按：`RapidRepeatedButtonPresses.md`；快捷键选择：`KeyboardShortcutPicker.md`；快捷键投递：`CustomShortcutLifecycle.md`；App 切换器：`AppSwitcherRemoteControl.md`；滚动：`RemoteScrollActions.md`；翻页：`ScrollAreaPageActions.md`；聚焦：`CustomApplicationFocus.md`；鼠标移动/OK 单击：`MousePointerActions.md`。
 - 设置窗口、页头、侧栏、最小尺寸：`UnifiedButtonConfiguration.md` 2026-11-02 和 `design-qa.md`；窗口焦点/Dock：`SettingsWindowFocus.md`；窗口拖动/音量滑块：`WindowDragAndGainSlider.md`；Dock/系统媒体/窗口菜单：`DockMediaWindowRegression.md`；菜单栏：`MenuBarVisibility.md`；状态栏：`StatusBarConnectionAppearance.md`；App 图标/品牌：`AboutUpdateCenter.md` 用例 1A、1B；运行时权限轮询：`RuntimePermissionPolling.md`；动作执行结果提示：`ActionFeedbackHUD.md`。
 - Onboarding：`FirstRunOnboarding.md`；权限拖动卡：`PermissionDragHelper.md`；首次成功恢复：`FirstUseSuccess.md` 只保留失败恢复、安装和升级。
@@ -167,7 +167,7 @@
 以下文件不进入本表，避免被误当成当前发布门槛：
 
 - `RC003VoiceExtensionPreview.md`：已移除的实验入口。
-- `ChromecastVoicePitfalls.md`：历史踩坑和根因记录，不定义验收。
+- Chromecast 私有测试手册：历史踩坑和根因记录，不定义验收。
 - `AgentAutomation.md`：仓库 Agent/Workshop 自动化，不是 Mac App 用户发布用例。
 - `SiriRemoteOptionalPKGE2EPlan.md`、`SiriRemoteCommunityBuild.md`：计划或构建边界。
 - `OnboardingConfigSummaryScreenshots.md`：截图证据，不是独立流程。
