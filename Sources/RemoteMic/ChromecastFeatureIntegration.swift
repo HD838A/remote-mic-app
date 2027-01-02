@@ -323,6 +323,16 @@ final class ChromecastFeatureIntegration {
         #endif
     }
 
+    /// 键盘语音快捷键启动：请求私有包立即打开宿主流。缺包或未就绪时返回 false。
+    @discardableResult
+    func startHostRequestedVoiceSession() -> Bool {
+        #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
+        return feature.startHostRequestedVoiceSession()
+        #else
+        return false
+        #endif
+    }
+
     /// 宿主侧语音会话被关闭（用户关闭语音、切换输入源）。包内 latched 状态必须同步清空。
     func notifyHostVoiceSessionEnded() {
         #if SAYALL_CHROMECAST_ENABLED && canImport(SayAllChromecast)
