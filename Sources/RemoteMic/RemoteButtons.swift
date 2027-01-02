@@ -267,6 +267,12 @@ struct CustomKeyboardShortcut: Codable, Equatable {
         .union(optionDeviceModifiers)
         .union(shiftDeviceModifiers)
         .union(commandDeviceModifiers)
+    /// macOS automatically attaches the system `.function` flag to every
+    /// navigation key (`Help`, `Home`, `Page Up`, `Forward Delete`, `End`,
+    /// `Page Down`, and the four arrows) even when no physical Fn key is held.
+    private static let systemFunctionFlagNavigationKeyCodes: Set<UInt16> = [
+        114, 115, 116, 117, 119, 121, 123, 124, 125, 126,
+    ]
 
     let keyCode: UInt16
     let modifierFlagsRawValue: UInt
@@ -360,7 +366,7 @@ struct CustomKeyboardShortcut: Codable, Equatable {
         if normalized.contains(.command) {
             normalized.formUnion(modifierFlags.intersection(commandDeviceModifiers))
         }
-        if (123...126).contains(keyCode) {
+        if Self.systemFunctionFlagNavigationKeyCodes.contains(keyCode) {
             normalized.remove(.function)
         }
         return normalized

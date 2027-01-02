@@ -255,6 +255,31 @@ struct ShortcutCaptureMonitorTests {
         })
     }
 
+    @Test func capturingNavigationKeyStripsSystemFunctionFlagAndLogsZeroModifiers() throws {
+        var logs: [String] = []
+        var captured: [CustomKeyboardShortcut] = []
+        let monitor = ShortcutCaptureMonitor(
+            onCapture: { captured.append($0) },
+            dispatchCallback: { $0() },
+            logger: { logs.append($0) }
+        )
+        let pageDown = try #require(keyEvent(keyCode: 121, flags: .maskSecondaryFn))
+
+        #expect(monitor.handle(type: .keyDown, event: pageDown))
+        #expect(captured == [
+            CustomKeyboardShortcut(
+                keyCode: 121,
+                modifierFlags: [],
+                keyLabel: "Page Down"
+            ),
+        ])
+        #expect(logs.contains {
+            $0.contains("SHORTCUT CAPTURE phase=resolved result=captured") &&
+                $0.contains("has_function=false") &&
+                $0.contains("modifier_count=0")
+        })
+    }
+
     @Test func missingAccessibilityPermissionFailsBeforeCreatingAnEventTap() {
         let monitor = ShortcutCaptureMonitor(
             onCapture: { _ in },
