@@ -2935,11 +2935,10 @@ enum KeyboardInjector {
         return false
     }
 
-    /// Reports the event type that the same CoreGraphics construction would
-    /// produce on this macOS version, without posting a second event.
+    /// Reports the event type that `makeKeyStateEvent` / `postKeyState`
+    /// produces on this macOS version, without posting a second event.
     static func keyStateEventTypeName(for code: CGKeyCode, isDown: Bool) -> String {
-        guard let source = CGEventSource(stateID: .hidSystemState),
-              let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+        guard let event = makeKeyStateEvent(code: code, isDown: isDown, flags: [])
         else { return "unknown" }
         switch event.type {
         case .flagsChanged: return "flags_changed"
@@ -2949,16 +2948,42 @@ enum KeyboardInjector {
         }
     }
 
+    static let modifierKeyCodes: Set<CGKeyCode> = [
+        54, // Right Command
+        55, // Left Command
+        56, // Left Shift
+        58, // Left Option
+        59, // Left Control
+        60, // Right Shift
+        61, // Right Option
+        62, // Right Control
+        63, // Function
+    ]
+
+    static func makeKeyStateEvent(
+        code: CGKeyCode,
+        isDown: Bool,
+        flags: CGEventFlags,
+        source: CGEventSource? = CGEventSource(stateID: .hidSystemState)
+    ) -> CGEvent? {
+        guard let source,
+              let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+        else { return nil }
+        if modifierKeyCodes.contains(code) {
+            event.type = .flagsChanged
+        }
+        event.flags = flags
+        event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        return event
+    }
+
     static func postKeyState(
         code: CGKeyCode,
         isDown: Bool,
         flags: CGEventFlags
     ) -> Bool {
-        guard let source = CGEventSource(stateID: .hidSystemState),
-              let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown)
+        guard let event = makeKeyStateEvent(code: code, isDown: isDown, flags: flags)
         else { return false }
-        event.flags = flags
-        event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         event.post(tap: .cghidEventTap)
         return true
     }
