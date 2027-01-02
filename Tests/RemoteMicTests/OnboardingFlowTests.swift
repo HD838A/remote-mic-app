@@ -1077,8 +1077,27 @@ struct OnboardingFlowTests {
         #expect(fixture.probe.actions["continue"] != nil)
         #expect(!fixture.settings.twoKeyClickOnboardingSeen)
         fixture.probe.invoke("continue")
+        #expect(fixture.settings.onboardingStep == .twoKeyClick)
+        #expect(!fixture.settings.twoKeyClickOnboardingSeen)
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.settleLayout()
+        fixture.probe.invoke("continue")
         #expect(fixture.settings.onboardingStep == .complete)
         #expect(fixture.settings.twoKeyClickOnboardingSeen)
+    }
+
+    @Test func twoKeyClickTrialRequiresTwoMatchingKeys() {
+        #expect(TwoKeyClickTrial.targets.map(\.code) == ["↑↑", "↑↓", "↑←"])
+        let first = TwoKeyClickTrial.apply(symbol: "↑", to: .idle)
+        #expect(first == .first("↑"))
+        #expect(TwoKeyClickTrial.apply(symbol: "↑", to: first) == .success(0))
+        #expect(TwoKeyClickTrial.apply(symbol: "↓", to: first) == .success(1))
+        #expect(TwoKeyClickTrial.apply(symbol: "←", to: first) == .success(2))
+        #expect(TwoKeyClickTrial.apply(symbol: "→", to: first) == .noMatch("↑→"))
+        #expect(TwoKeyClickTrial.apply(symbol: "↓", to: .idle) == .noPrefix("↓"))
+        #expect(TwoKeyClickTrial.symbol(for: .volumeUp) == "+")
+        #expect(TwoKeyClickTrial.symbol(for: .power) == "⏻")
     }
 
     @Test func twoKeyClickFirstRunGuideFlagsPersist() throws {

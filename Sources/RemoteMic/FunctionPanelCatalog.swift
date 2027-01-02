@@ -177,13 +177,16 @@ enum FunctionPanelCatalog {
         }
     }
 
+    /// Custom two-key glyph rendered by `FunctionPanelIconView`, not an SF Symbol.
+    static let twoKeyClickGlyphIcon = "twoKeyClickGlyph"
+
     static func systemImage(for action: ButtonAction) -> String {
         switch action {
         case .combinationAction: return "square.stack.3d.up"
         case .openCommonPhrases: return "text.quote"
         case .openFunctionPanel: return "rectangle.3.group"
         case .mouseMode: return "computermouse"
-        case .clickMode: return "rectangle.dashed"
+        case .clickMode: return twoKeyClickGlyphIcon
         case .customShortcut: return "keyboard"
         case .openCustomApplication: return "app.badge"
         case .focusInput: return "scope"

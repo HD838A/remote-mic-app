@@ -1990,7 +1990,7 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("if actions.contains(.openFunctionPanel)"))
         #expect(source.contains("functionPanelActionControls("))
         #expect(source.contains("FunctionPanelFavoritesView("))
-        #expect(source.contains("function-panel-manage-favorites"))
+        #expect(!source.contains("function-panel-manage-favorites"))
         #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
         #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
         #expect(source.contains("mappingTouchSettingsPanel"))
@@ -3328,5 +3328,21 @@ struct SettingsPageRegressionTests {
         #expect(labelSource.contains(".fixedSize(horizontal: true, vertical: false)"))
         #expect(labelSource.contains("minHeight: 34"))
         #expect(!labelSource.contains("minimumScaleFactor"))
+        #expect(labelSource.contains("fillsWidth: Bool = true"))
+        #expect(labelSource.contains("Image(systemName: \"crown.fill\")"))
+        #expect(labelSource.contains("Color.accentColor"))
+        #expect(!labelSource.contains("#A550A7"))
+
+        let secondaryStart = try #require(source.range(of: "private func mappingSecondaryButtonLabel("))
+        let secondaryEnd = try #require(source.range(
+            of: "private func inlineShortcutEditor(",
+            range: secondaryStart.upperBound..<source.endIndex
+        ))
+        let secondarySource = source[secondaryStart.lowerBound..<secondaryEnd.lowerBound]
+        #expect(secondarySource.contains(".font(.system(size: 14, weight: .medium))"))
+        #expect(secondarySource.contains(".font(.system(size: 13, weight: .medium))"))
+        #expect(secondarySource.contains(".padding(.horizontal, 12)"))
+        #expect(secondarySource.contains(".padding(.vertical, 8)"))
+        #expect(secondarySource.contains("minHeight: 34"))
     }
 }

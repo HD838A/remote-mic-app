@@ -7094,6 +7094,12 @@ struct RemoteButtonsTests {
         #expect(upProfiles == [first])
     }
 
+    @Test func chromecastButtonSymbolsMatchTheCanvasIcons() {
+        #expect(RemoteButton.youtube.systemImage == "play.rectangle")
+        #expect(RemoteButton.netflix.systemImage == "n.square")
+        #expect(RemoteButton.input.systemImage == "rectangle.on.rectangle")
+    }
+
 }
 
 private final class RemoteButtonsTestScheduler: HIDRemoteScheduling {

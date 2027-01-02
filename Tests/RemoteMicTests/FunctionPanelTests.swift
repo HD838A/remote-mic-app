@@ -25,6 +25,7 @@ struct FunctionPanelTests {
             FunctionPanelCatalog.macroID("macro-2"),
         ])
         #expect(items.map(\.isAvailable) == [true, true, true, true, true])
+        #expect(items[1].systemImage == FunctionPanelCatalog.twoKeyClickGlyphIcon)
         #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openFunctionPanel) })
         #expect(!items.contains { $0.id == FunctionPanelCatalog.actionID(.openCommonPhrases) })
     }

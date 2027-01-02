@@ -6,10 +6,17 @@ import SwiftUI
 /// frontmost target app stays unchanged while the guide is visible.
 @MainActor
 final class TwoKeyClickGuideController: ObservableObject {
+    enum Purpose {
+        case firstRun
+        case tutorial
+    }
+
     static let stepCount = 3
 
     @Published private(set) var stepIndex = 0
+    @Published private(set) var trialState: TwoKeyClickTrialState = .idle
     private(set) var isPresented = false
+    private(set) var purpose: Purpose = .tutorial
 
     private let settings: AppSettings
     private var panel: NSPanel?
@@ -20,10 +27,12 @@ final class TwoKeyClickGuideController: ObservableObject {
         self.settings = settings
     }
 
-    func present(onFinished: (() -> Void)? = nil) {
+    func present(purpose: Purpose = .tutorial, onFinished: (() -> Void)? = nil) {
         guard !isPresented else { return }
+        self.purpose = purpose
         self.onFinished = onFinished
         stepIndex = 0
+        trialState = .idle
         pressedButtons.removeAll()
         isPresented = true
         showPanel()
@@ -38,7 +47,11 @@ final class TwoKeyClickGuideController: ObservableObject {
             finish(skipped: false)
             return
         }
+        if stepIndex == 1, !trialState.isSuccess { return }
         stepIndex += 1
+        if stepIndex == 1 {
+            trialState = .idle
+        }
         AppLogger.shared.write(
             "TWO KEY CLICK GUIDE phase=step step=\(stepIndex + 1)/\(Self.stepCount)"
         )
@@ -52,9 +65,9 @@ final class TwoKeyClickGuideController: ObservableObject {
         isPresented
     }
 
-    /// Returns true while the guide owns remote input. OK advances; Back,
-    /// Menu, Home, TV and Power dismiss the guide without triggering the app
-    /// behind it.
+    /// Returns true while the guide owns remote input. Step 2 requires a real
+    /// two-key trial; OK only advances after the trial succeeds. Back, Menu,
+    /// Home, TV and Power dismiss the guide without triggering the app behind it.
     func handle(button: String, phase: String) -> Bool {
         guard isPresented else { return false }
         if phase == "release" {
@@ -65,13 +78,35 @@ final class TwoKeyClickGuideController: ObservableObject {
         pressedButtons.insert(button)
         switch button {
         case "ok":
-            next()
+            if stepIndex == 1 {
+                if trialState.isSuccess {
+                    next()
+                } else {
+                    handleTrialKey("●")
+                }
+            } else {
+                next()
+            }
         case "back", "menu", "home", "tv", "power":
             skip()
         default:
-            break
+            if stepIndex == 1, let symbol = TwoKeyClickTrial.symbol(forButtonRawValue: button) {
+                handleTrialKey(symbol)
+            }
         }
         return true
+    }
+
+    private func handleTrialKey(_ symbol: String) {
+        guard stepIndex == 1 else { return }
+        let nextState = TwoKeyClickTrial.apply(symbol: symbol, to: trialState)
+        guard nextState != trialState else { return }
+        trialState = nextState
+        if case let .success(index) = nextState {
+            AppLogger.shared.write(
+                "TWO KEY CLICK GUIDE phase=trial result=success target=\(index)"
+            )
+        }
     }
 
     private func finish(skipped: Bool) {
@@ -158,15 +193,13 @@ private struct TwoKeyClickGuideView: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
                         .fill(Color.accentColor.opacity(0.12))
                         .frame(width: 38, height: 38)
-                    Image(systemName: stepIcon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                    stepIcon
                 }
                 Text(String(
                     format: localization.text("two_key_click.guide.step_label"),
@@ -196,23 +229,22 @@ private struct TwoKeyClickGuideView: View {
             }
 
             stepVisual
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
             HStack(spacing: 12) {
                 Button {
                     controller.next()
                 } label: {
-                    Text(localization.text(
-                        step + 1 == TwoKeyClickGuideController.stepCount
-                            ? "two_key_click.guide.start"
-                            : "two_key_click.guide.next"
-                    ))
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(minWidth: 132)
+                    Text(primaryLabel)
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 164)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .disabled(primaryDisabled)
                 .accessibilityIdentifier("two-key-click-guide-primary")
+
+                Spacer(minLength: 12)
 
                 Button {
                     controller.skip()
@@ -223,11 +255,10 @@ private struct TwoKeyClickGuideView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("two-key-click-guide-skip")
-
-                Spacer(minLength: 0)
             }
         }
         .padding(26)
+        .frame(height: 512, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color(nsColor: .windowBackgroundColor))
@@ -239,11 +270,19 @@ private struct TwoKeyClickGuideView: View {
         .shadow(color: .black.opacity(0.24), radius: 30, y: 14)
     }
 
-    private var stepIcon: String {
+    @ViewBuilder
+    private var stepIcon: some View {
         switch step {
-        case 0: return "rectangle.dashed"
-        case 1: return "keyboard"
-        default: return "checkmark.circle.fill"
+        case 0:
+            TwoKeyClickGlyph(size: 14, color: .accentColor)
+        case 1:
+            Image(systemName: "keyboard")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        default:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
         }
     }
 
@@ -255,24 +294,34 @@ private struct TwoKeyClickGuideView: View {
         "two_key_click.guide.step\(step + 1).detail"
     }
 
+    private var primaryDisabled: Bool {
+        step == 1 && !controller.trialState.isSuccess
+    }
+
+    private var primaryLabel: String {
+        if step == 1, !controller.trialState.isSuccess {
+            return localization.text("two_key_click.guide.trial_needed")
+        }
+        if step == 2 {
+            return localization.text(
+                controller.purpose == .tutorial
+                    ? "two_key_click.guide.finish"
+                    : "two_key_click.guide.start"
+            )
+        }
+        return localization.text("two_key_click.guide.next")
+    }
+
     @ViewBuilder
     private var stepVisual: some View {
         switch step {
         case 0:
-            guideDemoWindow(highlightedIndex: nil)
+            guideDemoWindow(prefix: nil, clickedIndex: nil)
         case 1:
-            VStack(spacing: 12) {
-                guideDemoWindow(highlightedIndex: 0)
-                HStack(spacing: 8) {
-                    keycap("↑")
-                    Text(localization.text("onboarding.two_key_click.illustration.key_hint"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    keycap("↑")
-                    Text(localization.text("onboarding.two_key_click.illustration.key_target"))
-                        .font(.system(size: 12, weight: .semibold))
-                }
-            }
+            guideDemoWindow(
+                prefix: controller.trialState.highlightedPrefix,
+                clickedIndex: controller.trialState.clickedIndex
+            )
         default:
             VStack(spacing: 10) {
                 ZStack {
@@ -292,12 +341,39 @@ private struct TwoKeyClickGuideView: View {
         }
     }
 
-    private func guideDemoWindow(highlightedIndex: Int?) -> some View {
-        let items: [(hint: String, titleKey: String)] = [
-            ("↑↑", "onboarding.two_key_click.demo.back"),
-            ("↑↓", "onboarding.two_key_click.demo.share"),
-            ("↑←", "onboarding.two_key_click.demo.save"),
-        ]
+    private var feedbackMessage: (text: String, isSuccess: Bool, isError: Bool) {
+        switch controller.trialState {
+        case .idle:
+            return ("", false, false)
+        case let .first(symbol):
+            return (String(
+                format: localization.text("two_key_click.guide.trial.first"),
+                symbol
+            ), false, false)
+        case let .noPrefix(symbol):
+            return (String(
+                format: localization.text("two_key_click.guide.trial.no_prefix"),
+                symbol
+            ), false, true)
+        case let .noMatch(code):
+            return (String(
+                format: localization.text("two_key_click.guide.trial.no_match"),
+                code
+            ), false, true)
+        case let .success(index):
+            let titleKey = TwoKeyClickTrial.titleKey(forClickedIndex: index) ?? ""
+            return (String(
+                format: localization.text("two_key_click.guide.trial.success"),
+                localization.text(titleKey)
+            ), true, false)
+        }
+    }
+
+    private func guideDemoWindow(
+        prefix: String?,
+        clickedIndex: Int?
+    ) -> some View {
+        let message = feedbackMessage
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(Color.red.opacity(0.8)).frame(width: 7, height: 7)
@@ -323,19 +399,22 @@ private struct TwoKeyClickGuideView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .bottom, spacing: 12) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    ForEach(Array(TwoKeyClickTrial.targets.enumerated()), id: \.offset) { index, target in
+                        let isHot = prefix.map { target.code.hasPrefix($0) } ?? false
+                        let isDimmed = prefix != nil && !isHot
+                        let isClicked = clickedIndex == index
                         VStack(spacing: 4) {
                             guideHintPill(
-                                item.hint,
-                                highlighted: highlightedIndex == index,
-                                dimmed: highlightedIndex != nil && highlightedIndex != index
+                                target.code,
+                                highlighted: isHot,
+                                dimmed: isDimmed
                             )
-                            Text(localization.text(item.titleKey))
-                                .font(.system(size: 12, weight: highlightedIndex == index ? .semibold : .regular))
+                            Text((isClicked ? "✓ " : "") + localization.text(target.titleKey))
+                                .font(.system(size: 12, weight: isClicked ? .semibold : .regular))
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
                                 .background(
-                                    highlightedIndex == index
+                                    isClicked
                                         ? Color.accentColor.opacity(0.16)
                                         : Color.primary.opacity(0.06),
                                     in: RoundedRectangle(cornerRadius: 7)
@@ -343,16 +422,25 @@ private struct TwoKeyClickGuideView: View {
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 7)
                                         .stroke(
-                                            highlightedIndex == index
+                                            isClicked
                                                 ? Color.accentColor.opacity(0.55)
                                                 : Color.primary.opacity(0.12)
                                         )
                                 }
                         }
-                        .opacity(highlightedIndex == nil || highlightedIndex == index ? 1 : 0.5)
+                        .opacity(isDimmed ? 0.5 : 1)
                     }
                 }
                 .padding(.top, 8)
+                Text(message.text.isEmpty ? " " : message.text)
+                    .font(.system(size: 12, weight: message.isSuccess ? .semibold : .regular))
+                    .foregroundStyle(
+                        message.isSuccess
+                            ? Color.green
+                            : message.isError ? Color.red : Color.secondary
+                    )
+                    .lineLimit(2)
+                    .frame(minHeight: 18, alignment: .leading)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,13 +479,5 @@ private struct TwoKeyClickGuideView: View {
                     )
             }
             .opacity(dimmed ? 0.65 : 1)
-    }
-
-    private func keycap(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 13, weight: .bold, design: .monospaced))
-            .foregroundStyle(Color.accentColor)
-            .frame(width: 26, height: 26)
-            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
     }
 }

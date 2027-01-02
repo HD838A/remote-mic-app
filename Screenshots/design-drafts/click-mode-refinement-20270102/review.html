@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayAll · 双键点击细节优化 · 设计确认稿</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, .12);
+    --paper: #fff;
+    --canvas: #f4f4f6;
+    --ink: #1d1d1f;
+    --ink-2: #56565c;
+    --ink-3: #8a8a90;
+    --hair: rgba(0, 0, 0, .085);
+    --hair-strong: rgba(0, 0, 0, .16);
+    --amber: #f5d95a;
+    --green: #1f9d55;
+    --red: #d9433f;
+    --shadow: 0 14px 36px -16px rgba(0, 0, 0, .26), 0 2px 6px rgba(0, 0, 0, .05);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; padding: 0 0 100px; background: var(--canvas); color: var(--ink);
+    font-family: var(--font); font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, select { font-family: var(--font); }
+  .shell { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+  .doc-head { padding: 52px 0 0; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; margin-bottom: 14px; }
+  h1 { font-size: 40px; line-height: 1.15; letter-spacing: -.025em; margin: 0 0 14px; font-weight: 700; }
+  .lede { font-size: 15.5px; color: var(--ink-2); max-width: 930px; margin: 0; line-height: 1.7; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  .meta-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+  .tag { font-size: 11.5px; padding: 4px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--hair); color: var(--ink-2); }
+  .tag--on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+  .control-bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 18px; padding: 10px 14px; background: #fff; border: 1px solid var(--hair); border-radius: 12px; }
+  .control-bar label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); font-weight: 550; }
+  .control-bar select { height: 28px; border-radius: 7px; border: 1px solid var(--hair-strong); background: #fff; color: var(--ink); padding: 0 8px; font-size: 12px; }
+  section { margin-top: 50px; }
+  .sec-head { display: flex; align-items: baseline; gap: 13px; margin-bottom: 6px; }
+  .sec-num { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 700; letter-spacing: .04em; }
+  h2.sec { font-size: 25px; margin: 0; letter-spacing: -.02em; font-weight: 700; }
+  .sec-note { font-size: 13px; color: var(--ink-3); margin: 8px 0 18px; max-width: 950px; line-height: 1.65; }
+  .sec-note b { color: var(--ink-2); font-weight: 600; }
+  .stage-card { background: var(--paper); border: 1px solid var(--hair); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); margin-top: 14px; }
+  .stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 15px; border-bottom: 1px solid var(--hair); background: #fbfbfc; }
+  .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar-label { font-size: 12px; font-weight: 650; color: var(--ink); }
+  .segmented { display: inline-flex; padding: 3px; background: #ececf0; border-radius: 10px; gap: 2px; }
+  .segmented button { appearance: none; border: 0; background: transparent; color: var(--ink-2); font-size: 11.5px; font-weight: 550; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+  .segmented button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .stage-hint { font-size: 11.5px; color: var(--ink-3); }
+  .stage-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 15px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--ink-2); background: #fbfbfc; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; background: rgba(24,24,27,.92); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 12px; z-index: 200; transition: opacity .18s ease, transform .2s ease; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- shared button spec ---------- */
+  .pill-btn, .secondary-btn, .primary-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; border-radius: 8px; font-size: 13px; line-height: 1; white-space: nowrap;
+    padding: 0 12px; cursor: pointer; transition: background .12s ease, border-color .12s ease, opacity .12s ease;
+  }
+  .pill-btn { background: rgba(0,0,0,.045); border: 1px solid rgba(0,0,0,.13); color: var(--ink); }
+  .pill-btn:hover { background: rgba(0,0,0,.07); }
+  .secondary-btn { background: #fff; border: 1px solid var(--hair-strong); color: var(--ink); font-weight: 550; }
+  .secondary-btn:hover { background: #f7f7f8; }
+  .primary-btn { background: var(--accent); border: 1px solid var(--accent); color: #fff; font-weight: 600; }
+  .primary-btn:hover { filter: brightness(.94); }
+  .pill-btn:disabled, .secondary-btn:disabled, .primary-btn:disabled, .ob-primary:disabled { opacity: .42; cursor: default; filter: none; }
+  .primary-btn { width: 164px; flex: 0 0 164px; }
+  .pill-btn svg, .secondary-btn svg, .primary-btn svg { width: 14px; height: 14px; flex: 0 0 14px; }
+  .plus-badge {
+    display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px 0 5px;
+    border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 650; line-height: 1;
+  }
+  .plus-badge svg { width: 10px; height: 10px; }
+  .link-btn { appearance: none; border: 0; background: transparent; color: var(--ink-3); font-size: 12px; cursor: pointer; padding: 6px 2px; }
+  .link-btn:hover { color: var(--ink); }
+
+  /* ---------- settings mock ---------- */
+  .settings-mock { padding: 18px 20px 20px; background: #fbfbfc; }
+  .setting-panel { background: #fff; border: 1px solid var(--hair); border-radius: 14px; padding: 16px 18px 18px; }
+  .setting-row + .setting-row { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(0,0,0,.055); }
+  .setting-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .key-label { font-size: 14px; font-weight: 650; }
+  .mini-tag { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
+  .action-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .help-line { margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+  .removed-note { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(31,157,85,.08); color: #1b6e40; font-size: 12px; line-height: 1.55; }
+
+  /* ---------- guide mock ---------- */
+  .guide-stage { position: relative; height: 590px; overflow: hidden; background: linear-gradient(135deg, #dbe7f6 0%, #ece5f1 48%, #f6e9df 100%); }
+  .guide-app { position: absolute; left: 50%; top: 50%; width: 720px; max-width: 86%; height: 400px; transform: translate(-50%, -50%); border-radius: 14px; background: #fff; box-shadow: 0 24px 60px -24px rgba(20,24,40,.42), 0 4px 12px rgba(20,24,40,.12); overflow: hidden; filter: saturate(.82) brightness(.86); }
+  .guide-app-bar { height: 38px; background: #f2f2f4; border-bottom: 1px solid rgba(0,0,0,.08); display: flex; align-items: center; padding: 0 13px; gap: 6px; position: relative; }
+  .guide-app-bar span { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: #77777f; font-weight: 600; }
+  .guide-app-body { padding: 22px 26px; }
+  .guide-app-body h4 { margin: 0 0 4px; font-size: 17px; }
+  .guide-app-body p { margin: 0 0 16px; font-size: 11.5px; color: #7a7a82; }
+  .ga-btn { height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 11px; display: inline-flex; align-items: center; color: #333; margin-right: 8px; }
+  .guide-scrim { position: absolute; inset: 0; background: rgba(18, 22, 30, .34); z-index: 20; }
+  .guide-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 540px; max-width: calc(100% - 36px); height: 512px; border-radius: 22px; z-index: 30; background: rgba(255,255,255,.98); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 28px 70px -18px rgba(0,0,0,.45), 0 4px 14px rgba(0,0,0,.12); padding: 24px 26px 22px; display: flex; flex-direction: column; }
+  .gc-top { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+  .gc-badge { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px; }
+  .gc-badge svg { width: 18px; height: 18px; }
+  .gc-step { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .gc-dots { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .gc-dots i { width: 7px; height: 7px; border-radius: 999px; background: rgba(0,0,0,.16); display: block; }
+  .gc-dots i.on { width: 18px; background: var(--accent); }
+  .gc-title { margin: 16px 0 6px; font-size: 22px; line-height: 1.25; letter-spacing: -.02em; font-weight: 700; flex: 0 0 auto; }
+  .gc-detail { margin: 0; font-size: 13.5px; line-height: 1.62; color: var(--ink-2); min-height: 44px; flex: 0 0 auto; }
+  .gc-visual { flex: 1 1 auto; min-height: 0; margin: 14px 0 14px; display: flex; align-items: center; justify-content: center; }
+  .gc-demo-window { width: 100%; max-width: 420px; background: #fff; border-radius: 12px; border: 1px solid rgba(0,0,0,.09); box-shadow: 0 4px 14px rgba(0,0,0,.07); overflow: hidden; }
+  .gc-demo-bar { height: 28px; background: #f5f5f7; border-bottom: 1px solid rgba(0,0,0,.07); display: flex; align-items: center; gap: 5px; padding: 0 11px; font-size: 10.5px; color: #7b7b83; }
+  .gc-demo-bar .lights { margin-right: 6px; }
+  .gc-demo-bar .win-title { flex: 1; text-align: center; }
+  .gc-demo-body { padding: 12px 14px 14px; }
+  .gc-demo-body h5 { margin: 0 0 3px; font-size: 13.5px; }
+  .gc-demo-body p { margin: 0 0 14px; font-size: 11.5px; color: var(--ink-3); }
+  .demo-btns { display: flex; gap: 14px; align-items: flex-end; }
+  .demo-item { position: relative; padding-top: 26px; }
+  .demo-item .hint-pill { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+  .demo-btn { height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); white-space: nowrap; transition: all .15s ease; }
+  .demo-item.picked .demo-btn { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; box-shadow: 0 0 0 2px var(--accent-soft); }
+  .demo-item.dim { opacity: .38; }
+  .hint-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 24px; padding: 0 6px; border-radius: 5px; background: var(--amber); border: 1px solid rgba(20,20,20,.72); color: #171717; font-family: var(--mono); font-size: 14px; font-weight: 700; line-height: 1; }
+  .hint-pill.dim { opacity: .28; }
+  .hint-pill.hot { box-shadow: 0 0 0 2px var(--accent); }
+  .gc-trial-msg { margin-top: 10px; font-size: 12px; color: var(--ink-2); min-height: 18px; }
+  .gc-trial-msg.ok { color: var(--green); font-weight: 600; }
+  .gc-trial-msg.err { color: var(--red); }
+  .gc-done { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .gc-done .done-circle { width: 86px; height: 86px; border-radius: 50%; background: rgba(31,157,85,.12); color: var(--green); display: flex; align-items: center; justify-content: center; }
+  .gc-done .done-circle svg { width: 38px; height: 38px; }
+  .gc-done span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .gc-actions { flex: 0 0 44px; display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,.07); }
+  .gc-actions .link-btn { margin-left: auto; }
+  .keypad { display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; padding: 12px 15px; background: #fbfbfc; border-top: 1px solid var(--hair); }
+  .key-btn { width: 36px; height: 34px; border-radius: 8px; border: 1px solid var(--hair-strong); background: #fff; color: var(--ink); font-family: var(--mono); font-size: 15px; font-weight: 700; cursor: pointer; }
+  .key-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .key-btn:disabled { opacity: .35; cursor: default; }
+  .keypad-hint { font-size: 11.5px; color: var(--ink-3); margin-left: 6px; }
+  .lights { display: flex; gap: 4px; }
+  .lights i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+
+  /* ---------- onboarding mock ---------- */
+  .ob-stage { background: #eceef2; padding: 22px; overflow-x: auto; }
+  .ob-window { width: 980px; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 26px 60px -26px rgba(20,24,40,.42), 0 4px 14px rgba(20,24,40,.10); }
+  .ob-phase { height: 70px; position: relative; background: #fff; border-bottom: 1px solid rgba(0,0,0,.06); }
+  .ob-phases { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+  .ob-phases b { color: var(--ink); font-weight: 600; }
+  .ob-phases .chev { font-size: 10px; color: var(--ink-3); opacity: .7; }
+  .ob-progress { position: absolute; left: 28px; right: 28px; bottom: 12px; height: 3px; border-radius: 999px; background: rgba(0,0,0,.09); overflow: hidden; }
+  .ob-progress i { display: block; height: 100%; width: 88.9%; background: var(--ink); border-radius: 999px; }
+  .ob-body { display: grid; grid-template-columns: 53% 47%; min-height: 650px; }
+  .ob-left { padding: 22px 40px 22px 46px; display: flex; flex-direction: column; background: #fff; }
+  .ob-back { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); font-weight: 550; margin-bottom: 16px; width: fit-content; white-space: nowrap; }
+  .ob-back svg { width: 14px; height: 14px; flex: 0 0 14px; }
+  .ob-kicker { font-size: 11px; letter-spacing: .02em; color: var(--accent); font-weight: 700; margin-bottom: 5px; }
+  .ob-left h3 { margin: 0 0 6px; font-size: 29px; line-height: 1.18; letter-spacing: -.5px; font-weight: 700; }
+  .ob-detail { margin: 0 0 14px; font-size: 13.5px; line-height: 1.62; color: var(--ink-2); }
+  .ob-cards { display: flex; flex-direction: column; gap: 10px; }
+  .ob-card { display: flex; gap: 11px; padding: 12px; border-radius: 12px; background: #f7f7f9; border: 1px solid rgba(0,0,0,.055); }
+  .ob-ic { width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; }
+  .ob-ic svg { width: 16px; height: 16px; }
+  .ob-card b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .ob-card span { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .ob-card .mini-hints { display: flex; gap: 7px; margin-top: 8px; }
+  .ob-card .mini-hints i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 22px; padding: 0 5px; border-radius: 5px; background: var(--amber); border: 1px solid rgba(20,20,20,.72); color: #171717; font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .ob-footer { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ob-help { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+  .ob-primary { display: inline-flex; align-items: center; justify-content: center; min-width: 118px; height: 36px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 600; border: 0; padding: 0 18px; cursor: pointer; }
+  .ob-primary:disabled { opacity: .42; cursor: default; }
+  .ob-right { position: relative; overflow: hidden; background: linear-gradient(135deg, #e8f3ff 0%, #f7fbff 55%, #fdf7f1 100%); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .ob-right::before { content: ""; position: absolute; width: 360px; height: 360px; border-radius: 50%; background: rgba(255,255,255,.58); filter: blur(10px); right: -80px; top: -100px; }
+  .ob-illustration { position: relative; z-index: 1; width: 100%; max-width: 390px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .ob-demo-window { width: 100%; background: #fff; border-radius: 13px; box-shadow: 0 18px 44px -20px rgba(20,24,40,.35), 0 3px 10px rgba(20,24,40,.10); overflow: hidden; }
+  .ob-demo-bar { height: 30px; background: #f2f2f4; border-bottom: 1px solid rgba(0,0,0,.07); display: flex; align-items: center; gap: 5px; padding: 0 10px; font-size: 10px; color: #77777f; }
+  .ob-demo-body { padding: 15px 16px 17px; }
+  .ob-demo-body h5 { margin: 0 0 3px; font-size: 13px; }
+  .ob-demo-body p { margin: 0 0 13px; font-size: 10.5px; color: var(--ink-3); }
+  .ob-demo-btns { display: flex; gap: 14px; align-items: flex-end; }
+  .ob-status { min-height: 22px; font-size: 12px; color: var(--ink-2); text-align: center; line-height: 1.5; }
+  .ob-status.ok { color: var(--green); font-weight: 600; }
+  .ob-status.err { color: var(--red); }
+  .ob-try-hint { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.82); border: 1px solid rgba(255,255,255,.95); border-radius: 999px; padding: 7px 12px; box-shadow: 0 6px 18px -8px rgba(0,0,0,.18); font-size: 11.5px; color: var(--ink-2); text-align: center; line-height: 1.4; }
+  .keycap { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  .ob-reset { margin-top: 2px; }
+
+  /* ---------- icons mock ---------- */
+  .icon-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; padding: 18px 20px; background: #fbfbfc; }
+  @media (max-width: 860px) { .icon-grid { grid-template-columns: 1fr; } }
+  .icon-card { background: #fff; border: 1px solid var(--hair); border-radius: 14px; padding: 15px 16px; }
+  .icon-card h3 { margin: 0 0 10px; font-size: 13.5px; }
+  .icon-compare { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .icon-candidates { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  .icon-tile { width: 118px; border-radius: 14px; padding: 12px 8px 10px; text-align: center; border: 1px solid rgba(0,0,0,.07); background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.05); cursor: pointer; }
+  .icon-tile .tile-icon { width: 62px; height: 62px; border-radius: 14px; background: #f5f5f7; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .icon-tile .tile-icon svg { width: 34px; height: 34px; }
+  .icon-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 0 3px 10px rgba(0,0,0,.06); }
+  .icon-tile.selected .tile-icon { background: var(--accent-soft); color: var(--accent); }
+  .icon-tile b { display: block; font-size: 11.5px; margin-bottom: 2px; }
+  .icon-tile span { display: block; font-size: 10.5px; color: var(--ink-3); line-height: 1.35; }
+  .icon-preview-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .icon-preview-card { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 160px; padding: 9px 11px; border-radius: 11px; background: #f7f7f9; border: 1px solid rgba(0,0,0,.055); font-size: 11.5px; color: var(--ink-2); }
+  .icon-preview-card .ob-ic { flex: 0 0 32px; }
+  .icon-preview-card .gc-badge { flex: 0 0 32px; width: 32px; height: 32px; }
+  .icon-preview-card .gc-badge svg { width: 16px; height: 16px; }
+  .icon-preview-card b { display: block; font-size: 11.5px; color: var(--ink); }
+  .icon-preview-card span { display: block; font-size: 10.5px; color: var(--ink-3); }
+  .two-key-glyph { display: inline-flex; align-items: center; justify-content: center; gap: .18em; font-family: var(--mono); font-weight: 700; line-height: 1; }
+  .two-key-glyph i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 1.32em; height: 1.32em; border: .09em solid currentColor; border-radius: .24em; font-size: .76em; line-height: 1; }
+  .two-key-glyph.plain i { border: 0; width: auto; height: auto; font-size: 1em; }
+  .two-key-glyph.lg { font-size: 24px; }
+  .two-key-glyph.md { font-size: 16px; }
+  .two-key-glyph.sm { font-size: 11px; }
+  .function-strip { margin-top: 12px; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #f1f1f4; border: 1px solid rgba(0,0,0,.06); }
+  .function-item { flex: 1; min-width: 0; text-align: center; padding: 8px 4px 6px; border-radius: 12px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+  .function-item .fi-icon { width: 46px; height: 46px; margin: 0 auto 5px; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .function-item .fi-icon svg { width: 24px; height: 24px; }
+  .function-item b { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .function-item.selected .fi-icon { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0,0,0,.05); }
+  .netflix-row { display: flex; flex-direction: column; gap: 10px; }
+  .netflix-toggle { align-self: flex-start; }
+  .nc-key-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #f7f7f9; border: 1px solid rgba(0,0,0,.06); font-size: 13px; font-weight: 600; }
+  .nc-key-row .nc-icon { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
+  .nc-key-row .nc-icon svg { width: 20px; height: 20px; }
+  .nc-key-row .nc-sub { font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 999px; margin-left: 2px; }
+  .nc-key-row .nc-arrow { margin-left: auto; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+  .nc-editor-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--hair); font-size: 15px; font-weight: 700; }
+  .nc-editor-head .nc-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+  .nc-editor-head .nc-icon svg { width: 18px; height: 18px; }
+  .nc-editor-head .nc-sub { font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
+
+  /* ---------- personal center mock ---------- */
+  .personal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 18px 20px; background: #fbfbfc; }
+  @media (max-width: 860px) { .personal-grid { grid-template-columns: 1fr; } }
+  .pc-card { background: #fff; border: 1px solid var(--hair); border-radius: 14px; padding: 13px 14px 15px; }
+  .pc-card h3 { margin: 0 0 3px; font-size: 13px; }
+  .pc-card p { margin: 0 0 10px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+  .pc-window { position: relative; height: 240px; border-radius: 12px; border: 1px solid rgba(0,0,0,.10); background: #fff; overflow: hidden; }
+  .pc-window-bar { height: 24px; background: #f4f4f6; border-bottom: 1px solid rgba(0,0,0,.07); display: flex; align-items: center; gap: 4px; padding: 0 8px; }
+  .pc-window-bar .lights i { width: 6px; height: 6px; }
+  .pc-big { position: absolute; left: 14px; top: 40px; right: 14px; bottom: 14px; border: 2px dashed rgba(10,132,255,.42); border-radius: 10px; background: rgba(10,132,255,.045); }
+  .pc-big-label { position: absolute; left: 8px; top: 6px; font-size: 10px; color: rgba(10,132,255,.85); font-weight: 600; }
+  .pc-controls { position: absolute; left: 30px; top: 58px; right: 30px; bottom: 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: center; }
+  .pc-control { height: 28px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 10.5px; color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+  .pc-labels { position: absolute; inset: 0; pointer-events: none; }
+  .pc-label { position: absolute; width: 30px; height: 19px; border-radius: 4px; background: var(--amber); border: 1px solid rgba(20,20,20,.7); font-family: var(--mono); font-size: 10px; font-weight: 700; color: #171717; display: flex; align-items: center; justify-content: center; }
+  .pc-before .pc-label { opacity: .95; }
+  .pc-after-grid { position: absolute; left: 30px; right: 30px; top: 52px; bottom: 16px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 10px; align-content: center; }
+  .pc-after-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .pc-after-item .pc-label { position: static; }
+
+  /* ---------- spec table ---------- */
+  .spec-wrap { background: #fff; border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
+  table.spec { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.spec th, table.spec td { text-align: left; padding: 10px 14px; border-bottom: 1px solid rgba(0,0,0,.06); vertical-align: top; }
+  table.spec th { background: #fbfbfc; font-weight: 650; color: var(--ink); }
+  table.spec td:first-child { font-weight: 600; white-space: nowrap; }
+  table.spec tr:last-child td { border-bottom: 0; }
+  .spec-note { margin-top: 10px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+  .spec-note b { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="doc-head">
+    <div class="eyebrow">SayAll · 双键点击细节优化 · 设计确认稿</div>
+    <h1>双键点击细节优化</h1>
+    <p class="lede">
+      本稿覆盖已确认的修改：<b>设置按钮规范与常用语/双键点击动作行</b>、<b>3 步引导的固定操作栏与双键练习</b>、
+      <b>Onboarding 的互动试用</b>、<b>新图标与 Chromecast 按键图标一致性</b>、<b>个人中心大容器过滤（阈值 10）</b>。
+      本稿为可操作 HTML 设计稿，不是实现截图；确认后再修改页面代码。
+    </p>
+    <div class="meta-row">
+      <span class="tag tag--on">可操作设计稿</span>
+      <span class="tag">Plus 使用 Mac 主题色</span>
+      <span class="tag">容器过滤阈值：10 个小控件</span>
+      <span class="tag">移除「管理收藏」按钮</span>
+    </div>
+    <div class="control-bar">
+      <label>强调色（模拟 Mac 主题色）
+        <select id="accentSelect">
+          <option value="#0a84ff">macOS 蓝（默认）</option>
+          <option value="#a550a7">紫（截图当时的主题色）</option>
+          <option value="#30a14e">绿</option>
+          <option value="#e8710a">橙</option>
+          <option value="#6e6e73">石墨</option>
+        </select>
+      </label>
+      <label>语言
+        <select id="langSelect">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <section id="settings">
+    <div class="sec-head"><span class="sec-num">01</span><h2 class="sec">设置动作行与按钮规范</h2></div>
+    <p class="sec-note">
+      常用语三个按钮改为内容自适应宽度、统一高度；「会员」改为 Plus，并使用 <b>Mac 主题色胶囊徽章</b>（crown + Plus）。
+      教程按钮与动作按钮同高；「管理收藏」按钮已移除（收藏数据目前没有运行时使用入口）。
+    </p>
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">会员状态</span>
+          <div class="segmented" id="membershipToggle">
+            <button type="button" data-v="plus">Plus</button>
+            <button type="button" data-v="free">非 Plus</button>
+          </div>
+        </div>
+        <span class="stage-hint">切换会员状态、语言、强调色检查按钮宽度与徽章</span>
+      </div>
+      <div class="settings-mock" id="settingsMock"></div>
+    </div>
+  </section>
+
+  <section id="guide">
+    <div class="sec-head"><span class="sec-num">02</span><h2 class="sec">3 步引导：固定操作栏 + 第 2 步真实双键练习</h2></div>
+    <p class="sec-note">
+      卡片高度固定，底部主按钮位置和宽度保持不变。第 1、3 步用主按钮/OK；第 2 步必须用两个键命中演示目标后才能下一步，跳过仍可用。
+      第 3 步主按钮根据入口区分「开始使用」与「完成教程」。
+    </p>
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">入口</span>
+          <div class="segmented" id="guideEntryToggle">
+            <button type="button" data-v="first">首次进入</button>
+            <button type="button" data-v="tutorial">设置里的教程</button>
+          </div>
+        </div>
+        <span class="stage-hint" id="guideKeypadHint"></span>
+      </div>
+      <div class="guide-stage" id="guideStage"></div>
+      <div class="keypad" id="guideKeypad"></div>
+    </div>
+  </section>
+
+  <section id="onboarding">
+    <div class="sec-head"><span class="sec-num">03</span><h2 class="sec">Onboarding：Plus 功能体验 + 右侧互动试用</h2></div>
+    <p class="sec-note">
+      已删除绿框中的两处文案：顶部「教程与引导对所有用户开放」和第三张「Plus 功能，教程免费」卡片。
+      顶部改为「Plus 功能体验」。右侧演示窗口可真实按两个键试用；至少成功一次后才能继续。
+    </p>
+    <div class="stage-card">
+      <div class="ob-stage" id="onboardingStage"></div>
+      <div class="keypad" id="onboardingKeypad"></div>
+      <div class="stage-foot">
+        <span id="onboardingFoot"></span>
+        <button class="link-btn" type="button" onclick="resetOnboarding()">重新体验</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="icons">
+    <div class="sec-head"><span class="sec-num">04</span><h2 class="sec">图标：双键点击新图标候选 + Chromecast 按键图标一致</h2></div>
+    <p class="sec-note">
+      原 <b>rectangle.dashed</b> 和上一版 <b>cursorarrow.click.2</b> 不再采用。下面点选候选图标，可同时预览在功能面板、Onboarding 卡片和引导步骤徽章中的效果；Chromecast 的 Netflix、YouTube、信源键在编辑区与画布使用同一图标。
+    </p>
+    <div class="stage-card">
+      <div class="icon-grid">
+        <div class="icon-card">
+          <h3>双键点击图标候选（点击选择）</h3>
+          <div class="icon-candidates" id="iconCandidates"></div>
+          <div class="icon-preview-row">
+            <div class="icon-preview-card"><span class="ob-ic" id="previewObIcon"></span><div><b id="previewObLabel">Onboarding 卡片</b><span id="previewSelectedName"></span></div></div>
+            <div class="icon-preview-card"><span class="gc-badge" id="previewGuideIcon"></span><div><b>引导步骤徽章</b><span id="previewSelectedName2"></span></div></div>
+          </div>
+          <div class="function-strip" id="functionStrip"></div>
+        </div>
+        <div class="icon-card">
+          <h3>Chromecast 按键图标</h3>
+          <div class="netflix-row">
+            <div class="segmented netflix-toggle" id="netflixToggle">
+              <button type="button" data-v="before">修复前</button>
+              <button type="button" data-v="after">修复后</button>
+            </div>
+            <div id="netflixMock"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="personal">
+    <div class="sec-head"><span class="sec-num">05</span><h2 class="sec">个人中心：大容器过滤（阈值 10）</h2></div>
+    <p class="sec-note">
+      容器内包含 <b>10 个及以上</b>更小的独立控件时，外层大容器不再作为目标，也不作为障碍物；小于 10 个时按普通目标处理。
+      标签优先留在目标窗口范围内，避免被推到其他窗口或桌面上。
+    </p>
+    <div class="stage-card">
+      <div class="personal-grid" id="personalGrid"></div>
+    </div>
+  </section>
+
+  <section id="spec">
+    <div class="sec-head"><span class="sec-num">06</span><h2 class="sec">按钮与 Plus 徽章规范</h2></div>
+    <p class="sec-note">
+      `docs/design/product-interface-standards.md` 已存在通用网格与间距规则，但没有具体按钮尺寸规范；本次补充如下，并把 Plus 徽章从固定紫色改为 <b>Mac 主题色</b>。
+    </p>
+    <div class="spec-wrap">
+      <table class="spec">
+        <thead><tr><th>项目</th><th>规范</th></tr></thead>
+        <tbody>
+          <tr><td>动作按钮</td><td>高度 34pt；左右内边距 12pt；上下内边距 8pt；图标 14pt；图标文字间距 6pt；文字 13pt；圆角 8pt。</td></tr>
+          <tr><td>次级按钮</td><td>高度 34pt；左右内边距 12pt；图标文字间距 6pt；文字 13pt medium；与同行动作按钮同高、同基线。</td></tr>
+          <tr><td>宽度</td><td>非网格场景随内容自适应，不拉满整行；网格内按钮填充列宽；英文和中文均不得截断。</td></tr>
+          <tr><td>Plus 徽章</td><td>胶囊形；背景使用 Mac 系统主题色（accent color），不是固定紫色；白色 crown 图标 + 白色 Plus；动作按钮始终显示 Plus 徽章。</td></tr>
+          <tr><td>引导操作栏</td><td>主按钮固定宽度、固定位置；卡片高度固定；跳过入口固定在右侧；不同步骤不得改变主按钮坐标。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="spec-note">
+      说明：Mac 主题色会随系统强调色变化；上面的强调色切换器用于验证 Plus 徽章、主按钮和选中态都跟随主题色。此前规范里写死的 <code>#A550A7</code> 需要删除并更新为系统 accent color。
+    </p>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ICON = {
+  circle: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.4"/></svg>',
+  checkCircle: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="6"/><path d="M5 8.2l2 2 4-4.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sliders: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5h11M2.5 11h11" stroke-linecap="round"/><circle cx="6" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="10.2" cy="11" r="1.7" fill="currentColor" stroke="none"/></svg>',
+  quote: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 4.5h4.5v4.2c0 2.4-1.4 3.8-3.8 4.3v-1.7c1.2-.3 1.8-.9 1.9-2H3V4.5zm5.7 0H13v4.2c0 2.4-1.4 3.8-3.8 4.3v-1.7c1.2-.3 1.8-.9 1.9-2H8.7V4.5z"/></svg>',
+  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 3.5h4.2c.7 0 1.3.6 1.3 1.3v8.2c0-.7-.6-1.2-1.3-1.2H3V3.5zm10 0H8.8c-.7 0-1.3.6-1.3 1.3v8.2c0-.7.6-1.2 1.3-1.2H13V3.5z"/></svg>',
+  crown: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M2.3 11.4h11.4l1-6.4-3.6 2.3L8 3.4 4.9 7.3 1.3 5z"/><rect x="2.3" y="12.2" width="11.4" height="1.4" rx=".7"/></svg>',
+  mouse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="3.5" width="10" height="17" rx="5"/><path d="M12 3.8v6"/><path d="M9 9.5h6"/></svg>',
+  click2: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 11.4a7.2 7.2 0 0 1 7.2-7.2"/><path d="M4.8 6.4A2.4 2.4 0 0 1 7.2 4"/><path d="M11.2 10.6l7.8 3.1-3.2 1.3-1.4 3.2-3.2-7.6z" fill="currentColor" stroke="none"/></svg>',
+  handTap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 12.2V6.6a1.5 1.5 0 0 1 3 0v3.3l3.5 1c1.2.3 2 1.4 2 2.6v2.2c0 2.3-1.9 4.2-4.2 4.2h-2.3c-1.3 0-2.5-.6-3.3-1.6l-3.2-3.9c-.6-.7-.1-1.8.8-1.8.5 0 .9.2 1.2.5l1.5 1.4"/><path d="M7.4 7.7A5.2 5.2 0 0 1 11.2 4"/><path d="M8.7 5.9A2.5 2.5 0 0 1 10.5 5"/></svg>',
+  rectHand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="14" rx="2.5"/><path d="M10 10.8V8.4a1.3 1.3 0 0 1 2.6 0v3l2.4.7c.9.3 1.5 1.1 1.5 2v1.3c0 1.8-1.4 3.2-3.2 3.2h-1.5c-1 0-2-.5-2.6-1.3l-2-2.6c-.5-.6-.1-1.5.7-1.5.4 0 .8.2 1 .5l.6.6"/></svg>',
+  dpad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.5 3.8h5v5.7h5.7v5H14.5v5.7h-5v-5.7H3.8v-5h5.7V3.8z"/></svg>',
+  pointerClick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 11.5a7.3 7.3 0 0 1 7.3-7.3"/><path d="M11.3 10.7l7.7 3.1-3.2 1.3-1.4 3.2-3.1-7.6z" fill="currentColor" stroke="none"/></svg>',
+  cursorRays: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 11l7.5 3-3.1 1.3-1.4 3.1-3-7.4z" fill="currentColor" stroke="none"/><path d="M11 3.5v3M5.2 6l2.1 2.1M3.2 12h3M6 18l2-2M17.5 6l-2 2"/></svg>',
+  dashed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="4 3.2"/></svg>',
+  scope: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="5.2"/><path d="M12 2.5v4.2M12 17.3v4.2M2.5 12h4.2M17.3 12h4.2"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l8 4.3-8 4.3-8-4.3 8-4.3z"/><path d="M4 12.2l8 4.3 8-4.3"/><path d="M4 16.4l8 4.3 8-4.3"/></svg>',
+  keyboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h1M11 10h1M15 10h2M7 14h10" stroke-linecap="round"/></svg>',
+  nSquare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8.5 16.5v-9l7 9v-9" stroke-linecap="round"/></svg>',
+  playRect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.2l5 2.8-5 2.8V9.2z" fill="currentColor" stroke="none"/></svg>',
+  inputRect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="7.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M3.5 7.5h11a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 18V7.5z" fill="#fff"/></svg>',
+  question: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 4.3 2c-.8.6-1.6 1.1-1.6 2.2"/><circle cx="12" cy="17" r=".8" fill="currentColor" stroke="none"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  back: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5M5.2 8H13"/></svg>'
+};
+
+const GUIDE_TARGETS = [
+  { id: 'back', code: '↑↑', titleKey: 'back' },
+  { id: 'share', code: '↑↓', titleKey: 'share' },
+  { id: 'save', code: '↑←', titleKey: 'save' }
+];
+
+const state = {
+  lang: 'zh',
+  accent: '#0a84ff',
+  membership: 'plus',
+  guideEntry: 'first',
+  guideStep: 0,
+  guideFirst: null,
+  guideSuccess: false,
+  guideClicked: null,
+  guideError: '',
+  obFirst: null,
+  obSuccess: false,
+  obClicked: null,
+  obError: '',
+  netflixFixed: true,
+  selectedPanel: 'upPlus'
+};
+
+const T = {
+  zh: {
+    plus: 'Plus',
+    commonTitle: '常用语',
+    openCommon: '打开常用语',
+    adjustCommon: '调整常用语',
+    example: '常用语示例',
+    clickTitle: '双键点击',
+    doubleClick: '双击',
+    tutorial: '教程',
+    upgrade: '开通会员',
+    functionPanel: '打开功能面板',
+    functionPanelHelp: '面板打开后，用左右键选择，按 OK 执行。',
+    membershipLabel: '会员状态',
+    plusMode: 'Plus',
+    freeMode: '非 Plus',
+    removedNote: '已移除「管理收藏」按钮：收藏数据目前只保存在本地，功能面板运行时没有读取它，因此暂时没有使用入口。',
+    guideKeypadHint: '第 2 步可点击下面的模拟按键（或键盘方向键）',
+    entryLabel: '入口',
+    entryFirst: '首次进入',
+    entryTutorial: '设置里的教程',
+    stepLabel: '第 %d 步 · 共 %d 步',
+    guide1Title: '黄色双键码标出可点击的控件',
+    guide1Detail: '双键点击会扫描当前前台窗口，只给看得见的控件显示黄色双键码。隐藏、被弹窗遮挡和滚动区外的元素不会出现标记。',
+    guide2Title: '按两个键选择目标',
+    guide2Detail: '按 ↑ 再按 ↑，试试选择「返回」。第一个键会高亮匹配的标签，其他变暗。',
+    guide3Title: '点击一次后退出',
+    guide3Detail: '点击完成后自动退出，不会继续拦截遥控器。按返回、菜单、Home、TV 或电源键可随时退出。',
+    guideNext: '按 OK 下一步',
+    guideTrialNeeded: '先按两个键试一试',
+    guideStart: '按 OK 开始使用',
+    guideFinish: '完成教程',
+    guideSkip: '按返回跳过引导',
+    guideTryPrompt: '先按 ↑ 试试',
+    guideNoPrefix: '没有以「%s」开头的标签，试试按 ↑',
+    guideNoMatch: '没有匹配「%s」的目标，再试一次',
+    guideSuccess: '已点击「%s」',
+    guideDemoTitle: '当前前台窗口',
+    guideDemoNote: '黄色标签就是可点击控件的双键码',
+    back: '返回',
+    share: '分享',
+    save: '保存',
+    guideExitVisual: '点击一次后自动退出',
+    guideDoneToast: '引导完成（预览）',
+    guideCompletedStep: '下一步会按入口开始使用或关闭教程',
+    keypadDisabled: '第 2 步可点击模拟按键',
+    obPreview: 'Plus 功能体验',
+    obTitle: '用两个按键点击页面上的控件',
+    obDetail: '双键点击会标出当前前台窗口里看得见的控件。按遥控器上的两个键选择目标，无线麦 SayAll 会替你点击它',
+    obCard1Title: '黄色双键码只标可见控件',
+    obCard1Detail: '隐藏、被弹窗遮挡和滚动区外的元素不会出现标记',
+    obCard2Title: '按两个键选择目标',
+    obCard2Detail: '例如 ↑ 再 ↑，选择「返回」。在右侧亲自试一次。',
+    obHelp: '配置有问题？扫码关注抖音、小红书，了解教程',
+    obContinue: '继续',
+    obTryPrompt: '按两个键试一试：↑ 再 ↑ 选择「返回」',
+    obFirstPrompt: '已按 %s，再按一个键',
+    obSuccess: '已点击「%s」',
+    obError: '没有匹配，再试一次',
+    obNoPrefix: '这里用 ↑ 开始，再按一个键',
+    obReset: '重新体验',
+    obContinueToast: '已继续到完成页（预览）',
+    obTrialRequired: '先完成一次双键试用，继续按钮才可用',
+    obDoneToast: '已体验双键点击（预览）',
+    iconTitle: '功能面板图标',
+    iconUpPlus: '↑ + 两个按键帽（推荐）',
+    iconUpPlusDesc: '[↑][+] · 直接对应双键码',
+    iconUpPower: '↑ + 电源键',
+    iconUpPowerDesc: '[↑][⏻] · 含电源键，更有辨识度',
+    iconUpUp: '↑ + ↑',
+    iconUpUpDesc: '[↑][↑] · 强调两个方向键',
+    iconUpLeft: '↑ + ←',
+    iconUpLeftDesc: '[↑][←] · 方向组合',
+    iconPlainUpPlus: '纯字符 ↑+',
+    iconPlainUpPlusDesc: '↑+ · 无按键帽边框',
+    iconPreviewOb: 'Onboarding 卡片',
+    iconPreviewGuide: '引导步骤徽章',
+    iconSelected: '已选中',
+    iconClick2: '双键点击',
+    iconMouse: '移动鼠标',
+    iconScope: '聚焦输入框',
+    iconLayers: '组合动作',
+    netflixTitle: 'Chromecast 按键图标',
+    netflixBefore: '修复前',
+    netflixAfter: '修复后',
+    netflixKey: 'Netflix 键',
+    youtubeKey: 'YouTube 键',
+    inputKey: '信源键',
+    singleClick: '单击',
+    personalTitle: '个人中心',
+    personalBefore: '过滤前：大容器也是障碍物，标签被推到边缘',
+    personalAfter: '过滤后：容器内 ≥ 10 个小控件时丢弃大容器',
+    personalBig: '大面积可点击容器',
+    personalNote: '阈值 10；大容器不再作为目标或障碍物，标签优先留在窗口内。',
+    itemPrefix: '按钮',
+    specAccent: 'Mac 主题色'
+  },
+  en: {
+    plus: 'Plus',
+    commonTitle: 'Common Phrases',
+    openCommon: 'Open Common Phrases',
+    adjustCommon: 'Edit Common Phrases',
+    example: 'Common Phrases Example',
+    clickTitle: 'Two-key Click',
+    doubleClick: 'Double Click',
+    tutorial: 'Tutorial',
+    upgrade: 'Upgrade',
+    functionPanel: 'Open Function Panel',
+    functionPanelHelp: 'After opening the panel, use Left/Right to choose and OK to run.',
+    membershipLabel: 'Membership',
+    plusMode: 'Plus',
+    freeMode: 'Non-Plus',
+    removedNote: '“Manage Favorites” was removed: saved favorites are only stored locally and are not read by the Function Panel runtime yet.',
+    guideKeypadHint: 'Use the simulated remote keys below in step 2 (or arrow keys)',
+    entryLabel: 'Entry',
+    entryFirst: 'First entry',
+    entryTutorial: 'Tutorial in Settings',
+    stepLabel: 'Step %d of %d',
+    guide1Title: 'Yellow two-key codes mark clickable controls',
+    guide1Detail: 'Two-key Click scans the frontmost window and shows yellow two-key codes only on visible controls. Hidden controls, controls covered by dialogs, and offscreen items are not marked.',
+    guide2Title: 'Press two keys to choose a target',
+    guide2Detail: 'Press ↑ then ↑ to try choosing Back. The first key highlights matching labels and dims the rest.',
+    guide3Title: 'Exits after one click',
+    guide3Detail: 'After the click completes, Two-key Click exits and stops capturing the remote. Press Back, Menu, Home, TV, or Power to exit at any time.',
+    guideNext: 'Press OK for next',
+    guideTrialNeeded: 'Try two keys first',
+    guideStart: 'Press OK to start',
+    guideFinish: 'Finish tutorial',
+    guideSkip: 'Press Back to skip',
+    guideTryPrompt: 'Press ↑ first',
+    guideNoPrefix: 'No label starts with “%s”; try ↑',
+    guideNoMatch: 'No target matches “%s”; try again',
+    guideSuccess: 'Clicked “%s”',
+    guideDemoTitle: 'Frontmost window',
+    guideDemoNote: 'Yellow labels are the two-key codes for clickable controls',
+    back: 'Back',
+    share: 'Share',
+    save: 'Save',
+    guideExitVisual: 'Exits automatically after one click',
+    guideDoneToast: 'Guide complete (preview)',
+    guideCompletedStep: 'The next step starts the feature or closes the tutorial depending on entry',
+    keypadDisabled: 'Simulated keys are active in step 2',
+    obPreview: 'Plus feature preview',
+    obTitle: 'Click controls with two button presses',
+    obDetail: 'Two-key Click marks the visible controls in the frontmost window. Press two remote buttons to choose a target, and SayAll clicks it for you',
+    obCard1Title: 'Yellow two-key codes mark visible controls only',
+    obCard1Detail: 'Hidden controls, controls covered by dialogs, and offscreen items are not marked',
+    obCard2Title: 'Press two keys to choose a target',
+    obCard2Detail: 'For example, press ↑ then ↑ to choose Back. Try it on the right.',
+    obHelp: 'Need setup help? Scan the QR code for tutorials',
+    obContinue: 'Continue',
+    obTryPrompt: 'Try two keys: press ↑ then ↑ to choose Back',
+    obFirstPrompt: 'Pressed %s; press one more key',
+    obSuccess: 'Clicked “%s”',
+    obError: 'No match; try again',
+    obNoPrefix: 'Start with ↑ here, then press one more key',
+    obReset: 'Try again',
+    obContinueToast: 'Continued to the complete page (preview)',
+    obTrialRequired: 'Complete one two-key trial before continuing',
+    obDoneToast: 'Two-key Click trial complete (preview)',
+    iconTitle: 'Function Panel icon',
+    iconUpPlus: '↑ + two keycaps (recommended)',
+    iconUpPlusDesc: '[↑][+] · mirrors the two-key codes',
+    iconUpPower: '↑ + Power key',
+    iconUpPowerDesc: '[↑][⏻] · includes the power key',
+    iconUpUp: '↑ + ↑',
+    iconUpUpDesc: '[↑][↑] · emphasizes two arrows',
+    iconUpLeft: '↑ + ←',
+    iconUpLeftDesc: '[↑][←] · direction pair',
+    iconPlainUpPlus: 'Plain text ↑+',
+    iconPlainUpPlusDesc: '↑+ · no keycap outlines',
+    iconPreviewOb: 'Onboarding card',
+    iconPreviewGuide: 'Guide step badge',
+    iconSelected: 'Selected',
+    iconClick2: 'Two-key Click',
+    iconMouse: 'Move Mouse',
+    iconScope: 'Focus Input',
+    iconLayers: 'Combo',
+    netflixTitle: 'Chromecast key icons',
+    netflixBefore: 'Before',
+    netflixAfter: 'After',
+    netflixKey: 'Netflix Key',
+    youtubeKey: 'YouTube Key',
+    inputKey: 'Input Key',
+    singleClick: 'Single Click',
+    personalTitle: 'Personal Center',
+    personalBefore: 'Before: the large container is an obstacle; labels are pushed to the edges',
+    personalAfter: 'After: container is dropped when it holds ≥ 10 smaller controls',
+    personalBig: 'Large clickable container',
+    personalNote: 'Threshold 10; the container is neither target nor obstacle, and labels stay inside the window when possible.',
+    itemPrefix: 'Item',
+    specAccent: 'Mac accent color'
+  }
+};
+
+function L(key) { return T[state.lang][key] || T.zh[key] || key; }
+function fmt(template, ...args) {
+  let i = 0;
+  return template.replace(/%[sd]/g, () => String(args[i++]));
+}
+function toast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+function plusBadge() {
+  return '<span class="plus-badge">' + ICON.crown + 'Plus</span>';
+}
+
+/* ---------- settings ---------- */
+function renderSettings() {
+  const free = state.membership === 'free';
+  const membershipButton = free
+    ? '<button type="button" class="secondary-btn membership-btn" onclick="showToast(\'membership\')">' + ICON.crown + '<span>' + L('upgrade') + '</span></button>'
+    : '';
+  document.getElementById('settingsMock').innerHTML = `
+    <div class="setting-panel">
+      <div class="setting-row">
+        <div class="setting-row-head"><span class="key-label">${L('commonTitle')}</span></div>
+        <div class="action-row">
+          <button type="button" class="pill-btn" ${free ? 'disabled' : ''}>${ICON.circle}<span>${L('openCommon')}</span>${plusBadge()}</button>
+          ${free ? membershipButton : ''}
+          <button type="button" class="pill-btn">${ICON.sliders}<span>${L('adjustCommon')}</span></button>
+          <button type="button" class="pill-btn">${ICON.quote}<span>${L('example')}</span></button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-row-head"><span class="key-label">${L('clickTitle')}</span><span class="mini-tag">${L('doubleClick')}</span></div>
+        <div class="action-row">
+          <button type="button" class="pill-btn" ${free ? 'disabled' : ''}>${ICON.circle}<span>${L('clickTitle')}</span>${plusBadge()}</button>
+          <button type="button" class="secondary-btn" onclick="openTutorial()">${ICON.book}<span>${L('tutorial')}</span></button>
+          ${free ? membershipButton : ''}
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-row-head"><span class="key-label">${L('functionPanel')}</span></div>
+        <div class="action-row">
+          <button type="button" class="pill-btn">${ICON.circle}<span>${L('functionPanel')}</span></button>
+        </div>
+        <div class="help-line">${L('functionPanelHelp')}</div>
+      </div>
+      <div class="removed-note">${L('removedNote')}</div>
+    </div>`;
+}
+function showToast(key) {
+  if (key === 'membership') toast(state.lang === 'zh' ? '打开会员页（预览）' : 'Open membership page (preview)');
+}
+function openTutorial() {
+  state.guideEntry = 'tutorial';
+  state.guideStep = 0;
+  state.guideFirst = null;
+  state.guideSuccess = false;
+  state.guideClicked = null;
+  state.guideError = '';
+  renderGuide();
+  document.getElementById('guide').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---------- guide ---------- */
+function guideTargetName(id) {
+  return L(GUIDE_TARGETS.find(t => t.id === id).titleKey);
+}
+function demoWindow(highlighted, dimmed, pickedId, success) {
+  return `<div class="gc-demo-window">
+    <div class="gc-demo-bar"><span class="lights"><i></i><i></i><i></i></span><span class="win-title">${L('guideDemoTitle')}</span></div>
+    <div class="gc-demo-body">
+      <h5>${state.lang === 'zh' ? '项目笔记' : 'Project Notes'}</h5>
+      <p>${L('guideDemoNote')}</p>
+      <div class="demo-btns">
+        ${GUIDE_TARGETS.map(t => {
+          const isPicked = pickedId === t.id;
+          const isHot = highlighted && t.code[0] === highlighted;
+          const isDim = dimmed && !isHot;
+          return `<div class="demo-item ${isPicked ? 'picked' : ''} ${isDim ? 'dim' : ''}">
+            <span class="hint-pill ${isHot ? 'hot' : ''} ${isDim ? 'dim' : ''}">${t.code}</span>
+            <span class="demo-btn">${isPicked ? '✓ ' : ''}${L(t.titleKey)}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="gc-trial-msg ${success ? 'ok' : state.guideError ? 'err' : ''}">${success ? fmt(L('guideSuccess'), guideTargetName(state.guideClicked)) : state.guideError || ''}</div>
+    </div>
+  </div>`;
+}
+function renderGuide() {
+  const step = state.guideStep;
+  const total = 3;
+  const isTutorial = state.guideEntry === 'tutorial';
+  const stepTitle = L('guide' + (step + 1) + 'Title');
+  const stepDetail = L('guide' + (step + 1) + 'Detail');
+  const stepIcon = step === 0 ? ICON.click2 : step === 1 ? ICON.keyboard : ICON.checkCircle;
+  let visual = '';
+  if (step === 0) {
+    visual = demoWindow(null, false, null, false);
+  } else if (step === 1) {
+    visual = demoWindow(state.guideFirst, !!state.guideFirst, state.guideSuccess ? state.guideClicked : null, state.guideSuccess);
+  } else {
+    visual = `<div class="gc-done"><div class="done-circle">${ICON.check}</div><span>${L('guideExitVisual')}</span></div>`;
+  }
+  let primaryLabel = step === 2 ? (isTutorial ? L('guideFinish') : L('guideStart')) : (step === 1 && !state.guideSuccess ? L('guideTrialNeeded') : L('guideNext'));
+  const primaryDisabled = step === 1 && !state.guideSuccess;
+  const dots = [0, 1, 2].map(i => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
+  document.getElementById('guideStage').innerHTML = `
+    <div class="guide-app">
+      <div class="guide-app-bar"><span class="lights"><i></i><i></i><i></i></span><span>${state.lang === 'zh' ? '设置 · 按键映射' : 'Settings · Button Mapping'}</span></div>
+      <div class="guide-app-body"><h4>${state.lang === 'zh' ? '上键 · 双击' : 'Up · Double Click'}</h4><p>${state.lang === 'zh' ? '点击按键进行设置' : 'Click a key to configure'}</p><span class="ga-btn">${state.lang === 'zh' ? '打开功能面板' : 'Open Function Panel'}</span><span class="ga-btn">${state.lang === 'zh' ? '双键点击' : 'Two-key Click'}</span></div>
+    </div>
+    <div class="guide-scrim"></div>
+    <div class="guide-card" id="guideCard">
+      <div class="gc-top">
+        <span class="gc-badge">${stepIcon}</span>
+        <span class="gc-step">${fmt(L('stepLabel'), step + 1, total)}</span>
+        <span class="gc-dots">${dots}</span>
+      </div>
+      <h3 class="gc-title">${stepTitle}</h3>
+      <p class="gc-detail">${stepDetail}</p>
+      <div class="gc-visual">${visual}</div>
+      <div class="gc-actions">
+        <button type="button" class="primary-btn" id="guidePrimary" ${primaryDisabled ? 'disabled' : ''} onclick="guideNext()">${primaryLabel}</button>
+        <button type="button" class="link-btn" onclick="guideSkip()">${L('guideSkip')}</button>
+      </div>
+    </div>`;
+  const keypad = document.getElementById('guideKeypad');
+  const keys = ['↑', '↓', '←', '→', '●', '+', '−', '⏻'];
+  keypad.innerHTML = keys.map(k => `<button type="button" class="key-btn" ${step === 1 ? '' : 'disabled'} onclick="guideKey('${k}')">${k}</button>`).join('') + `<span class="keypad-hint">${step === 1 ? L('guideKeypadHint') : L('keypadDisabled')}</span>`;
+  document.getElementById('guideKeypadHint').textContent = step === 1 ? L('guideKeypadHint') : L('keypadDisabled');
+}
+function guideNext() {
+  if (state.guideStep === 1 && !state.guideSuccess) return;
+  if (state.guideStep < 2) {
+    state.guideStep += 1;
+    if (state.guideStep === 1) {
+      state.guideFirst = null; state.guideSuccess = false; state.guideClicked = null; state.guideError = '';
+    }
+    renderGuide();
+  } else {
+    toast(L('guideDoneToast'));
+  }
+}
+function guideSkip() {
+  toast(L('guideSkip') + '（预览）');
+  state.guideStep = 0;
+  state.guideFirst = null; state.guideSuccess = false; state.guideClicked = null; state.guideError = '';
+  renderGuide();
+}
+function guideKey(key) {
+  if (state.guideStep !== 1) return;
+  if (!state.guideFirst) {
+    const hasPrefix = GUIDE_TARGETS.some(t => t.code[0] === key);
+    if (!hasPrefix) {
+      state.guideFirst = null;
+      state.guideError = fmt(L('guideNoPrefix'), key);
+      renderGuide();
+      return;
+    }
+    state.guideFirst = key;
+    state.guideSuccess = false;
+    state.guideClicked = null;
+    state.guideError = '';
+  } else {
+    const code = state.guideFirst + key;
+    const target = GUIDE_TARGETS.find(t => t.code === code);
+    if (target) {
+      state.guideSuccess = true;
+      state.guideClicked = target.id;
+      state.guideError = '';
+    } else {
+      state.guideFirst = null;
+      state.guideSuccess = false;
+      state.guideClicked = null;
+      state.guideError = fmt(L('guideNoMatch'), code);
+    }
+  }
+  renderGuide();
+}
+
+/* ---------- onboarding ---------- */
+function renderOnboarding() {
+  const targets = GUIDE_TARGETS;
+  const status = state.obSuccess
+    ? fmt(L('obSuccess'), guideTargetName(state.obClicked))
+    : state.obError
+      ? state.obError
+      : state.obFirst
+        ? fmt(L('obFirstPrompt'), state.obFirst)
+        : L('obTryPrompt');
+  const statusClass = state.obSuccess ? 'ok' : state.obError ? 'err' : '';
+  const demo = `<div class="ob-demo-window">
+    <div class="ob-demo-bar"><span class="lights"><i></i><i></i><i></i></span><span class="win-title">${L('guideDemoTitle')}</span></div>
+    <div class="ob-demo-body">
+      <h5>${state.lang === 'zh' ? '项目笔记' : 'Project Notes'}</h5>
+      <p>${L('guideDemoNote')}</p>
+      <div class="ob-demo-btns">
+        ${targets.map(t => {
+          const isPicked = state.obSuccess && state.obClicked === t.id;
+          const isHot = state.obFirst && t.code[0] === state.obFirst;
+          const isDim = state.obFirst && !isHot;
+          return `<div class="demo-item ${isPicked ? 'picked' : ''} ${isDim ? 'dim' : ''}">
+            <span class="hint-pill ${isHot ? 'hot' : ''} ${isDim ? 'dim' : ''}">${t.code}</span>
+            <span class="demo-btn">${isPicked ? '✓ ' : ''}${L(t.titleKey)}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('onboardingStage').innerHTML = `
+    <div class="ob-window">
+      <div class="ob-phase">
+        <div class="ob-phases"><span>${state.lang === 'zh' ? '准备' : 'Prepare'}</span><span class="chev">›</span><span>${state.lang === 'zh' ? '设置' : 'Setup'}</span><span class="chev">›</span><b>${state.lang === 'zh' ? '试一下' : 'Try it'}</b></div>
+        <div class="ob-progress"><i></i></div>
+      </div>
+      <div class="ob-body">
+        <div class="ob-left">
+          <div class="ob-back">${ICON.back} ${state.lang === 'zh' ? '返回' : 'Back'}</div>
+          <div class="ob-kicker">${L('obPreview')}</div>
+          <h3>${L('obTitle')}</h3>
+          <p class="ob-detail">${L('obDetail')}</p>
+          <div class="ob-cards">
+            <div class="ob-card">
+              <span class="ob-ic">${ICON.click2}</span>
+              <div><b>${L('obCard1Title')}</b><span>${L('obCard1Detail')}</span>
+                <div class="mini-hints"><i>↑↑</i><i>↑↓</i><i>↑←</i><i>↑⏻</i></div>
+              </div>
+            </div>
+            <div class="ob-card">
+              <span class="ob-ic">${ICON.keyboard}</span>
+              <div><b>${L('obCard2Title')}</b><span>${L('obCard2Detail')}</span></div>
+            </div>
+          </div>
+          <div class="ob-footer">
+            <div class="ob-help">▦ ${L('obHelp')}</div>
+            <button type="button" class="ob-primary" ${state.obSuccess ? '' : 'disabled'} onclick="continueOnboarding()">${L('obContinue')}</button>
+          </div>
+        </div>
+        <div class="ob-right">
+          <div class="ob-illustration">
+            ${demo}
+            <div class="ob-try-hint"><span class="keycap">↑</span>${state.lang === 'zh' ? '再按' : 'then'}<span class="keycap">↑</span>${state.lang === 'zh' ? '选择「返回」' : 'chooses Back'}</div>
+            <div class="ob-status ${statusClass}" id="obStatus">${status}</div>
+            <button type="button" class="link-btn ob-reset" onclick="resetOnboarding()">${L('obReset')}</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  const keypad = document.getElementById('onboardingKeypad');
+  const keys = ['↑', '↓', '←', '→', '●', '+', '−', '⏻'];
+  keypad.innerHTML = keys.map(k => `<button type="button" class="key-btn" onclick="obKey('${k}')">${k}</button>`).join('') + `<span class="keypad-hint">${state.obSuccess ? L('obSuccess') : L('obTryPrompt')}</span>`;
+  document.getElementById('onboardingFoot').textContent = state.obSuccess ? L('obSuccess') : L('obTrialRequired');
+}
+function obKey(key) {
+  if (state.obSuccess) return;
+  if (!state.obFirst) {
+    const hasPrefix = GUIDE_TARGETS.some(t => t.code[0] === key);
+    if (!hasPrefix) {
+      state.obFirst = null;
+      state.obError = L('obNoPrefix');
+      renderOnboarding();
+      return;
+    }
+    state.obFirst = key;
+    state.obError = '';
+  } else {
+    const code = state.obFirst + key;
+    const target = GUIDE_TARGETS.find(t => t.code === code);
+    if (target) {
+      state.obSuccess = true;
+      state.obClicked = target.id;
+      state.obError = '';
+    } else {
+      state.obFirst = null;
+      state.obSuccess = false;
+      state.obClicked = null;
+      state.obError = L('obError');
+    }
+  }
+  renderOnboarding();
+}
+function resetOnboarding() {
+  state.obFirst = null; state.obSuccess = false; state.obClicked = null; state.obError = '';
+  renderOnboarding();
+}
+function continueOnboarding() {
+  if (!state.obSuccess) return;
+  toast(L('obContinueToast'));
+}
+
+/* ---------- icons ---------- */
+function selectPanelIcon(name) {
+  state.selectedPanel = name;
+  renderIcons();
+}
+function twoKeyGlyph(a, b, sizeClass = 'md', plain = false) {
+  return `<span class="two-key-glyph ${sizeClass} ${plain ? 'plain' : ''}"><i>${a}</i><i>${b}</i></span>`;
+}
+function renderIcons() {
+  const candidates = [
+    { id: 'upPlus', a: '↑', b: '+', plain: false, html: twoKeyGlyph('↑', '+', 'lg'), titleKey: 'iconUpPlus', descKey: 'iconUpPlusDesc' },
+    { id: 'upPower', a: '↑', b: '⏻', plain: false, html: twoKeyGlyph('↑', '⏻', 'lg'), titleKey: 'iconUpPower', descKey: 'iconUpPowerDesc' },
+    { id: 'upUp', a: '↑', b: '↑', plain: false, html: twoKeyGlyph('↑', '↑', 'lg'), titleKey: 'iconUpUp', descKey: 'iconUpUpDesc' },
+    { id: 'upLeft', a: '↑', b: '←', plain: false, html: twoKeyGlyph('↑', '←', 'lg'), titleKey: 'iconUpLeft', descKey: 'iconUpLeftDesc' },
+    { id: 'plainUpPlus', a: '↑', b: '+', plain: true, html: twoKeyGlyph('↑', '+', 'lg', true), titleKey: 'iconPlainUpPlus', descKey: 'iconPlainUpPlusDesc' }
+  ];
+  const selected = candidates.find(c => c.id === state.selectedPanel) || candidates[0];
+  document.getElementById('iconCandidates').innerHTML = candidates.map(c => `
+    <button type="button" class="icon-tile ${c.id === selected.id ? 'selected' : ''}" onclick="selectPanelIcon('${c.id}')">
+      <span class="tile-icon">${c.html}</span>
+      <b>${L(c.titleKey)}</b>
+      <span>${L(c.descKey)}</span>
+    </button>`).join('');
+  document.getElementById('previewObIcon').innerHTML = twoKeyGlyph(selected.a, selected.b, 'sm', selected.plain);
+  document.getElementById('previewGuideIcon').innerHTML = twoKeyGlyph(selected.a, selected.b, 'sm', selected.plain);
+  document.getElementById('previewSelectedName').textContent = L(selected.descKey);
+  document.getElementById('previewSelectedName2').textContent = L(selected.descKey);
+  const items = [
+    { id: 'mouse', icon: ICON.mouse, key: 'iconMouse' },
+    { id: selected.id, icon: selected.html, key: 'iconClick2' },
+    { id: 'scope', icon: ICON.scope, key: 'iconScope' },
+    { id: 'layers', icon: ICON.layers, key: 'iconLayers' }
+  ];
+  document.getElementById('functionStrip').innerHTML = items.map(item => `
+    <button type="button" class="function-item ${state.selectedPanel === item.id ? 'selected' : ''}" onclick="selectPanelIcon('${item.id}')">
+      <span class="fi-icon">${item.icon}</span><b>${L(item.key)}</b>
+    </button>`).join('');
+  const fixed = state.netflixFixed;
+  const rows = [
+    { key: 'netflixKey', icon: fixed ? ICON.nSquare : ICON.question, sub: L('singleClick') },
+    { key: 'youtubeKey', icon: fixed ? ICON.playRect : ICON.question, sub: L('singleClick') },
+    { key: 'inputKey', icon: fixed ? ICON.inputRect : ICON.question, sub: L('singleClick') }
+  ];
+  document.getElementById('netflixMock').innerHTML = rows.map(row => `
+    <div class="nc-key-row">
+      <span class="nc-icon">${row.icon}</span><span>${L(row.key)}</span><span class="nc-sub">${row.sub}</span>
+      <span class="nc-arrow">${state.lang === 'zh' ? '编辑区标题' : 'Editor header'}</span>
+    </div>
+    <div class="nc-editor-head" style="margin-top:6px;margin-bottom:10px">
+      <span class="nc-icon">${row.icon}</span><span>${L(row.key)}</span><span class="nc-sub">${row.sub}</span>
+    </div>`).join('');
+  document.getElementById('netflixToggle').innerHTML = `
+    <button type="button" data-v="before" class="${fixed ? '' : 'is-on'}">${L('netflixBefore')}</button>
+    <button type="button" data-v="after" class="${fixed ? 'is-on' : ''}">${L('netflixAfter')}</button>`;
+}
+
+/* ---------- personal center ---------- */
+function renderPersonal() {
+  const labels = ['↑↑', '↑↓', '↑←', '↑→', '●↑', '●↓', '●←', '●→', '+↑', '+↓', '−↑', '−↓'];
+  function windowMock(kind) {
+    const count = 12;
+    const controls = Array.from({ length: count }, (_, i) => `<div class="pc-control">${L('itemPrefix')} ${i + 1}</div>`).join('');
+    let body = '';
+    if (kind === 'before') {
+      // Pushed to the edge of the big container because the container is an obstacle.
+      const labelEls = labels.slice(0, 8).map((l, i) => `<span class="pc-label" style="left:${12 + i * 58}px;top:${i % 2 ? 30 : 18}px">${l}</span>`).join('');
+      body = `<div class="pc-controls">${controls}</div><div class="pc-labels">${labelEls}</div>`;
+    } else {
+      // Near the small controls: each label sits directly above its control.
+      body = `<div class="pc-after-grid">${labels.map((l, i) => `<div class="pc-after-item"><span class="pc-label">${l}</span><div class="pc-control">${L('itemPrefix')} ${i + 1}</div></div>`).join('')}</div>`;
+    }
+    return `<div class="pc-card">
+      <h3>${kind === 'before' ? L('personalBefore') : L('personalAfter')}</h3>
+      <p>${L('personalNote')}</p>
+      <div class="pc-window ${kind === 'before' ? 'pc-before' : 'pc-after'}">
+        <div class="pc-window-bar"><span class="lights"><i></i><i></i><i></i></span></div>
+        <div class="pc-big"><span class="pc-big-label">${L('personalBig')}</span></div>
+        ${body}
+      </div>
+    </div>`;
+  }
+  document.getElementById('personalGrid').innerHTML = windowMock('before') + windowMock('after');
+}
+
+/* ---------- events ---------- */
+document.getElementById('accentSelect').addEventListener('change', (e) => {
+  state.accent = e.target.value;
+  document.documentElement.style.setProperty('--accent', state.accent);
+  document.documentElement.style.setProperty('--accent-soft', hexToSoft(state.accent));
+  renderAll();
+});
+document.getElementById('langSelect').addEventListener('change', (e) => {
+  state.lang = e.target.value;
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  renderAll();
+});
+document.getElementById('membershipToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  state.membership = btn.dataset.v;
+  document.querySelectorAll('#membershipToggle button').forEach(b => b.classList.toggle('is-on', b.dataset.v === state.membership));
+  renderSettings();
+});
+document.getElementById('guideEntryToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  state.guideEntry = btn.dataset.v;
+  document.querySelectorAll('#guideEntryToggle button').forEach(b => b.classList.toggle('is-on', b.dataset.v === state.guideEntry));
+  renderGuide();
+});
+document.getElementById('netflixToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  state.netflixFixed = btn.dataset.v === 'after';
+  renderIcons();
+});
+document.addEventListener('keydown', (e) => {
+  const map = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: '●', ' ': '●' };
+  if (!map[e.key]) return;
+  const active = document.activeElement;
+  if (active && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) return;
+  e.preventDefault();
+  guideKey(map[e.key]);
+  obKey(map[e.key]);
+});
+function hexToSoft(hex) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, .12)`;
+}
+function renderAll() {
+  renderSettings();
+  renderGuide();
+  renderOnboarding();
+  renderIcons();
+  renderPersonal();
+  document.querySelectorAll('#membershipToggle button').forEach(b => b.classList.toggle('is-on', b.dataset.v === state.membership));
+  document.querySelectorAll('#guideEntryToggle button').forEach(b => b.classList.toggle('is-on', b.dataset.v === state.guideEntry));
+}
+renderAll();
+</script>
+</body>
+</html>

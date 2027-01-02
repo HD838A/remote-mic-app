@@ -175,9 +175,7 @@ private struct FunctionPanelItemView: View {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .strokeBorder(tileBorder, lineWidth: 1)
                         }
-                    Image(systemName: item.systemImage)
-                        .font(.system(size: 38, weight: .regular))
-                        .foregroundStyle(.primary)
+                    FunctionPanelIconView(systemImage: item.systemImage)
                 }
                 .frame(width: 84, height: 84)
                 .opacity(item.isAvailable ? (isSelected ? 1 : 0.84) : 0.36)

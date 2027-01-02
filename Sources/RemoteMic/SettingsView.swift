@@ -5588,9 +5588,9 @@ struct SettingsView: View {
                     systemImage: selectedAction == .clickMode
                         ? "checkmark.circle.fill"
                         : "circle",
-                    badge: localization.text("membership.plus_badge")
+                    badge: localization.text("membership.plus_badge"),
+                    fillsWidth: false
                 )
-                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.plain)
             .disabled(isManagedPowerAction || !membershipFeature.canUseClickMode)
@@ -5599,13 +5599,12 @@ struct SettingsView: View {
             Button {
                 model.presentTwoKeyClickTutorial()
             } label: {
-                Label(
-                    localization.text("button_mapping.click_mode.tutorial"),
+                mappingSecondaryButtonLabel(
+                    title: localization.text("button_mapping.click_mode.tutorial"),
                     systemImage: "book"
                 )
-                .font(.system(size: 12, weight: .medium))
             }
-            .compatibilityButtonStyle(.standard)
+            .buttonStyle(.plain)
             .accessibilityIdentifier("click-mode-tutorial")
 
             if !membershipFeature.canUseClickMode {
@@ -5673,9 +5672,8 @@ struct SettingsView: View {
                     systemImage: selectedAction == .openCommonPhrases
                         ? "checkmark.circle.fill"
                         : "circle",
-                    badge: membershipFeature.canUseCommonPhrases
-                        ? localization.text("membership.badge")
-                        : nil
+                    badge: localization.text("membership.plus_badge"),
+                    fillsWidth: false
                 )
             }
             .buttonStyle(.plain)
@@ -5700,7 +5698,8 @@ struct SettingsView: View {
                 mappingActionLabel(
                     title: localization.text("common_phrases.adjust"),
                     isSelected: false,
-                    systemImage: "slider.horizontal.3"
+                    systemImage: "slider.horizontal.3",
+                    fillsWidth: false
                 )
             }
             .buttonStyle(.plain)
@@ -5714,7 +5713,8 @@ struct SettingsView: View {
                 mappingActionLabel(
                     title: localization.text("common_phrases.example"),
                     isSelected: false,
-                    systemImage: "text.quote"
+                    systemImage: "text.quote",
+                    fillsWidth: false
                 )
             }
             .buttonStyle(.plain)
@@ -5723,7 +5723,7 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 功能面板只有一个入口，收藏由独立弹层管理；它不进入普通动作网格。
+    /// 功能面板只有一个入口；收藏管理入口暂时移除，收藏数据和弹层代码保留以便后续恢复。
     private func functionPanelActionControls(
         selectedAction: ButtonAction,
         isManagedPowerAction: Bool,
@@ -5739,9 +5739,9 @@ struct SettingsView: View {
                         isSelected: selectedAction == .openFunctionPanel,
                         systemImage: selectedAction == .openFunctionPanel
                             ? "checkmark.circle.fill"
-                            : "circle"
+                            : "circle",
+                        fillsWidth: false
                     )
-                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
                 .disabled(isManagedPowerAction)
@@ -5749,27 +5749,10 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(alignment: .center, spacing: 8) {
-                Text("function_panel.mapping_help")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Spacer(minLength: 4)
-
-                Button {
-                    isFunctionPanelFavoritesPresented = true
-                } label: {
-                    Label(
-                        localization.text("function_panel.manage_favorites"),
-                        systemImage: "star"
-                    )
-                    .font(.system(size: 12, weight: .medium))
-                }
-                .compatibilityButtonStyle(.standard)
-                .accessibilityIdentifier("function-panel-manage-favorites")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("function_panel.mapping_help")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -5778,19 +5761,28 @@ struct SettingsView: View {
         isSelected: Bool,
         systemImage: String,
         badge: String? = nil,
-        shortcutHint: String? = nil
+        shortcutHint: String? = nil,
+        fillsWidth: Bool = true
     ) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
             Text(title).lineLimit(1).truncationMode(.tail)
             if let badge {
-                Text(badge)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                HStack(spacing: 3) {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(badge)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 6)
+                .frame(height: 18)
+                .background(Color.accentColor, in: Capsule())
+                .fixedSize(horizontal: true, vertical: false)
             }
             if let shortcutHint {
                 Spacer(minLength: 6)
@@ -5805,8 +5797,10 @@ struct SettingsView: View {
             }
         }
         .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 34, alignment: .leading)
+        .fixedSize(horizontal: !fillsWidth, vertical: false)
         .background(
             isSelected ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.045),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -5814,6 +5808,33 @@ struct SettingsView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(isSelected ? Color.accentColor.opacity(0.55) : Color.secondary.opacity(0.16))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// 次级按钮与动作按钮共用 34pt 高度和水平内边距；用于「教程」等同行辅助操作。
+    private func mappingSecondaryButtonLabel(
+        title: String,
+        systemImage: String
+    ) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .medium))
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: 34)
+        .background(
+            Color(nsColor: .controlBackgroundColor),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.secondary.opacity(0.16))
         }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }

@@ -12817,7 +12817,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @MainActor
     func presentTwoKeyClickTutorial() {
         membershipFeature.closeRemoteModes(reason: "two_key_click_tutorial")
-        twoKeyClickGuide.present()
+        twoKeyClickGuide.present(purpose: .tutorial)
     }
 
     @discardableResult
@@ -12845,7 +12845,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 }
                 if showsFirstRunGuide {
                     MainActor.assumeIsolated {
-                        twoKeyClickGuide.present { [weak self] in
+                        twoKeyClickGuide.present(purpose: .firstRun) { [weak self] in
                             guard let self else { return }
                             _ = self.membershipFeature.openClickMode(
                                 source: source,
