@@ -289,6 +289,7 @@
 "button_mapping.action_filter.applications" = "App";
 "button_mapping.action_filter.hold" = "Hold";
 "button_mapping.action_filter.button_speed" = "Speed";
+"button_mapping.action_filter.panels" = "Panels";
 "button_mapping.action_group.basic_keys" = "Basic Keys";
 "button_mapping.action_group.system_and_media" = "System & Media";
 "button_mapping.action_group.mouse" = "Mouse";
@@ -308,6 +309,7 @@
 "button_mapping.hold.repeat_single.mouse_move_description" = "Hold to move the pointer continuously; release to stop.";
 "button_mapping.hold.repeat_long.mouse_move_description" = "After the long-press time, move the pointer continuously until release.";
 "button_mapping.action_group.custom" = "Input Focus";
+"button_mapping.action_group.panels" = "Panels";
 "button_mapping.action_group.applications" = "Open an App";
 "button_mapping.action.disable_switch" = "Disable This Action";
 "button_mapping.focus_input.app_adaptation_hint.prefix" = "To learn a specific app's input field, go to the";
@@ -1265,6 +1267,28 @@
 "onboarding.controls.mobile_slot" = "Control %@";
 "onboarding.controls.waiting" = "Try another button";
 "onboarding.controls.ready" = "Your button controls are working";
+"onboarding.two_key_click.kicker" = "Plus feature preview";
+"onboarding.two_key_click.title" = "Click controls with two button presses";
+"onboarding.two_key_click.detail" = "Two-key Click marks the visible controls in the frontmost window. Press two remote buttons to choose a target, and SayAll clicks it for you";
+"onboarding.two_key_click.visible.title" = "Yellow two-key codes mark visible controls only";
+"onboarding.two_key_click.visible.detail" = "Hidden controls, controls covered by dialogs, and offscreen items are not marked";
+"onboarding.two_key_click.press.title" = "Press two keys to choose a target";
+"onboarding.two_key_click.press.detail" = "For example, press ↑ then ↑ to choose Back. Try it on the right";
+"onboarding.two_key_click.illustration.window" = "Frontmost window";
+"onboarding.two_key_click.illustration.note_title" = "Project notes";
+"onboarding.two_key_click.illustration.note" = "Yellow labels are the two-key codes for clickable controls";
+"onboarding.two_key_click.illustration.key_hint" = "then";
+"onboarding.two_key_click.illustration.key_target" = "chooses Back";
+"onboarding.two_key_click.demo.back" = "Back";
+"onboarding.two_key_click.demo.share" = "Share";
+"onboarding.two_key_click.demo.save" = "Save";
+"onboarding.two_key_click.demo.close" = "Close";
+"onboarding.two_key_click.trial.prompt" = "Try two keys: press ↑ then ↑ to choose Back";
+"onboarding.two_key_click.trial.first_pressed" = "Pressed %@; press one more key";
+"onboarding.two_key_click.trial.no_prefix" = "Start with ↑ here, then press one more key";
+"onboarding.two_key_click.trial.no_match" = "No match; try again";
+"onboarding.two_key_click.trial.success" = "Clicked “%@”";
+"onboarding.two_key_click.trial.reset" = "Try again";
 "onboarding.secure_input.title" = "System security may be blocking remote buttons";
 "onboarding.secure_input.detail" = "Quit apps that are asking for a password or using a secure keyboard, then check again";
 "onboarding.secure_input.recheck" = "Check again";
@@ -1494,9 +1518,56 @@
 
 /* Common phrases */
 "action.open_common_phrases" = "Open Common Phrases";
+"action.open_function_panel" = "Open Function Panel";
+"action.mouse_mode" = "Mouse Mode";
+"action.click_mode" = "Two-key Click";
 "common_phrases.title" = "Common Phrases";
 "common_phrases.adjust" = "Edit Common Phrases";
 "common_phrases.example" = "Common Phrases Example";
+"membership.plus_badge" = "Plus";
+"button_mapping.click_mode.tutorial" = "Tutorial";
+
+/* Two-key Click guide */
+"two_key_click.guide.step_label" = "Step %d of %d";
+"two_key_click.guide.step1.title" = "Yellow two-key codes mark clickable controls";
+"two_key_click.guide.step1.detail" = "Two-key Click scans the frontmost window and shows yellow two-key codes only on visible controls. Hidden controls, controls covered by dialogs, and offscreen items are not marked.";
+"two_key_click.guide.step2.title" = "Press two keys to choose a target";
+"two_key_click.guide.step2.detail" = "Press ↑ then ↑ to try choosing Back. The first key highlights matching labels and dims the rest.";
+"two_key_click.guide.step3.title" = "Exits after one click";
+"two_key_click.guide.step3.detail" = "After the click completes, Two-key Click exits and stops capturing the remote. Press Back, Menu, Home, TV, or Power to exit at any time.";
+"two_key_click.guide.step3.visual" = "Exits automatically after one click";
+"two_key_click.guide.next" = "Press OK for next";
+"two_key_click.guide.trial_needed" = "Try two keys first";
+"two_key_click.guide.finish" = "Finish tutorial";
+"two_key_click.guide.trial.first" = "Pressed %@; press one more key";
+"two_key_click.guide.trial.no_prefix" = "No label starts with “%@”; try ↑";
+"two_key_click.guide.trial.no_match" = "No target matches “%@”; try again";
+"two_key_click.guide.trial.success" = "Clicked “%@”";
+"two_key_click.guide.start" = "Press OK to start";
+"two_key_click.guide.skip" = "Press Back to skip";
+
+/* Function panel */
+"function_panel.title" = "Function Panel";
+"function_panel.empty" = "No functions available";
+"function_panel.manage_favorites" = "Manage Favorites";
+"function_panel.mapping_help" = "When the panel is open, press Left/Right to choose and OK to run.";
+"function_panel.unavailable.accessibility" = "Requires Accessibility";
+"function_panel.unavailable.focus_input" = "Requires Accessibility";
+"function_panel.unavailable.input_monitoring" = "Requires Input Monitoring";
+"function_panel.unavailable.app_missing" = "App not installed";
+"function_panel.unavailable.app_not_set" = "No target app set";
+"function_panel.unavailable.macro_deleted" = "Combination was deleted";
+"function_panel.unavailable.macro_unavailable" = "Unavailable now";
+"function_panel.unavailable.shortcut_missing" = "Shortcut not set";
+"function_panel.unavailable.membership" = "Requires membership";
+"function_panel.unavailable.disabled" = "Unavailable now";
+"function_panel.favorites.title" = "Manage Favorites";
+"function_panel.favorites.subtitle" = "Starred functions appear in the Favorites group of the function panel.";
+"function_panel.favorites.search" = "Search functions";
+"function_panel.favorites.count" = "%@ favorites";
+"function_panel.favorites.add" = "Add to favorites";
+"function_panel.favorites.remove" = "Remove from favorites";
+"function_panel.favorites.empty" = "No functions to favorite";
 "membership.badge" = "Member";
 "common_phrases.return_to_buttons" = "Back";
 "common_phrases.library" = "Phrase Library";

@@ -221,6 +221,7 @@ struct OnboardingView: View {
     @State private var remoteInputDiagnostic = FirstUseRemoteInputDiagnostic()
     @State private var requestedRemoteConnectionRecovery = false
     @State private var testedControlButtons = Set<RemoteButton>()
+    @State private var twoKeyClickTrialState: TwoKeyClickTrialState = .idle
     @State private var voiceSessionStarted = false
     @State private var voiceSamplesReceived = false
     @State private var voiceSessionEnded = false
@@ -425,6 +426,9 @@ struct OnboardingView: View {
                 refreshPermissionStates()
                 refreshVoiceToolAvailability()
                 prepareForStep(settings.onboardingStep)
+                interactionProbe?.registerAction("onboarding-ok") {
+                    handleOnboardingConfirmedButton(.ok, source: "probe")
+                }
                 refreshSecureInputState()
             }
             .onDisappear {
@@ -507,10 +511,17 @@ struct OnboardingView: View {
                   selectedPhysicalRemoteProfileMatchesSource,
                   !buttons.isEmpty else { return }
             if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(buttons, source: "physical_remote")
-                recoverRemoteConnectionIfNeeded()
+                // OK is routed through handleOnboardingConfirmedButton so the
+                // first OK records the task and a later OK can continue.
+                let observedButtons = buttons.subtracting([.ok])
+                if !observedButtons.isEmpty {
+                    recordRemoteControlButtons(observedButtons, source: "physical_remote")
+                    recoverRemoteConnectionIfNeeded()
+                }
             } else if settings.onboardingStep == .controls {
-                testedControlButtons.formUnion(buttons)
+                // OK is routed through handleOnboardingConfirmedButton so it can
+                // distinguish the first OK (test task) from a later OK (Continue).
+                testedControlButtons.formUnion(buttons.subtracting([.ok]))
             }
         }
         .onReceive(model.inputActivity.$lastRemoteButtonPress.compactMap { $0 }) { button in
@@ -520,20 +531,14 @@ struct OnboardingView: View {
                 return
             }
             guard selectedPhysicalRemoteProfileMatchesSource else { return }
-            if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(Set([button]), source: "physical_remote")
-                recoverRemoteConnectionIfNeeded()
-            } else if settings.onboardingStep == .controls {
-                testedControlButtons.insert(button)
-            }
+            handleOnboardingConfirmedButton(button, source: "physical_remote")
         }
         .onReceive(model.$lastMobileRemoteButtonObservation.compactMap { $0 }) { observation in
             guard selectedControlAccepts(observation.source) else { return }
-            if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(Set([observation.button]), source: observation.source.rawValue)
-            } else if settings.onboardingStep == .controls {
-                testedControlButtons.insert(observation.button)
-            }
+            handleOnboardingConfirmedButton(
+                observation.button,
+                source: observation.source.rawValue
+            )
         }
         .onReceive(model.$isStreaming) { isStreaming in
             let action = OnboardingVoiceStreamPolicy.action(
@@ -808,6 +813,8 @@ struct OnboardingView: View {
             voiceTestContent
         case .controls:
             controlsContent
+        case .twoKeyClick:
+            twoKeyClickContent
         case .complete:
             completeContent
         }
@@ -3127,6 +3134,249 @@ struct OnboardingView: View {
         }
     }
 
+    private var twoKeyClickContent: some View {
+        VStack(alignment: .leading, spacing: OnboardingStyle.pageSpacing) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(localization.text("onboarding.two_key_click.kicker"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                onboardingPageHeader(
+                    "onboarding.two_key_click.title",
+                    detailKey: "onboarding.two_key_click.detail"
+                )
+            }
+
+            VStack(alignment: .leading, spacing: OnboardingStyle.cardSpacing) {
+                twoKeyClickInfoCard(
+                    icon: FunctionPanelCatalog.twoKeyClickGlyphIcon,
+                    titleKey: "onboarding.two_key_click.visible.title",
+                    detailKey: "onboarding.two_key_click.visible.detail",
+                    showsHints: true
+                )
+                twoKeyClickInfoCard(
+                    icon: "keyboard",
+                    titleKey: "onboarding.two_key_click.press.title",
+                    detailKey: "onboarding.two_key_click.press.detail"
+                )
+            }
+        }
+        .accessibilityIdentifier("onboarding.two-key-click")
+    }
+
+    private func twoKeyClickInfoCard(
+        icon: String,
+        titleKey: String,
+        detailKey: String,
+        showsHints: Bool = false
+    ) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            if icon == FunctionPanelCatalog.twoKeyClickGlyphIcon {
+                TwoKeyClickGlyph(size: 13, color: .accentColor)
+                    .frame(
+                        width: OnboardingStyle.iconBadgeSize,
+                        height: OnboardingStyle.iconBadgeSize
+                    )
+                    .background(
+                        Color.accentColor.opacity(OnboardingStyle.iconBadgeBackgroundOpacity),
+                        in: RoundedRectangle(cornerRadius: OnboardingStyle.iconBadgeCornerRadius)
+                    )
+            } else {
+                OnboardingIconBadge(systemName: icon)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(localization.text(titleKey))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(localization.text(detailKey))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if showsHints {
+                    HStack(spacing: 6) {
+                        ForEach(TwoKeyClickTrial.targets.map(\.code), id: \.self) { code in
+                            Text(code)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color.black.opacity(0.8))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Color(red: 0.96, green: 0.85, blue: 0.35),
+                                    in: RoundedRectangle(cornerRadius: 5)
+                                )
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(OnboardingStyle.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color.primary.opacity(0.035),
+            in: RoundedRectangle(cornerRadius: OnboardingStyle.cardCornerRadius)
+        )
+    }
+
+    private var twoKeyClickTrialStatus: (text: String, color: Color) {
+        switch twoKeyClickTrialState {
+        case .idle:
+            return (
+                localization.text("onboarding.two_key_click.trial.prompt"),
+                Color(nsColor: .secondaryLabelColor)
+            )
+        case let .first(symbol):
+            return (String(
+                format: localization.text("onboarding.two_key_click.trial.first_pressed"),
+                symbol
+            ), Color(nsColor: .secondaryLabelColor))
+        case .noPrefix(_):
+            return (localization.text("onboarding.two_key_click.trial.no_prefix"), .red)
+        case .noMatch(_):
+            return (localization.text("onboarding.two_key_click.trial.no_match"), .red)
+        case let .success(index):
+            let titleKey = TwoKeyClickTrial.titleKey(forClickedIndex: index) ?? ""
+            return (String(
+                format: localization.text("onboarding.two_key_click.trial.success"),
+                localization.text(titleKey)
+            ), .green)
+        }
+    }
+
+    private var twoKeyClickIllustration: some View {
+        let trialState = twoKeyClickTrialState
+        let prefix = trialState.highlightedPrefix
+        let clickedIndex = trialState.clickedIndex
+        let status = twoKeyClickTrialStatus
+        return VStack(spacing: 16) {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.red.opacity(0.8)).frame(width: 8, height: 8)
+                    Circle().fill(Color.yellow.opacity(0.9)).frame(width: 8, height: 8)
+                    Circle().fill(Color.green.opacity(0.8)).frame(width: 8, height: 8)
+                    Spacer()
+                    Text(localization.text("onboarding.two_key_click.illustration.window"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Color.clear.frame(width: 36, height: 8)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+
+                Divider().opacity(0.5)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(localization.text("onboarding.two_key_click.illustration.note_title"))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(localization.text("onboarding.two_key_click.illustration.note"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .bottom, spacing: 12) {
+                        ForEach(Array(TwoKeyClickTrial.targets.enumerated()), id: \.offset) { index, target in
+                            let isHot = prefix.map { target.code.hasPrefix($0) } ?? false
+                            let isDimmed = prefix != nil && !isHot
+                            twoKeyClickDemoButton(
+                                hint: target.code,
+                                titleKey: target.titleKey,
+                                isSelected: clickedIndex == index,
+                                isHighlighted: isHot,
+                                isDimmed: isDimmed
+                            )
+                        }
+                    }
+                    .padding(.top, 10)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: 360)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
+
+            HStack(spacing: 8) {
+                Text("↑")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                Text(localization.text("onboarding.two_key_click.illustration.key_hint"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text("↑")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                Text(localization.text("onboarding.two_key_click.illustration.key_target"))
+                    .font(.system(size: 12, weight: .medium))
+            }
+
+            Text(status.text)
+                .font(.system(size: 13, weight: trialState.isSuccess ? .semibold : .regular))
+                .foregroundStyle(status.color)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("onboarding.two-key-click-trial-status")
+
+            Button(localization.text("onboarding.two_key_click.trial.reset")) {
+                resetTwoKeyClickTrial()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("onboarding.two-key-click-trial-reset")
+        }
+        .padding(24)
+    }
+
+    private func twoKeyClickDemoButton(
+        hint: String,
+        titleKey: String,
+        isSelected: Bool = false,
+        isHighlighted: Bool = false,
+        isDimmed: Bool = false
+    ) -> some View {
+        VStack(spacing: 4) {
+            Text(hint)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.black.opacity(0.8))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    Color(red: 0.96, green: 0.85, blue: 0.35)
+                        .opacity(isDimmed ? 0.35 : 1),
+                    in: RoundedRectangle(cornerRadius: 5)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(
+                            isHighlighted || isSelected
+                                ? Color.accentColor
+                                : Color.black.opacity(0.25),
+                            lineWidth: isHighlighted || isSelected ? 2 : 1
+                        )
+                }
+            Text((isSelected ? "✓ " : "") + localization.text(titleKey))
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(
+                    isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 7)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(isSelected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.12))
+                }
+        }
+        .opacity(isDimmed ? 0.5 : 1)
+    }
+
     /// 连接页左栏那张「首次连接…」步骤卡的文案来源。
     ///
     /// 用数组而不是三个可选字段：苹果遥控器的配对流程需要五步（关 Apple TV、开蓝牙、
@@ -3433,6 +3683,8 @@ struct OnboardingView: View {
                             selectedControlSourceIllustration
                         } else if settings.onboardingStep == .controlMethod {
                             controlMethodIllustration
+                        } else if settings.onboardingStep == .twoKeyClick {
+                            twoKeyClickIllustration
                         } else if settings.onboardingStep == .complete {
                             completeIllustration
                         } else {
@@ -4095,6 +4347,9 @@ struct OnboardingView: View {
                 policyAllowsContinue: policyAllowsContinue,
                 voiceConfigurationReady: sayAllVoiceKeyConfigurationReady
             )
+        }
+        if settings.onboardingStep == .twoKeyClick {
+            return policyAllowsContinue && twoKeyClickTrialState.isSuccess
         }
         if settings.onboardingStep == .remoteAvailability {
             return availableControlSources.contains(settings.onboardingControlSource) &&
@@ -4860,6 +5115,7 @@ struct OnboardingView: View {
         pendingRemoteButtonProfileID = nil
         remoteInputDiagnostic = FirstUseRemoteInputDiagnostic()
         testedControlButtons.removeAll()
+        resetTwoKeyClickTrial()
         secureInputActive = nil
         secureInputWaitStartedAtUptime = nil
         lastLoggedSecureInputState = nil
@@ -4929,6 +5185,7 @@ struct OnboardingView: View {
         observedRemoteButtons.removeAll()
         remoteInputDiagnostic = FirstUseRemoteInputDiagnostic()
         testedControlButtons.removeAll()
+        resetTwoKeyClickTrial()
         secureInputActive = nil
         secureInputWaitStartedAtUptime = nil
         lastLoggedSecureInputState = nil
@@ -5086,7 +5343,7 @@ struct OnboardingView: View {
         if settings.onboardingControlSource == .xiaomiRemote {
             reconcileOnboardingXiaomiModel()
             let stepsRequiringModel: Set<OnboardingStep> = [
-                .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .complete,
+                .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .twoKeyClick, .complete,
             ]
             if settings.onboardingXiaomiRemoteModel == nil, stepsRequiringModel.contains(step) {
                 settings.setOnboardingStep(.remoteAvailability)
@@ -5159,6 +5416,10 @@ struct OnboardingView: View {
             resetVoiceTestForRetry()
         case .controls:
             testedControlButtons.removeAll()
+            secureInputWaitStartedAtUptime = nil
+        case .twoKeyClick:
+            resetTwoKeyClickTrial()
+            registerTwoKeyClickTrialProbeActions()
             secureInputWaitStartedAtUptime = nil
         case .complete:
             secureInputActive = nil
@@ -5791,14 +6052,93 @@ struct OnboardingView: View {
     }
 
     private func recordConfirmedXiaomiRemoteButton(_ button: RemoteButton) {
+        handleOnboardingConfirmedButton(button, source: "physical_remote")
+    }
+
+    private func handleOnboardingConfirmedButton(_ button: RemoteButton, source: String) {
+        if button == .ok {
+            handleOnboardingOKButton(source: source)
+            return
+        }
         switch settings.onboardingStep {
         case .remote:
-            recordRemoteControlButtons(Set([button]), source: "physical_remote")
+            recordRemoteControlButtons(Set([button]), source: source)
             recoverRemoteConnectionIfNeeded()
         case .controls:
             testedControlButtons.insert(button)
+        case .twoKeyClick:
+            handleTwoKeyClickTrialButton(button)
         default:
             break
+        }
+    }
+
+    private func handleOnboardingOKButton(source: String) {
+        guard !isCommunityHelpPresented, !isMembershipPresented else { return }
+        let alreadySatisfied: Bool
+        switch settings.onboardingStep {
+        case .remote:
+            alreadySatisfied = observedRemoteButtons.contains(.ok)
+        case .controls:
+            alreadySatisfied = testedControlButtons.contains(.ok)
+        default:
+            alreadySatisfied = false
+        }
+        let action = OnboardingOKKeyPolicy.action(
+            for: settings.onboardingStep,
+            okTaskAlreadySatisfied: alreadySatisfied,
+            canContinue: canContinue,
+            trialSucceeded: twoKeyClickTrialState.isSuccess
+        )
+        switch action {
+        case .recordRemoteButtonThenStop:
+            recordRemoteControlButtons(Set([.ok]), source: source)
+            recoverRemoteConnectionIfNeeded()
+        case .recordRemoteButtonThenContinue:
+            recordRemoteControlButtons(Set([.ok]), source: source)
+            recoverRemoteConnectionIfNeeded()
+            continueFlow()
+        case .recordTestedControlThenStop:
+            testedControlButtons.insert(.ok)
+        case .recordTestedControlThenContinue:
+            testedControlButtons.insert(.ok)
+            continueFlow()
+        case .trialKey:
+            handleTwoKeyClickTrialButton(.ok)
+        case .continueFlow:
+            continueFlow()
+        case .ignore:
+            break
+        }
+    }
+
+    private func handleTwoKeyClickTrialButton(_ button: RemoteButton) {
+        guard settings.onboardingStep == .twoKeyClick,
+              let symbol = TwoKeyClickTrial.symbol(for: button) else { return }
+        let nextState = TwoKeyClickTrial.apply(symbol: symbol, to: twoKeyClickTrialState)
+        guard nextState != twoKeyClickTrialState else { return }
+        twoKeyClickTrialState = nextState
+        if case let .success(index) = nextState {
+            AppLogger.shared.write(
+                "ONBOARDING TWO KEY CLICK phase=trial result=success target=\(index)"
+            )
+        }
+    }
+
+    private func resetTwoKeyClickTrial() {
+        twoKeyClickTrialState = .idle
+    }
+
+    private func registerTwoKeyClickTrialProbeActions() {
+        guard let interactionProbe else { return }
+        for entry in TwoKeyClickTrial.keySymbols {
+            interactionProbe.registerAction("two-key-click-trial.\(entry.button.rawValue)") {
+                if entry.button == .ok {
+                    handleOnboardingConfirmedButton(.ok, source: "probe")
+                } else {
+                    handleTwoKeyClickTrialButton(entry.button)
+                }
+            }
         }
     }
 
@@ -5831,14 +6171,8 @@ struct OnboardingView: View {
     }
 
     private func recordedPendingButtonsIntoGate(_ buttons: Set<RemoteButton>) {
-        switch settings.onboardingStep {
-        case .remote:
-            recordRemoteControlButtons(buttons, source: "physical_remote")
-            recoverRemoteConnectionIfNeeded()
-        case .controls:
-            testedControlButtons.formUnion(buttons)
-        default:
-            break
+        for button in buttons.sorted(by: { $0.rawValue < $1.rawValue }) {
+            handleOnboardingConfirmedButton(button, source: "physical_remote")
         }
     }
 
@@ -6002,6 +6336,9 @@ struct OnboardingView: View {
             if settings.onboardingControlMethod == .physicalRemote {
                 settings.customMappingEnabled = true
             }
+        }
+        if settings.onboardingStep == .twoKeyClick {
+            settings.markTwoKeyClickOnboardingSeen()
         }
         if settings.onboardingStep == .complete {
             model.completeOnboarding()

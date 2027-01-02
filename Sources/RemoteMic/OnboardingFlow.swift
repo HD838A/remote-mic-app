@@ -10,13 +10,14 @@ enum OnboardingStep: String, CaseIterable, Codable {
     case audio
     case voiceTest
     case controls
+    case twoKeyClick
     case complete
 
     /// The public flow keeps the control-device decision immediately after the welcome page.
     /// The legacy control-method case remains decodable so an interrupted older flow can resume.
     static let visibleCases: [Self] = [
         .welcome, .remoteAvailability, .permissions, .remote, .audio, .voiceTool,
-        .voiceTest, .controls, .complete,
+        .voiceTest, .controls, .twoKeyClick, .complete,
     ]
 
     var normalized: Self {
@@ -27,7 +28,7 @@ enum OnboardingStep: String, CaseIterable, Codable {
         switch self {
         case .welcome, .remoteAvailability, .controlMethod:
             return false
-        case .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .complete:
+        case .permissions, .remote, .audio, .voiceTool, .voiceTest, .controls, .twoKeyClick, .complete:
             return true
         }
     }
@@ -112,7 +113,7 @@ enum OnboardingPhase: String, CaseIterable {
             return .prepare
         case .permissions, .remote, .audio, .voiceTool:
             return .setup
-        case .voiceTest, .controls, .complete:
+        case .voiceTest, .controls, .twoKeyClick, .complete:
             return .tryIt
         }
     }
@@ -1202,6 +1203,46 @@ enum OnboardingVoiceTestConfigurationPolicy {
     }
 }
 
+enum OnboardingOKKeyAction: Equatable {
+    case recordRemoteButtonThenStop
+    case recordRemoteButtonThenContinue
+    case recordTestedControlThenStop
+    case recordTestedControlThenContinue
+    case trialKey
+    case continueFlow
+    case ignore
+}
+
+/// OK key behavior on onboarding. Pages without an OK task treat OK as the
+/// bottom Continue button. Pages with an existing OK task run that task first;
+/// once it is already satisfied and Continue is available, OK continues.
+enum OnboardingOKKeyPolicy {
+    static func action(
+        for step: OnboardingStep,
+        okTaskAlreadySatisfied: Bool,
+        canContinue: Bool,
+        trialSucceeded: Bool
+    ) -> OnboardingOKKeyAction {
+        switch step {
+        case .remote:
+            return okTaskAlreadySatisfied && canContinue
+                ? .recordRemoteButtonThenContinue
+                : .recordRemoteButtonThenStop
+        case .controls:
+            return okTaskAlreadySatisfied && canContinue
+                ? .recordTestedControlThenContinue
+                : .recordTestedControlThenStop
+        case .twoKeyClick:
+            if trialSucceeded {
+                return canContinue ? .continueFlow : .ignore
+            }
+            return .trialKey
+        default:
+            return canContinue ? .continueFlow : .ignore
+        }
+    }
+}
+
 enum OnboardingFlowPolicy {
     static func isPhysicalRemoteRecognized(
         at step: OnboardingStep,
@@ -1277,6 +1318,9 @@ enum OnboardingFlowPolicy {
                 !capabilities.manualTranscriptInputObserved
         case .controls:
             return capabilities.testedRemoteButtonCount >= 3
+        case .twoKeyClick:
+            // 双键点击是 Plus 功能，但本页和 3 步引导对所有用户开放，不设会员门禁。
+            return true
         case .complete:
             return isControlSelectionValid(
                 remoteAvailability: remoteAvailability,

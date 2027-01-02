@@ -289,6 +289,7 @@
 "button_mapping.action_filter.applications" = "打开 App";
 "button_mapping.action_filter.hold" = "按住";
 "button_mapping.action_filter.button_speed" = "按键速度";
+"button_mapping.action_filter.panels" = "面板";
 "button_mapping.action_group.basic_keys" = "基础按键";
 "button_mapping.action_group.system_and_media" = "系统与媒体";
 "button_mapping.action_group.mouse" = "鼠标";
@@ -308,6 +309,7 @@
 "button_mapping.hold.repeat_single.mouse_move_description" = "按住时连续移动光标，松手停止。";
 "button_mapping.hold.repeat_long.mouse_move_description" = "达到长按时间后连续移动光标，松手停止。";
 "button_mapping.action_group.custom" = "输入框";
+"button_mapping.action_group.panels" = "面板";
 "button_mapping.action_group.applications" = "打开 App";
 "button_mapping.action.disable_switch" = "停用此动作";
 "button_mapping.focus_input.app_adaptation_hint.prefix" = "学习指定 App 的输入框请去";
@@ -1264,6 +1266,28 @@
 "onboarding.controls.mobile_slot" = "第 %@ 个不同控制";
 "onboarding.controls.waiting" = "继续按下不同的按键";
 "onboarding.controls.ready" = "常用按键已经可以使用";
+"onboarding.two_key_click.kicker" = "Plus 功能体验";
+"onboarding.two_key_click.title" = "用两个按键点击页面上的控件";
+"onboarding.two_key_click.detail" = "双键点击会标出当前前台窗口里看得见的控件。按遥控器上的两个键选择目标，无线麦 SayAll 会替你点击它";
+"onboarding.two_key_click.visible.title" = "黄色双键码只标可见控件";
+"onboarding.two_key_click.visible.detail" = "隐藏、被弹窗遮挡和滚动区外的元素不会出现标记";
+"onboarding.two_key_click.press.title" = "按两个键选择目标";
+"onboarding.two_key_click.press.detail" = "例如 ↑ 再 ↑，选择「返回」。在右侧亲自试一次";
+"onboarding.two_key_click.illustration.window" = "当前前台窗口";
+"onboarding.two_key_click.illustration.note_title" = "项目笔记";
+"onboarding.two_key_click.illustration.note" = "黄色标签就是可点击控件的双键码";
+"onboarding.two_key_click.illustration.key_hint" = "再按";
+"onboarding.two_key_click.illustration.key_target" = "选择「返回」";
+"onboarding.two_key_click.demo.back" = "返回";
+"onboarding.two_key_click.demo.share" = "分享";
+"onboarding.two_key_click.demo.save" = "保存";
+"onboarding.two_key_click.demo.close" = "关闭";
+"onboarding.two_key_click.trial.prompt" = "按两个键试一试：↑ 再 ↑ 选择「返回」";
+"onboarding.two_key_click.trial.first_pressed" = "已按 %@，再按一个键";
+"onboarding.two_key_click.trial.no_prefix" = "这里用 ↑ 开始，再按一个键";
+"onboarding.two_key_click.trial.no_match" = "没有匹配，再试一次";
+"onboarding.two_key_click.trial.success" = "已点击「%@」";
+"onboarding.two_key_click.trial.reset" = "重新体验";
 "onboarding.secure_input.title" = "系统安全输入可能影响遥控器按键";
 "onboarding.secure_input.detail" = "请退出正在输入密码或使用安全键盘输入的应用，然后重新检测";
 "onboarding.secure_input.recheck" = "重新检测";
@@ -1493,10 +1517,57 @@
 
 /* Common phrases */
 "action.open_common_phrases" = "打开常用语";
+"action.open_function_panel" = "打开功能面板";
+"action.mouse_mode" = "移动鼠标";
+"action.click_mode" = "双键点击";
 "common_phrases.title" = "常用语";
 "common_phrases.adjust" = "调整常用语";
 "common_phrases.example" = "常用语示例";
 "membership.badge" = "会员";
+"membership.plus_badge" = "Plus";
+"button_mapping.click_mode.tutorial" = "教程";
+
+/* Two-key Click guide */
+"two_key_click.guide.step_label" = "第 %d 步 · 共 %d 步";
+"two_key_click.guide.step1.title" = "黄色双键码标出可点击的控件";
+"two_key_click.guide.step1.detail" = "双键点击会扫描当前前台窗口，只给看得见的控件显示黄色双键码。隐藏、被弹窗遮挡和滚动区外的元素不会出现标记。";
+"two_key_click.guide.step2.title" = "按两个键选择目标";
+"two_key_click.guide.step2.detail" = "按 ↑ 再按 ↑，试试选择「返回」。第一个键会高亮匹配的标签，其他变暗。";
+"two_key_click.guide.step3.title" = "点击一次后退出";
+"two_key_click.guide.step3.detail" = "点击完成后自动退出，不会继续拦截遥控器。按返回、菜单、Home、TV 或电源键可随时退出。";
+"two_key_click.guide.step3.visual" = "点击一次后自动退出";
+"two_key_click.guide.next" = "按 OK 下一步";
+"two_key_click.guide.trial_needed" = "先按两个键试一试";
+"two_key_click.guide.finish" = "完成教程";
+"two_key_click.guide.trial.first" = "已按 %@，再按一个键";
+"two_key_click.guide.trial.no_prefix" = "没有以「%@」开头的标签，试试按 ↑";
+"two_key_click.guide.trial.no_match" = "没有匹配「%@」的目标，再试一次";
+"two_key_click.guide.trial.success" = "已点击「%@」";
+"two_key_click.guide.start" = "按 OK 开始使用";
+"two_key_click.guide.skip" = "按返回跳过引导";
+
+/* Function panel */
+"function_panel.title" = "功能面板";
+"function_panel.empty" = "没有可用的功能";
+"function_panel.manage_favorites" = "管理收藏";
+"function_panel.mapping_help" = "面板打开后，用左右键选择，按 OK 执行。";
+"function_panel.unavailable.accessibility" = "需要辅助功能权限";
+"function_panel.unavailable.focus_input" = "需要辅助功能权限";
+"function_panel.unavailable.input_monitoring" = "需要输入监控权限";
+"function_panel.unavailable.app_missing" = "未安装该 App";
+"function_panel.unavailable.app_not_set" = "未设置目标 App";
+"function_panel.unavailable.macro_deleted" = "组合动作已删除";
+"function_panel.unavailable.macro_unavailable" = "暂不可用";
+"function_panel.unavailable.shortcut_missing" = "未设置快捷键";
+"function_panel.unavailable.membership" = "需要会员";
+"function_panel.unavailable.disabled" = "暂不可用";
+"function_panel.favorites.title" = "管理收藏";
+"function_panel.favorites.subtitle" = "星标的功能显示在功能面板的收藏分组。";
+"function_panel.favorites.search" = "搜索功能";
+"function_panel.favorites.count" = "已收藏 %@ 项";
+"function_panel.favorites.add" = "收藏";
+"function_panel.favorites.remove" = "取消收藏";
+"function_panel.favorites.empty" = "没有可收藏的功能";
 "common_phrases.return_to_buttons" = "返回";
 "common_phrases.library" = "常用语库";
 "common_phrases.editor" = "编辑内容";

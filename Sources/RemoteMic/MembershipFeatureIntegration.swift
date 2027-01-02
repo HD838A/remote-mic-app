@@ -74,16 +74,32 @@ struct MembershipFeatureConfiguration: Equatable {
     }
 }
 
+struct RemoteModeHostCapabilities {
+    let accessibilityTrusted: () -> Bool
+    let frontmostPID: () -> pid_t?
+    let postLeftClick: (CGPoint?) -> Bool
+    let beginMouseMove: (String, Int) -> String?
+    let endMouseMove: (String) -> Void
+    let stopMouseMove: () -> Void
+    let clearRecentMouseMoveWindow: () -> Void
+    let setMouseModeActive: (Bool) -> Void
+}
+
 final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable {
     @Published private(set) var isFeatureVisible = false
     @Published private(set) var isEnvironmentSettingsVisible = false
     @Published private(set) var buttonProfilesAccessDecision: HostButtonProfilesAccessDecision = .unavailable
     @Published private(set) var canUseCompanionConnections = false
     @Published private(set) var canUseCommonPhrases = false
+    @Published private(set) var canUseClickMode = false
     @Published private(set) var accountDisplayName: String? = nil
     @Published private(set) var serviceEnvironmentForDiagnostics = "unavailable"
 
     private var localeIdentifier: String
+    private var remoteModeHost: RemoteModeHostCapabilities?
+    /// 3 步引导显示期间由宿主接管遥控器输入，优先于会员远程模式控制器。
+    var twoKeyClickGuideClaims: (@MainActor (String) -> Bool)?
+    var twoKeyClickGuideHandle: (@MainActor (String, String) -> Bool)?
     private var screenshotCanStartCompanionConnection: Bool?
     #if canImport(SayAllHostBridge)
     /// 把私有侧的展示请求翻译成公开仓气泡；只在私有桥存在时编译。
@@ -96,6 +112,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     #endif
     #if DEBUG
     private var testRemoteSessionAuthorization: (() async throws -> HostRemoteSessionAuthorization)?
+    var testOpenRemoteModeHandler: ((ButtonAction, String, String?) -> Bool)?
     #endif
 
     var supportsRemoteSessionAuthorization: Bool {
@@ -238,6 +255,123 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
     func closeCommonPhrases(reason: String = "host_close") {
         #if SAYALL_MEMBERSHIP_ENABLED && canImport(SayAllMembershipHostAdapter)
         MainActor.assumeIsolated { adapter?.closeCommonPhrases(reason: reason) }
+        #endif
+    }
+
+    var supportsRemoteModes: Bool {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        true
+        #else
+        false
+        #endif
+    }
+
+    func installRemoteModeHost(_ capabilities: RemoteModeHostCapabilities) {
+        remoteModeHost = capabilities
+        Task { @MainActor [weak self] in
+            self?.applyRemoteModeHostIfReady()
+        }
+    }
+
+    func openClickMode(
+        source: String = "host_action",
+        openingButton: String? = nil,
+        rememberOpeningRelease: Bool = true
+    ) -> Bool {
+        #if DEBUG
+        if let testOpenRemoteModeHandler {
+            return testOpenRemoteModeHandler(.clickMode, source, openingButton)
+        }
+        #endif
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        return MainActor.assumeIsolated {
+            adapter?.openClickMode(
+                source: source,
+                openingButton: openingButton,
+                rememberOpeningRelease: rememberOpeningRelease
+            ) ?? false
+        }
+        #else
+        return false
+        #endif
+    }
+
+    func openMouseMode(source: String = "host_action", openingButton: String? = nil) -> Bool {
+        #if DEBUG
+        if let testOpenRemoteModeHandler {
+            return testOpenRemoteModeHandler(.mouseMode, source, openingButton)
+        }
+        #endif
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        return MainActor.assumeIsolated {
+            adapter?.openMouseMode(source: source, openingButton: openingButton) ?? false
+        }
+        #else
+        return false
+        #endif
+    }
+
+    func claimsRemoteMode(button: String, source: String) -> Bool {
+        if let twoKeyClickGuideClaims,
+           MainActor.assumeIsolated({ twoKeyClickGuideClaims(button) }) {
+            return true
+        }
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        return MainActor.assumeIsolated { adapter?.claimsRemoteMode(button: button, source: source) ?? false }
+        #else
+        return false
+        #endif
+    }
+
+    func handleRemoteMode(button: String, phase: String, source: String) -> Bool {
+        if let twoKeyClickGuideHandle,
+           MainActor.assumeIsolated({ twoKeyClickGuideHandle(button, phase) }) {
+            return true
+        }
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        return MainActor.assumeIsolated { adapter?.handleRemoteMode(button: button, phase: phase, source: source) ?? false }
+        #else
+        return false
+        #endif
+    }
+
+    func resetRemoteModes(source: String) {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.resetRemoteModes(source: source) }
+        #endif
+    }
+
+    func closeRemoteModes(reason: String = "host_close") {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        MainActor.assumeIsolated { adapter?.closeRemoteModes(reason: reason) }
+        #endif
+    }
+
+    @MainActor
+    private func applyRemoteModeHostIfReady() {
+        #if SAYALL_MEMBERSHIP_ENABLED && SAYALL_CLICK_MODE_ENABLED && canImport(SayAllMembershipHostAdapter)
+        guard let adapter, let capabilities = remoteModeHost else { return }
+        adapter.installRemoteModeServices(MembershipHostRemoteModeServices(
+            accessibilityTrusted: capabilities.accessibilityTrusted,
+            frontmostPID: capabilities.frontmostPID,
+            postLeftClick: { capabilities.postLeftClick($0) },
+            beginMouseMove: { direction, distance in
+                capabilities.beginMouseMove(direction, distance)
+            },
+            endMouseMove: { capabilities.endMouseMove($0) },
+            stopMouseMove: { capabilities.stopMouseMove() },
+            clearRecentMouseMoveWindow: { capabilities.clearRecentMouseMoveWindow() },
+            setMouseModeActive: { active in capabilities.setMouseModeActive(active) },
+            showNotice: { message in
+                NoticeCenter.shared.show(Notice(
+                    tier: .warning,
+                    title: message,
+                    dismissal: .automatic(3.5),
+                    position: .bottom
+                ))
+            },
+            log: { line in AppLogger.shared.write(line) }
+        ))
         #endif
     }
 
@@ -398,6 +532,7 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             })
         #endif
         self.adapter = adapter
+        applyRemoteModeHostIfReady()
         adapter.$isFeatureVisible.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.isFeatureVisible = $0 }.store(in: &subscriptions)
         adapter.$isEnvironmentSettingsVisible.removeDuplicates().receive(on: RunLoop.main)
@@ -414,6 +549,8 @@ final class MembershipFeatureIntegration: ObservableObject, @unchecked Sendable 
             .sink { [weak self] in self?.canUseCompanionConnections = $0 }.store(in: &subscriptions)
         adapter.$canUseCommonPhrases.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.canUseCommonPhrases = $0 }.store(in: &subscriptions)
+        adapter.$canUseClickMode.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canUseClickMode = $0 }.store(in: &subscriptions)
         adapter.$accountDisplayName.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] account in
                 self?.accountDisplayName = account

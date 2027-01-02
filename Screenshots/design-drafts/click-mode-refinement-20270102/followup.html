@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双键点击 · 第二轮修正稿</title>
+<style>
+  :root {
+    --bg: #f4f5f8;
+    --card: #ffffff;
+    --ink: #1c1d22;
+    --ink2: #5d626e;
+    --ink3: #8a909c;
+    --line: rgba(0,0,0,.09);
+    --accent: #8b5cf6;
+    --accent-soft: rgba(139,92,246,.12);
+    --yellow: #f5d95a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  header {
+    padding: 24px 32px 18px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header p { margin: 0; color: var(--ink2); font-size: 13px; line-height: 1.6; }
+  .tabs {
+    display: flex; gap: 8px; padding: 14px 32px 0; background: var(--card);
+    border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .tab {
+    border: 0; background: transparent; color: var(--ink2); font-size: 13px;
+    padding: 8px 14px 12px; border-bottom: 2px solid transparent; cursor: pointer;
+  }
+  .tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 24px 60px; }
+  section.panel { display: none; }
+  section.panel.active { display: block; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  h2 { margin: 0 0 8px; font-size: 17px; }
+  h3 { margin: 0 0 8px; font-size: 14px; }
+  p, li { font-size: 13px; line-height: 1.65; color: var(--ink2); }
+  .note { font-size: 12px; color: var(--ink3); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .grow { flex: 1 1 320px; }
+  button.ctrl {
+    border: 1px solid var(--line); background: #fff; border-radius: 9px;
+    padding: 7px 12px; font-size: 13px; cursor: pointer; color: var(--ink);
+  }
+  button.ctrl.active { border-color: var(--accent); background: var(--accent-soft); color: #5b2fd0; font-weight: 600; }
+  button.ctrl:disabled { opacity: .45; cursor: not-allowed; }
+  .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px; background: var(--accent);
+    color: #fff; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700;
+  }
+  .keycap {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px; height: 24px; padding: 0 6px; border-radius: 6px;
+    background: var(--accent-soft); color: #6b35d8; font-family: var(--mono);
+    font-size: 13px; font-weight: 700;
+  }
+  .yellow-hint {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 2px 6px; border-radius: 5px; background: var(--yellow);
+    color: rgba(0,0,0,.82); font-family: var(--mono); font-size: 11px; font-weight: 700;
+  }
+  /* 1. glass comparison */
+  .glass-stage {
+    position: relative; height: 300px; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--line); margin-top: 12px;
+  }
+  .glass-bg {
+    position: absolute; inset: 0; padding: 26px;
+    background:
+      linear-gradient(135deg, rgba(86,145,255,.55), rgba(255,116,170,.42) 45%, rgba(255,196,92,.42) 70%, rgba(98,210,140,.42));
+  }
+  .glass-bg h4 { margin: 0 0 10px; font-size: 22px; }
+  .glass-bg p { color: rgba(0,0,0,.7); font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .glass-panels { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22px; padding: 18px; }
+  .gp {
+    width: 430px; height: 138px; border-radius: 26px; padding: 14px 18px;
+    display: flex; align-items: center; gap: 14px; justify-content: center;
+    position: relative;
+  }
+  .gp.regular {
+    background: rgba(255,255,255,.78);
+    backdrop-filter: blur(24px) saturate(1.5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    border: 1px solid rgba(255,255,255,.85);
+    box-shadow: 0 14px 32px rgba(0,0,0,.12);
+  }
+  .gp.clear {
+    background: rgba(255,255,255,var(--clear-alpha, .35));
+    backdrop-filter: blur(var(--clear-blur, 14px)) saturate(1.3);
+    -webkit-backdrop-filter: blur(var(--clear-blur, 14px)) saturate(1.3);
+    border: 1px solid rgba(255,255,255,.85);
+    box-shadow: 0 14px 32px rgba(0,0,0,.12);
+  }
+  .gp .tile {
+    width: 64px; height: 64px; border-radius: 16px; background: rgba(255,255,255,.72);
+    border: 1px solid rgba(0,0,0,.06); display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 600;
+  }
+  .gp .item { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; }
+  .gp-label {
+    position: absolute; left: 14px; top: -10px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 8px; font-size: 11px; color: var(--ink2);
+  }
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--ink2); }
+  .slider-row input { flex: 1; }
+  /* 2. onboarding demo */
+  .ob-mock {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 14px;
+  }
+  @media (max-width: 820px) { .ob-mock { grid-template-columns: 1fr; } }
+  .ob-left, .ob-right {
+    border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: #fafbfc;
+  }
+  .ob-card {
+    background: rgba(0,0,0,.035); border-radius: 12px; padding: 14px; display: flex; gap: 12px;
+  }
+  .ob-icon {
+    width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft);
+    color: #6b35d8; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex: 0 0 32px;
+  }
+  .ob-hints { display: flex; gap: 6px; margin-top: 8px; }
+  .mini-window {
+    width: 100%; max-width: 360px; margin: 0 auto; background: #fff; border-radius: 14px;
+    border: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0,0,0,.08); overflow: hidden;
+  }
+  .mini-titlebar {
+    height: 30px; display: flex; align-items: center; padding: 0 12px; gap: 5px;
+    border-bottom: 1px solid var(--line); color: var(--ink3); font-size: 10px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.r { background: #ff605c; } .dot.y { background: #ffbd44; } .dot.g { background: #00ca4e; }
+  .mini-body { padding: 14px; }
+  .mini-body h4 { margin: 0 0 4px; font-size: 14px; }
+  .mini-body p { margin: 0 0 12px; font-size: 12px; }
+  .target-row { display: flex; gap: 12px; align-items: flex-end; }
+  .target {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    transition: opacity .15s, transform .15s;
+  }
+  .target.dim { opacity: .35; }
+  .target.hot .yellow-hint { box-shadow: 0 0 0 2px rgba(245,217,90,.45); }
+  .target.clicked .tbtn { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+  .tbtn {
+    border: 1px solid var(--line); background: rgba(0,0,0,.055); border-radius: 7px;
+    padding: 6px 10px; font-size: 12px; min-width: 44px; text-align: center;
+  }
+  .ob-status { margin-top: 12px; font-size: 12px; color: var(--ink2); min-height: 20px; }
+  .ob-keys { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .ob-keys button { min-width: 34px; }
+  /* 3. OK simulator */
+  .ok-pages { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .ok-state {
+    background: #f7f8fa; border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+    font-size: 13px; line-height: 1.7;
+  }
+  .ok-log {
+    margin-top: 12px; background: #1e2027; color: #e9edf5; border-radius: 12px;
+    padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.6;
+    min-height: 86px; white-space: pre-wrap;
+  }
+  .ok-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); }
+  /* 4. evidence */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fafbfc; }
+  .stat b { display: block; font-size: 22px; margin-bottom: 2px; }
+  .stat span { font-size: 11px; color: var(--ink3); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink3); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>双键点击 · 第二轮修正稿</h1>
+  <p>基于 Build 772 实测反馈。仅包含本轮 3 项页面改动；个人中心截图结论见第 4 节。所有控件可点击操作。</p>
+</header>
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="glass" role="tab">1 功能面板透明度</button>
+  <button class="tab" data-tab="onboarding" role="tab">2 Onboarding 双键示例</button>
+  <button class="tab" data-tab="ok" role="tab">3 OK 键继续</button>
+  <button class="tab" data-tab="evidence" role="tab">4 个人中心扫描结论</button>
+</nav>
+<main>
+  <section id="glass" class="panel active">
+    <div class="card">
+      <h2>功能面板透明度：改为更接近切换 App 的 Clear 玻璃</h2>
+      <p>当前 macOS 26+ 使用 <code>.glassEffect(.regular)</code>，背景偏白、偏实。建议改为 <code>.glassEffect(.clear.tint(...))</code>：浅色模式叠加 35% 白色轻 tint，深色模式叠加 28% 黑色轻 tint，让后方窗口内容透出来，同时保证深色背景上文字仍然可读；保留现有文字、tile、边框与布局。</p>
+      <div class="seg" id="glassMode">
+        <button class="ctrl active" data-mode="compare">并排对比</button>
+        <button class="ctrl" data-mode="proposed">只看方案</button>
+        <button class="ctrl" data-mode="current">只看当前</button>
+      </div>
+      <div class="glass-stage">
+        <div class="glass-bg">
+          <h4>后方窗口内容</h4>
+          <p>背景文字与色块用于对比面板透明度。</p>
+          <p>功能面板应像切换 App 一样，能看到后面的内容。</p>
+        </div>
+        <div class="glass-panels" id="glassPanels">
+          <div class="gp regular" id="gpRegular">
+            <span class="gp-label">当前 · .regular</span>
+            <div class="item"><div class="tile">↖</div>移动鼠标</div>
+            <div class="item"><div class="tile">↑+</div>双键点击</div>
+            <div class="item"><div class="tile">◎</div>聚焦输入框</div>
+          </div>
+          <div class="gp clear" id="gpClear">
+            <span class="gp-label">方案 · .clear</span>
+            <div class="item"><div class="tile">↖</div>移动鼠标</div>
+            <div class="item"><div class="tile">↑+</div>双键点击</div>
+            <div class="item"><div class="tile">◎</div>聚焦输入框</div>
+          </div>
+        </div>
+      </div>
+      <div class="slider-row">
+        <span>方案面板底色强度</span>
+        <input id="alphaRange" type="range" min="0" max="55" value="35" aria-label="方案面板底色强度">
+        <span id="alphaValue">35%</span>
+      </div>
+      <p class="note">实现：macOS 26+ 的 FunctionPanel 使用 <code>.glassEffect(.clear.tint(light ? white 35% : black 28%), in: .rect(cornerRadius: 28))</code>；旧系统回退材质不变。实测纯 Clear 在深色背景上会让浅色模式黑字不可读，因此加入自适应轻 tint，仍比 .regular 明显更透明。</p>
+    </div>
+  </section>
+
+  <section id="onboarding" class="panel">
+    <div class="card">
+      <h2>Onboarding 双键示例：左侧与右侧统一为 4 对</h2>
+      <p>右侧演示和引导共用 <code>TwoKeyClickTrial.targets</code>（现为 4 个目标）。修正后左侧示例直接读取 targets 生成，两边都显示 4 对：<code>↑↑</code> 返回、<code>↑↓</code> 分享、<code>↑←</code> 保存、<code>↑⏻</code> 关闭。</p>
+      <div class="seg" id="obMode">
+        <button class="ctrl active" data-ob="fixed">修正后（4 对 = 4 对）</button>
+        <button class="ctrl" data-ob="old">旧版（左 4 对 / 右 3 对）</button>
+      </div>
+      <div class="ob-mock">
+        <div class="ob-left">
+          <h3>左侧说明卡片</h3>
+          <div class="ob-card">
+            <div class="ob-icon">↑+</div>
+            <div>
+              <b style="font-size:13px">黄色双键码只标可见控件</b>
+              <p style="margin:4px 0 0">隐藏、被弹窗遮挡和滚动区外的元素不会出现标记</p>
+              <div class="ob-hints" id="obHints"></div>
+            </div>
+          </div>
+          <p class="note" style="margin-top:12px">电源键兼容：引导第 2 步中，未开始试按或不在 ↑ 前缀后时，电源键仍退出引导；只有在已按 ↑ 时，电源键作为第二个键完成 ↑⏻「关闭」目标。Onboarding 试按同样支持 ↑⏻。</p>
+        </div>
+        <div class="ob-right">
+          <h3>右侧可操作演示</h3>
+          <div class="mini-window">
+            <div class="mini-titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span style="margin-left:auto">当前前台窗口</span></div>
+            <div class="mini-body">
+              <h4>项目笔记</h4>
+              <p>黄色标签就是可点击控件的双键码</p>
+              <div class="target-row" id="obTargets"></div>
+            </div>
+          </div>
+          <div class="ob-status" id="obStatus">按两个键试一试：↑ 再 ↑ 选择「返回」</div>
+          <div class="ob-keys" id="obKeys"></div>
+          <div style="margin-top:10px"><button class="ctrl" id="obReset">重新体验</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ok" class="panel">
+    <div class="card">
+      <h2>Onboarding 底部继续按钮：支持 OK 键</h2>
+      <p>普通页面按 OK 等同点击底部「继续」；如果页面本来有 OK 任务，先完成原任务，任务已完成且「继续」可用时再按 OK 才继续。弹层打开时 OK 不触发继续。</p>
+      <div class="ok-pages" id="okPages">
+        <button class="ctrl active" data-page="normal">普通页（欢迎/权限等）</button>
+        <button class="ctrl" data-page="remote">远程配对页</button>
+        <button class="ctrl" data-page="controls">按键测试页</button>
+        <button class="ctrl" data-page="twokey">双键点击页</button>
+      </div>
+      <div class="ok-state" id="okState"></div>
+      <div class="ok-controls">
+        <button class="ctrl" id="okPress">按 OK</button>
+        <button class="ctrl" id="okReset">重置</button>
+        <label class="check"><input type="checkbox" id="okEnabled" checked> 继续按钮当前可用</label>
+        <label class="check"><input type="checkbox" id="okModal"> 弹层打开</label>
+      </div>
+      <div class="ok-log" id="okLog">等待操作…</div>
+      <p class="note">兼容点：远程配对页第一次 OK 只记录按键；按键测试页第一次 OK 只记录为测试按键（避免把 OK 当第三个测试键时直接跳页）；双键点击页未通过试按时 OK 参与试按，试按成功后 OK 才继续。</p>
+    </div>
+  </section>
+
+  <section id="evidence" class="panel">
+    <div class="card">
+      <h2>个人中心截图：容器过滤没有漏，页面本身没有容器目标</h2>
+      <p>对 Build 772 的个人中心窗口（1067×772，与截图一致）做真实 AX 扫描：203 个候选全部是叶子可点击控件，没有任何可点击容器目标；容器过滤规则移除 0 个，64 个标签全部落在目标窗口内（越界 0 个）。</p>
+      <div class="stats">
+        <div class="stat"><b>203</b><span>可点击叶子控件</span></div>
+        <div class="stat"><b>0</b><span>容器目标 / 过滤移除</span></div>
+        <div class="stat"><b>64</b><span>显示的标签</span></div>
+        <div class="stat"><b>0</b><span>标签越出窗口</span></div>
+      </div>
+      <table>
+        <thead><tr><th>截图中的标签</th><th>实际对应的控件</th></tr></thead>
+        <tbody>
+          <tr><td><span class="yellow-hint">↑●</span></td><td>顶部「显示官网分享二维码」按钮</td></tr>
+          <tr><td><span class="yellow-hint">↓↑</span></td><td>侧边栏「键位方案」按钮（标签落在右侧，看起来像排行榜卡片）</td></tr>
+          <tr><td><span class="yellow-hint">↓↓</span></td><td>侧边栏「推荐」按钮（标签落在右侧，看起来像排行榜卡片）</td></tr>
+          <tr><td><span class="yellow-hint">↓←</span></td><td>使用日历 2026年7月5日按钮</td></tr>
+          <tr><td><span class="yellow-hint">↑↑ / ↑↓ / ↑←</span></td><td>窗口关闭 / 最小化 / 缩放按钮</td></tr>
+        </tbody>
+      </table>
+      <p class="note">结论：本轮不需要修改容器过滤规则。截图里日历日期按钮、侧边栏导航和排行行按钮都是真实可点击控件；如果希望个人中心这类密集页面减少日历日期标记，需要另行确定“排除日历单元格/限制密集页面标签数”的规则。</p>
+    </div>
+  </section>
+</main>
+<script>
+  // Tabs
+  const tabs = [...document.querySelectorAll('.tab')];
+  const panels = [...document.querySelectorAll('section.panel')];
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.toggle('active', t === tab));
+    panels.forEach(p => p.classList.toggle('active', p.id === tab.dataset.tab));
+  }));
+
+  // 1. Glass comparison
+  const gpRegular = document.getElementById('gpRegular');
+  const gpClear = document.getElementById('gpClear');
+  const glassPanels = document.getElementById('glassPanels');
+  document.querySelectorAll('#glassMode .ctrl').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('#glassMode .ctrl').forEach(b => b.classList.toggle('active', b === btn));
+    const mode = btn.dataset.mode;
+    gpRegular.style.display = mode === 'proposed' ? 'none' : 'flex';
+    gpClear.style.display = mode === 'current' ? 'none' : 'flex';
+    glassPanels.style.gap = mode === 'compare' ? '22px' : '0';
+  }));
+  const alphaRange = document.getElementById('alphaRange');
+  const alphaValue = document.getElementById('alphaValue');
+  function applyAlpha() {
+    const value = Number(alphaRange.value);
+    alphaValue.textContent = value + '%';
+    gpClear.style.setProperty('--clear-alpha', (value / 100).toFixed(2));
+  }
+  alphaRange.addEventListener('input', applyAlpha);
+  applyAlpha();
+
+  // 2. Onboarding demo
+  const targets = [
+    { code: '↑↑', title: '返回' },
+    { code: '↑↓', title: '分享' },
+    { code: '↑←', title: '保存' },
+    { code: '↑⏻', title: '关闭' }
+  ];
+  const oldHints = ['↑↑', '↑↓', '↑←', '↑⏻'];
+  let obMode = 'fixed';
+  let trial = { first: null, clicked: null, error: null };
+  const obHints = document.getElementById('obHints');
+  const obTargets = document.getElementById('obTargets');
+  const obStatus = document.getElementById('obStatus');
+  const obKeys = document.getElementById('obKeys');
+  const keyList = ['↑', '↓', '←', '→', '●', '+', '−', '⏻'];
+  function visibleObTargets() {
+    return obMode === 'fixed' ? targets : targets.slice(0, 3);
+  }
+  function renderOb() {
+    const shownTargets = visibleObTargets();
+    const hints = obMode === 'fixed' ? shownTargets.map(t => t.code) : oldHints;
+    obHints.innerHTML = hints.map(c => `<span class="yellow-hint">${c}</span>`).join('');
+    obTargets.innerHTML = shownTargets.map((t, index) => {
+      const prefix = trial.first;
+      const hot = prefix && t.code.startsWith(prefix);
+      const dim = prefix && !hot;
+      const clicked = trial.clicked === index;
+      const cls = ['target', dim ? 'dim' : '', hot ? 'hot' : '', clicked ? 'clicked' : ''].join(' ');
+      return `<div class="${cls}">
+        <span class="yellow-hint">${t.code}</span>
+        <span class="tbtn">${clicked ? '✓ ' : ''}${t.title}</span>
+      </div>`;
+    }).join('');
+    if (trial.clicked !== null) {
+      obStatus.textContent = `已点击「${shownTargets[trial.clicked].title}」`;
+    } else if (trial.error) {
+      obStatus.textContent = trial.error;
+    } else if (trial.first) {
+      obStatus.textContent = `已按 ${trial.first}，再按一个键`;
+    } else {
+      obStatus.textContent = '按两个键试一试：↑ 再 ↑ 选择「返回」';
+    }
+  }
+  function applyObKey(symbol) {
+    if (trial.clicked !== null) return;
+    if (!trial.first) {
+      if (visibleObTargets().some(t => t.code.startsWith(symbol))) {
+        trial.first = symbol;
+        trial.error = null;
+      } else {
+        trial.first = null;
+        trial.error = '这里用 ↑ 开始，再按一个键';
+      }
+    } else {
+      const code = trial.first + symbol;
+      const index = visibleObTargets().findIndex(t => t.code === code);
+      if (index >= 0) {
+        trial.clicked = index;
+        trial.error = null;
+      } else {
+        trial.first = null;
+        trial.error = '没有匹配，再试一次';
+      }
+    }
+    renderOb();
+  }
+  obKeys.innerHTML = keyList.map(k => `<button class="ctrl" data-key="${k}">${k}</button>`).join('');
+  obKeys.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => applyObKey(btn.dataset.key)));
+  document.getElementById('obReset').addEventListener('click', () => { trial = { first: null, clicked: null, error: null }; renderOb(); });
+  document.querySelectorAll('#obMode .ctrl').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('#obMode .ctrl').forEach(b => b.classList.toggle('active', b === btn));
+    obMode = btn.dataset.ob;
+    renderOb();
+  }));
+  renderOb();
+
+  // 3. OK key simulator
+  let okPage = 'normal';
+  const okState = document.getElementById('okState');
+  const okLog = document.getElementById('okLog');
+  const okEnabled = document.getElementById('okEnabled');
+  const okModal = document.getElementById('okModal');
+  let logs = [];
+  let remoteObservedOK = false;
+  let tested = [];
+  let okTrial = { first: null, success: false, error: null };
+  function log(line) { logs.push(line); if (logs.length > 6) logs.shift(); okLog.textContent = logs.join('\n'); }
+  function resetOK(clearLog = true) {
+    remoteObservedOK = false;
+    tested = [];
+    okTrial = { first: null, success: false, error: null };
+    if (clearLog) { logs = []; okLog.textContent = '等待操作…'; }
+    renderOK();
+  }
+  function renderOK() {
+    const modalNote = okModal.checked ? '<br><span style="color:#b45309">弹层已打开：OK 暂时不会触发页面动作</span>' : '';
+    if (okPage === 'normal') {
+      okState.innerHTML = `普通页：OK 等同点击底部「继续」。<br>当前继续按钮：${okEnabled.checked ? '可用' : '不可用（OK 不前进）'}${modalNote}`;
+    } else if (okPage === 'remote') {
+      okState.innerHTML = `远程配对页：OK 原任务是记录遥控器按键。<br>OK 已记录：${remoteObservedOK ? '是' : '否'}；继续按钮：${okEnabled.checked ? '可用' : '不可用'}${modalNote}`;
+    } else if (okPage === 'controls') {
+      okState.innerHTML = `按键测试页：OK 原任务是作为一个测试按键，需要至少 3 个不同按键。<br>已测试：${tested.length ? tested.join('、') : '无'}（${tested.length}/3）；继续按钮：${okEnabled.checked && tested.length >= 3 ? '可用' : '不可用'}${modalNote}`;
+    } else {
+      const trialText = okTrial.success ? '试按成功' : okTrial.error ? okTrial.error : okTrial.first ? `已按 ${okTrial.first}，再按一个键` : '未开始';
+      okState.innerHTML = `双键点击页：OK 原任务是参与试按；试按成功后 OK 才继续。<br>试按状态：${trialText}；继续按钮：${okEnabled.checked && okTrial.success ? '可用' : '不可用'}${modalNote}`;
+    }
+  }
+  document.querySelectorAll('#okPages .ctrl').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('#okPages .ctrl').forEach(b => b.classList.toggle('active', b === btn));
+    okPage = btn.dataset.page;
+    resetOK();
+  }));
+  document.getElementById('okReset').addEventListener('click', () => resetOK());
+  okEnabled.addEventListener('change', renderOK);
+  okModal.addEventListener('change', renderOK);
+  document.getElementById('okPress').addEventListener('click', () => {
+    if (okModal.checked) { log('OK：弹层打开，忽略'); renderOK(); return; }
+    if (okPage === 'normal') {
+      if (okEnabled.checked) log('OK → 点击继续，进入下一步');
+      else log('OK：继续按钮不可用，不前进');
+    } else if (okPage === 'remote') {
+      if (!remoteObservedOK) {
+        remoteObservedOK = true;
+        log('OK：完成原任务（记录遥控器按键），本次不继续');
+      } else if (okEnabled.checked) {
+        log('OK：原任务已完成 → 点击继续，进入下一步');
+      } else {
+        log('OK：原任务已完成，但继续按钮不可用，不前进');
+      }
+    } else if (okPage === 'controls') {
+      if (!tested.includes('OK')) {
+        tested.push('OK');
+        log('OK：完成原任务（记录为测试按键），本次不继续');
+      } else if (tested.length >= 3 && okEnabled.checked) {
+        log('OK：OK 已测试过且已测试 3 个按键 → 点击继续');
+      } else if (tested.length < 3) {
+        log('OK：OK 已测试过，但还没有测试满 3 个不同按键，不前进');
+      } else {
+        log('OK：继续按钮不可用，不前进');
+      }
+    } else {
+      if (okTrial.success) {
+        if (okEnabled.checked) log('OK：试按已完成 → 点击继续');
+        else log('OK：试按已完成，但继续按钮不可用，不前进');
+      } else {
+        if (!okTrial.first) {
+          okTrial.error = '这里用 ↑ 开始，再按一个键';
+          log('OK：参与试按 → 没有以 ● 开头的标签，提示以 ↑ 开头');
+        } else {
+          okTrial.error = `没有匹配「${okTrial.first}●」的目标，再试一次`;
+          okTrial.first = null;
+          log(`OK：参与试按 → ${okTrial.error}`);
+        }
+      }
+    }
+    renderOK();
+  });
+  // Extra buttons for controls/trial demonstration
+  document.getElementById('okPress').addEventListener('contextmenu', e => e.preventDefault());
+  const okControlsHint = document.createElement('span');
+  okControlsHint.className = 'note';
+  okControlsHint.textContent = '提示：切换到“按键测试页”或“双键点击页”后，可用下方辅助按钮模拟其他按键。';
+  document.querySelector('.ok-controls').after(okControlsHint);
+  const helper = document.createElement('div');
+  helper.className = 'ok-controls';
+  helper.innerHTML = '<button class="ctrl" id="simUp">模拟 ↑</button><button class="ctrl" id="simDown">模拟 ↓</button><button class="ctrl" id="simLeft">模拟 ←</button>';
+  okControlsHint.after(helper);
+  document.getElementById('simUp').addEventListener('click', () => simulateKey('↑'));
+  document.getElementById('simDown').addEventListener('click', () => simulateKey('↓'));
+  document.getElementById('simLeft').addEventListener('click', () => simulateKey('←'));
+  function simulateKey(symbol) {
+    if (okModal.checked) { log(`${symbol}：弹层打开，忽略`); return; }
+    if (okPage === 'controls') {
+      if (!tested.includes(symbol)) {
+        tested.push(symbol);
+        log(`${symbol}：记录为测试按键（${tested.length}/3）`);
+      } else {
+        log(`${symbol}：已经测试过`);
+      }
+      renderOK();
+      return;
+    }
+    if (okPage === 'twokey') {
+      if (okTrial.success) { log(`${symbol}：试按已完成`); return; }
+      if (!okTrial.first) {
+        okTrial.first = symbol;
+        okTrial.error = null;
+        log(`${symbol}：第一个键，高亮匹配标签`);
+      } else {
+        const code = okTrial.first + symbol;
+        if (targets.some(t => t.code === code)) {
+          okTrial.success = true;
+          okTrial.error = null;
+          log(`${code}：试按成功`);
+        } else {
+          okTrial.error = `没有匹配「${code}」的目标，再试一次`;
+          okTrial.first = null;
+          log(okTrial.error);
+        }
+      }
+      renderOK();
+    }
+  }
+  renderOK();
+</script>
+</body>
+</html>

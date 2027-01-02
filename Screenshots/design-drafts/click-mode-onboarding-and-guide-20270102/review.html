@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayAll · 点击模式改名 / Onboarding / 3 步引导 · 设计确认稿</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    --paper: #fff;
+    --canvas: #f4f4f6;
+    --ink: #1d1d1f;
+    --ink-2: #56565c;
+    --ink-3: #8a8a90;
+    --hair: rgba(0, 0, 0, .085);
+    --hair-strong: rgba(0, 0, 0, .16);
+    --blue: #0a84ff;
+    --blue-deep: #0066d6;
+    --amber: #f2d95c;
+    --amber-ink: #171717;
+    --green: #1f9d55;
+    --red: #d9433f;
+    --shadow: 0 14px 36px -16px rgba(0, 0, 0, .26), 0 2px 6px rgba(0, 0, 0, .05);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; padding: 0 0 100px; background: var(--canvas); color: var(--ink);
+    font-family: var(--font); font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+  .doc-head { padding: 56px 0 0; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; margin-bottom: 16px; }
+  h1 { font-size: 40px; line-height: 1.15; letter-spacing: -.025em; margin: 0 0 16px; font-weight: 700; }
+  .lede { font-size: 16px; color: var(--ink-2); max-width: 900px; margin: 0; line-height: 1.7; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  .meta-row { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 22px; }
+  .tag { font-size: 11.5px; padding: 4px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--hair); color: var(--ink-2); }
+  .tag--wait { background: #fff8e9; border-color: #f0dcb0; color: #855607; }
+  .tag--new { background: #edf5ff; border-color: #cfe2ff; color: #1559b3; }
+  section { margin-top: 54px; }
+  .sec-head { display: flex; align-items: baseline; gap: 13px; margin-bottom: 6px; }
+  .sec-num { font-family: var(--mono); font-size: 11.5px; color: var(--blue-deep); font-weight: 600; letter-spacing: .04em; }
+  h2.sec { font-size: 25px; margin: 0; letter-spacing: -.02em; font-weight: 700; }
+  .sec-note { font-size: 13px; color: var(--ink-3); margin: 8px 0 20px; max-width: 930px; line-height: 1.65; }
+  .sec-note b { color: var(--ink-2); font-weight: 600; }
+
+  .card { background: var(--paper); border: 1px solid var(--hair); border-radius: 16px; padding: 17px 19px; }
+  .card h3 { margin: 0 0 8px; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+  .card p { margin: 0; font-size: 12.8px; color: var(--ink-2); line-height: 1.62; }
+  .card .kicker { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 7px; }
+  .card ul { margin: 9px 0 0; padding-left: 17px; font-size: 12.3px; color: var(--ink-2); line-height: 1.65; }
+  .flag { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: #edf5ff; color: #1559b3; vertical-align: 2px; white-space: nowrap; }
+  .flag.gray { background: #eef0f3; color: #54545a; }
+  .flag.warn { background: #fff2e8; color: #9a4a0a; }
+  .flag.green { background: #eaf7ef; color: #1b7642; }
+
+  /* ---------- name picker ---------- */
+  .name-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  @media (max-width: 1020px) { .name-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 620px) { .name-grid { grid-template-columns: 1fr; } }
+  .name-card { position: relative; display: block; background: var(--paper); border: 1px solid var(--hair); border-radius: 15px; padding: 14px 14px 13px; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .name-card:hover { border-color: var(--hair-strong); }
+  .name-card input { position: absolute; opacity: 0; pointer-events: none; }
+  .name-card.picked { border-color: #b9d7ff; box-shadow: 0 0 0 2px rgba(10, 132, 255, .10); }
+  .name-card .nc-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .name-card .nc-zh { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .name-card .nc-en { font-size: 11px; color: var(--ink-3); font-family: var(--mono); margin-bottom: 7px; }
+  .name-card p { margin: 0; font-size: 11.8px; color: var(--ink-2); line-height: 1.55; }
+  .name-card .nc-ref { display: block; margin-top: 7px; font-size: 10.5px; color: var(--ink-3); line-height: 1.45; }
+  .name-card .nc-flag { margin-left: auto; font-size: 9.5px; font-weight: 600; padding: 2px 6px; border-radius: 999px; background: #edf5ff; color: #1559b3; white-space: nowrap; }
+  .name-card .nc-flag.gray { background: #eef0f3; color: #54545a; }
+  .name-card .nc-flag.warn { background: #fff2e8; color: #9a4a0a; }
+  .name-current { margin-top: 12px; font-size: 12px; color: var(--ink-2); background: #fff; border: 1px solid var(--hair); border-radius: 12px; padding: 10px 13px; line-height: 1.6; }
+  .name-current b { color: var(--ink); }
+
+  /* ---------- generic stage chrome ---------- */
+  .stage-card { background: var(--paper); border: 1px solid var(--hair); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); margin-top: 18px; }
+  .stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 15px; border-bottom: 1px solid var(--hair); background: #fbfbfc; }
+  .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar-label { font-size: 12px; font-weight: 650; color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #eef0f3; color: var(--ink-2); white-space: nowrap; }
+  .pill--on { background: #e9f2ff; color: #1458b0; }
+  .pill--ok { background: #eaf7ef; color: #1b7642; }
+  .pill--warn { background: #fff2e8; color: #9a4a0a; }
+  .btn { appearance: none; border: 1px solid var(--hair-strong); background: #fff; color: var(--ink); border-radius: 9px; padding: 6px 11px; font-size: 12px; font-family: var(--font); font-weight: 550; cursor: pointer; line-height: 1.3; }
+  .btn:hover { background: #f7f7f8; }
+  .btn:active { transform: translateY(1px); }
+  .btn--primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn--primary:hover { background: var(--blue-deep); }
+  .btn--ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+  .btn--ghost:hover { background: rgba(0,0,0,.04); }
+  .btn:disabled { opacity: .42; cursor: default; transform: none; }
+  .segmented { display: inline-flex; padding: 3px; background: #ececf0; border-radius: 10px; gap: 2px; }
+  .segmented button { appearance: none; border: 0; background: transparent; color: var(--ink-2); font-size: 11.5px; font-weight: 550; padding: 5px 10px; border-radius: 8px; cursor: pointer; font-family: var(--font); }
+  .segmented button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .stage-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 15px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--ink-2); background: #fbfbfc; }
+  .stage-hint { font-size: 11.5px; color: var(--ink-3); }
+  .hidden { display: none !important; }
+
+  /* ---------- onboarding mock ---------- */
+  .ob-stage { background: #eceef2; padding: 22px; overflow-x: auto; transition: background .2s ease; }
+  .ob-stage.dark { background: #15161a; }
+  .ob-window { width: 960px; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 26px 60px -26px rgba(20,24,40,.42), 0 4px 14px rgba(20,24,40,.10); }
+  .ob-stage.dark .ob-window { background: #1c1c1e; }
+  .ob-phase { height: 76px; position: relative; background: #fff; border-bottom: 1px solid rgba(0,0,0,.06); }
+  .ob-stage.dark .ob-phase { background: #1c1c1e; border-color: rgba(255,255,255,.08); }
+  .ob-phases { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
+  .ob-phases b { color: var(--ink); font-weight: 600; }
+  .ob-stage.dark .ob-phases b { color: #f2f2f4; }
+  .ob-phases .chev { font-size: 10px; color: var(--ink-3); opacity: .7; }
+  .ob-progress { position: absolute; left: 28px; right: 28px; bottom: 12px; height: 3px; border-radius: 999px; background: rgba(0,0,0,.09); overflow: hidden; }
+  .ob-stage.dark .ob-progress { background: rgba(255,255,255,.12); }
+  .ob-progress i { display: block; height: 100%; width: 88.9%; background: var(--ink); border-radius: 999px; }
+  .ob-stage.dark .ob-progress i { background: #f2f2f4; }
+  .ob-body { display: grid; grid-template-columns: 53% 47%; min-height: 660px; }
+  .ob-left { padding: 24px 42px 24px 48px; display: flex; flex-direction: column; background: #fff; }
+  .ob-stage.dark .ob-left { background: #1c1c1e; }
+  .ob-back { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); font-weight: 550; margin-bottom: 18px; width: fit-content; }
+  .ob-stage.dark .ob-back { color: #b8b8c0; }
+  .ob-kicker { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-deep); font-weight: 600; margin-bottom: 5px; }
+  .ob-stage.dark .ob-kicker { color: #6fb3ff; }
+  .ob-left h3 { margin: 0 0 6px; font-size: 30px; line-height: 1.18; letter-spacing: -.5px; font-weight: 700; }
+  .ob-stage.dark .ob-left h3 { color: #f5f5f7; }
+  .ob-detail { margin: 0 0 15px; font-size: 14px; line-height: 1.62; color: var(--ink-2); }
+  .ob-stage.dark .ob-detail { color: #a8a8b0; }
+  .ob-cards { display: flex; flex-direction: column; gap: 10px; }
+  .ob-card { display: flex; gap: 11px; padding: 12px; border-radius: 12px; background: #f7f7f9; border: 1px solid rgba(0,0,0,.055); }
+  .ob-stage.dark .ob-card { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.08); }
+  .ob-ic { width: 32px; height: 32px; border-radius: 9px; background: rgba(10,132,255,.10); color: var(--blue); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; font-size: 16px; font-weight: 600; }
+  .ob-card b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .ob-stage.dark .ob-card b { color: #f2f2f4; }
+  .ob-card span { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .ob-stage.dark .ob-card span { color: #a8a8b0; }
+  .ob-card .mini-hints { display: flex; gap: 7px; margin-top: 8px; }
+  .ob-card .mini-hints i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 22px; border-radius: 5px; background: rgba(245,217,90,.97); border: 1px solid rgba(20,20,20,.72); color: #171717; font-family: var(--mono); font-size: 12.5px; font-weight: 700; }
+  .ob-footer { margin-top: auto; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ob-help { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); }
+  .ob-help b { color: var(--blue); font-weight: 550; }
+  .ob-primary { display: inline-flex; align-items: center; justify-content: center; min-width: 118px; height: 38px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 13.5px; font-weight: 600; border: 0; padding: 0 18px; cursor: pointer; font-family: var(--font); }
+  .ob-primary:hover { background: var(--blue-deep); }
+  .ob-right { position: relative; overflow: hidden; background: linear-gradient(135deg, #e8f3ff 0%, #f7fbff 55%, #fdf7f1 100%); display: flex; align-items: center; justify-content: center; padding: 28px; }
+  .ob-stage.dark .ob-right { background: linear-gradient(135deg, #1a2535 0%, #202637 50%, #2a2022 100%); }
+  .ob-right::before { content: ""; position: absolute; width: 360px; height: 360px; border-radius: 50%; background: rgba(255,255,255,.58); filter: blur(10px); right: -80px; top: -100px; }
+  .ob-stage.dark .ob-right::before { background: rgba(255,255,255,.055); }
+  .ob-illustration { position: relative; z-index: 1; width: 100%; max-width: 390px; display: flex; flex-direction: column; gap: 13px; align-items: center; }
+  .ob-demo-window { width: 100%; background: #fff; border-radius: 13px; box-shadow: 0 18px 44px -20px rgba(20,24,40,.35), 0 3px 10px rgba(20,24,40,.10); overflow: hidden; }
+  .ob-stage.dark .ob-demo-window { background: #25262b; }
+  .ob-demo-bar { height: 30px; background: #f2f2f4; border-bottom: 1px solid rgba(0,0,0,.07); display: flex; align-items: center; gap: 5px; padding: 0 10px; font-size: 10px; color: #77777f; }
+  .ob-stage.dark .ob-demo-bar { background: #2f3036; color: #a8a8b0; border-color: rgba(255,255,255,.08); }
+  .lights { display: flex; gap: 4px; margin-right: 5px; }
+  .lights i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .ob-demo-body { padding: 16px 16px 18px; position: relative; }
+  .ob-demo-body h5 { margin: 0 0 3px; font-size: 13px; }
+  .ob-stage.dark .ob-demo-body h5 { color: #f2f2f4; }
+  .ob-demo-body p { margin: 0 0 13px; font-size: 10.5px; color: var(--ink-3); }
+  .ob-demo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ob-demo-btn { height: 30px; padding: 0 13px; border-radius: 8px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 11px; display: inline-flex; align-items: center; color: #333; position: relative; }
+  .ob-stage.dark .ob-demo-btn { background: #313238; border-color: rgba(255,255,255,.12); color: #eee; }
+  .ob-demo-btn.picked { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(10,132,255,.18); }
+  .ob-demo-btn .hint { position: absolute; left: -6px; top: -17px; width: 36px; height: 22px; font-size: 12.5px; }
+  .ob-keycap-row { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.78); border: 1px solid rgba(255,255,255,.9); border-radius: 999px; padding: 7px 12px; box-shadow: 0 6px 18px -8px rgba(0,0,0,.18); font-size: 11.5px; color: var(--ink-2); }
+  .ob-stage.dark .ob-keycap-row { background: rgba(0,0,0,.32); border-color: rgba(255,255,255,.13); color: #b8b8c0; }
+  .keycap { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; background: #fff; border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 0 rgba(0,0,0,.10); font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--ink); }
+  .keycap.blue { background: #e9f2ff; border-color: #b9d7ff; color: #1458b0; }
+  .ob-stage.dark .keycap { background: #2a2a2e; border-color: rgba(255,255,255,.16); color: #f2f2f4; }
+  .ob-stage.dark .keycap.blue { background: #1b3b63; border-color: #2f6ba8; color: #9bc8ff; }
+  .ob-ill-caption { font-size: 12px; color: var(--ink-2); font-weight: 550; }
+  .ob-stage.dark .ob-ill-caption { color: #b8b8c0; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; background: rgba(24,24,27,.92); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 12px; z-index: 100; transition: opacity .18s ease, transform .2s ease; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- guide mock ---------- */
+  .guide-stage { position: relative; height: 500px; overflow: hidden; background: linear-gradient(135deg, #dbe7f6 0%, #ece5f1 48%, #f6e9df 100%); }
+  .guide-app { position: absolute; left: 50%; top: 50%; width: 680px; max-width: 84%; height: 360px; transform: translate(-50%, -50%); border-radius: 14px; background: #fff; box-shadow: 0 24px 60px -24px rgba(20,24,40,.42), 0 4px 12px rgba(20,24,40,.12); overflow: hidden; filter: saturate(.82) brightness(.86); }
+  .guide-app.is-clear { filter: none; }
+  .guide-app-bar { height: 38px; background: #f2f2f4; border-bottom: 1px solid rgba(0,0,0,.08); display: flex; align-items: center; padding: 0 13px; gap: 6px; }
+  .guide-app-bar span { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: #77777f; font-weight: 600; }
+  .guide-app-body { padding: 22px 26px; position: relative; height: calc(100% - 38px); }
+  .guide-app-body h4 { margin: 0 0 4px; font-size: 17px; letter-spacing: -.01em; }
+  .guide-app-body p { margin: 0 0 18px; font-size: 11.5px; color: #7a7a82; }
+  .ga-btn { height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: #333; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-right: 8px; }
+  .ga-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .guide-scrim { position: absolute; inset: 0; background: rgba(18, 22, 30, .34); backdrop-filter: blur(1.5px); z-index: 20; transition: opacity .2s ease; }
+  .guide-stage.is-done .guide-scrim { opacity: 0; pointer-events: none; }
+  .guide-stage.is-done .guide-app { filter: none; }
+  .guide-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 520px; max-width: calc(100% - 40px); border-radius: 22px; z-index: 30; background: rgba(255,255,255,.97); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 28px 70px -18px rgba(0,0,0,.45), 0 4px 14px rgba(0,0,0,.12); padding: 20px 22px 18px; transition: opacity .18s ease, transform .2s ease; }
+  .guide-stage.is-done .guide-card { opacity: 0; transform: translate(-50%, -46%) scale(.96); pointer-events: none; }
+  .gc-top { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+  .gc-badge { width: 30px; height: 30px; border-radius: 9px; background: var(--blue); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 15px; flex: 0 0 30px; }
+  .gc-step { font-size: 11px; font-weight: 600; color: #1458b0; background: #e9f2ff; border-radius: 999px; padding: 3px 9px; }
+  .gc-dots { margin-left: auto; display: flex; gap: 5px; }
+  .gc-dots i { width: 6px; height: 6px; border-radius: 50%; background: #d6d6dc; display: block; }
+  .gc-dots i.on { background: var(--blue); width: 16px; border-radius: 999px; }
+  .guide-card h3 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.02em; line-height: 1.25; }
+  .guide-card p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.62; }
+  .gc-visual { margin: 14px 0 12px; border-radius: 13px; background: #f5f7fb; border: 1px solid rgba(0,0,0,.06); padding: 12px 14px; min-height: 88px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .gc-demo-window { width: 100%; max-width: 420px; background: #fff; border-radius: 10px; border: 1px solid rgba(0,0,0,.08); box-shadow: 0 3px 9px rgba(0,0,0,.06); padding: 10px 11px; position: relative; }
+  .gc-demo-title { font-size: 10px; color: #8a8a92; margin-bottom: 9px; }
+  .gc-demo-row { display: flex; gap: 10px; align-items: center; }
+  .gc-demo-btn { height: 28px; padding: 0 12px; border-radius: 7px; border: 1px solid rgba(0,0,0,.10); background: #fff; font-size: 10.5px; display: inline-flex; align-items: center; color: #333; position: relative; }
+  .gc-demo-btn.picked { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(10,132,255,.18); }
+  .gc-keyrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+  .gc-exit-note { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-2); background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 999px; padding: 5px 10px; }
+  .gc-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+  .gc-actions .gc-primary { display: inline-flex; align-items: center; gap: 6px; }
+  .gc-actions .gc-skip { font-size: 11.5px; color: var(--ink-3); background: transparent; border: 0; cursor: pointer; padding: 5px 2px; font-family: var(--font); }
+  .gc-actions .gc-skip:hover { color: var(--ink); }
+  .gc-actions .gc-key { font-family: var(--font); font-size: 10px; font-weight: 600; background: rgba(255,255,255,.18); border-radius: 4px; padding: 1px 5px; }
+  .guide-toast { position: absolute; left: 50%; top: 16px; transform: translate(-50%, -8px); z-index: 40; opacity: 0; pointer-events: none; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(24,24,27,.9); color: #fff; font-size: 11.5px; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 8px 24px -8px rgba(0,0,0,.35); transition: opacity .18s ease, transform .2s ease; white-space: nowrap; }
+  .guide-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+  .guide-toast i { width: 7px; height: 7px; border-radius: 50%; background: #5ac8fa; display: inline-block; }
+  .hint { position: absolute; width: 40px; height: 24px; border-radius: 5px; background: rgba(245, 217, 90, .97); border: 1px solid rgba(20, 20, 20, .72); color: #171717; font-family: var(--mono); font-size: 14px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; z-index: 8; box-shadow: 0 1px 3px rgba(0,0,0,.18); letter-spacing: -.02em; }
+  .hint.dim { opacity: .26; }
+
+  /* ---------- settings row mock ---------- */
+  .settings-mock-stage { padding: 26px 24px 30px; background: linear-gradient(180deg, #f5f6f8 0%, #eceef2 100%); }
+  .settings-panel { width: 760px; max-width: 100%; margin: 0 auto; background: #fff; border-radius: 14px; box-shadow: 0 18px 46px -22px rgba(20,24,40,.30), 0 3px 10px rgba(20,24,40,.08); padding: 20px 22px 22px; }
+  .settings-panel h5 { margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+  .settings-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .action-label { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; min-width: 148px; padding: 0 10px; border-radius: 8px; background: rgba(0,0,0,.045); border: 1px solid rgba(0,0,0,.10); font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .action-label .radio { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--ink-3); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 15px; }
+  .action-label.is-selected { background: rgba(10,132,255,.13); border-color: rgba(10,132,255,.55); font-weight: 600; }
+  .action-label.is-selected .radio { border-color: var(--blue); background: var(--blue); }
+  .action-label.is-selected .radio::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #fff; }
+  .action-label.is-disabled { color: var(--ink-3); background: rgba(0,0,0,.025); cursor: default; }
+  .plus-badge { font-size: 11.5px; font-weight: 600; color: var(--blue); padding: 2px 6px; border-radius: 999px; background: rgba(10,132,255,.12); line-height: 1.35; }
+  .action-label.is-disabled .plus-badge { color: var(--ink-3); background: rgba(0,0,0,.06); }
+  .tutorial-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(0,0,0,.14); background: #fff; font-size: 12px; font-weight: 550; color: var(--ink); cursor: pointer; font-family: var(--font); }
+  .tutorial-btn:hover { background: #f7f7f8; }
+  .membership-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 8px; border: 0; background: var(--blue); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--font); box-shadow: 0 2px 6px rgba(10,132,255,.25); white-space: nowrap; }
+  .membership-btn:hover { background: var(--blue-deep); }
+  .row-note { margin-top: 10px; font-size: 11.5px; color: var(--ink-3); line-height: 1.55; }
+  .row-note b { color: var(--ink-2); font-weight: 550; }
+  .settings-other { margin-top: 15px; padding-top: 14px; border-top: 1px solid var(--hair); display: flex; gap: 8px; flex-wrap: wrap; }
+  .settings-other .action-label { min-width: 148px; color: var(--ink-2); }
+
+  /* ---------- decisions ---------- */
+  .decision-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (max-width: 820px) { .decision-grid { grid-template-columns: 1fr; } }
+  .decision { background: var(--paper); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 15px; }
+  .decision h3 { margin: 0 0 4px; font-size: 13px; }
+  .decision .dec-note { margin: 0 0 10px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+  .decision label { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--ink-2); padding: 5px 0; cursor: pointer; line-height: 1.45; }
+  .decision label input { margin: 3px 0 0; accent-color: var(--blue); }
+  .decision label b { color: var(--ink); font-weight: 600; }
+  .decision label.is-pick { color: var(--ink); }
+  .summary-box { margin-top: 14px; background: var(--paper); border: 1px solid var(--hair); border-radius: 14px; padding: 13px 15px; display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .summary-box .summary-text { flex: 1; min-width: 280px; font-size: 12px; color: var(--ink-2); line-height: 1.6; white-space: pre-line; }
+  .summary-box .summary-text b { color: var(--ink); }
+  .footer-note { margin-top: 32px; font-size: 11.5px; color: var(--ink-3); line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="doc-head">
+    <div class="eyebrow">SayAll · 点击模式改名 / Onboarding / 引导 · 设计确认稿</div>
+    <h1>点击模式：改名、Onboarding 页面、3 步引导与教程入口</h1>
+    <p class="lede">
+      本稿覆盖最新要求：<b>新版 Onboarding 增加「点击模式」页面（参考现有 Onboarding 样式）</b>；<b>未执行过新版 Onboarding 时，首次进入点击模式显示 3 步引导</b>；
+      <b>为这个操作选择更通用的名称</b>；<b>设置动作行右侧增加「教程」按钮，再右侧显示通用会员按钮</b>。教程、Onboarding 页面和 3 步引导对所有用户开放；实际使用点击模式需要 Plus。
+    </p>
+    <div class="meta-row">
+      <span class="tag tag--wait">待确认，未开发</span>
+      <span class="tag tag--new">可操作 HTML 设计稿</span>
+      <span class="tag">参考现有 Onboarding 双栏样式</span>
+      <span class="tag">非 Plus 可用教程与引导</span>
+      <span class="tag">2027-01-02</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">01</span><h2 class="sec">先选一个新名字</h2></div>
+    <p class="sec-note">
+      这类“给可点击控件显示按键提示，再按键选择”的操作，在键盘工具里通常叫 <b>Hint Mode</b>（Vimium、qutebrowser、Keyboard Cowboy 等）。macOS 语音控制的类似能力叫 <b>Show item numbers / 显示项目编号</b>。
+      结合遥控器需要按两个键的特点，下面给出五个候选；选择后，本页所有预览里的名称会同步更新。
+    </p>
+    <div class="name-grid" id="name-grid">
+      <label class="name-card picked" data-name="hint">
+        <input type="radio" name="feature-name" value="hint" checked>
+        <div class="nc-top"><span class="nc-zh">提示模式</span><span class="nc-flag">推荐</span></div>
+        <div class="nc-en">Hint Mode</div>
+        <p>行业里最通用的叫法，直接表达“显示提示并选择”。英文短、可扩展；中文用户第一次需要引导解释。</p>
+        <span class="nc-ref">参考：Vimium / qutebrowser 的 Hint Mode</span>
+      </label>
+      <label class="name-card" data-name="keyhints">
+        <input type="radio" name="feature-name" value="keyhints">
+        <div class="nc-top"><span class="nc-zh">按键提示</span><span class="nc-flag gray">易懂</span></div>
+        <div class="nc-en">Key Hints</div>
+        <p>对遥控器用户更直白：按键提示标在控件上，按提示的两个键点击。中文比「提示模式」更具体。</p>
+        <span class="nc-ref">参考：浏览器 Keyboard Hints / Hint Mode</span>
+      </label>
+      <label class="name-card" data-name="twokey">
+        <input type="radio" name="feature-name" value="twokey">
+        <div class="nc-top"><span class="nc-zh">双键点击</span><span class="nc-flag gray">直白</span></div>
+        <div class="nc-en">Two-key Click</div>
+        <p>直接描述“按两个键点击”，不会和 Fn 点按模式混淆。缺点是不是行业通用叫法，英文偏长。</p>
+        <span class="nc-ref">描述性命名，不是通用术语</span>
+      </label>
+      <label class="name-card" data-name="numbered">
+        <input type="radio" name="feature-name" value="numbered">
+        <div class="nc-top"><span class="nc-zh">编号点击</span><span class="nc-flag warn">有歧义</span></div>
+        <div class="nc-en">Numbered Click</div>
+        <p>参考 Apple Voice Control 的「显示项目编号」。但本功能显示的是两个按键符号，不是数字编号，可能让用户以为要念数字。</p>
+        <span class="nc-ref">参考：macOS Voice Control · Show item numbers</span>
+      </label>
+      <label class="name-card" data-name="quick">
+        <input type="radio" name="feature-name" value="quick">
+        <div class="nc-top"><span class="nc-zh">快捷点击</span><span class="nc-flag warn">偏营销</span></div>
+        <div class="nc-en">Quick Click</div>
+        <p>消费级产品容易理解，但「快捷」没有说明双键提示机制，和普通点击的边界不清晰。</p>
+        <span class="nc-ref">描述性命名，不是行业术语</span>
+      </label>
+    </div>
+    <div class="name-current" id="name-current"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">02</span><h2 class="sec">新版 Onboarding：新增「点击模式」页面</h2></div>
+    <p class="sec-note">
+      页面放在现有 Onboarding 流程的「按键测试」之后、「完成」之前（新流程第 9 / 10 步）。视觉直接复用现有 Onboarding：顶部阶段标题和 3pt 进度条、左侧 53% 内容区、右侧渐变插画区、12pt 圆角卡片与 32pt 图标底。
+      <b>非 Plus 会员可以正常查看并继续</b>；页面只说明功能，实际使用仍需 Plus。
+    </p>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">Onboarding 页面预览</span>
+          <span class="pill pill--on" id="ob-member-pill">非 Plus 会员 · 可查看</span>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn" id="ob-theme" type="button">切换浅色 / 深色</button>
+          <button class="btn btn--ghost" id="ob-prev" type="button">上一页：按键测试</button>
+        </div>
+      </div>
+
+      <div class="ob-stage" id="ob-stage">
+        <div class="ob-window">
+          <div class="ob-phase">
+            <div class="ob-phases"><span>准备</span><span class="chev">›</span><span>设置</span><span class="chev">›</span><b>试用</b></div>
+            <div class="ob-progress"><i></i></div>
+          </div>
+          <div class="ob-body">
+            <div class="ob-left">
+              <div class="ob-back">← 返回</div>
+              <div class="ob-kicker">Plus 功能 · 教程与引导对所有用户开放</div>
+              <h3>用两个按键点击页面上的控件</h3>
+              <p class="ob-detail"><span class="feature-name">提示模式</span>会标出当前前台窗口里看得见的控件。按遥控器上的两个键选择目标，无线麦 SayAll 会替你点击它。</p>
+              <div class="ob-cards">
+                <div class="ob-card">
+                  <span class="ob-ic">▢</span>
+                  <div>
+                    <b>黄色双键码只标可见控件</b>
+                    <span>隐藏、被弹窗遮挡和滚动区外的元素不会出现标记。</span>
+                    <div class="mini-hints"><i>↑↑</i><i>↑↓</i><i>↑←</i><i>↑→</i></div>
+                  </div>
+                </div>
+                <div class="ob-card">
+                  <span class="ob-ic">⌨</span>
+                  <div>
+                    <b>按两个键选择目标</b>
+                    <span>例如 ↑ 再 ↑，选择「返回」。点击一次后自动退出，不会继续拦截遥控器。</span>
+                  </div>
+                </div>
+                <div class="ob-card">
+                  <span class="ob-ic">♛</span>
+                  <div>
+                    <b>Plus 功能，教程免费</b>
+                    <span>本页、3 步引导和设置里的「教程」按钮对所有用户开放；实际使用需要 Plus 会员。</span>
+                  </div>
+                </div>
+              </div>
+              <div class="ob-footer">
+                <div class="ob-help"><span>◌</span><span>遇到问题？<b>查看社区帮助</b></span></div>
+                <button class="ob-primary" id="ob-continue" type="button">继续</button>
+              </div>
+            </div>
+            <div class="ob-right">
+              <div class="ob-illustration">
+                <div class="ob-demo-window">
+                  <div class="ob-demo-bar"><span class="lights"><i></i><i></i><i></i></span>当前前台窗口</div>
+                  <div class="ob-demo-body">
+                    <h5>项目笔记</h5>
+                    <p>黄色标签就是可点击控件的双键码</p>
+                    <div class="ob-demo-btns">
+                      <span class="ob-demo-btn picked"><span class="hint">↑↑</span>返回</span>
+                      <span class="ob-demo-btn"><span class="hint">↑↓</span>分享</span>
+                      <span class="ob-demo-btn"><span class="hint">↑←</span>保存</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ob-keycap-row"><span class="keycap blue">↑</span><span>再按</span><span class="keycap blue">↑</span><span>选择「返回」</span></div>
+                <div class="ob-ill-caption"><span class="feature-name">提示模式</span> · 两个按键点击一个控件</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <div>流程位置：欢迎 → 控制设备 → 权限 → 连接 → 音频 → 语音工具 → 语音测试 → 按键测试 → <b><span class="feature-name">提示模式</span></b> → 完成</div>
+        <div class="stage-hint">非 Plus 会员可查看本页并继续；实际使用该功能需要 Plus。</div>
+      </div>
+    </div>
+
+    <div class="grid-3" style="margin-top:16px;">
+      <article class="card">
+        <div class="kicker">Style Match</div>
+        <h3>沿用现有 Onboarding 视觉</h3>
+        <p>30pt 粗体标题、14pt 次级说明、12pt 圆角卡片、32pt 图标底、右侧渐变插画区、底部社区帮助与主按钮，不引入新的页面风格。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Access</div>
+        <h3>非 Plus 会员可查看</h3>
+        <p>页面不弹会员墙，也不禁用「继续」。只显示「Plus 功能」标识与一句说明，让用户先理解功能，再决定是否开通。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Record</div>
+        <h3>完成后记录已看过</h3>
+        <p>用户走过这一页后，记录新版 Onboarding 已包含该引导；以后首次进入点击模式时不再重复弹出 3 步引导。</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">03</span><h2 class="sec">未执行新版 Onboarding：首次进入显示 3 步引导</h2></div>
+    <p class="sec-note">
+      触发条件：用户<b>没有走过新版 Onboarding 的该页面</b>，且<b>还没有看过 3 步引导</b>；在首次真正进入 <span class="feature-name">提示模式</span>（需要 Plus）时，先显示 3 步引导，完成或跳过后再扫描当前窗口。
+      非 Plus 会员无法进入实际功能，但可以通过设置动作行的「教程」按钮或 Onboarding 页面查看同一套 3 步引导。
+    </p>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">3 步引导预览</span>
+          <span class="pill pill--on" id="guide-status">首次进入 · 第 1 / 3 步</span>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn--primary" id="guide-next" type="button">下一步（OK）</button>
+          <button class="btn btn--ghost" id="guide-skip" type="button">跳过（返回）</button>
+          <button class="btn btn--ghost" id="guide-reset" type="button">重置首次状态</button>
+        </div>
+      </div>
+
+      <div class="guide-stage" id="guide-stage" tabindex="0" aria-label="3 步引导预览">
+        <div class="guide-toast" id="guide-toast"><i></i>引导已完成，之后不再自动显示</div>
+        <div class="guide-app" id="guide-app">
+          <div class="guide-app-bar"><span class="lights"><i></i><i></i><i></i></span><span>项目笔记 — 当前前台窗口</span></div>
+          <div class="guide-app-body">
+            <h4>项目周报</h4>
+            <p>目标窗口保持在前台；<span class="feature-name">提示模式</span>只标记当前窗口里看得见的控件。</p>
+            <div style="position:relative; width:420px; max-width:100%; height:120px; margin-top:10px;">
+              <span class="ga-btn" style="position:absolute; left:0; top:10px;">返回</span>
+              <span class="ga-btn" style="position:absolute; left:84px; top:10px;">分享</span>
+              <span class="ga-btn primary" style="position:absolute; left:168px; top:10px;">保存</span>
+              <span class="hint" style="left:-6px; top:-12px;">↑↑</span>
+              <span class="hint" style="left:78px; top:-12px;">↑↓</span>
+              <span class="hint" style="left:162px; top:-12px;">↑←</span>
+              <span class="hint dim" style="left:260px; top:72px;">↑→</span>
+              <span class="hint dim" style="left:312px; top:72px;">↑●</span>
+            </div>
+          </div>
+        </div>
+        <div class="guide-scrim"></div>
+        <div class="guide-card" id="guide-card">
+          <div class="gc-top">
+            <span class="gc-badge" id="gc-badge">↕</span>
+            <span class="gc-step" id="gc-step-label">第 1 步 · 共 3 步</span>
+            <span class="gc-dots" id="gc-dots"><i class="on"></i><i></i><i></i></span>
+          </div>
+          <h3 id="gc-title">黄色双键码标出可点击的控件</h3>
+          <p id="gc-desc"></p>
+          <div class="gc-visual" id="gc-visual"></div>
+          <div class="gc-actions">
+            <button class="btn btn--primary gc-primary" id="gc-primary" type="button">按 <span class="gc-key">OK</span> 下一步</button>
+            <button class="gc-skip" id="gc-skip" type="button">按返回跳过引导</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <div id="guide-foot-text">首次进入：未执行过新版 Onboarding 且未看过引导时，在扫描窗口前显示 3 步引导。</div>
+        <div class="stage-hint">按 OK 下一步；按返回跳过并直接进入。引导不执行任何页面点击。</div>
+      </div>
+    </div>
+
+    <div class="grid-3" style="margin-top:16px;">
+      <article class="card">
+        <div class="kicker">Step 1</div>
+        <h3>黄色双键码 = 可点击控件</h3>
+        <p>说明只标记当前前台窗口里真实可见的控件，隐藏、被遮挡和滚动区外的元素不会出现标记。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Step 2</div>
+        <h3>按两个键选择目标</h3>
+        <p>用「↑ 再 ↑」选择「返回」作为例子。第一次按键后，匹配的标记高亮，其余标记变淡。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Step 3</div>
+        <h3>点击一次后退出</h3>
+        <p>说明一次点击后功能自动结束；返回、菜单、Home、TV 或电源键可随时退出。</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2 class="sec">设置动作行：教程按钮 + 通用会员按钮</h2></div>
+    <p class="sec-note">
+      在「设置 → 按键 → 动作选择」中，该动作不再放进普通网格，而是像「功能面板」「常用语」一样单独一行：左侧是动作选择按钮（带 Plus 标识），右侧是「教程」按钮，再右侧是通用会员按钮。
+      非 Plus 会员可以点击「教程」查看 3 步引导；动作选择和实际使用需要 Plus。
+    </p>
+
+    <div class="stage-card">
+      <div class="stage-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">设置动作行预览</span>
+          <div class="segmented" id="member-toggle" role="group" aria-label="会员状态">
+            <button type="button" data-member="free" class="is-on">非 Plus 会员</button>
+            <button type="button" data-member="plus">Plus 会员</button>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <span class="pill pill--warn" id="member-status-pill">非 Plus · 动作不可选</span>
+        </div>
+      </div>
+
+      <div class="settings-mock-stage">
+        <div class="settings-panel">
+          <h5>面板</h5>
+          <div class="settings-row">
+            <span class="action-label is-disabled" id="action-label">
+              <span class="radio"></span>
+              <span class="feature-name">提示模式</span>
+              <span class="plus-badge">Plus</span>
+            </span>
+            <button class="tutorial-btn" id="tutorial-btn" type="button">▤ 教程</button>
+            <button class="membership-btn" id="membership-btn" type="button">♛ 点击开通会员功能</button>
+          </div>
+          <div class="row-note" id="row-note"></div>
+          <div class="settings-other">
+            <span class="action-label"><span class="radio"></span>打开功能面板</span>
+            <span class="action-label"><span class="radio"></span>移动鼠标</span>
+            <span class="action-label"><span class="radio"></span>聚焦输入框</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <div id="settings-foot-text">非 Plus：动作按钮置灰，不能选择；「教程」可用；「教程」右侧显示通用会员按钮。</div>
+        <div class="stage-hint">「教程」打开同一套 3 步引导，不触发扫描或点击。</div>
+      </div>
+    </div>
+
+    <div class="grid-3" style="margin-top:16px;">
+      <article class="card">
+        <div class="kicker">Free Access</div>
+        <h3>教程与引导免费</h3>
+        <p>Onboarding 页面、3 步引导、设置里的「教程」按钮都对非 Plus 会员开放；不扫描窗口、不发送点击。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Plus Gate</div>
+        <h3>其他情况需要 Plus</h3>
+        <p>动作选择、功能面板执行、按键映射触发实际功能时都需要 Plus；非 Plus 保持不可选并显示通用会员按钮。</p>
+      </article>
+      <article class="card">
+        <div class="kicker">Reuse</div>
+        <h3>复用现有通用按钮</h3>
+        <p>右侧会员按钮复用现有通用会员入口样式与文案，不新造会员图标或按钮样式。</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">05</span><h2 class="sec">待确认</h2></div>
+    <p class="sec-note">请选择下面四项。确认后我再开发；未确认前不修改页面代码。</p>
+    <div class="decision-grid">
+      <div class="decision">
+        <h3>1. 新名称</h3>
+        <p class="dec-note">选择用户可见的新名称（会同步替换所有「点击模式 / 点按模式」文案）。</p>
+        <label class="is-pick"><input type="radio" name="dec-name" value="hint" checked><span><b>提示模式 · Hint Mode（推荐）</b></span></label>
+        <label><input type="radio" name="dec-name" value="keyhints"><span><b>按键提示 · Key Hints</b></span></label>
+        <label><input type="radio" name="dec-name" value="twokey"><span><b>双键点击 · Two-key Click</b></span></label>
+        <label><input type="radio" name="dec-name" value="numbered"><span><b>编号点击 · Numbered Click</b></span></label>
+        <label><input type="radio" name="dec-name" value="quick"><span><b>快捷点击 · Quick Click</b></span></label>
+      </div>
+      <div class="decision">
+        <h3>2. 教程/跳过记录</h3>
+        <p class="dec-note">用户按返回跳过 3 步引导后，是否记为已看过？</p>
+        <label class="is-pick"><input type="radio" name="dec-guide-seen" value="skip-seen" checked><span><b>完成或跳过都记为已看过（推荐）</b></span></label>
+        <label><input type="radio" name="dec-guide-seen" value="complete-only"><span><b>仅完成记录；跳过下次再显示</b></span></label>
+      </div>
+      <div class="decision">
+        <h3>3. 会员按钮显示</h3>
+        <p class="dec-note">「教程」右侧的通用会员按钮在 Plus 会员状态如何处理？</p>
+        <label class="is-pick"><input type="radio" name="dec-member-button" value="free-only" checked><span><b>仅非 Plus 显示（推荐）</b>：Plus 时隐藏</span></label>
+        <label><input type="radio" name="dec-member-button" value="always"><span><b>始终显示</b>：Plus 时也可打开会员中心</span></label>
+      </div>
+      <div class="decision">
+        <h3>4. 新版 Onboarding 范围</h3>
+        <p class="dec-note">老用户如何进入新版 Onboarding？</p>
+        <label class="is-pick"><input type="radio" name="dec-onboarding-version" value="keep" checked><span><b>不强制老用户重跑（推荐）</b>：老用户首次进入该功能时看 3 步引导</span></label>
+        <label><input type="radio" name="dec-onboarding-version" value="bump"><span><b>提升 Onboarding 版本</b>：老用户升级后也重跑新版 Onboarding</span></label>
+      </div>
+    </div>
+    <div class="summary-box">
+      <div class="summary-text" id="summary"></div>
+      <button class="btn" id="copy-summary" type="button">复制选择结果</button>
+    </div>
+    <div class="footer-note">
+      说明：本次设计只覆盖改名、Onboarding 页面、3 步引导和设置动作行；不修改现有 Onboarding 其他页面，也不修改功能面板样式。所有用户可见文案改名后，内部代码标识和数据键保持兼容。
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(text) {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); toastTimer = null; }, 1800);
+  }
+
+  /* ---------------- names ---------------- */
+  var names = {
+    hint: { zh: "提示模式", en: "Hint Mode" },
+    keyhints: { zh: "按键提示", en: "Key Hints" },
+    twokey: { zh: "双键点击", en: "Two-key Click" },
+    numbered: { zh: "编号点击", en: "Numbered Click" },
+    quick: { zh: "快捷点击", en: "Quick Click" }
+  };
+  var nameGrid = document.getElementById("name-grid");
+  var nameCurrent = document.getElementById("name-current");
+  var currentName = "hint";
+
+  function applyName(key) {
+    currentName = key;
+    var item = names[key];
+    document.querySelectorAll(".feature-name").forEach(function (el) {
+      el.textContent = item.zh;
+    });
+    nameGrid.querySelectorAll(".name-card").forEach(function (card) {
+      card.classList.toggle("picked", card.dataset.name === key);
+    });
+    nameCurrent.innerHTML = "<b>当前预览名称：</b>" + item.zh + " · " + item.en +
+      "。Onboarding 页面、3 步引导和设置动作行已同步；实际开发时会替换所有用户可见的「点击模式 / 点按模式」文案，内部标识保持兼容。";
+    syncDecisionName(key);
+    renderGuideStep();
+    updateSummary();
+  }
+  nameGrid.addEventListener("change", function (event) {
+    var input = event.target.closest('input[name="feature-name"]');
+    if (!input) return;
+    applyName(input.value);
+  });
+
+  /* ---------------- onboarding mock ---------------- */
+  var obStage = document.getElementById("ob-stage");
+  document.getElementById("ob-theme").addEventListener("click", function () {
+    obStage.classList.toggle("dark");
+  });
+  document.getElementById("ob-continue").addEventListener("click", function () {
+    toast("已进入下一步：完成（预览）");
+  });
+  document.getElementById("ob-prev").addEventListener("click", function () {
+    toast("上一页：按键测试（预览）");
+  });
+
+  /* ---------------- 3-step guide ---------------- */
+  var guideStage = document.getElementById("guide-stage");
+  var guideApp = document.getElementById("guide-app");
+  var guideStatus = document.getElementById("guide-status");
+  var gcStepLabel = document.getElementById("gc-step-label");
+  var gcDots = document.getElementById("gc-dots");
+  var gcTitle = document.getElementById("gc-title");
+  var gcDesc = document.getElementById("gc-desc");
+  var gcVisual = document.getElementById("gc-visual");
+  var gcPrimary = document.getElementById("gc-primary");
+  var gcSkip = document.getElementById("gc-skip");
+  var guideNext = document.getElementById("guide-next");
+  var guideSkip = document.getElementById("guide-skip");
+  var guideReset = document.getElementById("guide-reset");
+  var guideToast = document.getElementById("guide-toast");
+  var guideFootText = document.getElementById("guide-foot-text");
+  var guideStep = 0;
+  var guideFinished = false;
+  var guideToastTimer = null;
+
+  function currentFeature() { return names[currentName].zh; }
+
+  function guideSteps() {
+    var feature = currentFeature();
+    return [
+      {
+        badge: "↕",
+        title: "黄色双键码标出可点击的控件",
+        desc: feature + "会扫描当前前台窗口，只给看得见的控件显示黄色双键码。隐藏、被弹窗遮挡和滚动区外的元素不会出现标记。",
+        visual: '<div class="gc-demo-window"><div class="gc-demo-title">当前窗口</div><div class="gc-demo-row"><span class="gc-demo-btn"><span class="hint">↑↑</span>返回</span><span class="gc-demo-btn"><span class="hint">↑↓</span>分享</span><span class="gc-demo-btn"><span class="hint">↑←</span>保存</span></div></div>',
+        primary: '按 <span class="gc-key">OK</span> 下一步'
+      },
+      {
+        badge: "↑↑",
+        title: "按两个键选择目标",
+        desc: "例如按 ↑ 再按 ↑，就选中「返回」。第一次按键后，匹配的标记高亮，其余标记变淡；按第二个键后无线麦 SayAll 会点击它。",
+        visual: '<div class="gc-keyrow"><span class="keycap blue">↑</span><span style="color:#8a8a90;">再按</span><span class="keycap blue">↑</span><span style="color:#8a8a90;">→</span><span class="gc-demo-btn picked" style="height:30px; padding:0 14px;"><span class="hint" style="left:-6px; top:-17px; box-shadow:0 0 0 3px rgba(10,132,255,.38);">↑↑</span>返回</span></div>',
+        primary: '按 <span class="gc-key">OK</span> 下一步'
+      },
+      {
+        badge: "✓",
+        title: "点击一次后自动退出",
+        desc: "点击成功后" + feature + "结束，不会继续拦截遥控器按键。点击前也可以随时按返回、菜单、Home、TV 或电源键退出。",
+        visual: '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:center;"><span class="gc-demo-btn picked" style="height:30px; padding:0 14px;"><span class="hint" style="left:-6px; top:-17px; box-shadow:0 0 0 3px rgba(10,132,255,.38);">↑↑</span>返回</span><span style="font-size:12px; color:#8a8a90;">点击一次</span><span class="gc-exit-note">' + feature + '自动结束</span></div>',
+        primary: '按 <span class="gc-key">OK</span> 开始使用'
+      }
+    ];
+  }
+
+  function renderGuideStep() {
+    var steps = guideSteps();
+    var item = steps[guideStep];
+    document.getElementById("gc-badge").textContent = item.badge;
+    gcStepLabel.textContent = "第 " + (guideStep + 1) + " 步 · 共 3 步";
+    gcTitle.textContent = item.title;
+    gcDesc.textContent = item.desc;
+    gcVisual.innerHTML = item.visual;
+    gcPrimary.innerHTML = item.primary;
+    gcDots.innerHTML = steps.map(function (_, i) {
+      return '<i class="' + (i === guideStep ? "on" : "") + '"></i>';
+    }).join("");
+    guideStatus.textContent = guideFinished ? "引导已完成" : ("首次进入 · 第 " + (guideStep + 1) + " / 3 步");
+    guideStage.classList.toggle("is-done", guideFinished);
+    guideApp.classList.toggle("is-clear", guideFinished);
+    guideNext.disabled = guideFinished;
+    guideSkip.disabled = guideFinished;
+    gcSkip.disabled = guideFinished;
+    guideFootText.textContent = guideFinished
+      ? "引导已完成：记录为已看过，不再自动显示；可随时通过「教程」按钮重新打开。"
+      : "首次进入：未执行过新版 Onboarding 且未看过引导时，在扫描窗口前显示 3 步引导。";
+  }
+
+  function showGuideToast() {
+    if (guideToastTimer) clearTimeout(guideToastTimer);
+    guideToast.classList.add("is-visible");
+    guideToastTimer = setTimeout(function () {
+      guideToast.classList.remove("is-visible");
+      guideToastTimer = null;
+    }, 1800);
+  }
+  function finishGuide() {
+    guideFinished = true;
+    renderGuideStep();
+    showGuideToast();
+  }
+  function nextGuideStep() {
+    if (guideFinished) return;
+    if (guideStep < 2) { guideStep += 1; renderGuideStep(); }
+    else finishGuide();
+  }
+  function skipGuideStep() {
+    if (guideFinished) return;
+    finishGuide();
+  }
+  function resetGuideStep() {
+    guideStep = 0;
+    guideFinished = false;
+    guideToast.classList.remove("is-visible");
+    renderGuideStep();
+  }
+  gcPrimary.addEventListener("click", nextGuideStep);
+  guideNext.addEventListener("click", nextGuideStep);
+  gcSkip.addEventListener("click", skipGuideStep);
+  guideSkip.addEventListener("click", skipGuideStep);
+  guideReset.addEventListener("click", resetGuideStep);
+  document.addEventListener("keydown", function (event) {
+    if (guideFinished) return;
+    var tag = (event.target && event.target.tagName) ? event.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); nextGuideStep(); }
+    else if (event.key === "Escape") { event.preventDefault(); skipGuideStep(); }
+  });
+
+  /* ---------------- settings row ---------------- */
+  var memberToggle = document.getElementById("member-toggle");
+  var actionLabel = document.getElementById("action-label");
+  var tutorialBtn = document.getElementById("tutorial-btn");
+  var membershipBtn = document.getElementById("membership-btn");
+  var memberStatusPill = document.getElementById("member-status-pill");
+  var rowNote = document.getElementById("row-note");
+  var settingsFootText = document.getElementById("settings-foot-text");
+  var isPlus = false;
+  var actionSelected = false;
+
+  function renderSettingsRow() {
+    actionLabel.classList.toggle("is-disabled", !isPlus);
+    actionLabel.classList.toggle("is-selected", isPlus && actionSelected);
+    membershipBtn.classList.toggle("hidden", isPlus);
+    if (isPlus) {
+      memberStatusPill.textContent = "Plus · 动作可选";
+      memberStatusPill.className = "pill pill--ok";
+      rowNote.innerHTML = "<b>Plus 会员：</b>动作按钮可选；选择后按键触发即可使用。<b>教程</b>按钮始终可用；通用会员按钮隐藏。";
+      settingsFootText.textContent = "Plus：动作按钮可选；「教程」仍可用；通用会员按钮隐藏。";
+    } else {
+      memberStatusPill.textContent = "非 Plus · 动作不可选";
+      memberStatusPill.className = "pill pill--warn";
+      rowNote.innerHTML = "<b>非 Plus 会员：</b>动作按钮置灰，不能选择或执行；<b>教程</b>按钮可用，打开 3 步引导；<b>教程</b>右侧显示通用会员按钮。";
+      settingsFootText.textContent = "非 Plus：动作按钮置灰，不能选择；「教程」可用；「教程」右侧显示通用会员按钮。";
+    }
+  }
+  memberToggle.addEventListener("click", function (event) {
+    var btn = event.target.closest("button[data-member]");
+    if (!btn) return;
+    isPlus = btn.dataset.member === "plus";
+    actionSelected = false;
+    memberToggle.querySelectorAll("button").forEach(function (b) {
+      b.classList.toggle("is-on", b === btn);
+    });
+    renderSettingsRow();
+  });
+  actionLabel.addEventListener("click", function () {
+    if (!isPlus) {
+      toast("非 Plus 会员：请先开通会员，或点击「教程」查看引导");
+      return;
+    }
+    actionSelected = !actionSelected;
+    renderSettingsRow();
+    toast(actionSelected ? "已选择" + currentFeature() + "（预览）" : "已取消选择");
+  });
+  tutorialBtn.addEventListener("click", function () {
+    resetGuideStep();
+    guideStage.scrollIntoView({ behavior: "smooth", block: "center" });
+    guideStage.focus({ preventScroll: true });
+    toast("打开 3 步引导（所有用户可用）");
+  });
+  membershipBtn.addEventListener("click", function () {
+    toast("打开通用会员中心（预览）");
+  });
+  renderSettingsRow();
+
+  /* ---------------- decisions ---------------- */
+  var summaryEl = document.getElementById("summary");
+  var copyBtn = document.getElementById("copy-summary");
+  var nameLabels = {
+    hint: "提示模式 · Hint Mode（推荐）",
+    keyhints: "按键提示 · Key Hints",
+    twokey: "双键点击 · Two-key Click",
+    numbered: "编号点击 · Numbered Click",
+    quick: "快捷点击 · Quick Click"
+  };
+  var guideSeenLabels = {
+    "skip-seen": "完成或跳过都记为已看过（推荐）",
+    "complete-only": "仅完成记录，跳过下次再显示"
+  };
+  var memberButtonLabels = {
+    "free-only": "仅非 Plus 显示（推荐）",
+    always: "始终显示"
+  };
+  var onboardingVersionLabels = {
+    keep: "不强制老用户重跑（推荐）：老用户首次进入该功能时看 3 步引导",
+    bump: "提升 Onboarding 版本：老用户升级后也重跑新版 Onboarding"
+  };
+  function selected(name) {
+    var input = document.querySelector('input[name="' + name + '"]:checked');
+    return input ? input.value : "";
+  }
+  function syncDecisionName(key) {
+    var input = document.querySelector('input[name="dec-name"][value="' + key + '"]');
+    if (input) input.checked = true;
+  }
+  function updateSummary() {
+    document.querySelectorAll(".decision label").forEach(function (label) {
+      var input = label.querySelector("input");
+      label.classList.toggle("is-pick", !!(input && input.checked));
+    });
+    summaryEl.innerHTML =
+      "<b>新名称：</b>" + nameLabels[selected("dec-name")] + "\n" +
+      "<b>教程/跳过记录：</b>" + guideSeenLabels[selected("dec-guide-seen")] + "\n" +
+      "<b>会员按钮显示：</b>" + memberButtonLabels[selected("dec-member-button")] + "\n" +
+      "<b>新版 Onboarding 范围：</b>" + onboardingVersionLabels[selected("dec-onboarding-version")];
+  }
+  document.querySelectorAll('.decision input[type="radio"]').forEach(function (input) {
+    input.addEventListener("change", function () {
+      if (input.name === "dec-name") {
+        var radio = document.querySelector('input[name="feature-name"][value="' + input.value + '"]');
+        if (radio) { radio.checked = true; applyName(input.value); return; }
+      }
+      updateSummary();
+    });
+  });
+  copyBtn.addEventListener("click", function () {
+    var text = summaryEl.innerText.replace(/\n/g, "；");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        copyBtn.textContent = "已复制";
+        setTimeout(function () { copyBtn.textContent = "复制选择结果"; }, 1400);
+      }).catch(function () { copyBtn.textContent = "请手动复制"; });
+    } else {
+      copyBtn.textContent = "请手动复制";
+    }
+  });
+
+  applyName("hint");
+  resetGuideStep();
+  renderSettingsRow();
+  updateSummary();
+})();
+</script>
+</body>
+</html>

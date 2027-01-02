@@ -1970,7 +1970,6 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("MappingActionFilter.visibleCases"))
         // 自定义按键紧接基础按键，按键速度排在最后。
         #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
-        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .applications])"))
         #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
         #expect(source.contains("cases.append(contentsOf: [.hold, .buttonSpeed])"))
         #expect(source.contains("MouseMoveDistanceEditor"))
@@ -1985,8 +1984,13 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("source=basic_keys_header"))
         #expect(source.contains("result=editor_presented"))
         #expect(source.contains("configured: configured\n                        )\n                        .disabled(isManagedPowerAction)"))
-        // 顺序：打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        // 顺序：面板 → 打开 App → 鼠标/触摸 → 按住 → 按键速度。
+        #expect(source.contains("cases.append(contentsOf: [.commonPhrases, .panels, .applications])"))
         #expect(source.contains("cases.append(touchSurfaceVisible ? .touch : .mouse)"))
+        #expect(source.contains("if actions.contains(.openFunctionPanel)"))
+        #expect(source.contains("functionPanelActionControls("))
+        #expect(source.contains("FunctionPanelFavoritesView("))
+        #expect(!source.contains("function-panel-manage-favorites"))
         #expect(source.contains("case .touch, .hold, .buttonSpeed:"))
         #expect(source.contains("touchSurfaceVisible: showsTouchSurfaceTab"))
         #expect(source.contains("mappingTouchSettingsPanel"))
@@ -3324,5 +3328,21 @@ struct SettingsPageRegressionTests {
         #expect(labelSource.contains(".fixedSize(horizontal: true, vertical: false)"))
         #expect(labelSource.contains("minHeight: 34"))
         #expect(!labelSource.contains("minimumScaleFactor"))
+        #expect(labelSource.contains("fillsWidth: Bool = true"))
+        #expect(labelSource.contains("Image(systemName: \"crown.fill\")"))
+        #expect(labelSource.contains("Color.accentColor"))
+        #expect(!labelSource.contains("#A550A7"))
+
+        let secondaryStart = try #require(source.range(of: "private func mappingSecondaryButtonLabel("))
+        let secondaryEnd = try #require(source.range(
+            of: "private func inlineShortcutEditor(",
+            range: secondaryStart.upperBound..<source.endIndex
+        ))
+        let secondarySource = source[secondaryStart.lowerBound..<secondaryEnd.lowerBound]
+        #expect(secondarySource.contains(".font(.system(size: 14, weight: .medium))"))
+        #expect(secondarySource.contains(".font(.system(size: 13, weight: .medium))"))
+        #expect(secondarySource.contains(".padding(.horizontal, 12)"))
+        #expect(secondarySource.contains(".padding(.vertical, 8)"))
+        #expect(secondarySource.contains("minHeight: 34"))
     }
 }

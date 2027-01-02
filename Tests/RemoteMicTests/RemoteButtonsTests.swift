@@ -327,6 +327,33 @@ struct RemoteButtonsTests {
         #expect(configuredThenRemoved.contains(.openDimAgent))
     }
 
+    @Test func remoteModesOnlyAppearWhenPrivateComponentIsAvailable() {
+        let hidden = ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .escape,
+            experimentalContinuousRecordingEnabled: false
+        )
+        #expect(!hidden.contains(.mouseMode))
+        #expect(!hidden.contains(.clickMode))
+
+        let visible = ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .escape,
+            experimentalContinuousRecordingEnabled: false,
+            includeRemoteModes: true
+        )
+        #expect(visible.contains(.mouseMode))
+        #expect(visible.contains(.clickMode))
+
+        let existingBinding = ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .clickMode,
+            experimentalContinuousRecordingEnabled: false
+        )
+        #expect(existingBinding.contains(.clickMode))
+        #expect(!existingBinding.contains(.mouseMode))
+    }
+
     @Test func applicationActionsNeverRepeat() {
         let applicationActions = ButtonAction.allCases.filter { $0.presetApplication != nil }
         #expect(applicationActions.count == PresetApplication.allCases.count)
@@ -7065,6 +7092,12 @@ struct RemoteButtonsTests {
 
         #expect(downProfiles == [first])
         #expect(upProfiles == [first])
+    }
+
+    @Test func chromecastButtonSymbolsMatchTheCanvasIcons() {
+        #expect(RemoteButton.youtube.systemImage == "play.rectangle")
+        #expect(RemoteButton.netflix.systemImage == "n.square")
+        #expect(RemoteButton.input.systemImage == "rectangle.on.rectangle")
     }
 
 }

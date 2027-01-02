@@ -369,6 +369,7 @@ final class AppSettings: ObservableObject {
         static let buttonApplicationProfileIDs = "buttonApplicationProfileIDs"
         static let buttonMouseMoveDistances = "buttonMouseMoveDistances"
         static let secondaryButtonBindings = "secondaryButtonBindings"
+        static let functionPanelFavoriteIDs = "functionPanel.favoriteIDs"
         static let buttonRapidPressEnabled = "buttonRapidPressEnabled"
         static let buttonGestureTimingsByModel = "buttonGestureTimingsByModel"
         static let buttonGestureLearningsByModel = "buttonGestureLearningsByModel"
@@ -421,6 +422,8 @@ final class AppSettings: ObservableObject {
         static let trustedPhoneIdentityFingerprints = "security.trustedPhoneIdentityFingerprints"
         static let onboardingCompletedVersion = "onboarding.completedVersion"
         static let onboardingStep = "onboarding.step"
+        static let twoKeyClickOnboardingSeen = "onboarding.twoKeyClick.seen"
+        static let twoKeyClickGuideSeen = "twoKeyClick.guideSeen"
         static let onboardingRemoteAvailability = "onboarding.remoteAvailability"
         static let onboardingControlMethod = "onboarding.controlMethod"
         static let onboardingControlSource = "onboarding.controlSource"
@@ -792,6 +795,13 @@ final class AppSettings: ObservableObject {
             onInteractionModeChanged?(selectedRemoteProfileID)
             saveSecondaryBindings()
             saveSelectedRemoteProfileMappings()
+        }
+    }
+
+    /// 功能面板的全局收藏。只保存功能 ID，不保存名称、App 标识或用户内容。
+    @Published var functionPanelFavoriteIDs: [String] = [] {
+        didSet {
+            defaults.set(functionPanelFavoriteIDs, forKey: Keys.functionPanelFavoriteIDs)
         }
     }
 
@@ -1209,6 +1219,25 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(onboardingStep.rawValue, forKey: Keys.onboardingStep) }
     }
 
+    /// 用户走过新版 Onboarding 的「双键点击」页面后记为已看过；老用户不强制重跑，保持 false。
+    @Published private(set) var twoKeyClickOnboardingSeen: Bool {
+        didSet {
+            defaults.set(twoKeyClickOnboardingSeen, forKey: Keys.twoKeyClickOnboardingSeen)
+        }
+    }
+
+    /// 用户完成或跳过 3 步引导后记为已看过；教程按钮和首次进入共用这个标记。
+    @Published private(set) var twoKeyClickGuideSeen: Bool {
+        didSet {
+            defaults.set(twoKeyClickGuideSeen, forKey: Keys.twoKeyClickGuideSeen)
+        }
+    }
+
+    /// 老用户未走过新版 Onboarding 页面，且还没看过引导时，首次真正进入前先显示 3 步引导。
+    var shouldShowTwoKeyClickFirstRunGuide: Bool {
+        !twoKeyClickOnboardingSeen && !twoKeyClickGuideSeen
+    }
+
     @Published private(set) var onboardingRemoteAvailability: OnboardingRemoteAvailability {
         didSet {
             defaults.set(
@@ -1470,6 +1499,10 @@ final class AppSettings: ObservableObject {
         } else {
             buttonRapidPressEnabled = [:]
         }
+
+        functionPanelFavoriteIDs = defaults.stringArray(
+            forKey: Keys.functionPanelFavoriteIDs
+        ) ?? []
 
         if let decoded = Self.decodeSetting(
             [String: [String: ConfiguredButtonAction]].self,
@@ -1742,6 +1775,8 @@ final class AppSettings: ObservableObject {
             defaults.stringArray(forKey: Keys.trustedPhoneIdentityFingerprints) ?? []
         )
         onboardingCompletedVersion = defaults.integer(forKey: Keys.onboardingCompletedVersion)
+        twoKeyClickOnboardingSeen = defaults.bool(forKey: Keys.twoKeyClickOnboardingSeen)
+        twoKeyClickGuideSeen = defaults.bool(forKey: Keys.twoKeyClickGuideSeen)
         let persistedOnboardingStep = defaults.string(forKey: Keys.onboardingStep)
             .flatMap(OnboardingStep.init(rawValue:))
             ?? .welcome
@@ -2401,6 +2436,18 @@ final class AppSettings: ObservableObject {
         AppLogger.shared.write(
             "ONBOARDING SIRI_REMOTE phase=started initially_enabled=\(siriRemoteEnabled)"
         )
+    }
+
+    func markTwoKeyClickOnboardingSeen() {
+        guard !twoKeyClickOnboardingSeen else { return }
+        twoKeyClickOnboardingSeen = true
+        AppLogger.shared.write("TWO KEY CLICK ONBOARDING seen=true")
+    }
+
+    func markTwoKeyClickGuideSeen() {
+        guard !twoKeyClickGuideSeen else { return }
+        twoKeyClickGuideSeen = true
+        AppLogger.shared.write("TWO KEY CLICK GUIDE seen=true")
     }
 
     func completeOnboarding() {

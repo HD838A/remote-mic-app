@@ -1063,14 +1063,179 @@ struct OnboardingFlowTests {
         #expect(OnboardingStep.audio.next == .voiceTool)
         #expect(OnboardingStep.voiceTool.next == .voiceTest)
         #expect(OnboardingStep.voiceTest.next == .controls)
-        #expect(OnboardingStep.controls.next == .complete)
+        #expect(OnboardingStep.controls.next == .twoKeyClick)
+        #expect(OnboardingStep.twoKeyClick.next == .complete)
+        #expect(OnboardingStep.twoKeyClick.previous == .controls)
         #expect(OnboardingStep.complete.next == nil)
 
         #expect(OnboardingPhase.phase(for: .welcome) == .prepare)
         #expect(OnboardingPhase.phase(for: .remoteAvailability) == .prepare)
         #expect(OnboardingPhase.phase(for: .controlMethod) == .prepare)
         #expect(OnboardingPhase.phase(for: .permissions) == .setup)
+        #expect(OnboardingPhase.phase(for: .twoKeyClick) == .tryIt)
         #expect(OnboardingPhase.phase(for: .complete) == .tryIt)
+    }
+
+    @Test func twoKeyClickOnboardingPageAllowsContinueWithoutMembershipCapabilities() {
+        #expect(OnboardingFlowPolicy.canContinue(
+            from: .twoKeyClick,
+            voiceTool: .unselected,
+            capabilities: OnboardingCapabilities()
+        ))
+    }
+
+    @Test @MainActor func twoKeyClickOnboardingPageContinuesForNonPlusAndMarksSeen() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .twoKeyClick,
+            remoteAvailability: .noRemote,
+            controlMethod: .webRemote,
+            voiceTool: .other
+        )
+        defer { fixture.close() }
+        #expect(fixture.probe.actions["continue"] != nil)
+        #expect(!fixture.settings.twoKeyClickOnboardingSeen)
+        fixture.probe.invoke("continue")
+        #expect(fixture.settings.onboardingStep == .twoKeyClick)
+        #expect(!fixture.settings.twoKeyClickOnboardingSeen)
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.settleLayout()
+        fixture.probe.invoke("continue")
+        #expect(fixture.settings.onboardingStep == .complete)
+        #expect(fixture.settings.twoKeyClickOnboardingSeen)
+    }
+
+    @Test func twoKeyClickTrialRequiresTwoMatchingKeys() {
+        #expect(TwoKeyClickTrial.targets.map(\.code) == ["↑↑", "↑↓", "↑←", "↑⏻"])
+        let first = TwoKeyClickTrial.apply(symbol: "↑", to: .idle)
+        #expect(first == .first("↑"))
+        #expect(TwoKeyClickTrial.apply(symbol: "↑", to: first) == .success(0))
+        #expect(TwoKeyClickTrial.apply(symbol: "↓", to: first) == .success(1))
+        #expect(TwoKeyClickTrial.apply(symbol: "←", to: first) == .success(2))
+        #expect(TwoKeyClickTrial.apply(symbol: "⏻", to: first) == .success(3))
+        #expect(TwoKeyClickTrial.apply(symbol: "→", to: first) == .noMatch("↑→"))
+        #expect(TwoKeyClickTrial.apply(symbol: "↓", to: .idle) == .noPrefix("↓"))
+        #expect(TwoKeyClickTrial.symbol(for: .volumeUp) == "+")
+        #expect(TwoKeyClickTrial.symbol(for: .power) == "⏻")
+    }
+
+    @Test func onboardingOKPolicyPreservesPageTasksBeforeContinuing() {
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .welcome,
+            okTaskAlreadySatisfied: false,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .continueFlow)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .welcome,
+            okTaskAlreadySatisfied: false,
+            canContinue: false,
+            trialSucceeded: false
+        ) == .ignore)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .remote,
+            okTaskAlreadySatisfied: false,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .recordRemoteButtonThenStop)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .remote,
+            okTaskAlreadySatisfied: true,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .recordRemoteButtonThenContinue)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .controls,
+            okTaskAlreadySatisfied: false,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .recordTestedControlThenStop)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .controls,
+            okTaskAlreadySatisfied: true,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .recordTestedControlThenContinue)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .controls,
+            okTaskAlreadySatisfied: true,
+            canContinue: false,
+            trialSucceeded: false
+        ) == .recordTestedControlThenStop)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .twoKeyClick,
+            okTaskAlreadySatisfied: false,
+            canContinue: true,
+            trialSucceeded: false
+        ) == .trialKey)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .twoKeyClick,
+            okTaskAlreadySatisfied: false,
+            canContinue: true,
+            trialSucceeded: true
+        ) == .continueFlow)
+        #expect(OnboardingOKKeyPolicy.action(
+            for: .twoKeyClick,
+            okTaskAlreadySatisfied: false,
+            canContinue: false,
+            trialSucceeded: true
+        ) == .ignore)
+    }
+
+    @Test @MainActor func onboardingOKKeyContinuesNormalPage() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .welcome,
+            remoteAvailability: .noRemote,
+            controlMethod: .webRemote,
+            voiceTool: .other
+        )
+        defer { fixture.close() }
+        fixture.probe.invoke("onboarding-ok")
+        #expect(fixture.settings.onboardingStep == .remoteAvailability)
+    }
+
+    @Test @MainActor func onboardingOKKeyFeedsTrialThenContinuesAfterSuccess() throws {
+        let fixture = try OnboardingOffscreenFixture(
+            step: .twoKeyClick,
+            remoteAvailability: .noRemote,
+            controlMethod: .webRemote,
+            voiceTool: .other
+        )
+        defer { fixture.close() }
+        fixture.probe.invoke("onboarding-ok")
+        #expect(fixture.settings.onboardingStep == .twoKeyClick)
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.probe.invoke("two-key-click-trial.up")
+        fixture.settleLayout()
+        fixture.probe.invoke("onboarding-ok")
+        #expect(fixture.settings.onboardingStep == .complete)
+        #expect(fixture.settings.twoKeyClickOnboardingSeen)
+    }
+
+    @Test func twoKeyClickFirstRunGuideFlagsPersist() throws {
+        let suiteName = "OnboardingFlowTests.twoKeyClick.\(UUID().uuidString)"
+        let defaults = try #require(TestUserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.shouldShowTwoKeyClickFirstRunGuide)
+
+        settings.markTwoKeyClickOnboardingSeen()
+        #expect(settings.twoKeyClickOnboardingSeen)
+        #expect(!settings.shouldShowTwoKeyClickFirstRunGuide)
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.twoKeyClickOnboardingSeen)
+        #expect(!reloaded.shouldShowTwoKeyClickFirstRunGuide)
+
+        let guideSuite = "OnboardingFlowTests.twoKeyClickGuide.\(UUID().uuidString)"
+        let guideDefaults = try #require(TestUserDefaults(suiteName: guideSuite))
+        defer { guideDefaults.removePersistentDomain(forName: guideSuite) }
+        let guideSettings = AppSettings(defaults: guideDefaults)
+        guideSettings.markTwoKeyClickGuideSeen()
+        #expect(guideSettings.twoKeyClickGuideSeen)
+        #expect(!guideSettings.twoKeyClickOnboardingSeen)
+        #expect(!guideSettings.shouldShowTwoKeyClickFirstRunGuide)
+        let reloadedGuide = AppSettings(defaults: guideDefaults)
+        #expect(reloadedGuide.twoKeyClickGuideSeen)
     }
 
     @Test func ordinaryButtonValidationSuppressesExistingMappingsOnlyOnControlsPage() {
@@ -2201,7 +2366,7 @@ struct OnboardingFlowTests {
         #expect(rendererSource.contains("let controlSource = requestedControlSource"))
         #expect(rendererSource.contains("settings.setOnboardingControlSource(controlSource)"))
         #expect(rendererSource.contains("return \"control-source\""))
-        #expect(rendererSource.contains("case .voiceTest, .controls, .complete:"))
+        #expect(rendererSource.contains("case .voiceTest, .controls, .twoKeyClick, .complete:"))
         #expect(rendererSource.contains("VirtualMicrophonePolicy.deviceUID"))
         #expect(buildSource.contains("$ROOT/Resources/Onboarding"))
         #expect(verifySource.contains("Resources/Onboarding/*.png(N)"))
@@ -4173,7 +4338,14 @@ struct OnboardingFlowTests {
             range: buttonReceiveStart.upperBound..<viewSource.endIndex
         ))
         let buttonReceiveSource = viewSource[buttonReceiveStart.lowerBound..<buttonReceiveEnd.lowerBound]
-        #expect(buttonReceiveSource.contains("recoverRemoteConnectionIfNeeded()"))
+        #expect(buttonReceiveSource.contains("handleOnboardingConfirmedButton(button, source: \"physical_remote\")"))
+        let confirmedStart = try #require(viewSource.range(of: "private func handleOnboardingConfirmedButton("))
+        let confirmedEnd = try #require(viewSource.range(
+            of: "private func handleOnboardingOKButton(",
+            range: confirmedStart.upperBound..<viewSource.endIndex
+        ))
+        let confirmedSource = viewSource[confirmedStart.lowerBound..<confirmedEnd.lowerBound]
+        #expect(confirmedSource.contains("recoverRemoteConnectionIfNeeded()"))
 
         let modelSource = try String(
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
@@ -5260,7 +5432,7 @@ struct OnboardingFlowTests {
 
         let welcome = try OnboardingOffscreenFixture(step: .welcome)
         defer { welcome.close() }
-        #expect(Set(welcome.probe.actions.keys) == ["community-help", "continue"])
+        #expect(Set(welcome.probe.actions.keys) == ["community-help", "continue", "onboarding-ok"])
         invoke("community-help", on: welcome)
         invoke("continue", on: welcome)
         #expect(welcome.settings.onboardingStep == .remoteAvailability)
