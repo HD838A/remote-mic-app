@@ -4,7 +4,7 @@
 
 - [ ] 通用语音会话状态同步（CoreAudio 闭环）
   - 2026-12-23：公开宿主新增 SayAll 虚拟麦克风 UID 监听与通用状态机，Chromecast 语音键驱动改为观察 CoreAudio 输入流后再确认/收尾；不依赖第三方 bundle ID，不改移动端协议与页面。自动化与构建已通过，真实 Chromecast 与输入工具验收、校准/设备不匹配/停止超时提示 UI 仍待完成。
-  - 验收步骤见 `Testing/VoiceSessionStateReconciliation.md`，方案见私有仓 PR #876。
+  - 验收步骤见私有仓 Chromecast 测试手册，方案见私有仓 PR #876。
 
 - [ ] 普通组合键统一走完整物理按键序列（#918）
   - 2026-12-07 按 Review 意见采用纯 always-on 方案：不新增通用设置 UI 开关、配置备份字段或全局隐藏 `defaults` 回退，也不做自动检测屏幕共享；普通内置组合键、自定义 App 键盘聚焦快捷键与 cmux 终端焦点恢复快捷键统一直接调用 `ShortcutEventSequence.send`（修饰键按下 → 主键按下/松开 → 修饰键逆序松开；屏幕共享仅为典型触发场景之一，其他依赖真实修饰键边沿的远控/跨屏/虚拟机及应用同理受益；不保留通用 `postKey` 辅助函数）。

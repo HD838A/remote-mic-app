@@ -2545,8 +2545,7 @@ struct SettingsView: View {
                           let trigger = ButtonTrigger(rawValue: triggerID)
                     else { return localization.text("action.disabled") }
                     // 系统占用键（left/right/select）不在本 App 的映射范围内：单击槽位展示该键
-                    // 在系统侧的实际行为，其余槽位无动作。行为由 macOS 配件服务（BT-AACP）产生，
-                    // 详见 Testing/ChromecastVoicePitfalls.md。
+                    // 在系统侧的实际行为，其余槽位无动作。行为由 macOS 配件服务（BT-AACP）产生。
                     if let control = ChromecastRemoteControl(rawValue: controlID),
                        ChromecastRemoteControl.isSystemManaged(
                            control,
