@@ -60,6 +60,23 @@ struct SettingsPageRegressionTests {
         #expect(width >= needed)
     }
 
+    @MainActor @Test func sidebarBrandHeaderUsesApprovedOpticalSpacing() {
+        #expect(SettingsPageBehavior.sidebarHeaderIconSpacing == 12)
+        #expect(SettingsPageBehavior.sidebarHeaderTitleVersionSpacing == 0)
+        #expect(SettingsPageBehavior.sidebarHeaderTextTopPadding == 7.5)
+        let width = SettingsPageBehavior.sidebarWidth(
+            headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
+            headerVersionWidth: SettingsPageBehavior.sidebarTextWidth(
+                "2.1.9",
+                size: SettingsPageBehavior.sidebarHeaderVersionFontSize,
+                weight: .regular
+            ),
+            rowLabelWidths: [0]
+        )
+        #expect(width == 133)
+        #expect(width <= SettingsPageBehavior.sidebarWidthBounds.upperBound)
+    }
+
     @MainActor @Test func sidebarRowsGrowForLongNamesWithoutShrinkingText() {
         func height(_ title: String, badge: Bool = false) -> CGFloat {
             NSHostingView(rootView: SettingsSidebarRow(

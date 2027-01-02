@@ -50,7 +50,7 @@
 
 ## 用例 1B：固定侧边栏品牌与个人中心图标
 
-1. 在生产最小窗口 `1067 × 760` 打开按键页。侧边栏宽度按当前语言最宽一行测量（区间 `104–136pt`，中英文都约 `129pt`），文字到左缘和右缘均为 `15pt`；顶部 `44 × 44pt` Logo 在左，`16pt` Oxanium SemiBold 600 的 `SayAll` 及紧凑版本行在右。Logo 距窗口控制区下沿 `16pt`，不与原生窗口按钮重叠。
+1. 在生产最小窗口 `1067 × 760` 打开按键页。侧边栏宽度按当前语言最宽一行测量（区间 `104–136pt`，中英文都约 `133pt`），文字到左缘和右缘均为 `15pt`；顶部 `44 × 44pt` Logo 在左，`16pt` Oxanium SemiBold 600 的 `SayAll` 与 `12pt` 版本行在右，水平间距 `12pt`；文字块按 Logo 可见方块中心垂直居中，标题下伸部到版本顶部约 `4pt`。Logo 距窗口控制区下沿 `16pt`，不与原生窗口按钮重叠。
 2. 依次点击全部可见导航入口，包括连接、回眸、设置和个人中心；在页面中滚动，确认顶部品牌区和底部个人中心保持固定。安装包包含较多可选功能时，滚动侧边栏中间导航区并点击全部入口。
 3. 确认侧边栏没有独立分享按钮；最后一项个人中心保留原有账号名或“我的”，图标为 `person.crop.circle` 系统个人账户图标。
 4. 在设置页切换“经典鸭”和“几何鸭”，确认顶部 Logo 立即同步，底部个人账户图标保持不变；切换页面、退出并重启后仍显示所选图标。资源缺失回退按用例 1A 执行。
@@ -99,6 +99,20 @@
 - 包检查：`scripts/verify-app.sh dist/SayAll.app` 通过（`APP VERIFY PASS`）。
 - 截图索引：[manifest.json](../Screenshots/2026-11-15-about-update-fixture/manifest.json)。图片字节保存在仓库外持久目录；该记录使用当时的 `1020 × 772` 截图夹具，真实发布 PR 必须附 GitHub 可访问的实际运行截图。
 - 该结果只证明静态截图夹具和 About 页面布局，不替代真实更新检查、Sparkle 安装、真实窗口导航、权限或硬件验收。
+
+2027-01-02 侧边栏品牌区改版验证（方案一 · 光学居中）：Logo 到文字间距 `8 → 12pt`，文字块按 Logo 可见方块中心光学居中（文字块顶部内边距 `7.5pt`，标题与版本行距 `0pt`），`SayAll` 下伸部到版本顶部约 `4pt`（原 `0.5pt`）。
+
+- 自动化：`swift test --disable-keychain --filter SettingsPageRegressionTests` 通过 94 项，新增 `sidebarBrandHeaderUsesApprovedOpticalSpacing` 锁定间距、行距、顶距与中文侧边栏宽度 `133pt`。
+- 构建：`SAYALL_PRIVATE_PLATFORM_MODE=public SAYALL_BUILD_CHANNEL=public CODE_SIGN_IDENTITY=- scripts/build-app.sh` 通过（公开 Release 构建、ad-hoc 签名、`LOCALIZATION VERIFY PASS`、`APP VERIFY PASS`）。
+- 生产截图：公开 Release `SayAll.app`（`2.1.9`）的 `SettingsScreenshotRenderer` 在 `1067 × 760` 生成中英文浅深色 4 张 About 页面 PNG（`2134 × 1520`），另生成 zh-Hans 浅色全部 11 个 section。像素测量：中文侧边栏 `133pt`（英文因 `Button Profiles` 行保持 `136pt` 上限）；Logo 可见方块 `y 19.2–56.7`（中心 `38.0`）；`SayAll` 墨迹 `24.5–38.5`，版本墨迹 `42.5–51.0`，文字块墨迹中心 `37.75`（与 Logo 中心相差 `0.25pt`）；下伸部到版本顶部 `4.0pt`。10 个可测 section 的侧边栏宽度与页头数值一致，无裁切。截图字节保存在仓库外 `~/SayAllEvidence/sidebar-brand-header-20270102/shots/`，索引见 [manifest.json](../Screenshots/2027-01-02-sidebar-brand-header/manifest.json)。
+- 未覆盖边界：本轮未中断用户正在运行的旧版 `SayAll.app`，真实最小窗口内逐项点击全部侧边栏入口和滚动检查留待现场确认；离屏结果只证明静态布局，不替代真实窗口交互、权限或硬件验收。
+
+| 截图 | SHA-256 |
+| --- | --- |
+| `zh-Hans-light/about-1067x760.png` | `183b9d73569c57cc8ad257f1d0bb052ba6181880562311c44cab9303ae9bee20` |
+| `zh-Hans-dark/about-1067x760.png` | `e928261f9bf001d564d18829c5205f49755218037663f6829764c43e633680f2` |
+| `en-light/about-1067x760.png` | `d191f6e8db5e210877056bfbabe4e41be417657e972baa0bb75a9a1d60503a9b` |
+| `en-dark/about-1067x760.png` | `5836470f35b187d05e02c070b5a93a6c652ae25a7d5aaf9400c462f2ccef6a22` |
 
 ## 用例 2：无更新与更新信息不可用
 

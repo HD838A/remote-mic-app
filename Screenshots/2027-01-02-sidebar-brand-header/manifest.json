@@ -1,0 +1,90 @@
+{
+  "batch": "2027-01-02-sidebar-brand-header",
+  "date": "2027-01-02",
+  "purpose": "侧边栏品牌区改版（方案一 · 光学居中）：Logo 到文字间距 12pt，文字块按 Logo 可见方块中心光学居中，SayAll 下伸部到版本顶部约 4pt，侧边栏宽度 133pt",
+  "branch": "fix/sidebar-brand-header-20270102",
+  "pr": "",
+  "source_commit": "",
+  "app_version": "2.1.9",
+  "app_build": "747",
+  "build_mode": "public release build (ad-hoc signed); offscreen production UI evidence only, not a distributed candidate",
+  "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
+  "storage_path": "/Users/andy/SayAllEvidence/sidebar-brand-header-20270102/shots",
+  "renderer": "production SettingsScreenshotRenderer from the built SayAll.app with isolated preferences",
+  "window_points": {
+    "settings": [
+      1067,
+      760
+    ]
+  },
+  "pixel_size": {
+    "settings": [
+      2134,
+      1520
+    ]
+  },
+  "notes": [
+    "Screenshots come from the built public release SayAll.app production SwiftUI view through the hidden offscreen renderer at the production minimum window 1067x760; they prove static UI only.",
+    "Measured on zh-Hans-light and en-light: sidebar width 133pt (zh-Hans) and 136pt (en cap due to Button Profiles row); logo visible tile y 19.2–56.7 (center 38.0); SayAll ink y 24.5–38.5; version ink y 42.5–51.0; text ink center 37.75; descender-to-version gap 4.0pt (previously 0.5pt).",
+    "All 11 settings sections rendered at 1067x760 zh-Hans light share the same sidebar width and brand-header geometry; 10 measurable sections have no clipping (commonPhrases renders blank in the existing offscreen renderer, unrelated to this change).",
+    "The real-window click-through of every sidebar entry was not executed in this round to avoid interrupting the user's running SayAll.app; it remains a manual check."
+  ],
+  "images": [
+    {
+      "file": "images/zh-Hans-light-about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "183b9d73569c57cc8ad257f1d0bb052ba6181880562311c44cab9303ae9bee20",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "light",
+      "capture_scope": "production-settings-renderer",
+      "alt": "设置页中文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
+      "external_url": ""
+    },
+    {
+      "file": "images/zh-Hans-dark-about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "e928261f9bf001d564d18829c5205f49755218037663f6829764c43e633680f2",
+      "view": "settings",
+      "section": "about",
+      "language": "zh-Hans",
+      "appearance": "dark",
+      "capture_scope": "production-settings-renderer",
+      "alt": "设置页中文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
+      "external_url": ""
+    },
+    {
+      "file": "images/en-light-about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "d191f6e8db5e210877056bfbabe4e41be417657e972baa0bb75a9a1d60503a9b",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "light",
+      "capture_scope": "production-settings-renderer",
+      "alt": "设置页英文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
+      "external_url": ""
+    },
+    {
+      "file": "images/en-dark-about-1067x760.png",
+      "format": "PNG",
+      "width": 2134,
+      "height": 1520,
+      "sha256": "5836470f35b187d05e02c070b5a93a6c652ae25a7d5aaf9400c462f2ccef6a22",
+      "view": "settings",
+      "section": "about",
+      "language": "en",
+      "appearance": "dark",
+      "capture_scope": "production-settings-renderer",
+      "alt": "设置页英文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
+      "external_url": ""
+    }
+  ]
+}
