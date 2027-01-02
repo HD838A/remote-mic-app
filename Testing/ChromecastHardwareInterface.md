@@ -608,6 +608,32 @@ CODE_SIGN_IDENTITY="Developer ID Application: lei qian (L3QHLDRPAY)" \
 
 失败判定：输入法被反复开关；或最终状态与实际不符。
 
+### 用例 8a：语音键场景补全（2027-01-02）
+
+对应产品规范 `feature/voice-input-settings/PRODUCT_SPEC.md` 的「Chromecast 语音键场景」。默认在「按一次说话」模式、目标输入工具处于免按/点按收音模式时验证。
+
+1. **单按开始、单按结束**
+   1. 遥控器语音键按一次开始，说一句话，再按一次语音键结束。
+   2. 预期：日志依次出现 `ATVV VOICE gesture ... action=latch`、`action=stop`；会话以 `reason=toggle_second_tap` 完成，`audio_batches > 0`，无 `reason=no_samples`；目标工具正常输出文字并回到空闲。
+   3. 失败判定：第二次按键后仍有电平图或持续收音；或音频为 0。
+
+2. **单按开始、键盘任意键结束**
+   1. 遥控器语音键按一次开始，说一句话，在目标工具的免按/点按模式下按键盘任意键结束。
+   2. 预期：目标工具结束收音并关闭输入流；日志出现 `VOICE INPUT ACTIVITY ... target_device_active=false`、`VOICE SESSION RECONCILE phase=external_stop ... result=observed`、`CHROMECAST VOICE phase=ended result=external_stop`，随后会话以 `reason=cancelled.external_stop` 完成并关闭宿主请求流；不额外发送停止点按。
+   3. 失败判定：目标工具已结束但 Chromecast 会话仍停在收音中；或宿主额外发送停止点按把工具重新打开。
+   4. 说明：宿主不把任意键盘键作为结束条件，也不拦截这些按键；结束判定来自目标工具关闭输入流。若目标工具不支持任意键结束，本条不适用，按工具自身结束方式验证。
+
+3. **键盘 Fn 开始（暂不支持）**
+   1. 按键盘 Fn 一次，尝试开始收音，说话，再按一次遥控器语音键或键盘任意键结束。
+   2. 当前预期：按键盘 Fn 不会产生 `CHROMECAST VOICE phase=started`，也不会建立 Chromecast ATVV 流；本场景记录为已知不支持边界，不作为通过项。
+   3. 后续支持时再补充真机通过判据和自动化覆盖。
+
+4. **快速按两次开始、单按结束**
+   1. 遥控器语音键快速按两次开始（第二次按下距首次 latch 小于 0.15 秒），说一句话，再按一次语音键结束。
+   2. 预期：日志出现 `ATVV VOICE gesture ... action=debounced`（第二次按下被防抖忽略），识别保持；随后仍出现 `ATVV MIC_OPEN written` / `accepted` 并建立宿主流，音频持续；最后出现 `action=stop`，会话以 `reason=toggle_second_tap` 完成且 `audio_batches > 0`。
+   3. 失败判定：快速第二次按下导致会话结束；或延迟 `MIC_OPEN` 被取消导致零音频；或第三次按下不能结束。
+   4. 边界：第二次按下距 latch 超过 0.15 秒时，按场景 1 的正常第二次点按结束处理。
+
 ### 用例 9：与 Siri Remote 并存（仅当包同时包含两者）
 
 本测试包只包含 Chromecast。要验证并存，需同时带 `SAYALL_SIRI_REMOTE_PACKAGE_PATH` 构建（另需 `libopus` 与 Developer ID 签名）。

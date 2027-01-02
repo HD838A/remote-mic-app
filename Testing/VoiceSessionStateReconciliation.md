@@ -111,7 +111,7 @@ CHROMECAST VOICE phase=started|uncertain|ended|stop_retry|attention|start_timeou
 ### 4. 录音中外部结束
 
 1. 通过 Chromecast 开始录音，确认工具正在使用 SayAll。
-2. 在工具界面或工具自身超时/输入法切换中结束录音。
+2. 在工具界面或工具自身超时/输入法切换中结束录音；典型场景是目标工具处于免按/点按模式时按键盘任意键结束。
 
 预期：
 
