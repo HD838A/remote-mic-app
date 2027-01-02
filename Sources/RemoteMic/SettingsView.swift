@@ -163,10 +163,10 @@ enum SettingsPageBehavior {
     static let sidebarRowIconSpacing: CGFloat = 8
     static let sidebarRowFontSize: CGFloat = 13
     static let sidebarHeaderIconWidth: CGFloat = 44
-    /// 图标图片自带约 3pt 透明安全边距；页头左内边距 12pt 让可见方块左缘落在 15pt，
-    /// 与导航图标列对齐，同时让 Logo 可见左右间距都约 15pt。
+    /// 图标图片自带约 3pt 透明安全边距；页头左内边距 12pt 让可见方块左缘落在约 15pt，
+    /// 与导航图标列对齐。框间距 11pt 让可见方块到文字也约 15pt，Logo 可见左右间距相等。
     static let sidebarHeaderLeadingInset: CGFloat = 12
-    static let sidebarHeaderIconSpacing: CGFloat = 12
+    static let sidebarHeaderIconSpacing: CGFloat = 11
     static let sidebarHeaderTitleFontSize: CGFloat = 16
     static let sidebarHeaderVersionFontSize: CGFloat = 12
     /// 品牌文字块按 Logo 可见方块光学居中：标题与版本行距和文字块顶距一起调整，

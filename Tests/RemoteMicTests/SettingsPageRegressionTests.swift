@@ -63,7 +63,7 @@ struct SettingsPageRegressionTests {
 
     @MainActor @Test func sidebarBrandHeaderUsesApprovedOpticalSpacing() {
         #expect(SettingsPageBehavior.sidebarHeaderLeadingInset == 12)
-        #expect(SettingsPageBehavior.sidebarHeaderIconSpacing == 12)
+        #expect(SettingsPageBehavior.sidebarHeaderIconSpacing == 11)
         #expect(SettingsPageBehavior.sidebarHeaderTitleVersionSpacing == 0)
         #expect(SettingsPageBehavior.sidebarHeaderTextTopPadding == 7.5)
         let width = SettingsPageBehavior.sidebarWidth(
@@ -75,7 +75,7 @@ struct SettingsPageRegressionTests {
             ),
             rowLabelWidths: [0]
         )
-        #expect(width == 130)
+        #expect(width == 129)
         #expect(width <= SettingsPageBehavior.sidebarWidthBounds.upperBound)
     }
 
