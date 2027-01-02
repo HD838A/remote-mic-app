@@ -1,12 +1,12 @@
 {
   "batch": "2027-01-02-sidebar-brand-header",
   "date": "2027-01-02",
-  "purpose": "侧边栏品牌区改版（方案一 · 光学居中）：Logo 到文字间距 12pt，文字块按 Logo 可见方块中心光学居中，SayAll 下伸部到版本顶部约 4pt，侧边栏宽度 133pt",
+  "purpose": "侧边栏品牌区改版（方案一 · 光学居中）：Logo 图片框左缘 12pt（可见方块左缘约 15pt，与导航图标列对齐），Logo 到文字框间距 12pt（可见左右间距约 15–16pt），文字块按 Logo 可见方块中心光学居中，SayAll 下伸部到版本顶部约 4pt，中文侧边栏宽度 130pt",
   "branch": "fix/sidebar-brand-header-20270102",
   "pr": "https://github.com/HD838A/remote-mic-app/pull/1510",
-  "source_commit": "1975f1ea555becb7303b39ac28cc2874340abe87",
+  "source_commit": "ae7a6c55ace2cc416932c7c9d69ac90542d28a5c",
   "app_version": "2.1.9",
-  "app_build": "747",
+  "app_build": "779",
   "build_mode": "public release build (ad-hoc signed); offscreen production UI evidence only, not a distributed candidate",
   "storage": "GitHub PR native attachments; original PNG bytes retained outside the repository",
   "storage_path": "/Users/andy/SayAllEvidence/sidebar-brand-header-20270102/shots",
@@ -25,9 +25,9 @@
   },
   "notes": [
     "Screenshots come from the built public release SayAll.app production SwiftUI view through the hidden offscreen renderer at the production minimum window 1067x760; they prove static UI only.",
-    "Measured on zh-Hans-light and en-light: sidebar width 133pt (zh-Hans) and 136pt (en cap due to Button Profiles row); logo visible tile y 19.2–56.7 (center 38.0); SayAll ink y 24.5–38.5; version ink y 42.5–51.0; text ink center 37.75; descender-to-version gap 4.0pt (previously 0.5pt).",
+    "Measured on zh-Hans-light and en-light: sidebar width 130pt (zh-Hans) and 136pt (en cap due to Button Profiles row); logo visible tile x 15.0–53.0 (about 15pt from the sidebar edge), y 19.2–56.7 (center 38.0); SayAll ink x 68.5–113.5, y 24.5–38.5; version ink y 42.5–51.0; visible gap tile-to-text about 15.5–16pt; text ink center 37.75; descender-to-version gap 4.0pt (previously 0.5pt).",
     "All 11 settings sections rendered at 1067x760 zh-Hans light share the same sidebar width and brand-header geometry; 10 measurable sections have no clipping (commonPhrases renders blank in the existing offscreen renderer, unrelated to this change).",
-    "The real-window click-through of every sidebar entry was not executed in this round to avoid interrupting the user's running SayAll.app; it remains a manual check."
+    "The real-window click-through of every sidebar entry remains a manual check in the local test app SayAll 2.1.9 (Build 779); offscreen renders remain static UI evidence."
   ],
   "images": [
     {
@@ -35,56 +35,56 @@
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "183b9d73569c57cc8ad257f1d0bb052ba6181880562311c44cab9303ae9bee20",
+      "sha256": "46d189644f88ecf43d46cf4a49cea2a5d6096c13d90e7451b4090d9d446e2416",
       "view": "settings",
       "section": "about",
       "language": "zh-Hans",
       "appearance": "light",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页中文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": "https://github.com/user-attachments/assets/6faaf3a8-ba89-4c48-a2c4-cd719ce15803"
+      "external_url": ""
     },
     {
       "file": "images/zh-Hans-dark-about-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "e928261f9bf001d564d18829c5205f49755218037663f6829764c43e633680f2",
+      "sha256": "3dcb3e7d90ed149defa2e5a344b25f5e2e4df41cd8a93aa25bc1cd4026082301",
       "view": "settings",
       "section": "about",
       "language": "zh-Hans",
       "appearance": "dark",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页中文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": "https://github.com/user-attachments/assets/609628a0-dc8b-464f-99da-c710edb589d7"
+      "external_url": ""
     },
     {
       "file": "images/en-light-about-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "d191f6e8db5e210877056bfbabe4e41be417657e972baa0bb75a9a1d60503a9b",
+      "sha256": "64e5a4e0078072ade6d862c8f1e229ac9a89c333d440368096f04d019c2e6b6b",
       "view": "settings",
       "section": "about",
       "language": "en",
       "appearance": "light",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页英文浅色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": "https://github.com/user-attachments/assets/1d9322fe-8127-474b-b686-b3ad3a71579a"
+      "external_url": ""
     },
     {
       "file": "images/en-dark-about-1067x760.png",
       "format": "PNG",
       "width": 2134,
       "height": 1520,
-      "sha256": "5836470f35b187d05e02c070b5a93a6c652ae25a7d5aaf9400c462f2ccef6a22",
+      "sha256": "2622028058a37e0b70aa0d500d616d0c515079fd49effaec2e820858d856c2a7",
       "view": "settings",
       "section": "about",
       "language": "en",
       "appearance": "dark",
       "capture_scope": "production-settings-renderer",
       "alt": "设置页英文深色：侧边栏品牌区 Logo 与 SayAll、2.1.9 间距",
-      "external_url": "https://github.com/user-attachments/assets/7ed9aa7f-772b-4055-9a8b-e7f7aed81bd8"
+      "external_url": ""
     }
   ]
 }
