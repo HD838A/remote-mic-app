@@ -163,6 +163,9 @@ enum SettingsPageBehavior {
     static let sidebarRowIconSpacing: CGFloat = 8
     static let sidebarRowFontSize: CGFloat = 13
     static let sidebarHeaderIconWidth: CGFloat = 44
+    /// 图标图片自带约 3pt 透明安全边距；页头左内边距 12pt 让可见方块左缘落在 15pt，
+    /// 与导航图标列对齐，同时让 Logo 可见左右间距都约 15pt。
+    static let sidebarHeaderLeadingInset: CGFloat = 12
     static let sidebarHeaderIconSpacing: CGFloat = 12
     static let sidebarHeaderTitleFontSize: CGFloat = 16
     static let sidebarHeaderVersionFontSize: CGFloat = 12
@@ -178,10 +181,11 @@ enum SettingsPageBehavior {
         rowLabelWidths: [CGFloat]
     ) -> CGFloat {
         let headerTextWidth = max(headerTitleWidth, headerVersionWidth)
-        let headerWidth = sidebarRowInset * 2
+        let headerWidth = sidebarHeaderLeadingInset
             + sidebarHeaderIconWidth
             + sidebarHeaderIconSpacing
             + headerTextWidth
+            + sidebarRowInset
         let rowWidth = (rowLabelWidths.max() ?? 0)
             + sidebarRowInset * 2
             + sidebarRowIconWidth
@@ -1261,7 +1265,8 @@ struct SettingsView: View {
                 }
                 .padding(.top, SettingsPageBehavior.sidebarHeaderTextTopPadding)
             }
-            .padding(.horizontal, SettingsPageBehavior.sidebarRowInset)
+            .padding(.leading, SettingsPageBehavior.sidebarHeaderLeadingInset)
+            .padding(.trailing, SettingsPageBehavior.sidebarRowInset)
             .padding(.top, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 75, alignment: .topLeading)
