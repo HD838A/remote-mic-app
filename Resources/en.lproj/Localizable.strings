@@ -1278,6 +1278,7 @@
 "onboarding.two_key_click.demo.back" = "Back";
 "onboarding.two_key_click.demo.share" = "Share";
 "onboarding.two_key_click.demo.save" = "Save";
+"onboarding.two_key_click.demo.close" = "Close";
 "onboarding.two_key_click.trial.prompt" = "Try two keys: press ↑ then ↑ to choose Back";
 "onboarding.two_key_click.trial.first_pressed" = "Pressed %@; press one more key";
 "onboarding.two_key_click.trial.no_prefix" = "Start with ↑ here, then press one more key";

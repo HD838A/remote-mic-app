@@ -1277,6 +1277,7 @@
 "onboarding.two_key_click.demo.back" = "返回";
 "onboarding.two_key_click.demo.share" = "分享";
 "onboarding.two_key_click.demo.save" = "保存";
+"onboarding.two_key_click.demo.close" = "关闭";
 "onboarding.two_key_click.trial.prompt" = "按两个键试一试：↑ 再 ↑ 选择「返回」";
 "onboarding.two_key_click.trial.first_pressed" = "已按 %@，再按一个键";
 "onboarding.two_key_click.trial.no_prefix" = "这里用 ↑ 开始，再按一个键";

@@ -1213,6 +1213,46 @@ enum OnboardingVoiceTestConfigurationPolicy {
     }
 }
 
+enum OnboardingOKKeyAction: Equatable {
+    case recordRemoteButtonThenStop
+    case recordRemoteButtonThenContinue
+    case recordTestedControlThenStop
+    case recordTestedControlThenContinue
+    case trialKey
+    case continueFlow
+    case ignore
+}
+
+/// OK key behavior on onboarding. Pages without an OK task treat OK as the
+/// bottom Continue button. Pages with an existing OK task run that task first;
+/// once it is already satisfied and Continue is available, OK continues.
+enum OnboardingOKKeyPolicy {
+    static func action(
+        for step: OnboardingStep,
+        okTaskAlreadySatisfied: Bool,
+        canContinue: Bool,
+        trialSucceeded: Bool
+    ) -> OnboardingOKKeyAction {
+        switch step {
+        case .remote:
+            return okTaskAlreadySatisfied && canContinue
+                ? .recordRemoteButtonThenContinue
+                : .recordRemoteButtonThenStop
+        case .controls:
+            return okTaskAlreadySatisfied && canContinue
+                ? .recordTestedControlThenContinue
+                : .recordTestedControlThenStop
+        case .twoKeyClick:
+            if trialSucceeded {
+                return canContinue ? .continueFlow : .ignore
+            }
+            return .trialKey
+        default:
+            return canContinue ? .continueFlow : .ignore
+        }
+    }
+}
+
 enum OnboardingFlowPolicy {
     static func isPhysicalRemoteRecognized(
         at step: OnboardingStep,

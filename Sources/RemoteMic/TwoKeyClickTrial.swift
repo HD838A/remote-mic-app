@@ -36,6 +36,7 @@ enum TwoKeyClickTrial {
         TwoKeyClickTrialTarget(code: "↑↑", titleKey: "onboarding.two_key_click.demo.back"),
         TwoKeyClickTrialTarget(code: "↑↓", titleKey: "onboarding.two_key_click.demo.share"),
         TwoKeyClickTrialTarget(code: "↑←", titleKey: "onboarding.two_key_click.demo.save"),
+        TwoKeyClickTrialTarget(code: "↑⏻", titleKey: "onboarding.two_key_click.demo.close"),
     ]
 
     static let keySymbols: [(button: RemoteButton, symbol: String)] = [

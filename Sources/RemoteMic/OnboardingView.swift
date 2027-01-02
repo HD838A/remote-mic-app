@@ -426,6 +426,9 @@ struct OnboardingView: View {
                 refreshPermissionStates()
                 refreshVoiceToolAvailability()
                 prepareForStep(settings.onboardingStep)
+                interactionProbe?.registerAction("onboarding-ok") {
+                    handleOnboardingConfirmedButton(.ok, source: "probe")
+                }
                 refreshSecureInputState()
             }
             .onDisappear {
@@ -508,10 +511,17 @@ struct OnboardingView: View {
                   selectedPhysicalRemoteProfileMatchesSource,
                   !buttons.isEmpty else { return }
             if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(buttons, source: "physical_remote")
-                recoverRemoteConnectionIfNeeded()
+                // OK is routed through handleOnboardingConfirmedButton so the
+                // first OK records the task and a later OK can continue.
+                let observedButtons = buttons.subtracting([.ok])
+                if !observedButtons.isEmpty {
+                    recordRemoteControlButtons(observedButtons, source: "physical_remote")
+                    recoverRemoteConnectionIfNeeded()
+                }
             } else if settings.onboardingStep == .controls {
-                testedControlButtons.formUnion(buttons)
+                // OK is routed through handleOnboardingConfirmedButton so it can
+                // distinguish the first OK (test task) from a later OK (Continue).
+                testedControlButtons.formUnion(buttons.subtracting([.ok]))
             }
         }
         .onReceive(model.inputActivity.$lastRemoteButtonPress.compactMap { $0 }) { button in
@@ -521,24 +531,14 @@ struct OnboardingView: View {
                 return
             }
             guard selectedPhysicalRemoteProfileMatchesSource else { return }
-            if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(Set([button]), source: "physical_remote")
-                recoverRemoteConnectionIfNeeded()
-            } else if settings.onboardingStep == .controls {
-                testedControlButtons.insert(button)
-            } else if settings.onboardingStep == .twoKeyClick {
-                handleTwoKeyClickTrialButton(button)
-            }
+            handleOnboardingConfirmedButton(button, source: "physical_remote")
         }
         .onReceive(model.$lastMobileRemoteButtonObservation.compactMap { $0 }) { observation in
             guard selectedControlAccepts(observation.source) else { return }
-            if settings.onboardingStep == .remote {
-                recordRemoteControlButtons(Set([observation.button]), source: observation.source.rawValue)
-            } else if settings.onboardingStep == .controls {
-                testedControlButtons.insert(observation.button)
-            } else if settings.onboardingStep == .twoKeyClick {
-                handleTwoKeyClickTrialButton(observation.button)
-            }
+            handleOnboardingConfirmedButton(
+                observation.button,
+                source: observation.source.rawValue
+            )
         }
         .onReceive(model.$isStreaming) { isStreaming in
             let action = OnboardingVoiceStreamPolicy.action(
@@ -3196,7 +3196,7 @@ struct OnboardingView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if showsHints {
                     HStack(spacing: 6) {
-                        ForEach(["↑↑", "↑↓", "↑←", "↑⏻"], id: \.self) { code in
+                        ForEach(TwoKeyClickTrial.targets.map(\.code), id: \.self) { code in
                             Text(code)
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.black.opacity(0.8))
@@ -6055,15 +6055,62 @@ struct OnboardingView: View {
     }
 
     private func recordConfirmedXiaomiRemoteButton(_ button: RemoteButton) {
+        handleOnboardingConfirmedButton(button, source: "physical_remote")
+    }
+
+    private func handleOnboardingConfirmedButton(_ button: RemoteButton, source: String) {
+        if button == .ok {
+            handleOnboardingOKButton(source: source)
+            return
+        }
         switch settings.onboardingStep {
         case .remote:
-            recordRemoteControlButtons(Set([button]), source: "physical_remote")
+            recordRemoteControlButtons(Set([button]), source: source)
             recoverRemoteConnectionIfNeeded()
         case .controls:
             testedControlButtons.insert(button)
         case .twoKeyClick:
             handleTwoKeyClickTrialButton(button)
         default:
+            break
+        }
+    }
+
+    private func handleOnboardingOKButton(source: String) {
+        guard !isCommunityHelpPresented, !isMembershipPresented else { return }
+        let alreadySatisfied: Bool
+        switch settings.onboardingStep {
+        case .remote:
+            alreadySatisfied = observedRemoteButtons.contains(.ok)
+        case .controls:
+            alreadySatisfied = testedControlButtons.contains(.ok)
+        default:
+            alreadySatisfied = false
+        }
+        let action = OnboardingOKKeyPolicy.action(
+            for: settings.onboardingStep,
+            okTaskAlreadySatisfied: alreadySatisfied,
+            canContinue: canContinue,
+            trialSucceeded: twoKeyClickTrialState.isSuccess
+        )
+        switch action {
+        case .recordRemoteButtonThenStop:
+            recordRemoteControlButtons(Set([.ok]), source: source)
+            recoverRemoteConnectionIfNeeded()
+        case .recordRemoteButtonThenContinue:
+            recordRemoteControlButtons(Set([.ok]), source: source)
+            recoverRemoteConnectionIfNeeded()
+            continueFlow()
+        case .recordTestedControlThenStop:
+            testedControlButtons.insert(.ok)
+        case .recordTestedControlThenContinue:
+            testedControlButtons.insert(.ok)
+            continueFlow()
+        case .trialKey:
+            handleTwoKeyClickTrialButton(.ok)
+        case .continueFlow:
+            continueFlow()
+        case .ignore:
             break
         }
     }
@@ -6089,7 +6136,11 @@ struct OnboardingView: View {
         guard let interactionProbe else { return }
         for entry in TwoKeyClickTrial.keySymbols {
             interactionProbe.registerAction("two-key-click-trial.\(entry.button.rawValue)") {
-                handleTwoKeyClickTrialButton(entry.button)
+                if entry.button == .ok {
+                    handleOnboardingConfirmedButton(.ok, source: "probe")
+                } else {
+                    handleTwoKeyClickTrialButton(entry.button)
+                }
             }
         }
     }
@@ -6123,18 +6174,8 @@ struct OnboardingView: View {
     }
 
     private func recordedPendingButtonsIntoGate(_ buttons: Set<RemoteButton>) {
-        switch settings.onboardingStep {
-        case .remote:
-            recordRemoteControlButtons(buttons, source: "physical_remote")
-            recoverRemoteConnectionIfNeeded()
-        case .controls:
-            testedControlButtons.formUnion(buttons)
-        case .twoKeyClick:
-            for button in buttons.sorted(by: { $0.rawValue < $1.rawValue }) {
-                handleTwoKeyClickTrialButton(button)
-            }
-        default:
-            break
+        for button in buttons.sorted(by: { $0.rawValue < $1.rawValue }) {
+            handleOnboardingConfirmedButton(button, source: "physical_remote")
         }
     }
 

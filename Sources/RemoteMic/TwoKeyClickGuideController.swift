@@ -67,7 +67,8 @@ final class TwoKeyClickGuideController: ObservableObject {
 
     /// Returns true while the guide owns remote input. Step 2 requires a real
     /// two-key trial; OK only advances after the trial succeeds. Back, Menu,
-    /// Home, TV and Power dismiss the guide without triggering the app behind it.
+    /// Home, TV and Power dismiss the guide without triggering the app behind
+    /// it, except Power completing an active `↑⏻` trial target.
     func handle(button: String, phase: String) -> Bool {
         guard isPresented else { return false }
         if phase == "release" {
@@ -87,8 +88,16 @@ final class TwoKeyClickGuideController: ObservableObject {
             } else {
                 next()
             }
-        case "back", "menu", "home", "tv", "power":
+        case "back", "menu", "home", "tv":
             skip()
+        case "power":
+            if stepIndex == 1,
+               trialState.highlightedPrefix != nil,
+               let symbol = TwoKeyClickTrial.symbol(forButtonRawValue: button) {
+                handleTrialKey(symbol)
+            } else {
+                skip()
+            }
         default:
             if stepIndex == 1, let symbol = TwoKeyClickTrial.symbol(forButtonRawValue: button) {
                 handleTrialKey(symbol)

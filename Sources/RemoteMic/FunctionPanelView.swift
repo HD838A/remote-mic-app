@@ -24,13 +24,20 @@ struct FunctionPanelView: View {
         if #available(macOS 26.0, *) {
             content
                 .frame(width: controller.panelWidth, height: controller.panelHeight)
-                .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                .glassEffect(.clear.tint(panelGlassTint), in: .rect(cornerRadius: 28))
         } else {
             ZStack {
                 FunctionPanelMaterial()
                 content
             }
         }
+    }
+
+    /// Clear glass alone can leave light-mode text unreadable over a dark
+    /// background. A light adaptive tint keeps the panel transparent while
+    /// preserving contrast in both appearances.
+    private var panelGlassTint: Color {
+        colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.35)
     }
 
     private var borderColor: Color {
