@@ -54,10 +54,29 @@ struct SettingsPageRegressionTests {
             headerVersionWidth: 0,
             rowLabelWidths: [0]
         )
-        let needed = (SettingsPageBehavior.sidebarRowInset * 2
+        let needed = (SettingsPageBehavior.sidebarHeaderLeadingInset
             + SettingsPageBehavior.sidebarHeaderIconWidth
-            + SettingsPageBehavior.sidebarHeaderIconSpacing + header).rounded(.up)
+            + SettingsPageBehavior.sidebarHeaderIconSpacing + header
+            + SettingsPageBehavior.sidebarRowInset).rounded(.up)
         #expect(width >= needed)
+    }
+
+    @MainActor @Test func sidebarBrandHeaderUsesApprovedOpticalSpacing() {
+        #expect(SettingsPageBehavior.sidebarHeaderLeadingInset == 12)
+        #expect(SettingsPageBehavior.sidebarHeaderIconSpacing == 12)
+        #expect(SettingsPageBehavior.sidebarHeaderTitleVersionSpacing == 0)
+        #expect(SettingsPageBehavior.sidebarHeaderTextTopPadding == 7.5)
+        let width = SettingsPageBehavior.sidebarWidth(
+            headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
+            headerVersionWidth: SettingsPageBehavior.sidebarTextWidth(
+                "2.1.9",
+                size: SettingsPageBehavior.sidebarHeaderVersionFontSize,
+                weight: .regular
+            ),
+            rowLabelWidths: [0]
+        )
+        #expect(width == 130)
+        #expect(width <= SettingsPageBehavior.sidebarWidthBounds.upperBound)
     }
 
     @MainActor @Test func sidebarRowsGrowForLongNamesWithoutShrinkingText() {

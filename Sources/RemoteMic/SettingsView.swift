@@ -163,9 +163,16 @@ enum SettingsPageBehavior {
     static let sidebarRowIconSpacing: CGFloat = 8
     static let sidebarRowFontSize: CGFloat = 13
     static let sidebarHeaderIconWidth: CGFloat = 44
-    static let sidebarHeaderIconSpacing: CGFloat = 8
+    /// 图标图片自带约 3pt 透明安全边距；页头左内边距 12pt 让可见方块左缘落在 15pt，
+    /// 与导航图标列对齐，同时让 Logo 可见左右间距都约 15pt。
+    static let sidebarHeaderLeadingInset: CGFloat = 12
+    static let sidebarHeaderIconSpacing: CGFloat = 12
     static let sidebarHeaderTitleFontSize: CGFloat = 16
     static let sidebarHeaderVersionFontSize: CGFloat = 12
+    /// 品牌文字块按 Logo 可见方块光学居中：标题与版本行距和文字块顶距一起调整，
+    /// 使文字墨迹中心落在 Logo 可见方块中心（38pt），标题下伸部到版本顶部约 4pt。
+    static let sidebarHeaderTitleVersionSpacing: CGFloat = 0
+    static let sidebarHeaderTextTopPadding: CGFloat = 7.5
     static let sidebarWidthBounds: ClosedRange<CGFloat> = 104...136
 
     static func sidebarWidth(
@@ -174,10 +181,11 @@ enum SettingsPageBehavior {
         rowLabelWidths: [CGFloat]
     ) -> CGFloat {
         let headerTextWidth = max(headerTitleWidth, headerVersionWidth)
-        let headerWidth = sidebarRowInset * 2
+        let headerWidth = sidebarHeaderLeadingInset
             + sidebarHeaderIconWidth
             + sidebarHeaderIconSpacing
             + headerTextWidth
+            + sidebarRowInset
         let rowWidth = (rowLabelWidths.max() ?? 0)
             + sidebarRowInset * 2
             + sidebarRowIconWidth
@@ -1244,7 +1252,10 @@ struct SettingsView: View {
                         height: SettingsPageBehavior.sidebarHeaderIconWidth
                     )
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: -2) {
+                VStack(
+                    alignment: .leading,
+                    spacing: SettingsPageBehavior.sidebarHeaderTitleVersionSpacing
+                ) {
                     Text(verbatim: "SayAll")
                         .font(BrandFont.sidebarTitleFont(size: SettingsPageBehavior.sidebarHeaderTitleFontSize))
                     Text(currentVersion)
@@ -1252,9 +1263,10 @@ struct SettingsView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                .padding(.top, 6)
+                .padding(.top, SettingsPageBehavior.sidebarHeaderTextTopPadding)
             }
-            .padding(.horizontal, SettingsPageBehavior.sidebarRowInset)
+            .padding(.leading, SettingsPageBehavior.sidebarHeaderLeadingInset)
+            .padding(.trailing, SettingsPageBehavior.sidebarRowInset)
             .padding(.top, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 75, alignment: .topLeading)
