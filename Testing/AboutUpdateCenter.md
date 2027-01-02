@@ -100,19 +100,19 @@
 - 截图索引：[manifest.json](../Screenshots/2026-11-15-about-update-fixture/manifest.json)。图片字节保存在仓库外持久目录；该记录使用当时的 `1020 × 772` 截图夹具，真实发布 PR 必须附 GitHub 可访问的实际运行截图。
 - 该结果只证明静态截图夹具和 About 页面布局，不替代真实更新检查、Sparkle 安装、真实窗口导航、权限或硬件验收。
 
-2027-01-02 侧边栏品牌区改版验证（方案一 · 光学居中）：Logo 图片框左缘 `12pt`（图片自带约 `3pt` 透明安全边距，可见方块左缘约 `15pt`，与导航图标列对齐），Logo 到文字框间距 `8 → 12pt`（可见方块到文字约 `16pt`）；文字块按 Logo 可见方块中心光学居中（文字块顶部内边距 `7.5pt`，标题与版本行距 `0pt`），`SayAll` 下伸部到版本顶部约 `4pt`（原 `0.5pt`）。
+2027-01-02 侧边栏品牌区改版验证（方案一 · 光学居中）：Logo 图片框左缘 `12pt`（图片自带约 `3pt` 透明安全边距，可见方块左缘约 `15pt`，与导航图标列对齐），Logo 到文字框间距 `8 → 11pt`（可见方块到文字约 `15pt`，与左侧可见留白一致）；文字块按 Logo 可见方块中心光学居中（文字块顶部内边距 `7.5pt`，标题与版本行距 `0pt`），`SayAll` 下伸部到版本顶部约 `4pt`（原 `0.5pt`）。
 
-- 自动化：`swift test --disable-keychain --filter SettingsPageRegressionTests` 通过 94 项，新增 `sidebarBrandHeaderUsesApprovedOpticalSpacing` 锁定左内边距 `12pt`、框间距 `12pt`、行距、顶距与中文侧边栏宽度 `130pt`。
-- 构建：`scripts/package-local-test-app.sh` 公开模式通过（公开 Release 构建、ad-hoc 签名、`LOCALIZATION VERIFY PASS`、`APP VERIFY PASS`，本地测试包 `~/Applications/SayAll.app` 为 `2.1.9 (779)`，来源 `ae7a6c55`）。
-- 生产截图：上述公开 Release `SayAll.app` 的 `SettingsScreenshotRenderer` 在 `1067 × 760` 生成中英文浅深色 4 张 About 页面 PNG（`2134 × 1520`），另生成 zh-Hans 浅色全部 11 个 section。像素测量（中英文浅色一致）：中文侧边栏 `130pt`（英文因 `Button Profiles` 行保持 `136pt` 上限）；Logo 可见方块 `x 15.0–53.0`、`y 19.2–56.7`（中心 `y 38.0`），距侧栏左缘 `15.0pt`；`SayAll` 墨迹 `x 68.5–113.5`、`y 24.5–38.5`，距可见方块右缘约 `15.5–16pt`；版本墨迹 `y 42.5–51.0`，文字块墨迹中心 `37.75`（与 Logo 中心相差 `0.25pt`）；下伸部到版本顶部 `4.0pt`。10 个可测 section 的侧边栏宽度与页头数值一致，无裁切。截图字节保存在仓库外 `~/SayAllEvidence/sidebar-brand-header-20270102/shots/`，索引见 [manifest.json](../Screenshots/2027-01-02-sidebar-brand-header/manifest.json)。
+- 自动化：`swift test --disable-keychain --filter SettingsPageRegressionTests` 通过 94 项，新增 `sidebarBrandHeaderUsesApprovedOpticalSpacing` 锁定左内边距 `12pt`、框间距 `11pt`、行距、顶距与中文侧边栏宽度 `129pt`。
+- 构建：`scripts/package-local-test-app.sh` 公开模式通过（公开 Release 构建、ad-hoc 签名、`LOCALIZATION VERIFY PASS`、`APP VERIFY PASS`，本地测试包 `~/Applications/SayAll.app` 为 `2.1.9 (785)`，来源 `163536e4`）。
+- 生产截图：上述公开 Release `SayAll.app` 的 `SettingsScreenshotRenderer` 在 `1067 × 760` 生成中英文浅深色 4 张 About 页面 PNG（`2134 × 1520`），另生成 zh-Hans 浅色全部 11 个 section。像素测量（中英文浅色一致）：中文侧边栏 `129pt`（英文因 `Button Profiles` 行保持 `136pt` 上限）；Logo 可见方块 `x 15.0–53.0`、`y 19.2–56.7`（中心 `y 38.0`），距侧栏左缘 `15.0pt`；`SayAll` 墨迹 `x 67.5–112.5`、`y 24.5–38.5`，距可见方块右缘约 `15pt`（像素盒左右均约 `15.5pt`）；版本墨迹 `y 42.5–51.0`，文字块墨迹中心 `37.75`（与 Logo 中心相差 `0.25pt`）；下伸部到版本顶部 `4.0pt`。10 个可测 section 的侧边栏宽度与页头数值一致，无裁切。截图字节保存在仓库外 `~/SayAllEvidence/sidebar-brand-header-20270102/shots/`，索引见 [manifest.json](../Screenshots/2027-01-02-sidebar-brand-header/manifest.json)。
 - 未覆盖边界：未在真实最小窗口内逐项点击全部侧边栏入口和滚动（改由用户在本地测试包中确认）；离屏结果只证明静态布局，不替代真实窗口交互、权限或硬件验收。
 
 | 截图 | SHA-256 |
 | --- | --- |
-| `zh-Hans-light/about-1067x760.png` | `46d189644f88ecf43d46cf4a49cea2a5d6096c13d90e7451b4090d9d446e2416` |
-| `zh-Hans-dark/about-1067x760.png` | `3dcb3e7d90ed149defa2e5a344b25f5e2e4df41cd8a93aa25bc1cd4026082301` |
-| `en-light/about-1067x760.png` | `64e5a4e0078072ade6d862c8f1e229ac9a89c333d440368096f04d019c2e6b6b` |
-| `en-dark/about-1067x760.png` | `2622028058a37e0b70aa0d500d616d0c515079fd49effaec2e820858d856c2a7` |
+| `zh-Hans-light/about-1067x760.png` | `1a5bccd28f18c99cd351a081b462987ba4f04f1ad9a411c99bab4ec42793330b` |
+| `zh-Hans-dark/about-1067x760.png` | `2b4d37691bf9664c75ff1c45eebfd8f254267a12ac4d211016f263cacb391d74` |
+| `en-light/about-1067x760.png` | `f96b1e12f9f74c9666a65f7864efc5d2b9758df5754ade0baf7616467b576aa2` |
+| `en-dark/about-1067x760.png` | `bd1fed0db99297d0eb3722401a0554d5bbb444b2b06c861c9d6cdacee572f878` |
 
 ## 用例 2：无更新与更新信息不可用
 
